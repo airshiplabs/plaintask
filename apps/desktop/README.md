@@ -7,14 +7,14 @@ Open source under the MIT License. Plaintask Sync and the agent log are not star
 ## What it does
 
 - No folder chosen: asks for one. The choice is remembered across launches.
-- Inbox shows the open tasks of `Inbox.md` in file order. A folder with no `Inbox.md` shows "Inbox zero" and is not written to.
-- Today shows the open tasks of `Inbox.md` whose `when` is a day on or before today, or whose `due` is today or earlier, in file order, under the date. With none it shows "All clear for today". The sidebar switches between the two lists and counts each.
+- Inbox shows the open tasks of `Inbox.md` that are not for today, in file order. A folder with no `Inbox.md` shows "Inbox zero" and is not written to.
+- Today shows the open tasks of `Inbox.md` whose `when` is a day on or before today, or whose `due` is today or earlier, in file order, under the date. With none it shows "All clear for today". A task is in the Inbox or in Today, never both. The sidebar switches between the two lists and counts each.
 - A row shows the task's words as its title, with its tags under it and its `when` and `due` on the right: "Today", "Tomorrow", "Tue", "Sat 12 Dec", "Due Fri", "Due soon · Mon" at two days or less, "Overdue · Sat 28 Nov". Today rows leave out the `when`.
 - A folder that is gone (moved, renamed, deleted or on a disk that is not connected) shows "Your task folder cannot be found" and "Choose folder", not "Inbox zero".
-- The Dock icon's badge shows the number of open tasks in `Inbox.md`, the same number as the sidebar's Inbox count. Every Today task is an Inbox task, so each open task is counted once. No open tasks, no badge.
-- `N` or "New task" opens the form; Return adds the task as the last line of the file; Escape cancels. A task added while Today shows is written with `when:<today>`. A title typed with a field, such as `when:2026-12-25`, is written as typed; one that then does not belong in Today gets the toast "Added to Inbox: <title>" with Show.
+- The Dock icon's badge shows the number of open tasks in `Inbox.md`, the sidebar's Inbox count plus its Today count. No open tasks, no badge.
+- `N` or "New task" opens the form; Return adds the task as the last line of the file; Escape cancels. A task added while Today shows is written with `when:<today>`. A title typed with a field, such as `when:2026-12-25`, is written as typed; a task that then belongs in the other list gets the toast "Added to Inbox: <title>" or "Added to Today: <title>" with Show.
 - Clicking a checkbox, or Space on a focused row, completes the task: the line's mark becomes `x` and it gets `done:<today>`, the row folds away, and a toast offers Undo for 5 s. Undo writes the space back and removes `done`.
-- `T` on a focused row plans the task for today by writing `when:<today>`, in place of any `when` it has. On a task already planned for today or earlier, `T` removes the `when`. A toast offers Undo for 5 s.
+- `T` on a focused Inbox row moves the task to Today by writing `when:<today>`, in place of any `when` it has. `T` on a Today task planned for today or earlier removes the `when`, which moves it to the Inbox unless it is also due. A toast says where it went and offers Undo for 5 s.
 - Return on a focused row, or a double-click on a title, opens the title in a field in its place. Return or leaving the field saves; Escape keeps the old title. Only the title's words change in the file; fields, tags and an id stay on the line.
 - `j`/`k` or the arrow keys move between rows.
 - Rereads the file when the window regains focus. Draws the lists again when the local date changes: at midnight, and when the window regains focus.

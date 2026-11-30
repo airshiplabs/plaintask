@@ -99,6 +99,14 @@ export async function mount(backend: Backend): Promise<void> {
   }
   const check = (li: Element) => $('.pt-check', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
+  /** The file's open tasks by list: a task for today is in Today, every other one is in the Inbox. */
+  function listsOf(doc: Doc): Record<ListId, Task[]> {
+    const lists: Record<ListId, Task[]> = { inbox: [], today: [] };
+    for (const task of openTasks(doc)) lists[listOf(task)].push(task);
+    return lists;
+  }
+  const listOf = (task: Task): ListId => (inToday(task, day) ? 'today' : 'inbox');
+
   function showBadge(list: ListId, count: number, animate: boolean): boolean {
     const badge = badges[list], label = count ? String(count) : '';
     if (badge.textContent === label) return false;
@@ -106,20 +114,20 @@ export async function mount(backend: Backend): Promise<void> {
     if (animate) P.bump(badge);
     return true;
   }
-  /** The Dock icon counts the open tasks in Inbox or Today, each once. Inbox.md is the only list read, so every Today
-      task is an Inbox task and that count is the Inbox count. */
+  /** A task is in the Inbox or in Today, never both, so the Dock icon counts the two lists together. */
   function showCounts(next: Record<ListId, number>, animate: boolean) {
+    const total = next.inbox + next.today;
+    if (total !== counts.inbox + counts.today) showDockCount(total);
     counts = next;
-    if (showBadge('inbox', next.inbox, animate)) showDockCount(next.inbox);
+    showBadge('inbox', next.inbox, animate);
     showBadge('today', next.today, animate);
   }
 
   /** Draws the shown list from the file and counts both lists. Returns the tasks it lists. */
   function showTasks(doc: Doc, animate = true): Task[] {
-    const open = openTasks(doc), today = open.filter(task => inToday(task, day));
-    const listed = shown === 'inbox' ? open : today;
+    const lists = listsOf(doc), listed = lists[shown];
     rows.show(listed);
-    showCounts({ inbox: open.length, today: today.length }, animate);
+    showCounts({ inbox: lists.inbox.length, today: lists.today.length }, animate);
     if (s.rename === 'editing' && !renamed?.isConnected) field?.keep();   // drawn again without the row being renamed
     return listed;
   }
@@ -271,15 +279,16 @@ export async function mount(backend: Backend): Promise<void> {
     if (was.composer === 'open') hideComposer(true);
     const listed = showTasks(next);
     // Tasks are in file order, so a new line the file's rules do not hide is the last open task, and the last task
-    // of the shown list when it belongs there.
-    const saved = openTasks(next).at(-1), last = listed.at(-1);
+    // of the list it belongs in.
+    const saved = openTasks(next).at(-1);
     if (saved?.title !== titleOf(title)) {
       toast('"' + title + '" is saved at the end of Inbox.md, but a line above it hides it.');
-    } else if (last && rowKey(last) === rowKey(saved)) {
+    } else if (listOf(saved) === shown) {
       const added = rows.reveal(listed.length - 1);
       if (added) P.enter($('.pt-task', added));
     } else {
-      P.toast(toasts, 'Added to Inbox: ' + saved.title, 'Show', () => { select('inbox'); });
+      const list = listOf(saved);
+      P.toast(toasts, 'Added to ' + TITLE[list] + ': ' + saved.title, 'Show', () => { select(list); });
     }
     performance.measure('plaintask:add', { start: started });
   }
@@ -291,7 +300,7 @@ export async function mount(backend: Backend): Promise<void> {
     const started = performance.now();
     const hadFocus = li.contains(document.activeElement);
     rows.leave(li);
-    showCounts({ inbox: counts.inbox - 1, today: counts.today - (inToday(task, day) ? 1 : 0) }, true);
+    showCounts({ ...counts, [listOf(task)]: counts[listOf(task)] - 1 }, true);
     P.complete($('.pt-task', li), () => {
       const next = hadFocus ? rows.beside(li) : undefined;
       if (!rows.drop(li)) return;   // the list was drawn again while the row was folding (Undo, or the file changed)
@@ -318,7 +327,8 @@ export async function mount(backend: Backend): Promise<void> {
     } catch (e) { await failed(e); }
   }
 
-  /** T on a row: plans the task for today, or takes away the plan of a task planned for today or earlier. */
+  /** T on a row: plans the task for today, which moves it from the Inbox to Today, or takes away the plan of a task
+      planned for today or earlier, which moves it to the Inbox unless it is due. */
   async function planForToday(li: HTMLElement) {
     const task = rows.taskOf(li);
     if (!task || s.rename !== 'none') return;
@@ -333,7 +343,9 @@ export async function mount(backend: Backend): Promise<void> {
       const place = listed.findIndex(other => rowKey(other) === rowKey(task));
       const next = rows.reveal(place === -1 ? Math.min(at, listed.length - 1) : place);
       if (next) check(next).focus({ preventScroll: true });
-      P.toast(toasts, (planned ? 'Removed from Today: ' : 'Added to Today: ') + task.title, 'Undo', () => { put(task.when ?? null).catch(failed); });
+      const stays = place !== -1;
+      const said = planned ? (stays ? 'Plan removed: ' : 'Moved to Inbox: ') : (stays ? 'Planned for today: ' : 'Moved to Today: ');
+      P.toast(toasts, said + task.title, 'Undo', () => { put(task.when ?? null).catch(failed); });
     } catch (e) { await failed(e); }
   }
 

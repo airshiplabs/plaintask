@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Today list: tasks planned for today or earlier, or due by today, with a sidebar count ([#13])
-- T on a task plans it for today, or takes the plan away ([#13])
+- T moves a task from the Inbox to Today, or back ([#13])
 
 ### Changed
 
