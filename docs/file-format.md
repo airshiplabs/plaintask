@@ -1,6 +1,6 @@
 # Plaintask task folder format, version 1
 
-This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements only `Inbox.md` (section 6): open and done tasks, the fields `when`, `due` and `done`, tags, and the Inbox and Today views over that one file. The rest is the format the apps grow into.
+This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements `Inbox.md` and `Tasks.md` (section 6): open and done tasks, the fields `when`, `due` and `done`, tags, ids on a move, and the Inbox, Today, Upcoming and Anytime views over those two files. It shows `when:someday` tasks in Anytime, as it has no Someday view yet. The rest is the format the apps grow into.
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. A **reader** is any app that reads the folder. A **writer** is any app that changes it.
 
@@ -42,6 +42,7 @@ Tasks/                      root
     order
     ignore
   Inbox.md                  Inbox (section 6)
+  Tasks.md                  tasks in no project that have left the Inbox (section 6.1)
   Trash.md                  Trash (section 7)
   Work/                     area "Work"
     Q1 launch.md            project in area Work
@@ -58,7 +59,7 @@ A reader classifies each path under the root by the first rule that matches:
 2. A path listed in `.plaintask/ignore`, and everything under a listed folder, is not read.
 3. A file whose name does not end in `.md` (compared case-insensitively) is not read.
 4. A conflict copy (section 4.4) is not a list. A reader SHOULD show it as a warning that offers to merge it into its original.
-5. `Inbox.md` in the root is Inbox. `Trash.md` in the root is Trash. Both names are compared case-insensitively.
+5. `Inbox.md` in the root is Inbox. `Tasks.md` in the root is the list of tasks in no project. `Trash.md` in the root is Trash. The three names are compared case-insensitively.
 6. Any other `.md` file is a project.
 
 ### 4.2 Areas
@@ -237,7 +238,16 @@ Only the open copy carries `repeat`, so editing it edits the series. Adding a mo
 
 ## 6. Inbox
 
-`Inbox.md` holds tasks that are in no project. It follows section 5. A root with no `Inbox.md` has an empty Inbox; a reader MUST NOT create the file until a writer adds a task to it.
+`Inbox.md` holds tasks the person has captured and not yet planned or filed. It follows section 5. A root with no `Inbox.md` has an empty Inbox; a reader MUST NOT create the file until a writer adds a task to it.
+
+The Inbox view is `Inbox.md` line for line: every open task in the file shows in Inbox, whatever its fields say, and in no other view.
+
+### 6.1 Tasks.md
+
+`Tasks.md` holds tasks that have left the Inbox and are in no project. It follows section 5. A root with no `Tasks.md` has none; a reader MUST NOT create the file until a writer puts a task in it.
+
+- A writer that takes a task out of the Inbox and does not put it in a project moves its lines to the end of `Tasks.md`, and adds an id if it has none (section 5.7). Planning an Inbox task for today is such a move: the writer also sets `when` to the current date.
+- A writer that moves a task between two files writes the file that gains the task first, so that a failure between the two writes leaves the task in both files and never in neither.
 
 ## 7. Trash
 
@@ -253,15 +263,15 @@ Views are computed. None has a file of its own except Inbox and Trash.
 
 | View | Shows |
 | --- | --- |
-| Inbox | Open tasks in `Inbox.md` that Today does not show |
-| Today | Open tasks in any list except Trash whose `when` is a date or date-time on or before today, or whose `due` is on or before today |
-| Upcoming | Open tasks in any list except Trash whose `when` is after today |
-| Anytime | Open tasks in projects with `status: active` that have no `when` |
-| Someday | Open tasks with `when:someday`, and open tasks in projects with `status: someday` that have no `when` |
+| Inbox | Open tasks in `Inbox.md` |
+| Today | Open tasks in any list except Inbox and Trash whose `when` is a date or date-time on or before today, or whose `due` is on or before today |
+| Upcoming | Open tasks in any list except Inbox and Trash whose `when` is after today |
+| Anytime | Open tasks in `Tasks.md`, and in projects with `status: active`, that have no `when` |
+| Someday | Open tasks in any list except Inbox and Trash with `when:someday`, and open tasks in projects with `status: someday` that have no `when` |
 | Completed | Closed tasks in any list except Trash, grouped by `done` or `cancelled` date |
 | Trash | Tasks in `Trash.md`, grouped by `deleted` date |
 
-A task is never in both Inbox and Today: moving a task from Inbox to Today sets its `when` to the current date, and a task Today shows leaves the Inbox list. A task that is due or overdue shows in Today whatever its `when` says, so it can show in Today and in Upcoming or Someday at once.
+A task is never in both Inbox and another view: `Inbox.md` holds exactly what Inbox shows, and moving a task from Inbox to Today moves its lines to `Tasks.md` and sets its `when` to the current date (section 6.1). A task that is due or overdue shows in Today whatever its `when` says. A reader MAY then leave it out of Upcoming and Someday.
 
 A project with `status: done` or `cancelled` shows its open tasks only in its own list.
 
