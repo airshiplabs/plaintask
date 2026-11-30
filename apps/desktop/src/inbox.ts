@@ -1,8 +1,9 @@
-// inbox.ts - the rules of a Plaintask task file, as pure functions over its text. No imports, no IO.
+// inbox.ts - the rules of a Plaintask task file (Inbox.md, Tasks.md), as pure functions over its text. No imports, no IO.
 //
 // A file is kept as its lines, each with the exact line ending that followed it, so serialize(parse(text)) === text
 // for any text. Each edit touches as little as it can: completing a task changes its mark and adds its done date, renaming
-// one changes its words, planning one changes its `when` field, and adding one appends a line. Every line the app does not
+// one changes its words, planning one changes its `when` field, adding one appends a line, and moving one to another file
+// takes its line and the lines that belong to it out of one file and puts them in the other. Every line the app does not
 // understand (headings, notes, front matter, indented subtasks) is carried through unchanged and never shown.
 //
 // A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
@@ -25,6 +26,8 @@ export interface Task {
   readonly due?: string;
   /** As written, without the `#`. */
   readonly tags: readonly string[];
+  /** The task's `^id` without the `^`, when its line ends with one. */
+  readonly ref?: string;
 }
 
 export const NO_TITLE = 'Give the task a name first.';
@@ -40,7 +43,7 @@ const COMMENT_CLOSE = '-->';
 type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled';
 type TokenKind = 'field' | 'tag' | 'id' | 'word';
 interface Token { readonly start: number; readonly end: number; readonly kind: TokenKind; readonly key?: FieldKey; readonly value?: string }
-interface Content { readonly title: string; readonly when?: string; readonly due?: string; readonly tags: readonly string[] }
+interface Content { readonly title: string; readonly when?: string; readonly due?: string; readonly tags: readonly string[]; readonly ref?: string }
 
 const FIELD = /^(when|due|repeat|done|cancelled):(.+)$/;
 const QUOTED_FIELD = /(?:when|due|repeat|done|cancelled):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
@@ -108,11 +111,13 @@ function readContent(content: string): Content {
   const text = (token: Token) => content.slice(token.start, token.end);
   const when = fieldOf(tokens, 'when')?.value, due = fieldOf(tokens, 'due')?.value;
   const tags = tokens.filter(token => token.kind === 'tag').map(token => text(token).slice(1));
+  const id = tokens.at(-1)?.kind === 'id' ? text(tokens.at(-1)!).slice(1) : undefined;
   return {
     title: tokens.filter(token => token.kind === 'word').map(text).join(' '),
     ...(when !== undefined && { when }),
     ...(due !== undefined && { due }),
     tags: tags.length ? tags : NO_TAGS,
+    ...(id !== undefined && { ref: id }),
   };
 }
 
@@ -288,6 +293,69 @@ export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
     const others = rest.reduceRight((text, word) => dropToken(text, tokens, word), content);
     return others.slice(0, first!.start) + title + others.slice(first!.end);
   });
+}
+
+/** Gives a task the id `^ref` as its last token, unless it has an id already. Throws if the task is not in the file. */
+export function setRef(doc: Doc, id: TaskId, ref: string): Doc {
+  return withTask(doc, locate(doc, id), null, content => {
+    const tokens = tokenize(content), last = tokens.at(-1)!;
+    return last.kind === 'id' ? content : content.slice(0, last.end) + ' ^' + ref + content.slice(last.end);
+  });
+}
+
+/** The last line that belongs to the task on line `at` (docs/file-format.md 5.2): the indented lines below it, with the
+    blank lines between them. */
+function lastLineOf(doc: Doc, at: number): number {
+  let end = at;
+  for (let i = at + 1; i < doc.length; i++) {
+    const text = doc[i]!.text;
+    if (text.trim() === '') continue;
+    if (text[0] !== ' ' && text[0] !== '\t') break;
+    end = i;
+  }
+  return end;
+}
+
+/** Where a taken task sat: `gap` lines above the task `before`, as the file without the taken one names that task. */
+export interface Place { readonly before: TaskId; readonly gap: number }
+
+/** Takes a task out of the file with the lines that belong to it. `place` lets put() return the lines to where they
+    were; null when no task followed. Throws if the task is not in the file. */
+export function take(doc: Doc, id: TaskId): { readonly doc: Doc; readonly lines: readonly Line[]; readonly place: Place | null } {
+  const at = locate(doc, id).line, end = lastLineOf(doc, at);
+  const first = doc[at]!, marked = at === 0 && first.text.startsWith(BOM);
+  const lines = [marked ? { text: first.text.slice(1), ending: first.ending } : first, ...doc.slice(at + 1, end + 1)];
+  const rest = [...doc.slice(0, at), ...doc.slice(end + 1)];
+  if (marked) rest[0] = rest[0] ? { text: BOM + rest[0].text, ending: rest[0].ending } : { text: BOM, ending: '' };
+  const seen = new Map<string, number>();
+  let place: Place | null = null;
+  eachTask(rest, (line, _mark, _done, content) => {
+    const occurrence = seen.get(content.title) ?? 0;
+    seen.set(content.title, occurrence + 1);
+    if (line < at) return false;
+    place = { before: { title: content.title, occurrence }, gap: line - at };
+    return true;
+  });
+  return { doc: rest, lines, place };
+}
+
+/** Puts a task's lines into the file, in the line ending the file already uses: at `place`, or at the end when
+    `place` is null or its task is no longer in the file. */
+export function put(doc: Doc, lines: readonly Line[], place: Place | null): Doc {
+  const eol = doc.find(line => line.ending)?.ending || lines.find(line => line.ending)?.ending || '\n';
+  const added = lines.map(line => ({ text: line.text, ending: eol }));
+  let at = -1;
+  if (place) { try { at = Math.max(0, locate(doc, place.before).line - place.gap); } catch { at = -1; } }
+  if (at === -1) {
+    const last = doc.at(-1);
+    const head = last && !last.ending ? [...doc.slice(0, -1), { text: last.text, ending: eol }] : doc;
+    return [...head, ...added];
+  }
+  if (at === 0 && doc[0]!.text.startsWith(BOM)) {
+    added[0] = { text: BOM + added[0]!.text, ending: eol };
+    return [...added, { text: doc[0]!.text.slice(1), ending: doc[0]!.ending }, ...doc.slice(1)];
+  }
+  return [...doc.slice(0, at), ...added, ...doc.slice(at)];
 }
 
 /** A title as it will be written: one line, no space around it. Empty when there is nothing to write. */

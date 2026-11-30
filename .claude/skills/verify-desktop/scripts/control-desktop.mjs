@@ -21,11 +21,11 @@ const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the p
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update'];
 
 const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 
-  launch [--inbox <file> | --no-inbox] [--no-folder] [--panel pick|cancel] [--theme light|dark]
+  launch [--inbox <file> | --no-inbox] [--tasks <file>] [--no-folder] [--panel pick|cancel] [--theme light|dark]
   doctor                         read-only health check; exit 0 when the run is worth driving
   cleanup                        stop what this run started, delete its scratch state, keep its evidence
 
@@ -42,7 +42,9 @@ const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, d
 
   snapshot [--save <name>]       state lines and the accessibility tree; --save writes evidence/<name>.snapshot.txt
   screenshot <name>              writes evidence/<name>.png
-  file [--save <name>] [--path]  prints Inbox.md's bytes; --save copies them to evidence/<name>.Inbox.md; --path prints its path
+  file [--tasks] [--save <name>] [--path]
+                                 prints Inbox.md's bytes, or Tasks.md's with --tasks; --save copies them to evidence/<name>.Inbox.md
+                                 or evidence/<name>.Tasks.md; --path prints its path
 
   panel pick|cancel              what the folder panel answers the next time the page opens it
   fail read|write|folder <message>   make that command fail with the message;  fail <what> --off  ends it
@@ -60,7 +62,7 @@ const die = (message, code = 1) => { console.error(message); process.exit(code);
 
 function paths(run) {
   const dir = join(VERIFY, run), scratch = join(dir, 'scratch'), tasks = join(scratch, 'Tasks');
-  return { dir, scratch, tasks, evidence: join(dir, 'evidence'), inbox: join(tasks, 'Inbox.md'), dist: join(scratch, 'dist'),
+  return { dir, scratch, tasks, evidence: join(dir, 'evidence'), inbox: join(tasks, 'Inbox.md'), tasksFile: join(tasks, 'Tasks.md'), dist: join(scratch, 'dist'),
     profile: join(scratch, 'chrome-profile'), launch: join(scratch, 'launch.json'), runFile: join(scratch, 'run.json'),
     moved: join(scratch, 'Tasks.moved'),
     daemonPid: join(scratch, 'daemon.pid'), chromePid: join(scratch, 'chrome.pid'), log: join(scratch, 'daemon.log') };
@@ -87,7 +89,7 @@ function processesOf(scratch) {
 
 const TARGET = { role: 'value', name: 'value', selector: 'value', text: 'value', nth: 'value' };
 const SPEC = {
-  launch: { flags: { inbox: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value' } },
+  launch: { flags: { inbox: 'value', tasks: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value' } },
   doctor: {}, cleanup: {}, refocus: {}, reload: {},
   click: { flags: { ...TARGET, double: 'bool', expect: 'value', screenshot: 'value' } },
   fill: { flags: { ...TARGET, value: 'value' } },
@@ -97,7 +99,7 @@ const SPEC = {
   wait: { flags: { ...TARGET, gone: 'bool', timeout: 'value' } },
   snapshot: { flags: { save: 'value' } },
   screenshot: { args: 1 },
-  file: { flags: { save: 'value', path: 'bool' } },
+  file: { flags: { save: 'value', path: 'bool', tasks: 'bool' } },
   panel: { args: 1 },
   fail: { args: 2, optional: 1, flags: { off: 'bool' } },
   external: { flags: { append: 'value', from: 'value', remove: 'bool', 'move-folder': 'bool', 'return-folder': 'bool' } },
@@ -138,6 +140,7 @@ async function launch(run, flags) {
   fs.mkdirSync(p.evidence, { recursive: true });
   fs.mkdirSync(p.tasks, { recursive: true });
   if (seed) fs.writeFileSync(p.inbox, seed);
+  if (flags.tasks) fs.writeFileSync(p.tasksFile, fs.readFileSync(resolve(flags.tasks)));
 
   // build.mjs empties apps/desktop/dist first, so two launches must not build at once
   const lock = join(VERIFY, '.build.lock');
@@ -176,6 +179,7 @@ async function launch(run, flags) {
   console.log(['run: ' + run, 'url: ' + info.url,
     'folder: ' + p.tasks + (flags['no-folder'] ? ' (not chosen yet; the folder panel will ' + (flags.panel ?? 'pick') + ')' : ' (chosen)'),
     'Inbox.md: ' + (seed ? seed.length + ' bytes' : 'absent'),
+    'Tasks.md: ' + (flags.tasks ? fs.statSync(p.tasksFile).size + ' bytes' : 'absent'),
     'build: ' + build.sha + ' at git ' + build.commit + (build.uncommitted ? ' + ' + build.uncommitted + ' uncommitted source file(s)' : ''),
     'evidence: ' + p.evidence, 'ready: the page drew and called `ready`'].join('\n'));
 }
@@ -276,27 +280,28 @@ async function daemon(launchFile) {
     if (command === 'plugin:event|listen') return args.handler;   // no update events are sent
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
     if (!state.chosen) throw 'No task folder is chosen yet.';
-    if (command === 'read_inbox') {
+    const file = command.endsWith('_tasks') ? p.tasksFile : p.inbox, name = file === p.inbox ? 'Inbox.md' : 'Tasks.md';
+    if (command === 'read_inbox' || command === 'read_tasks') {
       if (state.fail.read) throw state.fail.read;
       let bytes;
-      try { bytes = await fsp.readFile(p.inbox); } catch (e) {
-        if (e.code !== 'ENOENT') throw 'Could not read ' + p.inbox + ': ' + e.message;
-        // as inbox_file.rs: no file in a folder that is there is an empty Inbox; a folder that is gone is null
-        try { return (await fsp.stat(p.tasks)).isDirectory() ? '' : null; } catch (e2) { if (e2.code === 'ENOENT') return null; throw 'Could not read ' + p.inbox + ': ' + e2.message; }
+      try { bytes = await fsp.readFile(file); } catch (e) {
+        if (e.code !== 'ENOENT') throw 'Could not read ' + file + ': ' + e.message;
+        // as inbox_file.rs: no file in a folder that is there is an empty list; a folder that is gone is null
+        try { return (await fsp.stat(p.tasks)).isDirectory() ? '' : null; } catch (e2) { if (e2.code === 'ENOENT') return null; throw 'Could not read ' + file + ': ' + e2.message; }
       }
-      try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw p.inbox + ' is not UTF-8 text, so Plaintask will not change it.'; }
+      try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw file + ' is not UTF-8 text, so Plaintask will not change it.'; }
     }
     if (state.fail.write) throw state.fail.write;
-    if (typeof args.text !== 'string') throw 'write_inbox needs text';
+    if (typeof args.text !== 'string') throw command + ' needs text';
     // as inbox_file.rs: a symlink is followed, a hard-linked or read-only file is refused, the mode is kept, and a temporary file is renamed into place
-    const target = await fsp.realpath(p.inbox).catch(() => p.inbox), existing = await fsp.stat(target).catch(() => null);
+    const target = await fsp.realpath(file).catch(() => file), existing = await fsp.stat(target).catch(() => null);
     if (existing) {
       if (existing.nlink > 1) throw target + ' has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.';
       try { await (await fsp.open(target, 'r+')).close(); } catch (e) {
         throw e.code === 'EACCES' || e.code === 'EPERM' ? target + ' is read-only or locked, so Plaintask will not change it.' : 'Could not save ' + target + ': ' + e.message;
       }
     }
-    const temp = join(dirname(target), '.Inbox.md.' + process.pid + '.tmp');
+    const temp = join(dirname(target), '.' + name + '.' + process.pid + '.tmp');
     try {
       await fsp.writeFile(temp, args.text);
       if (existing) await fsp.chmod(temp, existing.mode & 0o7777);
@@ -320,7 +325,7 @@ async function daemon(launchFile) {
         state.inFlight++; state.lastCall = Date.now();
         try {
           const value = await tauri(command, args);
-          record('page   ' + command + (command === 'write_inbox' ? ' ' + Buffer.byteLength(args.text) + ' bytes' : command === 'set_badge' ? ' ' + args.count : '') + ' -> ' + (typeof value === 'string' && command === 'read_inbox' ? Buffer.byteLength(value) + ' bytes' : JSON.stringify(value)));
+          record('page   ' + command + (command.startsWith('write_') ? ' ' + Buffer.byteLength(args.text) + ' bytes' : command === 'set_badge' ? ' ' + args.count : '') + ' -> ' + (typeof value === 'string' && command === 'read_inbox' ? Buffer.byteLength(value) + ' bytes' : JSON.stringify(value)));
           json(res, 200, { ok: true, value });
         } catch (e) {
           const error = typeof e === 'string' ? e : String(e?.message ?? e);
@@ -586,9 +591,11 @@ async function daemon(launchFile) {
       const file = flags.save === undefined ? null : evidence(flags.save, '.snapshot.txt');
       const { lines, focus } = await tree();
       const inbox = fs.existsSync(p.inbox) ? fs.readFileSync(p.inbox) : null;
+      const tasksText = fs.existsSync(p.tasksFile) ? fs.readFileSync(p.tasksFile) : null;
       const out = ['run: ' + opts.run, 'url: ' + url, 'build: ' + opts.build.sha,
         'folder: ' + (state.chosen ? 'chosen ' + p.tasks + (fs.existsSync(p.tasks) ? '' : ' (gone)') : 'not chosen (the folder panel will ' + state.panel + ')'),
         'Inbox.md: ' + (inbox ? inbox.length + ' bytes, sha256 ' + sha(inbox).slice(0, 12) : 'absent'),
+        'Tasks.md: ' + (tasksText ? tasksText.length + ' bytes, sha256 ' + sha(tasksText).slice(0, 12) : 'absent'),
         'sidebar badge: ' + (await sidebar() || 'none'), 'dock badge: ' + (state.dock ?? 'never set'),
         'focus: ' + (focus ?? 'the document, no element'),
         'commands since load: ' + COMMANDS.map(c => c + ' ' + state.calls[c]).join(', '),
@@ -604,11 +611,12 @@ async function daemon(launchFile) {
       return 'saved: ' + file;
     },
     async file(flags) {
-      if (flags.path) return p.inbox;
-      if (!fs.existsSync(p.inbox)) throw new Refusal('Inbox.md is absent from ' + p.tasks, 3);
+      const source = flags.tasks ? p.tasksFile : p.inbox, name = flags.tasks ? 'Tasks.md' : 'Inbox.md';
+      if (flags.path) return source;
+      if (!fs.existsSync(source)) throw new Refusal(name + ' is absent from ' + p.tasks, 3);
       if (flags.save === undefined) return '\0raw';   // the caller prints the bytes itself, unchanged
-      const file = evidence(flags.save, '.Inbox.md');
-      fs.copyFileSync(p.inbox, file);
+      const file = evidence(flags.save, '.' + name);
+      fs.copyFileSync(source, file);
       return 'saved: ' + file + ' (' + fs.statSync(file).size + ' bytes, sha256 ' + sha(fs.readFileSync(file)).slice(0, 12) + ')';
     },
     async panel(flags, [answer]) {
@@ -688,7 +696,7 @@ if (process.argv[2] === '__daemon') {
     if (flags.from) flags.from = fs.readFileSync(resolve(flags.from)).toString('base64');   // read here: the path is relative to this process, and may be a pipe
     const { out, code } = await ask(run, command, flags, args);
     process.stdout.on('error', e => { if (e.code !== 'EPIPE') throw e; });   // `file | head` closes the pipe early
-    if (out === '\0raw') process.stdout.write(fs.readFileSync(paths(run).inbox));
+    if (out === '\0raw') process.stdout.write(fs.readFileSync(flags.tasks ? paths(run).tasksFile : paths(run).inbox));
     else (code ? console.error : console.log)(out);
     process.exitCode = code;
   }

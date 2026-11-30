@@ -66,6 +66,16 @@ async fn write_inbox(state: State<'_, TaskFolder>, text: String) -> Result<(), S
 }
 
 #[tauri::command]
+async fn read_tasks(state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
+    inbox_file::read_named(&state.get()?, inbox_file::TASKS_FILE_NAME)
+}
+
+#[tauri::command]
+async fn write_tasks(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
+    inbox_file::write_named(&state.get()?, inbox_file::TASKS_FILE_NAME, &text)
+}
+
+#[tauri::command]
 fn ready(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
     if measuring() {
         println!("ready");
@@ -111,7 +121,7 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| about::on_menu_event(app, event.id()))
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, set_badge, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, set_badge, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .run(tauri::generate_context!())
         .expect("Plaintask could not start");
 }

@@ -1,4 +1,4 @@
-//! Inbox.md in the task folder: read it whole, replace it whole. What the text means is the page's business (src/inbox.ts).
+//! A task file in the task folder (Inbox.md, Tasks.md): read it whole, replace it whole. What the text means is the page's business (src/inbox.ts).
 
 use std::ffi::CString;
 use std::fs;
@@ -9,11 +9,23 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 pub const FILE_NAME: &str = "Inbox.md";
+/// The tasks that are in no project and no longer in the Inbox.
+pub const TASKS_FILE_NAME: &str = "Tasks.md";
 
-/// The file's text, an empty string when the folder has no Inbox.md yet, or None when the folder itself is gone
-/// (moved, renamed, deleted or unmounted). Both give NotFound; only the first is an empty Inbox.
+/// Inbox.md's text, as `read_named` gives it.
 pub fn read(folder: &Path) -> Result<Option<String>, String> {
-    let path = folder.join(FILE_NAME);
+    read_named(folder, FILE_NAME)
+}
+
+/// Replaces Inbox.md's text, as `write_named` does.
+pub fn write(folder: &Path, text: &str) -> Result<(), String> {
+    write_named(folder, FILE_NAME, text)
+}
+
+/// The file's text, an empty string when the folder has no such file yet, or None when the folder itself is gone
+/// (moved, renamed, deleted or unmounted). Both give NotFound; only the first is an empty list.
+pub fn read_named(folder: &Path, name: &str) -> Result<Option<String>, String> {
+    let path = folder.join(name);
     match fs::read(&path) {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| {
             format!("{} is not UTF-8 text, so Plaintask will not change it.", path.display())
@@ -29,14 +41,14 @@ pub fn read(folder: &Path) -> Result<Option<String>, String> {
 
 /// Replaces the file's text in one step: the new text goes to a temporary file beside it, which then takes its
 /// place. A reader (an editor, a sync client) sees the old file or the new one, never half of either.
-/// A symlinked Inbox.md stays a symlink. An existing file keeps its permissions, and, where the volume allows, its
+/// A symlinked file stays a symlink. An existing file keeps its permissions, and, where the volume allows, its
 /// owner, ACL, extended attributes (Finder tags among them) and creation date. A read-only, locked or hard-linked
 /// file is refused and left as it is.
-pub fn write(folder: &Path, text: &str) -> Result<(), String> {
-    let named = folder.join(FILE_NAME);
+pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<(), String> {
+    let named = folder.join(name);
     let target = fs::canonicalize(&named).unwrap_or(named);
     let dir = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
-    let temp = dir.join(format!(".{FILE_NAME}.{}.tmp", std::process::id()));
+    let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let existing = fs::metadata(&target).ok();
     if let Some(existing) = &existing {
         refuse_unless_replaceable(&target, existing)?;
@@ -137,6 +149,17 @@ mod tests {
         let folder = Folder::new();
         assert_eq!(read(&folder.0).unwrap().as_deref(), Some(""));
         assert!(folder.names().is_empty(), "reading must not create Inbox.md");
+    }
+
+    #[test]
+    fn tasks_md_is_read_and_written_beside_inbox_md_and_neither_changes_the_other() {
+        let folder = Folder::new();
+        assert_eq!(read_named(&folder.0, TASKS_FILE_NAME).unwrap().as_deref(), Some(""), "no Tasks.md yet reads as empty");
+        write(&folder.0, "- [ ] In the Inbox\n").unwrap();
+        write_named(&folder.0, TASKS_FILE_NAME, "- [ ] Planned when:2026-11-30\n").unwrap();
+        assert_eq!(read(&folder.0).unwrap().as_deref(), Some("- [ ] In the Inbox\n"));
+        assert_eq!(read_named(&folder.0, TASKS_FILE_NAME).unwrap().as_deref(), Some("- [ ] Planned when:2026-11-30\n"));
+        assert_eq!(folder.names(), [FILE_NAME, TASKS_FILE_NAME], "no temporary file should be left behind");
     }
 
     #[test]
