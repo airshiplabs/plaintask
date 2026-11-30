@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Today list: tasks planned for today or earlier, or due by today, with a sidebar count ([#13])
+- T on a task plans it for today, or takes the plan away ([#13])
+
+### Changed
+
+- A task's dates and tags show beside its title instead of in it ([#13])
+- Completing a task also writes done:<today> on its line; Undo removes it ([#13])
+
 ### Fixed
 
 - The About window shows the whole Check for Updates button ([#11])
@@ -70,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.1.0]: https://github.com/airshiplabs/plaintask/releases/tag/desktop-v0.1.0-moved
 [#2]: https://github.com/airshiplabs/plaintask/pull/2
 [#11]: https://github.com/airshiplabs/plaintask/pull/11
+[#13]: https://github.com/airshiplabs/plaintask/pull/13
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
