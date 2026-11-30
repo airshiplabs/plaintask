@@ -1,13 +1,14 @@
-// inbox.test.ts - the task file rules (apps/desktop/src/inbox.ts): what counts as a task, and that the app's two
-// edits (tick a task, add a task) change nothing else in a file a person also edits by hand.
+// inbox.test.ts - the task file rules (apps/desktop/src/inbox.ts): what counts as a task, what its fields and tags are,
+// and that the app's edits (complete, reopen, rename, plan, add) change nothing else in a file a person also edits by hand.
 //   node --experimental-strip-types --test "tests/*.test.ts"      (pnpm test:perf runs the speed budget)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { append, parse, rename, serialize, tasks, toggle } from '../apps/desktop/src/inbox.ts';
+import { append, complete, parse, rename, reopen, serialize, setWhen, tasks, titleOf } from '../apps/desktop/src/inbox.ts';
 
 const titles = (text: string) => tasks(parse(text)).map(t => (t.done ? 'x ' : '. ') + t.title);
 /** the positions at which two strings of the same length differ */
-const changed = (a: string, b: string) => { assert.equal(a.length, b.length, 'the two texts differ in length'); return [...a].flatMap((c, i) => (c === b[i] ? [] : [i])); };
+const TODAY = '2026-11-30';
+const first = (text: string) => { const doc = parse(text); return { doc, task: tasks(doc)[0]! }; };
 
 const PROJECT_FILE = [
   '---', 'area: Home', 'tags:', '- [ ] not a task, a YAML list item', '---', '',
@@ -35,12 +36,13 @@ test('a task is a "- [ ]" or "- [x]" line that starts at the left margin and has
   assert.deepEqual(titles('- [ ] Open\n- [x] Done\n- [X] Done too\n'), ['. Open', 'x Done', 'x Done too']);
   assert.deepEqual(titles('-[ ] no space\n- [] no gap\n- [ ]\n- [ ]   \n  - [ ] indented\n* [ ] star\n+ [ ] plus\n1. [ ] numbered\n'), [],
     'none of these lines is a task, so the app shows none of them');
-  assert.deepEqual(titles('- [ ] Order floor tiles due:2026-11-28 #call\n'), ['. Order floor tiles due:2026-11-28 #call'], 'the title is the text as written');
+  assert.deepEqual(titles('- [ ] Order floor tiles due:2026-11-28 #call\n'), ['. Order floor tiles'], 'the title is the words, without fields and tags');
+  assert.deepEqual(titles('- [ ] when:2026-11-30 #call\n- [ ] ^abc123\n'), [], 'a line with no words has no title, so it is not a task');
   assert.deepEqual(titles('﻿- [ ] First line after a byte order mark\n'), ['. First line after a byte order mark']);
 });
 
 test('lines inside the front matter at the top of a file are never tasks', () => {
-  assert.deepEqual(titles(PROJECT_FILE), ['. Order floor tiles due:2026-11-28 #call', 'x Call the tiler', '. Paint the ceiling']);
+  assert.deepEqual(titles(PROJECT_FILE), ['. Order floor tiles', 'x Call the tiler', '. Paint the ceiling']);
   assert.deepEqual(titles('---\n- [ ] Buy milk\n- [ ] Call the tiler\n'), ['. Buy milk', '. Call the tiler'], 'a first line of --- with no closing --- is a rule, not front matter');
   assert.deepEqual(titles('# Inbox\n---\n- [ ] after a rule, not front matter\n'), ['. after a rule, not front matter']);
   assert.deepEqual(titles(BOM_FRONT_MATTER), ['. Shown'], 'a byte order mark before the first --- still opens front matter');
@@ -49,7 +51,7 @@ test('lines inside the front matter at the top of a file are never tasks', () =>
 test('lines inside a fenced code block or an HTML comment are never tasks, and cannot be ticked', () => {
   const inbox = '# Inbox\n\n- [ ] Real task\n\nHow to write a task:\n\n```md\n- [ ] example syntax\n```\n\n<!--\n- [ ] commented out\n-->\n';
   assert.deepEqual(titles(inbox), ['. Real task']);
-  assert.throws(() => toggle(parse(inbox), { title: 'example syntax', occurrence: 0 }), /example syntax/, 'a line in a code block is not a task the app can tick');
+  assert.throws(() => complete(parse(inbox), { title: 'example syntax', occurrence: 0 }, TODAY), /example syntax/, 'a line in a code block is not a task the app can tick');
   assert.deepEqual(titles('~~~\n- [ ] in a tilde fence\n~~~\n- [ ] after it\n'), ['. after it']);
   assert.deepEqual(titles('````\n```\n- [ ] a shorter fence does not close a longer one\n~~~~\n````\n- [ ] after it\n'), ['. after it']);
   assert.deepEqual(titles('  ```js\n- [ ] in a fence indented up to three spaces\n  ```  \n- [ ] after a closing fence with trailing space\n'), ['. after a closing fence with trailing space']);
@@ -80,38 +82,92 @@ test('a code block or comment that never closes hides nothing, so a stray fence 
 
 test('ticking, renaming or adding a task never changes which lines are tasks, so a held id stays on its line', () => {
   // Undo holds a ticked task's id for 5 s, across rereads; a later edit must not move that id to another line.
-  const doc = parse('<!--\n- [x] Buy milk\n- [ ] Rename me\n- [ ] Buy milk\n');
+  const doc = parse('<!--\n- [x] Buy milk done:2026-11-30\n- [ ] Rename me\n- [ ] Buy milk\n');
   const [held, renameMe] = tasks(doc);
   const renamed = rename(doc, renameMe!.id, 'a --> b');
   assert.deepEqual(titles(serialize(renamed)), ['x Buy milk', '. a --> b', '. Buy milk'], 'a task line holding "-->" does not close the comment above it');
-  assert.equal(serialize(toggle(renamed, held!.id)), '<!--\n- [ ] Buy milk\n- [ ] a --> b\n- [ ] Buy milk\n', 'undo should untick the line it ticked');
+  assert.equal(serialize(reopen(renamed, held!.id)), '<!--\n- [ ] Buy milk\n- [ ] a --> b\n- [ ] Buy milk\n', 'undo should untick the line it ticked');
   assert.deepEqual(titles(serialize(append(parse('<!--\n- [ ] One\n'), 'x --> y'))), ['. One', '. x --> y'], 'an added task holding "-->" does not close a comment either');
 });
 
-test('ticking a task changes one character of the file and nothing else', () => {
-  for (const text of [PROJECT_FILE, PROJECT_FILE.replaceAll('\n', '\r\n'), '﻿- [ ] Order floor tiles due:2026-11-28 #call', BOM_FRONT_MATTER]) {
-    const doc = parse(text);
-    const [first] = tasks(doc);
-    assert.ok(first, 'precondition: the fixture has a task');
-    const ticked = serialize(toggle(doc, first.id));
-    const at = changed(text, ticked);
-    assert.equal(at.length, 1, 'ticking should change exactly one character; it changed ' + at.length);
-    assert.equal(text.charAt(at[0]!) + ticked.charAt(at[0]!), ' x', 'the changed character should go from a space to an x');
-    assert.equal(serialize(toggle(parse(ticked), first.id)), text, 'ticking the same task again should restore the file exactly');
-  }
+test('a task line reads as fields, tags, an id and words, and the title is the words', () => {
+  const read = (content: string) => { const { id, done, ...rest } = first('- [ ] ' + content + '\n').task; return rest; };
+  const cases: [string, string, object][] = [
+    ['a date', 'Call when:2026-12-01', { title: 'Call', when: '2026-12-01', tags: [] }],
+    ['a date-time', 'Call when:2026-11-24T18:00', { title: 'Call', when: '2026-11-24T18:00', tags: [] }],
+    ['someday', 'Call when:someday', { title: 'Call', when: 'someday', tags: [] }],
+    ['a due date', 'Pay due:2026-11-28', { title: 'Pay', due: '2026-11-28', tags: [] }],
+    ['fields anywhere in the line', 'when:2026-12-01 Call due:2026-12-02 the tiler', { title: 'Call the tiler', when: '2026-12-01', due: '2026-12-02', tags: [] }],
+    ['a quoted value', 'Call when:"2026-12-01"', { title: 'Call', when: '2026-12-01', tags: [] }],
+    ['done, cancelled and repeat are fields, not words', 'Water repeat:2w done:2026-11-30 cancelled:2026-11-30', { title: 'Water', tags: [] }],
+    ['a key the format does not have is a word', 'See http://example.com ratio:3 at 10:30', { title: 'See http://example.com ratio:3 at 10:30', tags: [] }],
+    ['a value that is not a date is a word', 'Call when:tomorrow due:2026-13-01 due:2026-02-30', { title: 'Call when:tomorrow due:2026-13-01 due:2026-02-30', tags: [] }],
+    ['a time that does not exist is a word', 'Call when:2026-12-01T24:00', { title: 'Call when:2026-12-01T24:00', tags: [] }],
+    ['a due with a time is a word', 'Pay due:2026-11-28T09:00', { title: 'Pay due:2026-11-28T09:00', tags: [] }],
+    ['the second of a repeated key is a word', 'Call when:2026-12-01 when:2026-12-05', { title: 'Call when:2026-12-05', when: '2026-12-01', tags: [] }],
+    ['an unclosed quote is a word', 'Call when:"2026-12-01', { title: 'Call when:"2026-12-01', tags: [] }],
+    ['tags', 'Ring #call #Work/calls #büro_2', { title: 'Ring', tags: ['call', 'Work/calls', 'büro_2'] }],
+    ['a tag needs a letter', 'Issue #1 # #', { title: 'Issue #1 # #', tags: [] }],
+    ['an id is the last token', 'Buy milk ^abc123', { title: 'Buy milk', tags: [] }],
+    ['an id elsewhere is a word', 'Buy ^abc123 milk', { title: 'Buy ^abc123 milk', tags: [] }],
+    ['an id with a capital is a word', 'Buy milk ^ABC', { title: 'Buy milk ^ABC', tags: [] }],
+    ['runs of spaces and tabs join as one space', '  Buy \t oat   milk  ', { title: 'Buy oat milk', tags: [] }],
+  ];
+  for (const [what, content, expected] of cases) assert.deepEqual(read(content), expected, what);
 });
 
-test('unticking a task written with a capital X leaves a space', () => {
-  const doc = parse('- [X] Done\n');
-  assert.equal(serialize(toggle(doc, tasks(doc)[0]!.id)), '- [ ] Done\n');
+test('a task keeps its id when its fields change, because its title does not', () => {
+  const { doc, task } = first('- [ ] Buy milk\n');
+  const planned = setWhen(doc, task.id, TODAY);
+  assert.deepEqual(tasks(planned)[0]!.id, task.id);
+  assert.deepEqual(tasks(complete(planned, task.id, TODAY))[0]!.id, task.id);
+});
+
+test('completing a task writes x and done:<today> after its last token that is not an id, and nothing else', () => {
+  const done = (text: string) => { const { doc, task } = first(text); return serialize(complete(doc, task.id, TODAY)); };
+  assert.equal(done('- [ ] Buy milk\n'), '- [x] Buy milk done:2026-11-30\n');
+  assert.equal(done('- [ ] Buy milk #shop ^abc123\n'), '- [x] Buy milk #shop done:2026-11-30 ^abc123\n', 'the id stays last');
+  assert.equal(done('- [ ] Buy milk  \n'), '- [x] Buy milk done:2026-11-30  \n', 'space at the end of the line stays');
+  assert.equal(done('- [ ] Buy milk done:2026-01-01\n'), '- [x] Buy milk done:2026-11-30\n', 'a done date left on an open task is changed in place');
+  assert.equal(done(PROJECT_FILE), PROJECT_FILE.replace('- [ ] Order floor tiles due:2026-11-28 #call', '- [x] Order floor tiles due:2026-11-28 #call done:2026-11-30'));
+  assert.equal(done(PROJECT_FILE.replaceAll('\n', '\r\n')), PROJECT_FILE.replace('- [ ] Order floor tiles due:2026-11-28 #call', '- [x] Order floor tiles due:2026-11-28 #call done:2026-11-30').replaceAll('\n', '\r\n'));
+  assert.equal(done(BOM_FRONT_MATTER), BOM_FRONT_MATTER.replace('- [ ] Shown', '- [x] Shown done:2026-11-30'));
+  assert.equal(done('﻿- [ ] One'), '﻿- [x] One done:2026-11-30', 'a byte order mark and a missing final newline stay');
+  const { doc, task } = first('- [x] Buy milk done:2026-11-01\n');
+  assert.equal(complete(doc, task.id, TODAY), doc, 'a task that is already done is left as it is');
+});
+
+test('reopening a task writes a space and removes done and cancelled, so completing then reopening restores the file', () => {
+  for (const text of [PROJECT_FILE, PROJECT_FILE.replaceAll('\n', '\r\n'), '﻿- [ ] Order floor tiles due:2026-11-28 #call ^abc123', BOM_FRONT_MATTER, '- [ ] Buy milk  \n']) {
+    const { doc, task } = first(text);
+    assert.equal(serialize(reopen(complete(doc, task.id, TODAY), task.id)), text);
+  }
+  const back = (text: string) => { const { doc, task } = first(text); return serialize(reopen(doc, task.id)); };
+  assert.equal(back('- [X] Done\n'), '- [ ] Done\n', 'a capital X becomes a space');
+  assert.equal(back('- [x] Call cancelled:2026-11-29 #call\n'), '- [ ] Call #call\n');
+  assert.equal(back('- [x] done:2026-11-29 Call\n'), '- [ ] Call\n', 'a field written first goes with the space after it');
+  const { doc, task } = first('- [ ] Buy milk done:2026-11-01\n');
+  assert.equal(reopen(doc, task.id), doc, 'an open task is left as it is, with a done date a person left on it');
+});
+
+test('planning a task writes its when field in place, or after its last token that is not an id, and unplanning removes it', () => {
+  const plan = (text: string, when: string | null) => { const { doc, task } = first(text); return serialize(setWhen(doc, task.id, when)); };
+  assert.equal(plan('- [ ] Buy milk\n', TODAY), '- [ ] Buy milk when:2026-11-30\n');
+  assert.equal(plan('- [ ] Buy milk #shop ^abc123\n', TODAY), '- [ ] Buy milk #shop when:2026-11-30 ^abc123\n');
+  assert.equal(plan('- [ ] Buy when:2026-12-12 milk\n', TODAY), '- [ ] Buy when:2026-11-30 milk\n', 'an existing when is changed where it is');
+  assert.equal(plan('- [ ] Buy when:someday milk\n', TODAY), '- [ ] Buy when:2026-11-30 milk\n');
+  assert.equal(plan('- [ ] Buy milk when:2026-11-30 due:2026-12-01\n', null), '- [ ] Buy milk due:2026-12-01\n');
+  assert.equal(plan('- [ ] Buy milk\n', null), '- [ ] Buy milk\n', 'a task with no when is left as it is');
+  assert.equal(plan(plan('- [ ] Buy milk\r\n', TODAY), null), '- [ ] Buy milk\r\n', 'planning then unplanning restores the file');
+  assert.equal(plan('- [x] Buy milk done:2026-11-29\n', TODAY), '- [x] Buy milk done:2026-11-29 when:2026-11-30\n', 'a done task keeps its tick');
 });
 
 test('two tasks with the same title are told apart by their order in the file', () => {
   const text = '- [ ] Water plants\n- [ ] Call mum\n- [ ] Water plants\n';
   const doc = parse(text);
   const [, , second] = tasks(doc);
-  assert.equal(serialize(toggle(doc, second!.id)), '- [ ] Water plants\n- [ ] Call mum\n- [x] Water plants\n', 'ticking the second of two same-named tasks should tick the second line');
-  const [firstAgain, , secondAgain] = tasks(toggle(doc, second!.id));
+  assert.equal(serialize(complete(doc, second!.id, TODAY)), '- [ ] Water plants\n- [ ] Call mum\n- [x] Water plants done:2026-11-30\n', 'ticking the second of two same-named tasks should tick the second line');
+  const [firstAgain, , secondAgain] = tasks(complete(doc, second!.id, TODAY));
   assert.deepEqual([firstAgain!.id, secondAgain!.id], [tasks(doc)[0]!.id, second!.id], 'a task keeps its id when it is ticked');
 });
 
@@ -119,12 +175,14 @@ test('a task keeps its id when someone adds lines above it in another editor', (
   const before = parse('- [ ] Buy milk\n');
   const id = tasks(before)[0]!.id;
   const after = parse('# Inbox\n\n- [ ] Something new\n- [ ] Buy milk\n');
-  assert.equal(serialize(toggle(after, id)), '# Inbox\n\n- [ ] Something new\n- [x] Buy milk\n');
+  assert.equal(serialize(complete(after, id, TODAY)), '# Inbox\n\n- [ ] Something new\n- [x] Buy milk done:2026-11-30\n');
 });
 
 test('ticking a task that is no longer in the file fails and names the task', () => {
   const id = tasks(parse('- [ ] Buy milk\n'))[0]!.id;
-  assert.throws(() => toggle(parse('- [ ] Something else\n'), id), /Buy milk/);
+  assert.throws(() => complete(parse('- [ ] Something else\n'), id, TODAY), /Buy milk/);
+  assert.throws(() => reopen(parse('- [ ] Something else\n'), id), /Buy milk/);
+  assert.throws(() => setWhen(parse('- [ ] Something else\n'), id, TODAY), /Buy milk/);
 });
 
 test('a new task goes on its own line at the end of the file, in the file\'s own line endings', () => {
@@ -143,17 +201,28 @@ test('a new task\'s title is one line with no space around it, and a blank title
   assert.equal(add('Buy milk\nand eggs\r\n'), '- [ ] Buy milk and eggs\n', 'a pasted line break becomes a space, so one task stays one line');
   assert.throws(() => add(''), /name/);
   assert.throws(() => add('  \n '), /name/);
+  assert.throws(() => add('when:2026-12-01 #call'), /name/, 'fields and tags with no words would not be a task');
+});
+
+test('a task added with a when gets the field, unless its title already holds one', () => {
+  const add = (title: string) => serialize(append(parse(''), title, TODAY));
+  assert.equal(add('Buy milk'), '- [ ] Buy milk when:2026-11-30\n');
+  assert.equal(add('Buy milk ^abc123'), '- [ ] Buy milk when:2026-11-30 ^abc123\n', 'a typed id stays last');
+  assert.equal(add('Buy milk when:2026-12-25'), '- [ ] Buy milk when:2026-12-25\n', 'a when typed into the title is the one kept');
+  assert.equal(titleOf('  Buy milk when:2026-12-25 #shop '), 'Buy milk');
 });
 
 test('the new task is the last task the app lists', () => {
   const doc = append(parse(PROJECT_FILE), 'Buy grout');
-  assert.deepEqual(tasks(doc).at(-1), { id: { title: 'Buy grout', occurrence: 0 }, title: 'Buy grout', done: false });
+  assert.deepEqual(tasks(doc).at(-1), { id: { title: 'Buy grout', occurrence: 0 }, title: 'Buy grout', done: false, tags: [] });
 });
 
-test('renaming a task changes its title and nothing else in the file', () => {
+test('renaming a task changes its words and nothing else in the file', () => {
   const change = (text: string, n: number, title: string) => { const doc = parse(text); return serialize(rename(doc, tasks(doc)[n]!.id, title)); };
-  assert.equal(change(PROJECT_FILE, 0, 'Order wall tiles'), PROJECT_FILE.replace('- [ ] Order floor tiles due:2026-11-28 #call', '- [ ] Order wall tiles'),
-    'the title is everything after the box, so text such as due: and #tags is the person\'s to keep or drop');
+  assert.equal(change(PROJECT_FILE, 0, 'Order wall tiles'), PROJECT_FILE.replace('- [ ] Order floor tiles due:2026-11-28 #call', '- [ ] Order wall tiles due:2026-11-28 #call'),
+    'fields and tags stay on the line');
+  assert.equal(change('- [ ] when:2026-12-01 Call #call the due:2026-12-02 tiler ^abc123\n', 0, 'Ring'), '- [ ] when:2026-12-01 Ring #call due:2026-12-02 ^abc123\n',
+    'the new title goes where the first word was, and the other words go');
   assert.equal(change(PROJECT_FILE, 1, 'Call the plumber'), PROJECT_FILE.replace('- [x] Call the tiler', '- [x] Call the plumber'), 'a done task keeps its tick');
   assert.equal(change('# Inbox\r\n- [ ] One\r\n- [ ] Two\r\n', 1, 'Second'), '# Inbox\r\n- [ ] One\r\n- [ ] Second\r\n', 'Windows line endings stay');
   assert.equal(change('﻿- [ ] One', 0, 'First'), '﻿- [ ] First', 'a byte order mark and a missing final newline stay');
@@ -185,7 +254,7 @@ test('renaming a task that is no longer in the file fails and names the task', (
 test('ticking a task in a 10,000-line file takes under 5 ms from text to text', { skip: !process.env.PLAINTASK_PERF && 'run pnpm test:perf for the speed budget: it runs one test file at a time, so no other test shares the CPU' }, () => {
   const text = Array.from({ length: 10000 }, (_, i) => (i % 10 ? '- [ ] Task number ' + i : '## Section ' + i)).join('\n') + '\n';
   const id = { title: 'Task number 9999', occurrence: 0 };
-  const run = () => { const t = performance.now(); const out = serialize(toggle(parse(text), id)); const ms = performance.now() - t; assert.equal(out.length, text.length); return ms; };
+  const run = () => { const t = performance.now(); const out = serialize(complete(parse(text), id, TODAY)); const ms = performance.now() - t; assert.equal(out.length, text.length + ' done:2026-11-30'.length); return ms; };
   for (let i = 0; i < 20; i++) run();   // let the engine compile the hot path before timing it
   const times = Array.from({ length: 200 }, run).sort((a, b) => a - b);
   const p95 = times[189]!;
