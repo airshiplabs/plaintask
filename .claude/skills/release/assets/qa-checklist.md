@@ -11,7 +11,7 @@ Tier `page` is `control-desktop` from the `verify-desktop` skill, on the baselin
 | 3 | The Dock badge matches the sidebar count | `view-inbox.md` | `inbox-dock-badge` | window |
 | 4 | Add a task by key and by button | `add-task.md` | `add-open-key`, `add-open-button`, `add-save`, `add-keeps-other-lines` | page |
 | 5 | A blank title is refused; Escape adds nothing | `add-task.md` | `add-blank-title`, `add-cancel-escape` | page |
-| 6 | Tick a task by click and by Space; the file changes by one character | `complete-task.md` | `complete-click`, `complete-space`, `complete-one-character` | page |
+| 6 | Tick a task by click and by Space; the line gets `x` and `done:<today>` | `complete-task.md` | `complete-click`, `complete-space`, `complete-mark-and-date` | page |
 | 7 | Undo puts the task back byte for byte | `complete-task.md` | `undo-restore` | page |
 | 8 | Ticking the last task shows `Inbox zero` | `complete-task.md` | `complete-last-task` | page |
 | 9 | Rename by Return; Escape cancels | `rename-task.md` | `rename-open-return`, `rename-save-return`, `rename-cancel-escape` | page |
