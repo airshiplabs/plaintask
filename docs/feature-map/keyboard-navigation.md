@@ -31,7 +31,7 @@ The full key list:
 | `k` or Up arrow | Outside a text field | Moves to the previous row | this file |
 | Space | A row's checkbox | Ticks the task | [Complete a task and Undo](./complete-task.md) |
 | Return | A row's checkbox | Opens the rename field | [Rename a task](./rename-task.md) |
-| `T` or `t` | A row's checkbox | Writes `when:<today>`, or removes the `when` of a task planned for today or earlier | [View Today](./view-today.md) |
+| `T` or `t` | A row's checkbox | In the Inbox, writes `when:<today>` and the task moves to Today. In Today, removes the `when` of a task planned for today or earlier, which moves it to the Inbox unless it is due, or writes `when:<today>` on a task that is only due | [View Today](./view-today.md) |
 | Return | Rename field | Saves the title | [Rename a task](./rename-task.md) |
 | Escape | Rename field | Keeps the old title | [Rename a task](./rename-task.md) |
 - `nav-long-list` moves to a row that is not in the page yet: the list scrolls and the row is drawn before it gets the keyboard.

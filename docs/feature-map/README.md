@@ -4,7 +4,7 @@ This directory lists every user-facing feature of the Plaintask desktop app (`ap
 
 ## The app in one screen
 
-The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)). It shows one of two lists, Inbox or Today, both read from the file `Inbox.md` in a folder the person picks. Inbox shows at launch.
+The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)). It shows one of two lists, Inbox or Today, both read from the file `Inbox.md` in a folder the person picks. A task is in one of them, never in both: Today has the tasks planned for today or earlier or due by today, and the Inbox has the rest. Inbox shows at launch.
 
 | Region | Holds |
 | --- | --- |
@@ -13,8 +13,8 @@ The app has one main window, 880 by 620 points at first launch, with no title ba
 | Header (top of the main area) | The heading `Inbox` or `Today`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list is on screen. |
 | New-task form (under the header) | Closed until opened. A field labelled `Task` with the placeholder `e.g. Call the tiler`, an error line, and the buttons `Cancel` and `Add task`. |
 | List (rest of the main area) | One of three things: the task rows, the list's empty state (`Inbox zero` or `All clear for today`), or a notice with one button (`Choose folder` or `Choose another folder`). Each row has a checkbox named `Complete: <title>`, the title, the task's tags under it, and its dates at the right. A long title wraps onto more lines. |
-| Toasts (bottom) | Messages that stay for 5 s each. They stack, and a stack taller than the window scrolls. A completed task's toast reads `Completed: <title>` and has the button `Undo`. `Added to Today: <title>` and `Removed from Today: <title>` have `Undo` too, and `Added to Inbox: <title>` has `Show`. A message too long for the window is cut short with `…`, and the button stays on screen. |
-| Dock icon | A badge with the same number as the sidebar count of `Inbox`. No badge at zero. |
+| Toasts (bottom) | Messages that stay for 5 s each. They stack, and a stack taller than the window scrolls. A completed task's toast reads `Completed: <title>` and has the button `Undo`. `Moved to Today: <title>`, `Moved to Inbox: <title>`, `Plan removed: <title>` and `Planned for today: <title>` have `Undo` too, and `Added to Inbox: <title>` and `Added to Today: <title>` have `Show`. A message too long for the window is cut short with `…`, and the button stays on screen. |
+| Dock icon | A badge with the sidebar counts of `Inbox` and `Today` added: every open task once. No badge at zero. |
 
 ## User flows
 
@@ -33,8 +33,8 @@ flowchart TD
 
   read -- "the file cannot be read" --> readErr["Notice: 'Could not open Inbox.md'<br>Button: 'Choose another folder'"]
   read -- "the folder is gone" --> gone["Notice: 'Your task folder cannot be found'<br>Button: 'Choose folder'"]
-  read -- "no file, or no open tasks" --> zero["Empty state: 'Inbox zero'"]
-  read -- "one or more open tasks" --> rows["Task rows, sidebar count, Dock badge"]
+  read -- "no file, or no open task outside Today" --> zero["Empty state: 'Inbox zero'"]
+  read -- "one or more open tasks not in Today" --> rows["Task rows, sidebar count, Dock badge"]
 
   zero -- "N or 'New task', type a title, Return" --> rows
   rows -- "N or 'New task', type a title, Return" --> rows
@@ -66,7 +66,7 @@ Every edit (add, complete, Undo, rename) reads `Inbox.md` from disk, changes it 
 4. As a person who works from the keyboard, I move between tasks, tick them and rename them without the mouse. See [Keyboard navigation](./keyboard-navigation.md), [Complete a task and Undo](./complete-task.md) and [Rename a task](./rename-task.md).
 5. As a person who also edits `Inbox.md` in a text editor, or lets a script or an agent write to it, I switch back to the app and it shows the file as it is. Its own edits keep my lines. See [View the Inbox](./view-inbox.md), [Add a task](./add-task.md), [Complete a task and Undo](./complete-task.md) and [Rename a task](./rename-task.md).
 6. As a person who wants the newest version, I click Update when the app offers one, and it installs in place. See [Check for updates](./check-for-updates.md).
-7. As a person who plans the day, I open Today and see the tasks planned for today or earlier and the tasks due by today. I press `T` on a row to put a task there or take it out. See [View Today](./view-today.md).
+7. As a person who plans the day, I open Today and see the tasks planned for today or earlier and the tasks due by today. I press `T` on an Inbox row to move the task to Today, and on a Today row to move it back. See [View Today](./view-today.md).
 
 ## Feature entry contract
 
@@ -164,7 +164,7 @@ Both tiers:
 - In the page tier, name a target with exactly one of `--role <role> --name <name>`, `--selector <css>` or `--text <exact text>`. `click` and `fill` fail when several elements match; add `--nth <n>`. With `--nth <n>`, `wait` passes when `n` or more match, and `wait --gone` passes when fewer than `n` match.
 - Page-tier checks that a thing is present: `control-desktop wait <target>` exits 0. Checks that a thing is absent: `control-desktop wait <target> --gone --timeout 500` exits 0. Without `--timeout`, a failing `wait` takes 10 s.
 - Page-tier check of row order: `control-desktop wait --selector '[data-list] li:nth-child(<n>)[data-row="<occurrence>:<title>"]'`. Check of the row count: `control-desktop wait --selector '[data-list] li:nth-child(<count + 1>)' --gone --timeout 500`. Both hold while every row is in the page, about 28 rows at the top of the window. For a longer list use `[aria-posinset="<n>"]`, `[aria-setsize="<count>"]` and `control-desktop scroll <pixels>`.
-- Page-tier check of the counts: `control-desktop snapshot | grep -x 'sidebar badge: 3'` and `control-desktop snapshot | grep -x 'dock badge: 3'`. A blank sidebar count prints `sidebar badge: none`. The snapshot line `commands since load` counts each command the page called; `write_inbox 0` means the page saved nothing since it loaded.
+- Page-tier check of the counts: `control-desktop snapshot | grep -x 'sidebar badge: 3'` and `control-desktop snapshot | grep -x 'dock badge: 3'`. A blank sidebar count prints `sidebar badge: none`. `sidebar badge` is the Inbox count and `dock badge` is the Inbox count plus the Today count; the two are equal while no task is in Today, as with the baseline file. The snapshot line `commands since load` counts each command the page called; `write_inbox 0` means the page saved nothing since it loaded.
 - Page-tier check of the file: `control-desktop file | cmp - <file with the expected bytes>`, or `cmp - <(printf '...')`. `cmp` prints nothing and exits 0 on a match. `control-desktop file` exits 3 when the folder has no `Inbox.md`.
 - A recipe that needs another file writes it under `.verify/` with `printf` and launches with `--inbox <file>`, or replaces the running file with `control-desktop external --from <file>` and then `control-desktop refocus`.
 - What the page tier stands in for: `panel pick|cancel` is the folder panel's answer, `refocus` is the window regaining focus, `reload` is a relaunch with the folder still chosen, `external` is another editor, `external --move-folder` and `external --return-folder` are a task folder that is moved away and put back, and `fail read|write|folder "<message>"` is a failure with that reason. The skill's section "Simulating what is outside the page" lists them.
