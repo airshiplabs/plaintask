@@ -12,7 +12,7 @@ A person ticks a task by clicking its checkbox or pressing Space on its row. The
 
 - `complete-click` ticks a task on a click of its checkbox: the row is struck through, the checkbox reads checked, the toast shows, the sidebar count and the Dock badge drop at once, and the file changes at once.
 - `complete-space` ticks the focused row on Space.
-- `complete-mark-and-date` changes the mark to `x` and adds ` done:<today>` after the line's last token that is not an id. Line endings, subtasks, headings and every other line stay as they were. A task ticked from [Today](./view-today.md) is saved the same way (`today-complete` there).
+- `complete-mark-and-date` changes the mark to `x` and adds ` done:<today>` after the line's last token that is not an id. Line endings, subtasks, headings and every other line stay as they were. A task ticked from [Today](./view-today.md), [Upcoming](./view-upcoming.md) or [Anytime](./view-anytime.md) is saved the same way, in `Tasks.md` (`today-complete` and `upcoming-complete-rename` there).
 - `complete-row-leaves` removes the row about 1 s after the tick.
 - `complete-last-task` shows `Inbox zero` after the last open task is ticked. The sidebar count is blank and the Dock badge is removed.
 - `complete-focus-next` moves the keyboard to the row below the ticked row once it has folded away, or to the row above when there is none below.

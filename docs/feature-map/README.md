@@ -4,17 +4,17 @@ This directory lists every user-facing feature of the Plaintask desktop app (`ap
 
 ## The app in one screen
 
-The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)). It shows one of two lists, Inbox or Today, both read from the file `Inbox.md` in a folder the person picks. A task is in one of them, never in both: Today has the tasks planned for today or earlier or due by today, and the Inbox has the rest. Inbox shows at launch.
+The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)). It shows one of four lists, read from two files in a folder the person picks. Inbox is the open tasks of `Inbox.md`, line for line. Today, Upcoming and Anytime are the open tasks of `Tasks.md`, the file for tasks that have left the Inbox and are in no project: Today has the tasks planned for today or earlier or due by today, Upcoming the tasks planned for a later day, and Anytime the rest. A task is in one list only. Inbox shows at launch.
 
 | Region | Holds |
 | --- | --- |
 | Top strip | Empty. A real mouse drag on it moves the window. The traffic lights sit at its left, over the sidebar. |
-| Sidebar (left) | A navigation region named `Lists` with two items, `Inbox` and `Today`. A click on one shows its list. Each carries the count of its open tasks. A count is blank at zero. |
-| Header (top of the main area) | The heading `Inbox` or `Today`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list is on screen. |
+| Sidebar (left) | A navigation region named `Lists` with four items: `Inbox`, `Today`, `Upcoming` and `Anytime`. A click on one shows its list. `Inbox` and `Today` carry the count of their open tasks, blank at zero. `Upcoming` and `Anytime` carry no count. |
+| Header (top of the main area) | The heading `Inbox`, `Today`, `Upcoming` or `Anytime`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list is on screen. |
 | New-task form (under the header) | Closed until opened. A field labelled `Task` with the placeholder `e.g. Call the tiler`, an error line, and the buttons `Cancel` and `Add task`. |
-| List (rest of the main area) | One of three things: the task rows, the list's empty state (`Inbox zero` or `All clear for today`), or a notice with one button (`Choose folder` or `Choose another folder`). Each row has a checkbox named `Complete: <title>`, the title, the task's tags under it, and its dates at the right. A long title wraps onto more lines. |
-| Toasts (bottom) | Messages that stay for 5 s each. They stack, and a stack taller than the window scrolls. A completed task's toast reads `Completed: <title>` and has the button `Undo`. `Moved to Today: <title>`, `Moved to Inbox: <title>`, `Plan removed: <title>` and `Planned for today: <title>` have `Undo` too, and `Added to Inbox: <title>` and `Added to Today: <title>` have `Show`. A message too long for the window is cut short with `…`, and the button stays on screen. |
-| Dock icon | A badge with the sidebar counts of `Inbox` and `Today` added: every open task once. No badge at zero. |
+| List (rest of the main area) | One of three things: the task rows, the list's empty state (`Inbox zero`, `All clear for today`, `Nothing coming up` or `Nothing waiting`), or a notice with one button (`Choose folder` or `Choose another folder`). Each row has a checkbox named `Complete: <title>`, the title, the task's tags under it, and its dates at the right. A long title wraps onto more lines. |
+| Toasts (bottom) | Messages that stay for 5 s each. They stack, and a stack taller than the window scrolls. A completed task's toast reads `Completed: <title>` and has the button `Undo`. `Moved to Today: <title>`, `Moved to Anytime: <title>`, `Plan removed: <title>` and `Planned for today: <title>` have `Undo` too, and `Added to Today: <title>`, `Added to Upcoming: <title>` and `Added to Anytime: <title>` have `Show`. A message too long for the window is cut short with `…`, and the button stays on screen. |
+| Dock icon | A badge with the sidebar counts of `Inbox` and `Today` added. Upcoming and Anytime tasks are not counted. No badge at zero. |
 
 ## User flows
 
@@ -31,10 +31,10 @@ flowchart TD
   readErr -- "click the button, pick a folder" --> read
   gone -- "click the button, pick a folder" --> read
 
-  read -- "the file cannot be read" --> readErr["Notice: 'Could not open Inbox.md'<br>Button: 'Choose another folder'"]
+  read -- "a file cannot be read" --> readErr["Notice: 'Could not open Inbox.md' or 'Could not open Tasks.md'<br>Button: 'Choose another folder'"]
   read -- "the folder is gone" --> gone["Notice: 'Your task folder cannot be found'<br>Button: 'Choose folder'"]
-  read -- "no file, or no open task outside Today" --> zero["Empty state: 'Inbox zero'"]
-  read -- "one or more open tasks not in Today" --> rows["Task rows, sidebar count, Dock badge"]
+  read -- "no Inbox.md, or no open task in it" --> zero["Empty state: 'Inbox zero'"]
+  read -- "one or more open tasks in Inbox.md" --> rows["Task rows, sidebar count, Dock badge"]
 
   zero -- "N or 'New task', type a title, Return" --> rows
   rows -- "N or 'New task', type a title, Return" --> rows
@@ -44,11 +44,11 @@ flowchart TD
   done -- "other open tasks remain" --> rows
   done -- "no open task remains" --> zero
 
-  rows -- "click 'Today' in the sidebar" --> today["Today: the open tasks planned for today or earlier, or due by today<br>or the empty state 'All clear for today'"]
-  zero -- "click 'Today' in the sidebar" --> today
+  rows -- "click 'Today', 'Upcoming' or 'Anytime' in the sidebar" --> today["That list: open tasks of Tasks.md<br>or its empty state"]
+  zero -- "click 'Today', 'Upcoming' or 'Anytime' in the sidebar" --> today
   today -- "click 'Inbox' in the sidebar" --> rows
-  rows -- "T on a row" --> rows
-  today -- "T on a row, add, tick, rename" --> today
+  rows -- "T on a row: its lines move from Inbox.md to Tasks.md with when:today" --> rows
+  today -- "T on a row, add, tick, rename: Tasks.md is written" --> today
 
   rows -- "window regains focus" --> read
   zero -- "window regains focus" --> read
@@ -66,7 +66,8 @@ Every edit (add, complete, Undo, rename) reads `Inbox.md` from disk, changes it 
 4. As a person who works from the keyboard, I move between tasks, tick them and rename them without the mouse. See [Keyboard navigation](./keyboard-navigation.md), [Complete a task and Undo](./complete-task.md) and [Rename a task](./rename-task.md).
 5. As a person who also edits `Inbox.md` in a text editor, or lets a script or an agent write to it, I switch back to the app and it shows the file as it is. Its own edits keep my lines. See [View the Inbox](./view-inbox.md), [Add a task](./add-task.md), [Complete a task and Undo](./complete-task.md) and [Rename a task](./rename-task.md).
 6. As a person who wants the newest version, I click Update when the app offers one, and it installs in place. See [Check for updates](./check-for-updates.md).
-7. As a person who plans the day, I open Today and see the tasks planned for today or earlier and the tasks due by today. I press `T` on an Inbox row to move the task to Today, and on a Today row to move it back. See [View Today](./view-today.md).
+7. As a person who plans the day, I open Today and see the tasks planned for today or earlier and the tasks due by today. I press `T` on an Inbox row to move the task out of `Inbox.md` and into Today. See [View Today](./view-today.md).
+8. As a person who plans ahead, I read what is planned for later days in Upcoming and what has no day in Anytime, and press `T` on a task there to do it today. See [View Upcoming](./view-upcoming.md) and [View Anytime](./view-anytime.md).
 
 ## Feature entry contract
 
@@ -123,7 +124,7 @@ Real window:
 
 Both tiers:
 
-- Unless a feature file says otherwise, the task folder holds `Inbox.md` with this text, with `\n` line endings and a final newline. Feature files call it the baseline file. It is 116 bytes.
+- Unless a feature file says otherwise, the task folder holds `Inbox.md` with this text, with `\n` line endings and a final newline. Feature files call it the baseline file. It is 116 bytes. The baseline folder has no `Tasks.md`, so Today, Upcoming and Anytime are empty and the snapshot reads `Tasks.md: absent`.
 
 ```markdown
 # Inbox
@@ -145,9 +146,9 @@ Both tiers:
 
 | Thing | Handle |
 | --- | --- |
-| Sidebar | navigation named `Lists`; items with text `Inbox`, `data-view="inbox"`, and `Today`, `data-view="today"`; the shown one has `aria-current="true"`. An item's accessible name ends with its count: `Inbox 3`, `Today 2`, or `Today` at zero |
-| Sidebar count | `[data-badge="inbox"]`, `[data-badge="today"]`. The snapshot line `sidebar badge` reads the first only |
-| Header | heading `Inbox` or `Today`; the date under `Today` is `[data-head] p`; button with text `New task` and key hint `N` inside `[data-head]` |
+| Sidebar | navigation named `Lists`; items with text `Inbox`, `Today`, `Upcoming` and `Anytime`, `data-view="inbox"`, `"today"`, `"upcoming"` and `"anytime"`; the shown one has `aria-current="true"`. The accessible name of `Inbox` and `Today` ends with the count: `Inbox 3`, `Today 2`, or `Today` at zero. `Upcoming` and `Anytime` are named just that |
+| Sidebar count | `[data-badge="inbox"]`, `[data-badge="today"]`. The snapshot line `sidebar badge` reads the first only. `[data-badge="upcoming"]` and `[data-badge="anytime"]` are always empty |
+| Header | heading `Inbox`, `Today`, `Upcoming` or `Anytime`; the date under `Today` is `[data-head] p`; button with text `New task` and key hint `N` inside `[data-head]` |
 | New-task form | `[data-composer]`; textbox labelled `Task`; buttons `Cancel` and `Add task`; error line `[data-composer] .pt-error` |
 | List | `[data-list]` |
 | Row | `li[data-row="<n>:<title>"]`, where `<n>` is `0` for the first task with that title, `1` for the second |
@@ -164,12 +165,14 @@ Both tiers:
 - In the page tier, name a target with exactly one of `--role <role> --name <name>`, `--selector <css>` or `--text <exact text>`. `click` and `fill` fail when several elements match; add `--nth <n>`. With `--nth <n>`, `wait` passes when `n` or more match, and `wait --gone` passes when fewer than `n` match.
 - Page-tier checks that a thing is present: `control-desktop wait <target>` exits 0. Checks that a thing is absent: `control-desktop wait <target> --gone --timeout 500` exits 0. Without `--timeout`, a failing `wait` takes 10 s.
 - Page-tier check of row order: `control-desktop wait --selector '[data-list] li:nth-child(<n>)[data-row="<occurrence>:<title>"]'`. Check of the row count: `control-desktop wait --selector '[data-list] li:nth-child(<count + 1>)' --gone --timeout 500`. Both hold while every row is in the page, about 28 rows at the top of the window. For a longer list use `[aria-posinset="<n>"]`, `[aria-setsize="<count>"]` and `control-desktop scroll <pixels>`.
-- Page-tier check of the counts: `control-desktop snapshot | grep -x 'sidebar badge: 3'` and `control-desktop snapshot | grep -x 'dock badge: 3'`. A blank sidebar count prints `sidebar badge: none`. `sidebar badge` is the Inbox count and `dock badge` is the Inbox count plus the Today count; the two are equal while no task is in Today, as with the baseline file. The snapshot line `commands since load` counts each command the page called; `write_inbox 0` means the page saved nothing since it loaded.
+- Page-tier check of the counts: `control-desktop snapshot | grep -x 'sidebar badge: 3'` and `control-desktop snapshot | grep -x 'dock badge: 3'`. A blank sidebar count prints `sidebar badge: none`. `sidebar badge` is the Inbox count and `dock badge` is the Inbox count plus the Today count; the two are equal while no task is in Today, as with the baseline file. The snapshot line `commands since load` counts each command the page called; `write_inbox 0` and `write_tasks 0` together mean the page saved nothing since it loaded.
 - Page-tier check of the file: `control-desktop file | cmp - <file with the expected bytes>`, or `cmp - <(printf '...')`. `cmp` prints nothing and exits 0 on a match. `control-desktop file` exits 3 when the folder has no `Inbox.md`.
-- A recipe that needs another file writes it under `.verify/` with `printf` and launches with `--inbox <file>`, or replaces the running file with `control-desktop external --from <file>` and then `control-desktop refocus`.
-- What the page tier stands in for: `panel pick|cancel` is the folder panel's answer, `refocus` is the window regaining focus, `reload` is a relaunch with the folder still chosen, `external` is another editor, `external --move-folder` and `external --return-folder` are a task folder that is moved away and put back, and `fail read|write|folder "<message>"` is a failure with that reason. The skill's section "Simulating what is outside the page" lists them.
+- Page-tier check of `Tasks.md`: `control-desktop file --tasks | cmp - <file>`. It exits 3 when the folder has no `Tasks.md`, which is the case until a task goes into it. The snapshot has the line `Tasks.md: <n> bytes, sha256 …` or `Tasks.md: absent` after its `Inbox.md:` line. `control-desktop launch --tasks <file>` starts a run with that file as `Tasks.md`. A step that touches a task of Today, Upcoming or Anytime, or moves one with `T`, is checked against both files.
+- A task that `T` moves out of the Inbox gets a random id, ` ^` and six characters. Compare the file with the id stripped, `sed -E 's/ \^[a-z0-9]{6}$//'`, and check the id with `grep -E`.
+- A recipe that needs another file writes it under `.verify/` with `printf` and launches with `--inbox <file>` and `--tasks <file>`, or replaces the running `Inbox.md` with `control-desktop external --from <file>` and then `control-desktop refocus`. `external` changes `Inbox.md` only: write `Tasks.md` at the path `control-desktop file --tasks --path` prints.
+- What the page tier stands in for: `panel pick|cancel` is the folder panel's answer, `refocus` is the window regaining focus, `reload` is a relaunch with the folder still chosen, `external` is another editor, `external --move-folder` and `external --return-folder` are a task folder that is moved away and put back, and `fail read|write|folder "<message>"` is a failure with that reason; `fail read` and `fail write` fail both files. The skill's section "Simulating what is outside the page" lists them.
 - A ticked row stays for about 1 s and a toast for about 5 s. Use `wait`, not a fixed sleep.
-- A tick writes `done:<today>` and a task added from Today or planned with `T` gets `when:<today>`, so an expected file that holds one is built with the date: `D="$(date +%F)"`, then `cmp - <(printf "- [x] Buy milk done:$D\n")`. Write recipe files that hold dates from `$(date +%F)`, `$(date -v-1d +%F)` and `$(date -v+1d +%F)` (macOS `date`; GNU `date` takes `-d yesterday` and `-d tomorrow`).
+- A tick writes `done:<today>` and a task added from Today or moved or planned with `T` gets `when:<today>`, so an expected file that holds one is built with the date: `D="$(date +%F)"`, then `cmp - <(printf "- [x] Buy milk done:$D\n")`. Write recipe files that hold dates from `$(date +%F)`, `$(date -v-1d +%F)` and `$(date -v+1d +%F)` (macOS `date`; GNU `date` takes `-d yesterday` and `-d tomorrow`).
 - With two toasts on screen, `click --role button --name "Undo"` matches two buttons and fails. Run `control-desktop reload` between steps, wait 5 s, or add `--nth`.
 - In the real window, keys reach the window while it is in the background: `N`, Return, Escape, `j`, `k`, the arrow keys and Space.
 - In the real window, three things need a real mouse on the frontmost window: the system folder panel, a drag of the window by its top strip, and a double-click. The page tier sends a double-click with `control-desktop click <target> --double`.
@@ -201,7 +204,9 @@ Both tiers:
 
 - [Choose the task folder](./choose-task-folder.md) covers the first-launch request, the folder panel, cancelling, the remembered choice, the two folder notices at launch and the notice for a folder that has gone.
 - [View the Inbox](./view-inbox.md) covers which lines are tasks, what a title is, the tags and dates a row shows, code blocks and HTML comments, long titles, the list, the empty state, the read-error notice and its recovery, the sidebar count, the Dock badge and the reread on window focus.
-- [View Today](./view-today.md) covers which tasks are in Today, its header and empty state, its sidebar count, changing lists, adding from Today, the `T` key, ticking in Today and the change of day.
+- [View Today](./view-today.md) covers which tasks of `Tasks.md` are in Today, its header and empty state, its sidebar count, changing lists, the move of an Inbox task to `Tasks.md` with `T` and its Undo, adding from Today, the `T` key in Today, ticking in Today and the change of day.
+- [View Upcoming](./view-upcoming.md) covers the tasks planned for a later day, their order by day, the empty state, adding from Upcoming, the `T` key, ticking and renaming.
+- [View Anytime](./view-anytime.md) covers the tasks with no day or for some day, the empty state, adding from Anytime and the `T` key.
 - [Add a task](./add-task.md) covers the new-task form, saving, a blank title, fields and tags typed in a title, cancelling, the first task in an empty folder, a failed save and a folder that has gone.
 - [Complete a task and Undo](./complete-task.md) covers ticking by mouse and by Space, the `done` date, the toast, Undo, a double-click on Undo, the last task, repeated ticks, long titles, failed saves and a read-only or hard-linked file.
 - [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields and tags a rename keeps, cancelling, a blank title and failed saves.
@@ -218,10 +223,12 @@ These exist in the repo and have no entry here.
 
 These are listed as "Not built yet" in `apps/desktop/README.md`. The app has no control for any of them, so do not search for one.
 
-- Lists other than Inbox and Today: Upcoming, Anytime, Someday, Completed
+- Lists other than Inbox, Today, Upcoming and Anytime: Someday, Completed. A task with `when:someday` shows in Anytime
+- Day headings in Upcoming: its rows are in order of day with no groups
+- A control that moves a task from `Tasks.md` back to `Inbox.md`. Only `Undo` on the toast of the move does it
 - Projects
 - Areas
-- A control that sets a date other than today, a due date or a tag. The app shows the ones written in the file, and `T` and an add from Today write `when:<today>`
+- A control that sets a date other than today, a due date or a tag. The app shows the ones written in the file, `T` and an add from Today write `when:<today>`, and an add from Upcoming writes `when:<tomorrow>`
 - A list or a filter by tag
 - Repeating tasks: `repeat` is read as a field and left on the line, and a tick writes no next copy
 - Cancelling a task
