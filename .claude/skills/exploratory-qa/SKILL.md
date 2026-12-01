@@ -20,7 +20,7 @@ Keep every temporary file (task folders, evidence, built probes) outside the rep
 ## 1. Read before you test
 
 1. Read `apps/desktop/README.md`: "What it does", "File rules" and "Not built yet" define expected behaviour.
-2. Read `apps/desktop/src/app.ts`, `apps/desktop/src/inbox.ts` and `apps/desktop/src-tauri/src/inbox_file.rs`. Write down every place where two things can happen at once, where an error is caught, and where the file's text is matched by a pattern. Those are the scenarios to try in step 4.
+2. Read `apps/desktop/src/app.ts`, `packages/core/src/inbox.ts` and `apps/desktop/src-tauri/src/inbox_file.rs`. Write down every place where two things can happen at once, where an error is caught, and where the file's text is matched by a pattern. Those are the scenarios to try in step 4.
 3. List the open issues, so you file no duplicate: `gh issue list --state open --limit 100`.
 
 ## 2. Pick where each check runs

@@ -1,6 +1,9 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
-import { dueLabel, dueSoon, inToday, localDate, nextDay, plannedByToday, plannedLater, shortDate, untilMidnight, whenLabel } from './dates.ts';
-import { append, cleanTitle, complete as completeTask, NO_TITLE, parse, put, rename, reopen, serialize, setRef, setWhen, take, tasks, titleOf, type Doc, type Place, type Task, type TaskId } from './inbox.ts';
+import {
+  append, cleanTitle, complete as completeTask, dueLabel, dueSoon, inToday, localDate, nextDay, NO_TITLE, parse, plannedByToday, plannedLater,
+  put, rename, reopen, serialize, setRef, setWhen, shortDate, take, tasks, titleOf, untilMidnight, whenLabel,
+  type Doc, type Place, type Task, type TaskId,
+} from '@plaintask/core';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
 import { matchShortcuts, type Shortcut, type ShortcutGroup } from './shortcuts.ts';

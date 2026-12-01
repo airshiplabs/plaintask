@@ -13,6 +13,7 @@
     "measure": "node scripts/measure-launch.mjs"
   },
   "devDependencies": {
+    "@plaintask/core": "workspace:*",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^26.6.6",

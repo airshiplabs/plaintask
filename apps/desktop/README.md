@@ -44,8 +44,7 @@ Run from the repo root.
 
 | Path | Holds |
 | --- | --- |
-| `src/inbox.ts` | The task file rules as pure functions: parse, list tasks with their fields and tags, complete, reopen, rename, set `when`, give an id, take a task out of a file, put it into one, append, serialize |
-| `src/dates.ts` | Which tasks are for today, and how `when` and `due` read on a row. Pure: today is an argument |
+| `../../packages/core` | The task rules the app shares with the CLI: what a task file means, which list a task is in, and how each change is saved. Pure: no window, no file system |
 | `src/app.ts` | The window: draws the shown list, the sidebar and its counts, the new-task form, ticking, Undo, renaming, planning for today, keys. Reaches the outside only through its `Backend` |
 | `src/session.ts` | The window's session as a state machine: what the list area shows, the form, a rename. `specs/DesktopSession.tla` models it |
 | `src/rows.ts` | The list's rows, drawn only in and one view's height around the scroll view, so a 10,000-task Inbox draws ~50 rows |

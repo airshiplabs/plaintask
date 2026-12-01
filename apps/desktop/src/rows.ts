@@ -5,7 +5,7 @@
 // It keeps every task in file order, with the rows that are folding away after a tick. The space of the rows it does not
 // draw is the list's padding above and below the window, from each row's measured height, or the first row's height for a
 // row not drawn yet. app.ts names rows by their place among the staying rows; a row it asks for is drawn first.
-import type { Task } from './inbox.ts';
+import type { Task } from '@plaintask/core';
 
 /** How long a ticked row stays drawn: the design system's complete() holds it for 620 ms, then folds it over 380 ms. A ticked
     row carries data-leaving for that second. It is no longer one of the list's tasks: places skip it and it cannot be ticked again.

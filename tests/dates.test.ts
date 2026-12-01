@@ -1,8 +1,8 @@
-// dates.test.ts - which tasks are for today and how dates read on a row (apps/desktop/src/dates.ts).
+// dates.test.ts - which tasks are for today and how dates read on a row (packages/core/src/dates.ts).
 //   node --experimental-strip-types --test "tests/*.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dueLabel, dueSoon, inToday, localDate, plannedByToday, shortDate, untilMidnight, whenLabel } from '../apps/desktop/src/dates.ts';
+import { dueLabel, dueSoon, inToday, localDate, plannedByToday, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
 
 const TODAY = '2026-11-30';   // a Monday
 

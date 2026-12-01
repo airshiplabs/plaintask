@@ -1,0 +1,14 @@
+{
+  "name": "@plaintask/core",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Plaintask's task rules: what the files of a task folder mean and how each change is saved. No UI, no file system.",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

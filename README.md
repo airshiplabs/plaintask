@@ -27,7 +27,7 @@ Needs Node 22, pnpm 10, Rust (for the desktop app's native layer), Java 11+ (for
 ```bash
 pnpm install
 pnpm test
-pnpm --filter @plaintask/desktop typecheck
+pnpm -r typecheck
 pnpm --filter @plaintask/desktop check:rust
 pnpm check:specs
 ```

@@ -23,7 +23,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Format only: a pull request never has to edit a changelog (Keep a Changelog 2.0.0).
       - run: node .claude/skills/keep-a-changelog/validate.mjs
-      - run: pnpm --filter @plaintask/desktop typecheck
+      - run: pnpm -r typecheck
       # TLC, for the TLA+ specs in specs/: the model checks here, and the tests that compare the code with them.
       - uses: actions/setup-java@v6
         with:
