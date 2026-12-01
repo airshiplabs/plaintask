@@ -7,4 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The plaintask command: add, list, complete, reopen, rename and plan tasks from a terminal ([#41])
+
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/cli
+[#41]: https://github.com/airshiplabs/plaintask/pull/41
