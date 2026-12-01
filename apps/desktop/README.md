@@ -62,7 +62,7 @@ Run from the repo root.
 | `src-tauri/src/inbox_file.rs` | Reads `Inbox.md` and `Tasks.md`; replaces either through a temporary file and a rename that keeps its metadata |
 | `scripts/measure-launch.mjs` | Launch timing |
 
-Tests: `tests/inbox.test.ts` (file rules), `tests/dates.test.ts` (Today's rule and date wording), `tests/desktop-app.test.mjs` (the built page in headless Chrome, with the Rust commands replaced by a folder held in memory), `tests/spec-desktop-session.test.mjs` (`session.ts` against its TLA+ spec, see `specs/README.md`; needs Java), and the `#[cfg(test)]` modules in `src-tauri/src/`.
+Tests: `tests/inbox.test.ts` (file rules), `tests/dates.test.ts` (Today's rule and date wording), `tests/desktop-app.test.mjs` (the built page in headless Chrome, with the Rust commands replaced by a folder held in memory), `tests/spec-desktop-session.test.mjs` (`session.ts` against its TLA+ spec, see `specs/README.md`; needs Java, and skips outside CI without it), and the `#[cfg(test)]` modules in `src-tauri/src/`.
 
 ## File rules
 

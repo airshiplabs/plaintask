@@ -14,7 +14,7 @@
 * `docs/file-format.md` decides which list a task shows in and which file holds it. A change to either is a product decision: ask the user, with each reading of the change, before you write code or edit the spec
 * In a new worktree, and after a rebase or checkout, run `pnpm install --frozen-lockfile` before you typecheck or test: a workspace package that main added does not resolve until you do, and `npx tsc` without it downloads an unrelated `tsc` package
 * `pnpm test` runs for several minutes: give it a 10-minute timeout or run it in the background
-* `pnpm test` runs the TLA+ spec tests, which need Java 11+ on PATH. On macOS `/usr/bin/java` is a stub with no Java behind it: a "TLC: … fails" with "Unable to locate a Java Runtime" in its output means Java is missing, not that the spec failed
+* The TLA+ spec tests in `pnpm test` need Java 11+ on PATH. With no Java they skip with a reason on your machine and fail in CI. `pnpm check:specs` does not skip: on macOS `/usr/bin/java` is a stub with no Java behind it, so a "TLC: … fails" with "Unable to locate a Java Runtime" in its output means Java is missing, not that the spec failed
 * Run the whole `pnpm test`, not a subset, before every push to a PR branch, follow-up pushes included
 * A dialog about one task heads with that task's title. What the dialog sets is a label under the heading, not the heading
 * Ask each question in the UI once: one control per choice. Do not put preset buttons beside a custom form for the same value; use one menu, with the chosen option's settings under it
