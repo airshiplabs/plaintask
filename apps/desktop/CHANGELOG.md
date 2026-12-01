@@ -7,17 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
 ### Added
 
 - Today list: tasks planned for today or earlier, or due by today, with a sidebar count ([#13])
 - T moves a task from the Inbox to Today; in Today, T removes its plan ([#13])
 - Upcoming and Anytime lists ([#14])
+- T in Upcoming or Anytime plans a task for today; Undo reverses any T move ([#14])
+- A task added in Today, Upcoming or Anytime is planned for today, tomorrow or no day ([#14])
 
 ### Changed
 
 - A task's dates and tags show beside its title instead of in it ([#13])
 - Completing a task also writes done:<today> on its line; Undo removes it ([#13])
 - A task planned from the Inbox moves to Tasks.md, so Inbox.md holds only what the Inbox shows ([#14])
+- The Dock icon counts the tasks in the Inbox and Today together ([#13])
 
 ### Fixed
 
@@ -75,7 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Light and dark themes that follow the macOS appearance ([a7f6353])
 - The About window shows the build's git commit as its build number ([6c9119d])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.3.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.4.0...HEAD
+[0.4.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.3.0...desktop-v0.4.0
 [0.3.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.2.1-moved...desktop-v0.3.0
 [0.2.1]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.2.0-moved...desktop-v0.2.1-moved
 [0.2.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.1.0-moved...desktop-v0.2.0-moved
