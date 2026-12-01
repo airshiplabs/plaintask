@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The plaintask command: add, list, complete, reopen, rename, plan and repeat tasks from a terminal ([#41])
+- `plaintask delete`, `plaintask restore` and `plaintask list trash` ([#56])
 
 ### Changed
 
@@ -18,3 +19,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/cli
 [#41]: https://github.com/airshiplabs/plaintask/pull/41
 [#55]: https://github.com/airshiplabs/plaintask/pull/55
+[#56]: https://github.com/airshiplabs/plaintask/pull/56
