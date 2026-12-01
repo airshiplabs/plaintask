@@ -16,13 +16,15 @@ Open source under the MIT License. Plaintask Sync and the agent log are not star
 - Clicking a checkbox, or Space on a focused row, completes the task: the line's mark becomes `x` and it gets `done:<today>`, the row folds away, and a toast offers Undo for 5 s. Undo writes the space back and removes `done`.
 - `T` on a focused Inbox row moves the task to Today: its line, and the indented lines that belong to it, go to the end of `Tasks.md` with `when:<today>` and an id (`^k3x9ab`) if it had none. Undo moves them back to where they were in `Inbox.md`. `T` on a Today task planned for today or earlier removes the `when`, which moves it to Anytime unless it is also due. `T` in Upcoming or Anytime writes `when:<today>`. A toast says where the task went and offers Undo for 5 s.
 - Return on a focused row, or a double-click on a title, opens the title in a field in its place. Return or leaving the field saves; Escape keeps the old title. The field holds the title's words, then the task's tags, such as `Order floor tiles #call`. A save changes the line's words and tags to match the text, so a tag deleted from the field is removed from the line; fields and an id stay on the line.
+- Delete or Backspace on a focused row, or the row's "Move to Trash" button (shown on hover or focus), deletes the task: its line, and the indented lines that belong to it, go to the end of `Trash.md` with `from:<its file>`, `deleted:<today>` and an id if it had none. The row folds away and a toast offers Undo for 5 s; Undo moves the lines back to where they were. Deleting a repeating task writes no next copy.
+- Trash shows every task of `Trash.md`, the day deleted last first, under one heading per day ("Yesterday Mon 30 Nov"). A row has no checkbox; "Restore" moves its lines to the end of the file its `from` names, or of `Inbox.md` when that is neither `Inbox.md` nor `Tasks.md`, without `from` and `deleted`. Trash has no count, no "New task", and its tasks cannot be renamed, planned or made to repeat. A folder with no `Trash.md` shows "Trash is empty" and is not written to.
 - `j`/`k` or the arrow keys move between rows.
-- ⌘1, ⌘2, ⌘3 and ⌘4 show the Inbox, Today, Upcoming and Anytime, from anywhere in the window. Holding ⌘ shows each list's number in the sidebar.
+- ⌘1 to ⌘5 show the Inbox, Today, Upcoming, Anytime and Trash, from anywhere in the window. Holding ⌘ shows each list's number in the sidebar.
 - `?` lists the keyboard shortcuts, with a search field that narrows the list as you type; Escape closes it.
 - Rereads the file when the window regains focus. Draws the lists again when the local date changes: at midnight, and when the window regains focus.
 - Checks for a new version at launch and every 24 hours. A newer one shows the toast "Plaintask <V> is available" with Update, which stays until it is clicked or closed. Update opens Sparkle's update window, which installs the version in place and restarts the app; the restart waits while the new-task form is open. App menu → "About Plaintask" shows the version and Check for Updates; "Check for Updates…" checks at once.
 
-Not built yet: Someday, projects, areas, day headings in Upcoming, a control for a date other than today, a control that moves a task back to the Inbox, filtering by tag, repeating tasks (a `repeat` field is read and kept, but completing the task does not write its next copy), Trash, reordering, a view of completed tasks, a live file watcher, sync.
+Not built yet: Someday, projects, areas, day headings in Upcoming, a control for a date other than today, a control that moves a task back to the Inbox, filtering by tag, repeating tasks (a `repeat` field is read and kept, but completing the task does not write its next copy), emptying the Trash, deleting a completed task, reordering, a view of completed tasks, a live file watcher, sync.
 
 ## Commands
 
@@ -59,7 +61,7 @@ Run from the repo root.
 | `src-tauri/Info.plist` | Sparkle's feed URL, the updates' public EdDSA key, and its switches: install through Installer.xpc, no checks or installs of its own |
 | `scripts/sparkle.mjs` | Downloads Sparkle 2.9.6 (pinned SHA-256) into `src-tauri/Sparkle.framework` and `src-tauri/sparkle-bin/`, both git-ignored. The build, `tauri dev` and `check:rust` run it |
 | `scripts/build-app.mjs` | `tauri build`, then Sparkle's XPC services, Autoupdate and Updater.app signed again without the app's entitlements, then the framework and the app |
-| `src-tauri/src/inbox_file.rs` | Reads `Inbox.md` and `Tasks.md`; replaces either through a temporary file and a rename that keeps its metadata |
+| `src-tauri/src/inbox_file.rs` | Reads `Inbox.md`, `Tasks.md` and `Trash.md`; replaces any of them through a temporary file and a rename that keeps its metadata |
 | `scripts/measure-launch.mjs` | Launch timing |
 
 Tests: `tests/inbox.test.ts` (file rules), `tests/dates.test.ts` (Today's rule and date wording), `tests/desktop-app.test.mjs` (the built page in headless Chrome, with the Rust commands replaced by a folder held in memory), `tests/spec-desktop-session.test.mjs` (`session.ts` against its TLA+ spec, see `specs/README.md`; needs Java, and skips outside CI without it), and the `#[cfg(test)]` modules in `src-tauri/src/`.

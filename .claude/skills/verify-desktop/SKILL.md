@@ -51,6 +51,7 @@ The seed `Inbox.md` is these 68 bytes. It shows two rows; the third task is tick
 | --- | --- |
 | `--inbox <file>` | Use this file's bytes as `Inbox.md` in place of the seed |
 | `--tasks <file>` | Use this file's bytes as `Tasks.md`. Without it the task folder has no `Tasks.md` |
+| `--trash <file>` | Use this file's bytes as `Trash.md`. Without it the task folder has no `Trash.md` |
 | `--no-inbox` | The task folder has no `Inbox.md` |
 | `--no-folder` | No folder is chosen yet: the page asks for one. The task folder still exists on disk, and the folder panel returns it |
 | `--panel pick\|cancel` | What the folder panel answers. Default `pick` |
@@ -108,7 +109,9 @@ Roles and names in this app:
 | A notice's bold line | `--text "Your task folder cannot be found"`, `--text "Could not open Inbox.md"` |
 | A toast's message | `--text "Completed: <title>"` |
 | The empty state | `--text "Inbox zero"` |
-| A sidebar item | `--role button --name "Inbox <count>"`, `"Today <count>"`, `"Upcoming"`, `"Anytime"`; the count is left out at zero |
+| A sidebar item | `--role button --name "Inbox <count>"`, `"Today <count>"`, `"Upcoming"`, `"Anytime"`, `"Trash"`; the count is left out at zero, and Trash has none |
+| A row's Move to Trash button | `--role button --name "Move to Trash: <title>"` |
+| Restore on a Trash row | `--role button --name "Restore: <title>"` |
 | The sidebar counts | `--selector '[data-badge="inbox"]'`, `--selector '[data-badge="today"]'`. The snapshot line `sidebar badge` is the Inbox count |
 
 Other handles the page keeps stable: `[data-list]`, `[data-head]`, `[data-composer]`, `[data-choose]`, `[data-toasts]`, `li[data-row]`.
@@ -194,10 +197,11 @@ build: 1ac2cee8fcf2
 folder: chosen /path/to/repo/.verify/proof/scratch/Tasks
 Inbox.md: 68 bytes, sha256 78e04e20c3ad
 Tasks.md: absent
+Trash.md: absent
 sidebar badge: 2
 dock badge: 2
 focus: the document, no element
-commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, read_tasks 1, write_tasks 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 2, check_for_updates 0, restart_for_update 0
+commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, read_tasks 1, write_tasks 0, read_trash 1, write_trash 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 2, check_for_updates 0, restart_for_update 0
 failing: nothing
 console errors: 0
 --- accessibility tree ---
@@ -226,7 +230,7 @@ RootWebArea "Plaintask" [focused]
 
 - `folder` ends with ` (gone)` while the chosen folder is moved away.
 - `dock badge` is the last count the page sent with `set_badge`. `never set` means the page has not called it; `0` means the page removed the badge.
-- `commands since load` counts each command the page called since the page last loaded. `write_inbox 0` and `write_tasks 0` show that nothing was saved, but a refused save still counts, so compare the bytes from `file` too; `read_inbox 0` shows that no file was read.
+- `commands since load` counts each command the page called since the page last loaded. `write_inbox 0`, `write_tasks 0` and `write_trash 0` show that nothing was saved, but a refused save still counts, so compare the bytes from `file` too; `read_inbox 0` shows that no file was read.
 - Marks in brackets: `focused`, `checked=true|false`, `value="..."`, `disabled`, `invalid`.
 
 ### Proof standards
@@ -276,7 +280,7 @@ Every command takes `--run <id>`. Exit codes: 0 done; 1 refused or not found (th
 | `wait <target> [--gone] [--timeout <ms>]` | Waits until the target matches, or with `--gone` until it does not. Default 10000 ms. Exits 1 on the timeout | `found after 3 ms: text "Inbox zero"` |
 | `snapshot [--save <name>]` | Reads the state lines and the accessibility tree | The snapshot; with `--save`, also `saved: <path>` |
 | `screenshot <name>` | Writes a PNG of the 880 x 620 window | `saved: <path>` |
-| `file [--tasks] [--save <name>] [--path]` | Reads `Inbox.md` from disk, or `Tasks.md` with `--tasks` | The file's bytes, unchanged. With `--save`: `saved: <path> (<n> bytes, sha256 <12 hex>)`. With `--path`: the path |
+| `file [--tasks \| --trash] [--save <name>] [--path]` | Reads `Inbox.md` from disk, `Tasks.md` with `--tasks`, or `Trash.md` with `--trash` | The file's bytes, unchanged. With `--save`: `saved: <path> (<n> bytes, sha256 <12 hex>)`. With `--path`: the path |
 | `panel pick\|cancel` | Sets what the folder panel answers from now on | `the folder panel will return <folder>` or `the folder panel will be cancelled` |
 | `fail read\|write\|folder <message>` | That command rejects with the message until turned off | `read now fails with: <message>` |
 | `fail read\|write\|folder --off` | Ends the failure | `read works again` |
@@ -308,6 +312,7 @@ The helper reads and writes only inside `.verify/` and rebuilds `apps/desktop/di
 | `choose_folder` | The folder's path after `panel pick`, `null` after `panel cancel` |
 | `read_inbox` | The file's text. `''` when the folder has no `Inbox.md`. `null` when the folder itself is gone. Rejects with `<path> is not UTF-8 text, so Plaintask will not change it.` for bytes that are not UTF-8, with `No task folder is chosen yet.` before a pick, and with the `fail read` message |
 | `read_tasks`, `write_tasks` | As `read_inbox` and `write_inbox`, on `Tasks.md` |
+| `read_trash`, `write_trash` | As `read_inbox` and `write_inbox`, on `Trash.md` |
 | `write_inbox` | `null` after the save. Rejects, and leaves the file as it is, with `<path> is read-only or locked, so Plaintask will not change it.`, with `<path> has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.`, with `Could not save <path>: <reason>` (a folder that is gone among them), and with the `fail write` message |
 | `set_badge` | `null`. The count is kept for the `dock badge` line |
 | `ready`, `first_frame` | `null` |

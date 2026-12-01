@@ -12,7 +12,7 @@ import type { FileId, Storage } from '../packages/core/src/folder.ts';
 interface Made { readonly storage: Storage; remove(): Promise<void> }
 
 async function inMemory(): Promise<Made> {
-  let files: Record<FileId, string> | null = { inbox: '', tasks: '' };
+  let files: Record<FileId, string> | null = { inbox: '', tasks: '', trash: '' };
   return {
     storage: {
       async read(file) { return files ? files[file] : null; },

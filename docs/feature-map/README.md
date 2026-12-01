@@ -4,17 +4,17 @@ This directory lists every user-facing feature of the Plaintask desktop app (`ap
 
 ## The app in one screen
 
-The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)). It shows one of four lists, read from two files in a folder the person picks. Inbox is the open tasks of `Inbox.md`, line for line. Today, Upcoming and Anytime are the open tasks of `Tasks.md`, the file for tasks that have left the Inbox and are in no project: Today has the tasks planned for today or earlier or due by today, Upcoming the tasks planned for a later day, and Anytime the rest. A task is in one list only. Inbox shows at launch.
+The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)). It shows one of five lists, read from three files in a folder the person picks. Trash is every task of `Trash.md`, the file a deleted task's lines move to. Inbox is the open tasks of `Inbox.md`, line for line. Today, Upcoming and Anytime are the open tasks of `Tasks.md`, the file for tasks that have left the Inbox and are in no project: Today has the tasks planned for today or earlier or due by today, Upcoming the tasks planned for a later day, and Anytime the rest. A task is in one list only. Inbox shows at launch.
 
 | Region | Holds |
 | --- | --- |
 | Top strip | Empty. A real mouse drag on it moves the window. The traffic lights sit at its left, over the sidebar. |
-| Sidebar (left) | A navigation region named `Lists` with four items: `Inbox`, `Today`, `Upcoming` and `Anytime`. A click on one shows its list. `Inbox` and `Today` carry the count of their open tasks, blank at zero. `Upcoming` and `Anytime` carry no count. |
-| Header (top of the main area) | The heading `Inbox`, `Today`, `Upcoming` or `Anytime`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list is on screen. |
+| Sidebar (left) | A navigation region named `Lists` with five items: `Inbox`, `Today`, `Upcoming`, `Anytime` and `Trash`. A click on one shows its list. `Inbox` and `Today` carry the count of their open tasks, blank at zero. `Upcoming`, `Anytime` and `Trash` carry no count. |
+| Header (top of the main area) | The heading `Inbox`, `Today`, `Upcoming`, `Anytime` or `Trash`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list other than Trash is on screen. |
 | New-task form (under the header) | Closed until opened. A field labelled `Task` with the placeholder `e.g. Call the tiler`, an error line, and the buttons `Cancel` and `Add task`. |
-| List (rest of the main area) | One of three things: the task rows, the list's empty state (`Inbox zero`, `All clear for today`, `Nothing coming up` or `Nothing waiting`), or a notice with one button (`Choose folder` or `Choose another folder`). Each row has a checkbox named `Complete: <title>`, the title, the task's tags under it, and its dates at the right. A long title wraps onto more lines. |
+| List (rest of the main area) | One of three things: the task rows, the list's empty state (`Inbox zero`, `All clear for today`, `Nothing coming up`, `Nothing waiting` or `Trash is empty`), or a notice with one button (`Choose folder` or `Choose another folder`). Each row has a checkbox named `Complete: <title>`, the title, the task's tags under it, its dates at the right, and a button named `Move to Trash: <title>` that shows on hover or focus. A Trash row has no checkbox and no dates: it has the button `Restore: <title>`, and the first row of each day deleted has that day as a heading over it. A long title wraps onto more lines. |
 | Keyboard shortcuts dialog (over the window) | Closed until `?` is pressed. It takes most of the window. A search field labelled `Search shortcuts` and the app's shortcuts in two columns under four group titles. |
-| Toasts (bottom) | Messages that stay for 5 s each. They stack, and a stack taller than the window scrolls. A completed task's toast reads `Completed: <title>` and has the button `Undo`. `Moved to Today: <title>`, `Moved to Anytime: <title>`, `Plan removed: <title>`, `Planned for today: <title>`, `Repeats <rule>: <title>` and `Stopped repeating: <title>` have `Undo` too, and `Added to Today: <title>`, `Added to Upcoming: <title>` and `Added to Anytime: <title>` have `Show`. A message too long for the window is cut short with `…`, and the button stays on screen. |
+| Toasts (bottom) | Messages that stay for 5 s each. They stack, and a stack taller than the window scrolls. A completed task's toast reads `Completed: <title>` and has the button `Undo`. `Moved to Trash: <title>`, `Moved to Today: <title>`, `Moved to Anytime: <title>`, `Plan removed: <title>`, `Planned for today: <title>`, `Repeats <rule>: <title>` and `Stopped repeating: <title>` have `Undo` too, and `Added to Today: <title>`, `Added to Upcoming: <title>` and `Added to Anytime: <title>` have `Show`. A message too long for the window is cut short with `…`, and the button stays on screen. |
 | Dock icon | A badge with the sidebar counts of `Inbox` and `Today` added. Upcoming and Anytime tasks are not counted. No badge at zero. |
 
 ## User flows
@@ -149,14 +149,16 @@ Both tiers:
 
 | Thing | Handle |
 | --- | --- |
-| Sidebar | navigation named `Lists`; items with text `Inbox`, `Today`, `Upcoming` and `Anytime`, `data-view="inbox"`, `"today"`, `"upcoming"` and `"anytime"`; the shown one has `aria-current="true"`. The accessible name of `Inbox` and `Today` ends with the count: `Inbox 3`, `Today 2`, or `Today` at zero. `Upcoming` and `Anytime` are named just that |
+| Sidebar | navigation named `Lists`; items with text `Inbox`, `Today`, `Upcoming`, `Anytime` and `Trash`, `data-view="inbox"`, `"today"`, `"upcoming"`, `"anytime"` and `"trash"`; the shown one has `aria-current="true"`. The accessible name of `Inbox` and `Today` ends with the count: `Inbox 3`, `Today 2`, or `Today` at zero. `Upcoming`, `Anytime` and `Trash` are named just that |
 | Sidebar count | `[data-badge="inbox"]`, `[data-badge="today"]`. The snapshot line `sidebar badge` reads the first only. `[data-badge="upcoming"]` and `[data-badge="anytime"]` are always empty |
-| Header | heading `Inbox`, `Today`, `Upcoming` or `Anytime`; the date under `Today` is `[data-head] p`; button with text `New task` and key hint `N` inside `[data-head]` |
+| Header | heading `Inbox`, `Today`, `Upcoming`, `Anytime` or `Trash`; the date under `Today` is `[data-head] p`; button with text `New task` and key hint `N` inside `[data-head]` |
 | Keyboard shortcuts dialog | dialog named `Keyboard shortcuts`, `[data-keys]`, `dialog[open]` while it shows; textbox labelled `Search shortcuts`; one `listitem` per shortcut under a level 3 heading per group; role `status` when none match |
 | New-task form | `[data-composer]`; textbox labelled `Task`; buttons `Cancel` and `Add task`; error line `[data-composer] .pt-error` |
 | List | `[data-list]` |
 | Row | `li[data-row="<n>:<title>"]`, where `<n>` is `0` for the first task with that title, `1` for the second |
 | Row checkbox | role `checkbox`, name `Complete: <title>`, state `aria-checked` |
+| Row Move to Trash button | role `button`, name `Move to Trash: <title>`, `.pt-trash-btn` inside the row |
+| Trash row | `li[data-row]` with `.pt-task.is-trashed`; button named `Restore: <title>`, `.pt-restore`; the day heading is `.pt-group-h` inside the first row of that day |
 | Row title | `.pt-task__title` inside the row |
 | Row tags | `.pt-task__meta .pt-tag` inside the row, with the `#` |
 | Row dates | `.pt-task__side` inside the row; a due date at two days or less, or past, has the class `pt-due-soon` |
@@ -171,6 +173,7 @@ Both tiers:
 - Page-tier check of row order: `control-desktop wait --selector '[data-list] li:nth-child(<n>)[data-row="<occurrence>:<title>"]'`. Check of the row count: `control-desktop wait --selector '[data-list] li:nth-child(<count + 1>)' --gone --timeout 500`. Both hold while every row is in the page, about 28 rows at the top of the window. For a longer list use `[aria-posinset="<n>"]`, `[aria-setsize="<count>"]` and `control-desktop scroll <pixels>`.
 - Page-tier check of the counts: `control-desktop snapshot | grep -x 'sidebar badge: 3'` and `control-desktop snapshot | grep -x 'dock badge: 3'`. A blank sidebar count prints `sidebar badge: none`. `sidebar badge` is the Inbox count and `dock badge` is the Inbox count plus the Today count; the two are equal while no task is in Today, as with the baseline file. The snapshot line `commands since load` counts each command the page called; `write_inbox 0` and `write_tasks 0` together mean the page saved nothing since it loaded.
 - Page-tier check of the file: `control-desktop file | cmp - <file with the expected bytes>`, or `cmp - <(printf '...')`. `cmp` prints nothing and exits 0 on a match. `control-desktop file` exits 3 when the folder has no `Inbox.md`.
+- Page-tier check of `Trash.md`: `control-desktop file --trash | cmp - <file>`, with the snapshot line `Trash.md: …` and `control-desktop launch --trash <file>`, as for `Tasks.md` below. A deleted task gets a random id like a moved one; strip it the same way.
 - Page-tier check of `Tasks.md`: `control-desktop file --tasks | cmp - <file>`. It exits 3 when the folder has no `Tasks.md`, which is the case until a task goes into it. The snapshot has the line `Tasks.md: <n> bytes, sha256 …` or `Tasks.md: absent` after its `Inbox.md:` line. `control-desktop launch --tasks <file>` starts a run with that file as `Tasks.md`. A step that touches a task of Today, Upcoming or Anytime, or moves one with `T`, is checked against both files.
 - A task that `T` moves out of the Inbox gets a random id, ` ^` and six characters. Compare the file with the id stripped, `sed -E 's/ \^[a-z0-9]{6}$//'`, and check the id with `grep -E`.
 - A recipe that needs another file writes it under `.verify/` with `printf` and launches with `--inbox <file>` and `--tasks <file>`, or replaces the running `Inbox.md` with `control-desktop external --from <file>` and then `control-desktop refocus`. `external` changes `Inbox.md` only: write `Tasks.md` at the path `control-desktop file --tasks --path` prints.
@@ -214,6 +217,8 @@ Both tiers:
 - [View Anytime](./view-anytime.md) covers the tasks with no day or for some day, the empty state, adding from Anytime and the `T` key.
 - [Add a task](./add-task.md) covers the new-task form, saving, a blank title, fields and tags typed in a title, cancelling, the first task in an empty folder, a failed save and a folder that has gone.
 - [Complete a task and Undo](./complete-task.md) covers ticking by mouse and by Space, the `done` date, the toast, Undo, a double-click on Undo, the last task, repeated ticks, long titles, failed saves and a read-only or hard-linked file.
+- [Delete a task and Undo](./delete-task.md) covers deleting by Delete, by Backspace and by the row's button, the lines `Trash.md` gains, the toast, Undo, a task of `Tasks.md`, a repeating task and a failed save.
+- [View Trash and restore](./view-trash.md) covers the Trash list, its day headings and order, its empty state, the keys it leaves alone, and Restore to `Inbox.md` and to `Tasks.md`.
 - [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields a rename keeps, removing a tag, cancelling, a blank title and failed saves.
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
@@ -231,7 +236,7 @@ These exist in the repo and have no entry here.
 
 These are listed as "Not built yet" in `apps/desktop/README.md`. The app has no control for any of them, so do not search for one.
 
-- Lists other than Inbox, Today, Upcoming and Anytime: Someday, Completed. A task with `when:someday` shows in Anytime
+- Lists other than Inbox, Today, Upcoming, Anytime and Trash: Someday, Completed. A task with `when:someday` shows in Anytime
 - Day headings in Upcoming: its rows are in order of day with no groups
 - A control that moves a task from `Tasks.md` back to `Inbox.md`. Only `Undo` on the toast of the move does it
 - Projects
@@ -241,7 +246,7 @@ These are listed as "Not built yet" in `apps/desktop/README.md`. The app has no 
 - Repeating tasks: `repeat` is read as a field and left on the line, and a tick writes no next copy
 - Cancelling a task
 - Ids: a last `^id` is kept, and the app writes none
-- Trash
+- Emptying the Trash, and deleting a completed task
 - Reordering
 - A view of completed tasks
 - A live file watcher
