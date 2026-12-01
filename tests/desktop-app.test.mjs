@@ -15,10 +15,10 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
 /** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file), `tasks` that of its Tasks.md and `trash` that of its Trash.md;
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
-    `cliFolder` is the folder the `plaintask` command uses; `linkError` makes linking the `plaintask` command fail with that message;
+    `cliFolder` is the folder the `plaintask` command uses;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
-function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, linkError = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, linkError, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
+function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
     // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
     const TOAST_LIFETIME = 5000, setTimer = window.setTimeout;
@@ -40,7 +40,6 @@ function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', tras
       if (command === 'write_tasks') { if (disk.writeError) throw disk.writeError; disk.tasks = args.text; disk.taskWrites.push(args.text); return null; }
       if (command === 'read_trash') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.trash; }
       if (command === 'write_trash') { if (disk.writeError) throw disk.writeError; disk.trash = args.text; disk.trashWrites.push(args.text); return null; }
-      if (command === 'link_cli') { if (disk.linkError) throw disk.linkError; if (!disk.folder) throw 'No task folder is chosen yet.'; return disk.folder; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
@@ -1340,30 +1339,7 @@ test('when the day changes, the lists are drawn for the new day the next time th
 const CALLS = command => `window.__disk.calls.filter(c => c === ${js(command)}).length`;
 
 
-test('Link Command Line in the app menu links the plaintask command to the task folder and says so', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'precondition: the Inbox did not show');
-  await page.evaluate('window.__emit("link-cli")');
-  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), ['Linked. The plaintask command uses: /Users/test/Tasks']);
-  assert.equal(await page.evaluate(CALLS('link_cli')), 1);
-  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk'], 'linking should leave the list as it is');
-});
-
-test('a link that fails, or is asked for before a folder is chosen, says why', { timeout: 60000 }, async t => {
-  const refused = 'Could not write in /Users/test/.config/plaintask: Operation not permitted. In a terminal, run: plaintask folder \'/Users/test/Tasks\'';
-  const page = await openApp(t, { inbox: '- [ ] Buy milk\n', linkError: refused });
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'precondition: the Inbox did not show');
-  await page.evaluate('window.__emit("link-cli")');
-  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), [refused]);
-
-  const none = await openApp(t, { folder: null });
-  assert.equal(await none.poll(TEXT('[data-list] strong')), 'Choose a folder for your tasks', 'precondition: the app did not ask for a folder');
-  await none.evaluate('window.__emit("link-cli")');
-  assert.deepEqual(await none.poll(TOASTS, toasts => toasts.length > 0), ['No task folder is chosen yet.']);
-  assert.equal(await none.evaluate(TEXT('[data-list] strong')), 'Choose a folder for your tasks', 'the request for a folder should stay');
-});
-
-test('a folder opened with the app, as plaintask link does, replaces the list or the request for a folder', { timeout: 60000 }, async t => {
+test('a folder opened with the app or chosen in Settings replaces the list or the request for a folder', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
   assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'precondition: the Inbox did not show');
   await page.evaluate('window.__disk.folder = "/Users/test/Other"; window.__disk.inbox = "- [ ] Call the tiler\\n"; window.__emit("folder-changed", "/Users/test/Other")');
@@ -1462,6 +1438,124 @@ test('About says why the update window could not open', { timeout: 60000 }, asyn
   assert.equal(await page.poll(TEXT('[data-version]')), 'Version 0.2.0', 'precondition: the version did not show');
   await page.evaluate(click('[data-button] .pt-btn'));
   assert.equal(await page.poll(STATUS, s => s?.startsWith('Could')), 'Could not check for updates: updates need the built app');
+});
+
+/** Opens the Settings window. `folder` is the app's task folder and `cliFolder` the `plaintask` command's, null for none;
+    `pick` is the folder the open panel will return; `linkError` and `cliError` make linking the command, or reading its folder, fail with that message. */
+function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick = null, linkError = null, cliError = null } = {}) {
+  const standIn = `window.__settings = ${js({ folder, cliFolder, pick, linkError, cliError, calls: [] })};
+    const callbacks = new Map(), listeners = new Map(); let nextId = 1;
+    window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
+    window.__TAURI_INTERNALS__ = { transformCallback: cb => { const id = nextId++; callbacks.set(id, cb); return id; }, invoke: async (command, args) => {
+      const app = window.__settings;
+      app.calls.push(command);
+      if (command === 'plugin:event|listen') { listeners.set(args.event, [...(listeners.get(args.event) ?? []), args.handler]); return args.handler; }
+      if (command === 'task_folder') return app.folder;
+      if (command === 'cli_folder') { if (app.cliError) throw app.cliError; return app.cliFolder; }
+      if (command === 'choose_folder') { if (app.pick) app.folder = app.pick; return app.pick; }
+      if (command === 'link_cli') { if (app.linkError) throw app.linkError; if (!app.folder) throw 'No task folder is chosen yet.'; return (app.cliFolder = app.folder); }
+      throw new Error('the page asked for a command the app does not have: ' + command);
+    } };`;
+  return openSite(t, 'apps/desktop/dist', 520, 280, { before: standIn, page: 'settings.html' });
+}
+const SETTING = (row, part) => TEXT(`[data-row="${row}"] [data-${part}]`);
+const SETTINGS = `['folder', 'cli'].map(row => document.querySelector('[data-row="' + row + '"] [data-value]').textContent)`;
+const SETTINGS_CALLS = command => `window.__settings.calls.filter(c => c === ${js(command)}).length`;
+const SHOWN = values => values[0] !== '';
+
+test('Settings shows the task folder and the folder the plaintask command uses, each with one button', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { cliFolder: '/Users/test/Other' });
+  assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', '/Users/test/Other']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("h2")].map(h => h.textContent)'), ['Task folder', 'Command line']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-btn")].map(b => b.textContent)'), ['Change…', 'Link']);
+  assert.deepEqual([await page.evaluate(SETTINGS_CALLS('choose_folder')), await page.evaluate(SETTINGS_CALLS('link_cli'))], [0, 0], 'opening Settings should change nothing');
+
+  const none = await openSettings(t, { folder: null });
+  assert.deepEqual(await none.poll(SETTINGS, SHOWN), ['No folder chosen yet.', 'The plaintask command has no folder yet.']);
+});
+
+test('Change… in Settings opens the folder panel and shows the folder picked there', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { pick: '/Users/test/Other' });
+  assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', 'The plaintask command has no folder yet.'], 'precondition: the folders did not show');
+  await page.evaluate(click('[data-row="folder"] .pt-btn'));
+  assert.equal(await page.poll(SETTING('folder', 'value'), path => path !== '/Users/test/Tasks'), '/Users/test/Other');
+  assert.equal(await page.evaluate(SETTINGS_CALLS('choose_folder')), 1);
+  assert.equal(await page.evaluate(SETTINGS_CALLS('link_cli')), 0, 'a new task folder should not link the command by itself');
+
+  const cancelled = await openSettings(t);
+  assert.deepEqual(await cancelled.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', 'The plaintask command has no folder yet.'], 'precondition: the folders did not show');
+  await cancelled.evaluate(click('[data-row="folder"] .pt-btn'));
+  assert.equal(await cancelled.poll(SETTINGS_CALLS('choose_folder'), n => n === 1), 1, 'precondition: the button did not open the folder panel');
+  assert.equal(await cancelled.evaluate(SETTING('folder', 'value')), '/Users/test/Tasks', 'a cancelled panel should leave the folder as it is');
+});
+
+test('Link in Settings makes the task folder the plaintask command\'s folder and says so in the window', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { cliFolder: '/Users/test/Other' });
+  assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', '/Users/test/Other'], 'precondition: the folders did not show');
+  await page.evaluate(click('[data-row="cli"] .pt-btn'));
+  assert.equal(await page.poll(SETTING('cli', 'status'), said => said !== ''), 'Linked. The plaintask command uses the task folder.');
+  assert.deepEqual(await page.evaluate(SETTINGS), ['/Users/test/Tasks', '/Users/test/Tasks']);
+  assert.equal(await page.evaluate(SETTINGS_CALLS('link_cli')), 1);
+  await page.evaluate('window.dispatchEvent(new Event("focus"))');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(await page.evaluate(SETTING('cli', 'status')), 'Linked. The plaintask command uses the task folder.', 'the result should stay while it is still so');
+  await page.evaluate('window.__settings.folder = "/Users/test/Third"; window.__emit("folder-changed", "/Users/test/Third")');
+  assert.equal(await page.poll(SETTING('cli', 'status'), said => said === ''), '', 'the result should go once the task folder is another one');
+  assert.deepEqual(await page.evaluate(SETTINGS), ['/Users/test/Third', '/Users/test/Tasks']);
+});
+
+test('a link from Settings that fails, or is asked for before a folder is chosen, says why in the window', { timeout: 60000 }, async t => {
+  const refused = 'Could not write in /Users/test/.config/plaintask: Operation not permitted. In a terminal, run: plaintask folder \'/Users/test/Tasks\'';
+  const page = await openSettings(t, { linkError: refused });
+  assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', 'The plaintask command has no folder yet.'], 'precondition: the folders did not show');
+  await page.evaluate(click('[data-row="cli"] .pt-btn'));
+  assert.equal(await page.poll(SETTING('cli', 'status'), said => said !== ''), refused);
+  assert.equal(await page.evaluate(SETTING('cli', 'value')), 'The plaintask command has no folder yet.');
+
+  const none = await openSettings(t, { folder: null });
+  assert.deepEqual(await none.poll(SETTINGS, SHOWN), ['No folder chosen yet.', 'The plaintask command has no folder yet.'], 'precondition: the folders did not show');
+  await none.evaluate(click('[data-row="cli"] .pt-btn'));
+  assert.equal(await none.poll(SETTING('cli', 'status'), said => said !== ''), 'No task folder is chosen yet.');
+});
+
+test('Settings shows a folder changed from outside it: one opened with the app, and the command\'s when the window is used again', { timeout: 60000 }, async t => {
+  const page = await openSettings(t);
+  assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', 'The plaintask command has no folder yet.'], 'precondition: the folders did not show');
+  await page.evaluate('window.__settings.folder = "/Users/test/Other"; window.__emit("folder-changed", "/Users/test/Other")');
+  assert.equal(await page.poll(SETTING('folder', 'value'), path => path !== '/Users/test/Tasks'), '/Users/test/Other');
+  await page.evaluate('window.__settings.cliFolder = "/Users/test/Tasks"; window.dispatchEvent(new Event("focus"))');
+  assert.equal(await page.poll(SETTING('cli', 'value'), path => path.startsWith('/')), '/Users/test/Tasks');
+});
+
+test('Settings says why the command\'s folder could not be read, and still shows the task folder', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { cliError: 'Could not read /Users/test/.config/plaintask/folder: Permission denied (os error 13)' });
+  assert.equal(await page.poll(SETTING('cli', 'status'), said => said !== ''), 'Could not read /Users/test/.config/plaintask/folder: Permission denied (os error 13)');
+  assert.equal(await page.evaluate(SETTING('folder', 'value')), '/Users/test/Tasks');
+});
+
+const LAST_LINE = 'Math.ceil(document.querySelector(\'[data-row="cli"] [data-status]\').getBoundingClientRect().bottom)';
+
+test('Settings fits its window, with the result of a link inside it', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { folder: '/Users/test/Documents/Plaintask/My tasks', cliFolder: '/Users/test/Tasks' });
+  assert.ok((await page.poll(SETTINGS, SHOWN))[0], 'precondition: the folders did not show');
+  await page.evaluate(click('[data-row="cli"] .pt-btn'));
+  assert.ok(await page.poll(SETTING('cli', 'status'), said => said !== ''), 'precondition: the result did not show');
+  const [bottom, height] = [await page.evaluate(LAST_LINE), await page.evaluate('window.innerHeight')];
+  assert.ok(bottom <= height, `the last line ends at ${bottom}px, below the ${height}px window`);
+});
+
+test('Settings wraps paths and a refusal too long for its window, and scrolls down to the last line', { timeout: 60000 }, async t => {
+  const long = '/Users/test/Library/Mobile Documents/com~apple~CloudDocs/Notes and plans/Plaintask/My tasks';
+  const refused = `Could not write in /Users/test/.config/plaintask: Operation not permitted. In a terminal, run: plaintask folder '${long}'`;
+  const page = await openSettings(t, { folder: long, cliFolder: long + '/A_folder_name_with_no_space_in_it_that_is_wider_than_the_window_by_itself', linkError: refused });
+  assert.ok((await page.poll(SETTINGS, SHOWN))[0], 'precondition: the folders did not show');
+  await page.evaluate(click('[data-row="cli"] .pt-btn'));
+  assert.equal(await page.poll(SETTING('cli', 'status'), said => said !== ''), refused, 'precondition: the refusal did not show');
+  const [width, height, scrolled] = await page.evaluate('[window.innerWidth, window.innerHeight, document.querySelector("[data-settings]").scrollWidth]');
+  assert.ok(scrolled <= width, `the page is ${scrolled}px wide in a ${width}px window`);
+  assert.ok(await page.evaluate(LAST_LINE) > height, 'precondition: the refusal fits, so nothing needs to scroll');
+  await page.evaluate('document.querySelector("[data-settings]").scrollTo(0, 100000)');
+  assert.ok(await page.evaluate(LAST_LINE) <= height, 'the last line should be reachable by scrolling');
 });
 
 const KEYS_OPEN = 'document.querySelector("[data-keys]").open';

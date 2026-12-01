@@ -1,0 +1,15 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { mount } from './settings.ts';
+
+/** Runs a Rust command. Tauri rejects with the Rust error's text itself; the backend rejects with an Error. */
+const call = <T>(command: string, args?: Record<string, unknown>) =>
+  invoke<T>(command, args).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)); });
+
+await mount({
+  folder: () => call<string | null>('task_folder'),
+  cliFolder: () => call<string | null>('cli_folder'),
+  chooseFolder: () => call<string | null>('choose_folder'),
+  linkCli: () => call<string>('link_cli'),
+  onFolderChanged: async changed => { await listen('folder-changed', () => changed(), { target: 'settings' }); },
+}, document.querySelector<HTMLElement>('[data-settings]')!);

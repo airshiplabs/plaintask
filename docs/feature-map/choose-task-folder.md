@@ -1,12 +1,13 @@
 # Choose the task folder
 
-The app keeps tasks in a folder the person picks. With no folder chosen, the window shows a notice and one button that opens the macOS folder panel. After a pick, the window shows that folder's Inbox. The choice is remembered across launches. When the choice or the file cannot be opened, or the folder has gone, a notice says why and offers the folder panel again.
+The app keeps tasks in a folder the person picks. With no folder chosen, the window shows a notice and one button that opens the macOS folder panel. After a pick, the window shows that folder's Inbox. The choice is remembered across launches. When the choice or the file cannot be opened, or the folder has gone, a notice says why and offers the folder panel again. The Settings window shows the folder's path and opens the same panel from `Change…`, whatever the main window shows.
 
 ## Use cases
 
 - As a person who opens the app for the first time, I pick the folder where my task files live, or make a new one in the panel.
 - As a person who relaunches the app, I see my Inbox at once, with no folder panel.
 - As a person whose file cannot be opened, I read the reason and pick another folder.
+- As a person who has moved my tasks, or keeps two sets, I open Settings and change the folder while my list shows.
 
 ## Sub-features
 
@@ -24,6 +25,8 @@ The app keeps tasks in a folder the person picks. With no folder chosen, the win
 - `folder-gone-pick` opens the folder panel from the button on that notice and shows the picked folder's Inbox.
 - `folder-gone-returns` shows the Inbox again when the folder is back in its place and the window regains focus.
 - `folder-from-environment` opens the folder named by `PLAINTASK_ROOT` with no panel and no stored choice.
+- `folder-shown` shows the task folder's path in the Settings window's `Task folder` row, or `No folder chosen yet.`
+- `folder-change` opens the folder panel from `Change…` in that row. After a pick the row shows the picked path, the main window shows that folder's list in place of the list or notice it showed, and the choice is remembered. A cancelled panel changes nothing. The pick does not link the `plaintask` command: see [Link the command line](./link-cli.md).
 
 ```mermaid
 flowchart TD
@@ -33,6 +36,7 @@ flowchart TD
   gone["'Your task folder cannot be found'"] -- "click 'Choose folder'" --> panel
   gone -- "the folder is back, window regains focus" --> inbox
   panel -- "cancel" --> same["The notice stays"]
+  settings["Settings: 'Task folder'"] -- "click 'Change…'" --> panel
   panel -- "pick a folder" --> inbox["That folder's Inbox"]
 ```
 
@@ -47,6 +51,7 @@ flowchart TD
 - In the folder panel, pick a folder, or create one with the panel's own new-folder control, or cancel.
 - Launch with `PLAINTASK_ROOT` set to a folder path to skip the panel.
 - Open a folder with the app: see [Link the command line](./link-cli.md), `folder-opened`.
+- App menu `Plaintask` → `Settings…`, or `⌘,`, then `Change…` in the `Task folder` row.
 
 The buttons have no key of their own. No key opens the folder panel.
 
@@ -77,6 +82,8 @@ Preconditions:
 - **`folder-gone-pick`.** Action: with the notice `Your task folder cannot be found` showing, click `Choose folder`, then pick the folder at its new place. Result: the panel opens. After the pick the three baseline rows show and the notice is gone. File: byte for byte the baseline file. Handle: button `Choose folder` inside `[data-choose]`. Real window only: follow the checking-desktop-app skill. Page-tier check, on the `folder-gone-returns` run: run `control-desktop external --move-folder`, then `control-desktop refocus`, then `control-desktop wait --text "Your task folder cannot be found"`. Run `control-desktop click --role button --name "Choose folder"`. Run `control-desktop wait --selector '[data-list] li:nth-child(1)[data-row="0:Buy milk"]'`, `control-desktop wait --selector '[data-list] li:nth-child(3)[data-row="0:Water plants"]'` and `control-desktop wait --selector '[data-choose]' --gone --timeout 500`. Each exits 0. Run `control-desktop snapshot --save folder-gone-pick`. It has `choose_folder 1`, `sidebar badge: 3` and `write_inbox 0`. `control-desktop file | cmp - .verify/baseline.md` prints nothing. This shows that the button asks for a folder and that the page then reads and draws it. It does not show the panel or a pick of another path: the helper puts the run's one folder back when it answers the pick.
 - **`folder-gone-at-launch`.** Action: launch with `PLAINTASK_ROOT` set to a path where no folder exists. Result: the notice `Your task folder cannot be found` with the button `Choose folder`. `Inbox zero` does not show. No folder is made at that path. File: none. Handle: status region inside `[data-list]`. Real window only: follow the checking-desktop-app skill. Page-tier check, on the `folder-gone-pick` run: run `control-desktop external --move-folder`, then `control-desktop reload`. Run `control-desktop wait --text "Your task folder cannot be found"`, `control-desktop wait --text "Inbox zero" --gone --timeout 500` and `control-desktop wait --selector '[data-head] button' --gone --timeout 500`. Each exits 0. Run `control-desktop snapshot --save folder-gone-at-launch`. Its `folder:` line ends `(gone)`. It has `read_inbox 1`, `write_inbox 0`, `set_badge 0` and `sidebar badge: none`. Run `control-desktop file`. It exits 3. This shows what the page draws when the folder it is told at load is gone. It does not show `PLAINTASK_ROOT`, or what a remembered folder that was deleted leads to: see `folder-forgotten`.
 - **`folder-from-environment`.** Action: launch with `PLAINTASK_ROOT` set to folder A. Result: the three rows show with no notice and no panel. File: unchanged. Handle: rows inside `[data-list]`. Real window only: follow the checking-desktop-app skill. The page tier has no check for this: the page never sees `PLAINTASK_ROOT`. A launch with a folder already chosen (`control-desktop launch --inbox .verify/baseline.md`) draws the same three rows and does not show where the folder came from.
+- **`folder-shown`.** Action: open Settings. Result: `[data-row="folder"] [data-value]` holds the task folder's path, or `No folder chosen yet.` File: unchanged. Page tier: the test `Settings shows the task folder and the folder the plaintask command uses, each with one button` in `tests/desktop-app.test.mjs`, which opens the Settings window's page on a stand-in for the Rust commands; `control-desktop` does not drive that page. The window itself: Real window only: follow the checking-desktop-app skill.
+- **`folder-change`.** Action: in Settings, click `Change…`, then pick folder B while the main window shows folder A's Inbox. Result: the row shows B's path and the main window shows B's rows. File: both folders' files are unchanged. Handle: button `Change…` inside `[data-row="folder"]`. Real window only: follow the checking-desktop-app skill. Page tier, in two halves: the test `Change… in Settings opens the folder panel and shows the folder picked there` shows the Settings page asks for a folder once and shows the answer, and keeps the old path after a cancel; the test `a folder opened with the app or chosen in Settings replaces the list or the request for a folder` shows the main window redraws when it receives `folder-changed`. Neither shows that the app sends the event from one window to the other.
 
 ## Gotchas
 
@@ -84,7 +91,7 @@ Preconditions:
 - The page tests in headless Chrome replace the panel with a fixed answer. They prove the notices and the buttons. They do not cover the panel, the stored choice or the sandbox.
 - A build under the identifier `com.airshiplabs.plaintask` shares its stored folder choice with the installed app. A pick in that build changes the folder the installed app opens.
 - `PLAINTASK_ROOT` takes precedence over a stored choice on every launch. A run that sets it cannot prove `folder-ask`, `folder-remembered` or `folder-forgotten`.
-- While an Inbox is shown, the window has no control that changes the folder. The buttons exist only on the four notices. A folder opened with the app changes it from outside the window.
+- While an Inbox is shown, the main window has no control that changes the folder: its buttons exist only on the four notices. `Change…` in the Settings window changes it, and so does a folder opened with the app.
 - A folder deleted while the app is closed leads to `folder-ask` at the next launch. A folder that goes while the app is open leads to `Your task folder cannot be found`. Neither shows `Could not open your task folder`.
 - An ad-hoc-signed rebuild kept the remembered folder in the hand check recorded in `apps/desktop/README.md`. A changed signature can make macOS refuse the stored choice, which leads to `folder-ask`.
 - While a notice is shown, `N`, `j`, `k` and the arrow keys do nothing. A window focus change rereads the folder under `Could not open Inbox.md` and `Your task folder cannot be found`. It reads nothing under `Choose a folder for your tasks` and `Could not open your task folder`.

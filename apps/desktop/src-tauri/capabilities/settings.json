@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "What the Settings window's page may ask of the app: the task folder, the folder panel, and the link to the plaintask command",
+  "windows": ["settings"],
+  "permissions": ["core:default"]
+}

@@ -4,7 +4,7 @@ This directory lists every user-facing feature of the Plaintask desktop app (`ap
 
 ## The app in one screen
 
-The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)). It shows one of five lists, read from three files in a folder the person picks. Trash is every task of `Trash.md`, the file a deleted task's lines move to. Inbox is the open tasks of `Inbox.md`, line for line. Today, Upcoming and Anytime are the open tasks of `Tasks.md`, the file for tasks that have left the Inbox and are in no project: Today has the tasks planned for today or earlier or due by today, Upcoming the tasks planned for a later day, and Anytime the rest. A task is in one list only. Inbox shows at launch.
+The app has one main window, 880 by 620 points at first launch, with no title bar. The app menu also opens a small About window (see [Check for updates](./check-for-updates.md)) and a small Settings window, with `⌘,` (see [Choose the task folder](./choose-task-folder.md) and [Link the command line](./link-cli.md)). It shows one of five lists, read from three files in a folder the person picks. Trash is every task of `Trash.md`, the file a deleted task's lines move to. Inbox is the open tasks of `Inbox.md`, line for line. Today, Upcoming and Anytime are the open tasks of `Tasks.md`, the file for tasks that have left the Inbox and are in no project: Today has the tasks planned for today or earlier or due by today, Upcoming the tasks planned for a later day, and Anytime the rest. A task is in one list only. Inbox shows at launch.
 
 | Region | Holds |
 | --- | --- |
@@ -211,7 +211,7 @@ Both tiers:
 
 ## Features
 
-- [Choose the task folder](./choose-task-folder.md) covers the first-launch request, the folder panel, cancelling, the remembered choice, the two folder notices at launch and the notice for a folder that has gone.
+- [Choose the task folder](./choose-task-folder.md) covers the first-launch request, the folder panel, cancelling, the remembered choice, the two folder notices at launch, the notice for a folder that has gone, and the Settings window's `Task folder` row, whose `Change…` button picks another folder while a list shows.
 - [View the Inbox](./view-inbox.md) covers which lines are tasks, what a title is, the tags and dates a row shows, code blocks and HTML comments, long titles, the list, the empty state, the read-error notice and its recovery, the sidebar count, the Dock badge and the reread on window focus.
 - [View Today](./view-today.md) covers which tasks of `Tasks.md` are in Today, its header and empty state, its sidebar count, changing lists, the move of an Inbox task to `Tasks.md` with `T` and its Undo, adding from Today, the `T` key in Today, ticking in Today and the change of day.
 - [View Upcoming](./view-upcoming.md) covers the tasks planned for a later day, their order by day, the empty state, adding from Upcoming, the `T` key, ticking and renaming.
@@ -224,7 +224,7 @@ Both tiers:
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
 - [Repeat a task](./repeat-task.md) covers the `R` dialog, its mode menu, every N days, weeks, months or years, named days (weekdays, days of the month, a day of a year), N units after completion, the next dates it shows, removing a repeat, the row's repeat label, and the next copy a tick writes and its Undo.
-- [Link the command line](./link-cli.md) covers the app menu item that gives the task folder to the `plaintask` command, its toast, and a folder opened with the app.
+- [Link the command line](./link-cli.md) covers the Settings window's `Command line` row, whose `Link` button gives the task folder to the `plaintask` command, and a folder opened with the app.
 - [Check for updates](./check-for-updates.md) covers the daily check, the update toast, the restart that waits for the form, the About window and a real install.
 
 ## Not mapped
