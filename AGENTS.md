@@ -18,3 +18,6 @@
 * Run the whole `pnpm test`, not a subset, before every push to a PR branch, follow-up pushes included
 * A dialog about one task heads with that task's title. What the dialog sets is a label under the heading, not the heading
 * Ask each question in the UI once: one control per choice. Do not put preset buttons beside a custom form for the same value; use one menu, with the chosen option's settings under it
+* Plaintask is AI-native: every feature MUST be usable by an agent, through the CLI, the MCP server or the files, as fully as by a person in the app
+* The app, the CLI and the MCP server MUST have the same features in every commit to `main`. A PR that adds, changes or removes a feature in one does the same in the others and updates the parity table in `docs/cli-principles.md`
+* Before you add or change a CLI command, read `docs/cli-principles.md`: each principle has a check your change must pass
