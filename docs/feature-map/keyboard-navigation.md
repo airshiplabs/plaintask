@@ -51,7 +51,7 @@ The full key list:
 - Press Command-`1`, Command-`2`, Command-`3` or Command-`4` at any time.
 - Hold Command to see which number shows which list.
 
-A mouse click on a title does not give a row the keyboard. A click on a checkbox ticks the task.
+A mouse click on a row, outside its checkbox, gives that row the keyboard without ticking it, in every list. A click in an open rename field keeps the keyboard in the field. A click on a checkbox ticks the task.
 
 ## Driving it with control-desktop
 
