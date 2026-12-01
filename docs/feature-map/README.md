@@ -212,7 +212,7 @@ Both tiers:
 - [View Anytime](./view-anytime.md) covers the tasks with no day or for some day, the empty state, adding from Anytime and the `T` key.
 - [Add a task](./add-task.md) covers the new-task form, saving, a blank title, fields and tags typed in a title, cancelling, the first task in an empty folder, a failed save and a folder that has gone.
 - [Complete a task and Undo](./complete-task.md) covers ticking by mouse and by Space, the `done` date, the toast, Undo, a double-click on Undo, the last task, repeated ticks, long titles, failed saves and a read-only or hard-linked file.
-- [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields and tags a rename keeps, cancelling, a blank title and failed saves.
+- [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields a rename keeps, removing a tag, cancelling, a blank title and failed saves.
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
 - [Check for updates](./check-for-updates.md) covers the daily check, the update toast, the restart that waits for the form, the About window and a real install.

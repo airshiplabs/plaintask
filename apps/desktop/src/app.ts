@@ -392,12 +392,13 @@ export async function mount(backend: Backend): Promise<void> {
   setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
   function startRename(li: HTMLElement) {
-    const id = rows.taskOf(li)?.id, file = fileOf(shown);
-    if (!can(s, 'startRename') || !id) return;
+    const task = rows.taskOf(li), id = task?.id, file = fileOf(shown);
+    if (!can(s, 'startRename') || !task || !id) return;
+    const opened = [id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
     const at = rows.indexOf(li), label = $('.pt-task__title', li);
     const input = document.createElement('input');
     input.className = 'app__rename';
-    input.value = id.title;
+    input.value = opened;
     input.autocomplete = 'off';
     input.setAttribute('aria-label', 'Rename: ' + id.title);
     label.hidden = true;
@@ -425,7 +426,7 @@ export async function mount(backend: Backend): Promise<void> {
       const title = cleanTitle(input.value);
       const named = titleOf(title) !== '';
       if (!named && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake($('.pt-task', li)); return; }
-      if (!named || title === id.title) { keep(byKey); return; }
+      if (!named || title === opened) { keep(byKey); return; }
       settled = true;
       field = null;
       go('saveRename');

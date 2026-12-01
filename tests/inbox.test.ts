@@ -265,18 +265,38 @@ test('the new task is the last task the app lists', () => {
   assert.deepEqual(tasks(doc).at(-1), { id: { title: 'Buy grout', occurrence: 0 }, title: 'Buy grout', done: false, tags: [] });
 });
 
-test('renaming a task changes its words and nothing else in the file', () => {
+test('renaming a task changes its words and tags, and nothing else in the file', () => {
   const change = (text: string, n: number, title: string) => { const doc = parse(text); return serialize(rename(doc, tasks(doc)[n]!.id, title)); };
-  assert.equal(change(PROJECT_FILE, 0, 'Order wall tiles'), PROJECT_FILE.replace('- [ ] Order floor tiles due:2026-11-28 #call', '- [ ] Order wall tiles due:2026-11-28 #call'),
-    'fields and tags stay on the line');
-  assert.equal(change('- [ ] when:2026-12-01 Call #call the due:2026-12-02 tiler ^abc123\n', 0, 'Ring'), '- [ ] when:2026-12-01 Ring #call due:2026-12-02 ^abc123\n',
-    'the new title goes where the first word was, and the other words go');
+  assert.equal(change(PROJECT_FILE, 0, 'Order wall tiles'), PROJECT_FILE.replace('- [ ] Order floor tiles due:2026-11-28 #call', '- [ ] Order wall tiles due:2026-11-28'),
+    'fields stay on the line, and a tag left out of the new text goes');
+  assert.equal(change('- [ ] when:2026-12-01 Call #call the due:2026-12-02 tiler ^abc123\n', 0, 'Ring'), '- [ ] when:2026-12-01 Ring due:2026-12-02 ^abc123\n',
+    'the new title goes where the first word was, and the other words and the tag go');
   assert.equal(change(PROJECT_FILE, 1, 'Call the plumber'), PROJECT_FILE.replace('- [x] Call the tiler', '- [x] Call the plumber'), 'a done task keeps its tick');
   assert.equal(change('# Inbox\r\n- [ ] One\r\n- [ ] Two\r\n', 1, 'Second'), '# Inbox\r\n- [ ] One\r\n- [ ] Second\r\n', 'Windows line endings stay');
   assert.equal(change('﻿- [ ] One', 0, 'First'), '﻿- [ ] First', 'a byte order mark and a missing final newline stay');
   assert.equal(change('- [ ]   Spaced out  \n', 0, 'Tidy'), '- [ ]   Tidy  \n', 'space around the old title is left as it was');
   assert.equal(change('- [ ] Water plants\n- [ ] Call mum\n- [ ] Water plants\n', 2, 'Water the garden'), '- [ ] Water plants\n- [ ] Call mum\n- [ ] Water the garden\n',
     'the second of two same-named tasks is the one renamed');
+});
+
+test('a tag deleted from a task\'s text is removed from its line, and its fields stay', () => {
+  const change = (text: string, typed: string) => { const doc = parse(text); return serialize(rename(doc, tasks(doc)[0]!.id, typed)); };
+  assert.equal(change('- [ ] Order floor tiles #call\n', 'Order floor tiles'), '- [ ] Order floor tiles\n');
+  assert.equal(change('- [ ] Order floor tiles due:2030-11-28 #call\n', 'Order floor tiles'), '- [ ] Order floor tiles due:2030-11-28\n', 'the due date should stay');
+});
+
+test('a tag left in a task\'s text stays on its line once', () => {
+  const doc = parse('- [ ] Buy milk #errand\n');
+  assert.equal(serialize(rename(doc, tasks(doc)[0]!.id, 'Buy milk #errand')), '- [ ] Buy milk #errand\n');
+});
+
+test('a rename that would give a task an id it does not have is refused', () => {
+  const tagged = parse('- [ ] Buy ^abc #call\n');
+  assert.throws(() => rename(tagged, tasks(tagged)[0]!.id, 'Buy ^abc'), /\^abc/, 'with the tag gone, ^abc would be the last token');
+  const plain = parse('- [ ] Buy milk #errand\n');
+  assert.throws(() => rename(plain, tasks(plain)[0]!.id, 'Buy milk ^zzz'), /\^zzz/, 'a typed last ^zzz would be an id');
+  const kept = parse('- [ ] Buy ^abc #call ^k3x9ab\n');
+  assert.equal(serialize(rename(kept, tasks(kept)[0]!.id, 'Buy ^abc')), '- [ ] Buy ^abc ^k3x9ab\n', 'the line\'s own id stays last');
 });
 
 test('a renamed task\'s new title is one line with no space around it, and a blank title is refused', () => {
