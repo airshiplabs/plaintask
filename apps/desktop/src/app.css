@@ -12,10 +12,10 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__side .pt-sidebar { padding-top: 44px; overflow: auto; }
 
 .app__main { display: grid; grid-template-rows: auto auto 1fr; min-width: 0; min-height: 0; background: var(--surface); }
-.app__composer { margin: 0 var(--space-4); }
+.app__composer { margin: 0 var(--space-3); }
 .app__composer .pt-composer { margin: var(--space-2) 0 var(--space-3); }
 .app__scroll { overflow: auto; min-height: 0; }
-.app__list { padding: 0 var(--space-4) var(--space-6); }
+.app__list { padding: 0 var(--space-3) var(--space-6); }
 /* Empty Trash asks in the header, where its button was: the question, then Cancel and Delete forever. */
 .app__confirm { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 .app__confirm > span { margin-right: var(--space-1); color: var(--ink); }
@@ -50,8 +50,8 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__keys-found section { break-inside: avoid; margin-bottom: var(--space-5); }
 .app__keys-found h3 { margin: 0 0 var(--space-2); font-size: 12.5px; font-weight: 600; color: var(--accent); }
 .app__keys-found ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.app__keys-found li { display: grid; grid-template-columns: 72px 1fr; gap: var(--space-3); align-items: baseline; }
-.app__keys-key { text-align: end; white-space: nowrap; }
+.app__keys-found li { display: grid; grid-template-columns: 72px 1fr; gap: var(--space-3); align-items: center; }
+.app__keys-key { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-1); }
 .app__keys-found p { margin: 0; color: var(--muted); column-span: all; }
 
 /* The repeat dialog, opened with R on a row: the task's title, a menu for how it repeats, a panel for that choice and its next dates.

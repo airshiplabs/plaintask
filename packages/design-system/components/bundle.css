@@ -122,7 +122,7 @@
 .pt-view-h { display: flex; align-items: flex-end; gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-2); }
 .pt-view-h h2 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; }
 .pt-view-h p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
-.pt-view-h > .pt-btn { margin-left: auto; }
+.pt-view-h > .pt-btn { margin-left: auto; align-self: flex-start; }
 .pt-view-h--large { display: grid; align-content: end; gap: 0; padding: var(--space-2) var(--space-4); min-height: 92px; }
 .pt-view-h--large h2 { font-size: 32px; line-height: 1.1; font-weight: 700; }
 .pt-back { justify-self: start; display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--accent); padding: 2px 0; font-size: 17px; cursor: pointer; }
@@ -143,7 +143,7 @@
 .pt-composer { display: grid; gap: var(--space-3); }
 .pt-composer__row { display: grid; grid-template-columns: 1.3fr 1fr .8fr; gap: var(--space-2); }
 .pt-composer__actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
-.pt-composer--card { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); background: var(--surface); }
+.pt-composer--card { padding: var(--space-3); border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2); background: var(--surface); }
 .pt-composer--stacked .pt-composer__row { grid-template-columns: 1fr 1fr; }
 .pt-composer--stacked .pt-composer__row > :last-child { grid-column: span 2; }
 
