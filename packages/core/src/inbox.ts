@@ -283,7 +283,8 @@ export function setWhen(doc: Doc, id: TaskId, when: string | null): Doc {
 /** Gives a task the words and tags of the typed text: a tag the text leaves out is removed, one it keeps stays where it is,
     and the rest of the text goes where the first word was. The box, the tick, the fields, the id and the space around them
     stay. Text with the words and tags the line has returns the file as it was. Throws NO_TITLE for text with no words, or if
-    the task is not in the file. */
+    the task is not in the file. Throws if the new line would end with a `^word` the old line did not end with: a reader
+    would take it for the task's id. */
 export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
   const typed = cleanTitle(rawTitle);
   if (!titleOf(typed)) throw new Error(NO_TITLE);
@@ -305,9 +306,11 @@ export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
     const first = tokens.findIndex(token => token.kind === 'word');
     if (title !== id.title) tokens.forEach((token, at) => { if (token.kind === 'word' && at !== first) gone.push(at); });
     const others = gone.sort(descending).reduce((text, at) => dropAt(text, at), content);
-    if (title === id.title) return others;
     const word = tokenize(others)[first - gone.filter(at => at < first).length]!;
-    return others.slice(0, word.start) + title + others.slice(word.end);
+    const written = title === id.title ? others : others.slice(0, word.start) + title + others.slice(word.end);
+    const ref = readContent(written).ref;
+    if (ref !== readContent(content).ref) throw new Error(`A title cannot end with ^${ref}: the file reads a last ^${ref} as the task's id.`);
+    return written;
   });
   return renamed[task.line]!.text === doc[task.line]!.text ? doc : renamed;
 }
