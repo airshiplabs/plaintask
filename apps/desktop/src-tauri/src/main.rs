@@ -64,14 +64,24 @@ async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<S
 }
 
 #[tauri::command]
-async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
-    let picked = app.dialog().file().set_parent(&window).set_title("Choose a folder for your tasks").set_can_create_directories(true).blocking_pick_folder();
+async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, TaskFolder>, start: Option<String>) -> Result<Option<String>, String> {
+    let mut panel = app.dialog().file().set_parent(&window).set_title("Choose a folder for your tasks").set_can_create_directories(true);
+    if let Some(start) = start {
+        panel = panel.set_directory(start);
+    }
+    let picked = panel.blocking_pick_folder();
     let Some(picked) = picked else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
     folder::remember(&data_dir(&app)?, &path)?;
     state.set(Some(path.clone()));
     publish(&app, &path);
     Ok(Some(path.display().to_string()))
+}
+
+/// The `plaintask` command's saved folder, which the page offers when the app has none.
+#[tauri::command]
+fn cli_folder(app: AppHandle) -> Result<Option<String>, String> {
+    Ok(link::cli_folder(&config_dir(&app)?).map(|path| path.display().to_string()))
 }
 
 /// Makes the app's task folder the `plaintask` command's saved folder, and resolves with it.
@@ -167,7 +177,7 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| about::on_menu_event(app, event.id()))
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

@@ -201,7 +201,7 @@ Trash.md: absent
 sidebar badge: 2
 dock badge: 2
 focus: the document, no element
-commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, read_tasks 1, write_tasks 0, read_trash 1, write_trash 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 4, check_for_updates 0, restart_for_update 0, link_cli 0
+commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, read_tasks 1, write_tasks 0, read_trash 1, write_trash 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 4, check_for_updates 0, restart_for_update 0, link_cli 0, cli_folder 0
 failing: nothing
 console errors: 0
 --- accessibility tree ---
@@ -318,6 +318,7 @@ The helper reads and writes only inside `.verify/` and rebuilds `apps/desktop/di
 | `ready`, `first_frame` | `null` |
 | `plugin:event\|listen` | The handler's id. No `update-available`, `update-restart`, `link-cli` or `folder-changed` event is ever sent, so the update offer never shows and the app is never linked to the `plaintask` command |
 | `check_for_updates`, `restart_for_update` | `null` |
+| `cli_folder` | `null`: the `plaintask` command has no folder, so the app never offers one |
 | `link_cli` | The folder's path. Nothing is written to the command's config folder. Rejects with `No task folder is chosen yet.` before a pick |
 
 - `write_inbox` writes a temporary file beside `Inbox.md` and renames it over the file. It follows a symlink and keeps the file's permission bits. It does not keep the owner, ACL, extended attributes or creation date, which the app keeps.

@@ -21,7 +21,7 @@ const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the p
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'link_cli'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'link_cli', 'cli_folder'];
 
 const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 
@@ -277,6 +277,7 @@ async function daemon(launchFile) {
       state.chosen = true;
       return p.tasks;
     }
+    if (command === 'cli_folder') return null;   // the command has no folder, so the plain request for one shows
     if (command === 'set_badge') { state.dock = args.count; return null; }
     if (command === 'ready' || command === 'first_frame') return null;
     if (command === 'plugin:event|listen') return args.handler;   // no update or link events are sent
