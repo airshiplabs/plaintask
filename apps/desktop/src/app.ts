@@ -3,6 +3,7 @@ import { dueLabel, dueSoon, inToday, localDate, nextDay, plannedByToday, planned
 import { append, cleanTitle, complete as completeTask, NO_TITLE, parse, put, rename, reopen, serialize, setRef, setWhen, take, tasks, titleOf, type Doc, type Place, type Task, type TaskId } from './inbox.ts';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
+import { matchShortcuts, type Shortcut, type ShortcutGroup } from './shortcuts.ts';
 
 /** 'inbox' is Inbox.md: the Inbox list. 'tasks' is Tasks.md: the tasks in no project that have left the Inbox. */
 export type FileId = 'inbox' | 'tasks';
@@ -78,6 +79,19 @@ const COMPOSER =
   '<p class="pt-error" aria-live="polite"></p><div class="pt-composer__actions">' + P.Button({ label: 'Cancel', variant: 'ghost' }) +
   P.Button({ label: 'Add task', variant: 'primary', type: 'submit' }) + '</div></form>';
 
+const KEYS =
+  '<div class="app__keys-body"><h2>Keyboard shortcuts</h2>' + P.Field({ id: 'keys-search', name: 'search', label: 'Search shortcuts', placeholder: 'e.g. today' }) +
+  '<div class="app__keys-found" aria-live="polite" data-keys-found></div></div>';
+const shortcutHTML = (shortcut: Shortcut) =>
+  '<li><span class="app__keys-key">' + shortcut.keys.map(k => '<kbd class="pt-kbd">' + esc(k) + '</kbd>').join(' ') + '</span>' +
+  '<span>' + esc(shortcut.does) + '</span></li>';
+const groupHTML = (group: ShortcutGroup) =>
+  '<section><h3>' + esc(group.title) + '</h3><ul>' + group.shortcuts.map(shortcutHTML).join('') + '</ul></section>';
+const shortcutsHTML = (query: string) => {
+  const found = matchShortcuts(query);
+  return found.length ? found.map(groupHTML).join('') : '<p role="status">No shortcuts match "' + esc(query.trim()) + '"</p>';
+};
+
 const FOLDER_GONE = 'Your task folder cannot be found';
 const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
 
@@ -116,6 +130,18 @@ export async function mount(backend: Backend): Promise<void> {
   const composer = $('[data-composer]');
   $('div', composer).innerHTML = COMPOSER;
   const form = $<HTMLFormElement>('form', composer), input = $<HTMLInputElement>('input', form), error = $('.pt-error', form);
+
+  const keys = $<HTMLDialogElement>('[data-keys]');
+  keys.innerHTML = KEYS;
+  const search = $<HTMLInputElement>('input', keys), found = $('[data-keys-found]', keys);
+  const showShortcuts = () => { found.innerHTML = shortcutsHTML(search.value); };
+  function openKeys() {
+    search.value = '';
+    showShortcuts();
+    keys.showModal();
+  }
+  search.addEventListener('input', showShortcuts);
+  keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
 
   let text: Texts | null = null;    // the two files as last read or written; null while no list is shown
   let s = initial;                  // the session: what shows, the form, a rename (session.ts)
@@ -533,6 +559,8 @@ export async function mount(backend: Backend): Promise<void> {
   });
 
   document.addEventListener('keydown', e => {
+    if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
+    if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || s.view !== 'inbox' || s.composer === 'open') return;

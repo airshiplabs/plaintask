@@ -13,6 +13,7 @@ The app has one main window, 880 by 620 points at first launch, with no title ba
 | Header (top of the main area) | The heading `Inbox`, `Today`, `Upcoming` or `Anytime`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list is on screen. |
 | New-task form (under the header) | Closed until opened. A field labelled `Task` with the placeholder `e.g. Call the tiler`, an error line, and the buttons `Cancel` and `Add task`. |
 | List (rest of the main area) | One of three things: the task rows, the list's empty state (`Inbox zero`, `All clear for today`, `Nothing coming up` or `Nothing waiting`), or a notice with one button (`Choose folder` or `Choose another folder`). Each row has a checkbox named `Complete: <title>`, the title, the task's tags under it, and its dates at the right. A long title wraps onto more lines. |
+| Keyboard shortcuts dialog (over the window) | Closed until `?` is pressed. It takes most of the window. A search field labelled `Search shortcuts` and the app's shortcuts in two columns under four group titles. |
 | Toasts (bottom) | Messages that stay for 5 s each. They stack, and a stack taller than the window scrolls. A completed task's toast reads `Completed: <title>` and has the button `Undo`. `Moved to Today: <title>`, `Moved to Anytime: <title>`, `Plan removed: <title>` and `Planned for today: <title>` have `Undo` too, and `Added to Today: <title>`, `Added to Upcoming: <title>` and `Added to Anytime: <title>` have `Show`. A message too long for the window is cut short with `…`, and the button stays on screen. |
 | Dock icon | A badge with the sidebar counts of `Inbox` and `Today` added. Upcoming and Anytime tasks are not counted. No badge at zero. |
 
@@ -68,6 +69,7 @@ Every edit (add, complete, Undo, rename) reads `Inbox.md` from disk, changes it 
 6. As a person who wants the newest version, I click Update when the app offers one, and it installs in place. See [Check for updates](./check-for-updates.md).
 7. As a person who plans the day, I open Today and see the tasks planned for today or earlier and the tasks due by today. I press `T` on an Inbox row to move the task out of `Inbox.md` and into Today. See [View Today](./view-today.md).
 8. As a person who plans ahead, I read what is planned for later days in Upcoming and what has no day in Anytime, and press `T` on a task there to do it today. See [View Upcoming](./view-upcoming.md) and [View Anytime](./view-anytime.md).
+9. As a person who forgot a key, I press `?`, type what I want to do, such as `today`, and read the shortcuts for it. See [Keyboard shortcuts list](./keyboard-shortcuts-help.md).
 
 ## Feature entry contract
 
@@ -149,6 +151,7 @@ Both tiers:
 | Sidebar | navigation named `Lists`; items with text `Inbox`, `Today`, `Upcoming` and `Anytime`, `data-view="inbox"`, `"today"`, `"upcoming"` and `"anytime"`; the shown one has `aria-current="true"`. The accessible name of `Inbox` and `Today` ends with the count: `Inbox 3`, `Today 2`, or `Today` at zero. `Upcoming` and `Anytime` are named just that |
 | Sidebar count | `[data-badge="inbox"]`, `[data-badge="today"]`. The snapshot line `sidebar badge` reads the first only. `[data-badge="upcoming"]` and `[data-badge="anytime"]` are always empty |
 | Header | heading `Inbox`, `Today`, `Upcoming` or `Anytime`; the date under `Today` is `[data-head] p`; button with text `New task` and key hint `N` inside `[data-head]` |
+| Keyboard shortcuts dialog | dialog named `Keyboard shortcuts`, `[data-keys]`, `dialog[open]` while it shows; textbox labelled `Search shortcuts`; one `listitem` per shortcut under a level 3 heading per group; role `status` when none match |
 | New-task form | `[data-composer]`; textbox labelled `Task`; buttons `Cancel` and `Add task`; error line `[data-composer] .pt-error` |
 | List | `[data-list]` |
 | Row | `li[data-row="<n>:<title>"]`, where `<n>` is `0` for the first task with that title, `1` for the second |
@@ -211,6 +214,7 @@ Both tiers:
 - [Complete a task and Undo](./complete-task.md) covers ticking by mouse and by Space, the `done` date, the toast, Undo, a double-click on Undo, the last task, repeated ticks, long titles, failed saves and a read-only or hard-linked file.
 - [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields and tags a rename keeps, cancelling, a blank title and failed saves.
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
+- [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
 - [Check for updates](./check-for-updates.md) covers the daily check, the update toast, the restart that waits for the form, the About window and a real install.
 
 ## Not mapped
