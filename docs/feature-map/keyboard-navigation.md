@@ -37,6 +37,8 @@ The full key list:
 | Return | Rename field | Saves the title | [Rename a task](./rename-task.md) |
 | Escape | Rename field | Keeps the old title | [Rename a task](./rename-task.md) |
 | Command-`1`, `2`, `3`, `4` | Anywhere | Shows the Inbox, Today, Upcoming or Anytime | this file |
+| `?` | Outside a text field | Opens the list of keyboard shortcuts | [Keyboard shortcuts list](./keyboard-shortcuts-help.md) |
+| Escape | Keyboard shortcuts open | Closes the list | [Keyboard shortcuts list](./keyboard-shortcuts-help.md) |
 - `nav-long-list` moves to a row that is not in the page yet: the list scrolls and the row is drawn before it gets the keyboard.
 - `nav-focus-lost-on-scroll` takes the keyboard off a row that the mouse wheel scrolls more than one view's height away. The next `j` or `k` goes to the first row and scrolls the list back to the top.
 
