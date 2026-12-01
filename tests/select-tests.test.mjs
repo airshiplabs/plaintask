@@ -27,8 +27,8 @@ test('a desktop source change runs the tests that bundle or import it, and the t
   assert.equal(result.typecheck, true);
 });
 
-test('a core change reaches the desktop app through @plaintask/core', () => {
-  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts']);
+test('a core change reaches the desktop app and the CLI through @plaintask/core', () => {
+  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['tests/cli.test.mjs', 'tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts', 'tests/storage.test.ts']);
 });
 
 test('a TLA+ spec change runs the model checks and the tests that compare code with the specs', () => {
