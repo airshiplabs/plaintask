@@ -14,6 +14,7 @@ The macOS app is on the [releases page](https://github.com/airshiplabs/plaintask
 | --- | --- |
 | `apps/desktop` | The desktop app (Tauri 2, macOS first). Build, test and release commands are in its [README](apps/desktop/README.md) |
 | `apps/mobile` | The mobile app. Not started |
+| `packages/core` | The task rules every app shares: what the files mean, which list a task is in, how a change is saved. See its [README](packages/core/README.md) |
 | `packages/design-system` | Tokens and components the apps draw with |
 | `specs` | TLA+ models of the app's state machines, and the tests that compare the code with them |
 | `docs/file-format.md` | How tasks, projects and areas are stored in the task folder |
@@ -27,7 +28,7 @@ Needs Node 22, pnpm 10, Rust (for the desktop app's native layer), Java 11+ (for
 ```bash
 pnpm install
 pnpm test
-pnpm --filter @plaintask/desktop typecheck
+pnpm -r typecheck
 pnpm --filter @plaintask/desktop check:rust
 pnpm check:specs
 ```

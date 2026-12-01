@@ -1,9 +1,9 @@
-// inbox.test.ts - the task file rules (apps/desktop/src/inbox.ts): what counts as a task, what its fields and tags are,
+// inbox.test.ts - the task file rules (packages/core/src/inbox.ts): what counts as a task, what its fields and tags are,
 // and that the app's edits (complete, reopen, rename, plan, add) change nothing else in a file a person also edits by hand.
 //   node --experimental-strip-types --test "tests/*.test.ts"      (pnpm test:perf runs the speed budget)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { append, complete, parse, put, rename, reopen, serialize, setRef, setWhen, take, tasks, titleOf } from '../apps/desktop/src/inbox.ts';
+import { append, complete, parse, put, rename, reopen, serialize, setRef, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
 
 const titles = (text: string) => tasks(parse(text)).map(t => (t.done ? 'x ' : '. ') + t.title);
 /** the positions at which two strings of the same length differ */

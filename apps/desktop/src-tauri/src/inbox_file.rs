@@ -1,4 +1,4 @@
-//! A task file in the task folder (Inbox.md, Tasks.md): read it whole, replace it whole. What the text means is the page's business (src/inbox.ts).
+//! A task file in the task folder (Inbox.md, Tasks.md): read it whole, replace it whole. What the text means is the page's business (packages/core/src/inbox.ts).
 
 use std::ffi::CString;
 use std::fs;

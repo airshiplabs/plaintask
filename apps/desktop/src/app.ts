@@ -1,44 +1,19 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
-import { dueLabel, dueSoon, inToday, localDate, nextDay, plannedByToday, plannedLater, shortDate, untilMidnight, whenLabel } from './dates.ts';
-import { append, cleanTitle, complete as completeTask, NO_TITLE, parse, put, rename, reopen, serialize, setRef, setWhen, take, tasks, titleOf, type Doc, type Place, type Task, type TaskId } from './inbox.ts';
+import {
+  add as addTask, added, cleanTitle, complete as completeTask, dueLabel, dueSoon, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
+  localDate, NO_TITLE, parseAll, planForToday as planTask, readFiles, rename, reopen, sameTexts, save, shortDate, TITLE, titleOf, Unreadable,
+  untilMidnight, whenLabel,
+  type Change, type Docs, type FileId, type ListId, type Storage, type Task, type TaskId, type Texts,
+} from '@plaintask/core';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
 import { matchShortcuts, type Shortcut, type ShortcutGroup } from './shortcuts.ts';
 
-/** 'inbox' is Inbox.md: the Inbox list. 'tasks' is Tasks.md: the tasks in no project that have left the Inbox. */
-export type FileId = 'inbox' | 'tasks';
-const FILES: readonly FileId[] = ['inbox', 'tasks'];
-const NAME: Record<FileId, string> = { inbox: 'Inbox.md', tasks: 'Tasks.md' };
-type Texts = Record<FileId, string>;
-type Docs = Record<FileId, Doc>;
-const parseAll = (texts: Texts): Docs => ({ inbox: parse(texts.inbox), tasks: parse(texts.tasks) });
-const inFile = (file: FileId, change: (doc: Doc) => Doc) => (docs: Docs): Docs => ({ ...docs, [file]: change(docs[file]) });
-
-class Unreadable extends Error {
-  readonly file: FileId;
-  constructor(file: FileId, why: string) { super(why); this.file = file; }
-}
-
-const REF_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
-/** A new 6-character task id that no task in either file has (docs/file-format.md 5.7). */
-function newRef(docs: Docs): string {
-  const used = new Set(FILES.flatMap(file => tasks(docs[file]).map(task => task.ref)));
-  for (;;) {
-    const ref = Array.from({ length: 6 }, () => REF_CHARS[Math.floor(Math.random() * REF_CHARS.length)]).join('');
-    if (!used.has(ref)) return ref;
-  }
-}
-
-export interface Backend {
+export interface Backend extends Storage {
   /** The task folder's path, or null when the person has not chosen one. */
   folder(): Promise<string | null>;
   /** Asks the person for a folder. Null when they cancel. */
   chooseFolder(): Promise<string | null>;
-  /** The text of Inbox.md or Tasks.md, '' when the folder has none yet, or null when the folder itself is gone (moved,
-      renamed, deleted or unmounted). Rejects with an Error whose message is the reason it cannot be read. */
-  read(file: FileId): Promise<string | null>;
-  /** Replaces the text of that file. Rejects with an Error whose message is the reason it cannot be saved. */
-  write(file: FileId, text: string): Promise<void>;
   /** Shows this number on the app's Dock icon. 0 removes it. */
   badge(count: number): Promise<void>;
   /** Starts listening for the app's update checks, which run at launch and every 24 hours once the window is drawn.
@@ -68,7 +43,6 @@ function rowOf(target: EventTarget | null, part?: string): HTMLElement | null {
   if (!(target instanceof Element) || (part && !target.closest(part))) return null;
   return target.closest<HTMLElement>('li[data-row]');
 }
-const openTasks = (doc: Doc) => tasks(doc).filter(task => !task.done);
 
 const notice = (title: string, body: string, button: string) =>
   '<div class="pt-empty" role="status"><span class="pt-empty__mark">' + P.icon('folder') + '</span><strong>' + esc(title) + '</strong><span>' + esc(body) + '</span>' +
@@ -92,15 +66,9 @@ const shortcutsHTML = (query: string) => {
   return found.length ? found.map(groupHTML).join('') : '<p role="status">No shortcuts match "' + esc(query.trim()) + '"</p>';
 };
 
-const FOLDER_GONE = 'Your task folder cannot be found';
 const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
 
-type ListId = 'inbox' | 'today' | 'upcoming' | 'anytime';
-const LISTS: readonly ListId[] = ['inbox', 'today', 'upcoming', 'anytime'];
 const isList = (id: string | undefined): id is ListId => LISTS.includes(id as ListId);
-const TITLE: Record<ListId, string> = { inbox: 'Inbox', today: 'Today', upcoming: 'Upcoming', anytime: 'Anytime' };
-/** The Inbox list is Inbox.md, line for line. The other lists are views of Tasks.md. */
-const FILE: Record<ListId, FileId> = { inbox: 'inbox', today: 'tasks', upcoming: 'tasks', anytime: 'tasks' };
 const EMPTY: Record<ListId, string> = {
   inbox: P.EmptyState({ title: 'Inbox zero', body: 'New tasks you capture land here first.' }),
   today: P.EmptyState({ title: 'All clear for today', body: 'Nothing left on Today. Enjoy the evening.' }),
@@ -158,18 +126,6 @@ export async function mount(backend: Backend): Promise<void> {
   }
   const check = (li: Element) => $('.pt-check', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
-  /** The list an open task of this file is in. Every task of Inbox.md is in the Inbox, whatever its dates. A task of
-      Tasks.md is in Today when it is for today, in Upcoming when it is planned for a later day, and in Anytime otherwise. */
-  const listOf = (file: FileId, task: Task): ListId =>
-    file === 'inbox' ? 'inbox' : inToday(task, day) ? 'today' : plannedLater(task.when, day) ? 'upcoming' : 'anytime';
-  /** The open tasks by list, in file order; Upcoming is in order of day. */
-  function listsOf(docs: Docs): Record<ListId, Task[]> {
-    const lists: Record<ListId, Task[]> = { inbox: [], today: [], upcoming: [], anytime: [] };
-    for (const file of FILES) for (const task of openTasks(docs[file])) lists[listOf(file, task)].push(task);
-    lists.upcoming.sort((a, b) => (a.when! < b.when! ? -1 : a.when! > b.when! ? 1 : 0));
-    return lists;
-  }
-
   function showBadge(list: Counted, count: number, animate: boolean): boolean {
     const badge = badges[list], label = count ? String(count) : '';
     if (badge.textContent === label) return false;
@@ -188,7 +144,7 @@ export async function mount(backend: Backend): Promise<void> {
 
   /** Draws the shown list from the files and counts the lists. Returns the tasks it lists. */
   function showTasks(docs: Docs, animate = true): Task[] {
-    const lists = listsOf(docs), listed = lists[shown];
+    const lists = listsOf(docs, day), listed = lists[shown];
     rows.show(listed);
     showCounts({ inbox: lists.inbox.length, today: lists.today.length, upcoming: lists.upcoming.length, anytime: lists.anytime.length }, animate);
     if (s.rename === 'editing' && !renamed?.isConnected) field?.keep();   // drawn again without the row being renamed
@@ -249,29 +205,15 @@ export async function mount(backend: Backend): Promise<void> {
     return run;
   }
 
-  /** The text of both files, or null once the window shows that the task folder cannot be found. Rejects with an
-      Unreadable naming the file that cannot be read. */
-  async function readFiles(): Promise<Texts | null> {
-    const read = async (file: FileId) => {
-      const fresh = await backend.read(file).catch((e: unknown) => { throw new Unreadable(file, reason(e)); });
-      if (fresh === null) showNotice('gone', folderGone());
-      return fresh;
-    };
-    const inbox = await read('inbox');
-    if (inbox === null) return null;
-    const rest = await read('tasks');
-    return rest === null ? null : { inbox, tasks: rest };
-  }
-
   /** Reads the files and redraws the list if their text has changed since it was last drawn.
       `redraw` draws it from the files regardless: the way back after an edit that failed part-way. */
   const load = (redraw = false) => inTurn(async () => {
     let fresh: Texts | null;
-    try { fresh = await readFiles(); }
-    catch (e) { showNotice('unreadable', notice('Could not open ' + NAME[e instanceof Unreadable ? e.file : 'inbox'], reason(e), 'Choose another folder')); return; }
-    if (fresh === null) return;
+    try { fresh = await readFiles(backend); }
+    catch (e) { showNotice('unreadable', notice('Could not open ' + FILE_NAME[e instanceof Unreadable ? e.file : 'inbox'], reason(e), 'Choose another folder')); return; }
+    if (fresh === null) { showNotice('gone', folderGone()); return; }
     go('shown');
-    if (text && fresh.inbox === text.inbox && fresh.tasks === text.tasks && !redraw) return;
+    if (text && sameTexts(fresh, text) && !redraw) return;
     const drawn = text !== null;
     text = fresh;
     if (!drawn) showHeader(true);
@@ -283,24 +225,12 @@ export async function mount(backend: Backend): Promise<void> {
   /** Saves one change, waits until no edit or read is left in the queue, and resolves with the files as they then are: this
       change and every one asked for while it waited, such as a tick clicked while a rename was saving. A caller draws that,
       never a file older than the screen. Null when a read failed meanwhile and the window shows why instead of the list.
-      Rejects when this change cannot be made or saved.
-      Only a file the change alters is saved. A move alters both: the file that gains the task is saved first, so a save
-      that fails part-way leaves the task in both files, never in neither, and the first file is then put back as it was. */
-  const edit = async (change: (docs: Docs) => Docs): Promise<Docs | null> => {
+      Rejects when this change cannot be made or saved. */
+  const edit = async (change: Change): Promise<Docs | null> => {
     await inTurn(async () => {
-      const fresh = await readFiles();
-      if (fresh === null) throw new Error(FOLDER_GONE + '.');
-      const next = change(parseAll(fresh));
-      const out: Texts = { inbox: serialize(next.inbox), tasks: serialize(next.tasks) };
-      const growth = (file: FileId) => out[file].length - fresh[file].length;
-      const altered = FILES.filter(file => out[file] !== fresh[file]).sort((a, b) => growth(b) - growth(a));
-      const saved: FileId[] = [];
-      try {
-        for (const file of altered) { await backend.write(file, out[file]); saved.push(file); }
-      } catch (e) {
-        for (const file of saved) await backend.write(file, fresh[file]).catch(() => undefined);
-        throw e;
-      }
+      let out: Texts;
+      try { out = await save(backend, change); }
+      catch (e) { if (e instanceof FolderGone) showNotice('gone', folderGone()); throw e; }
       if (text !== null) text = out;   // over a notice the notice stays: only a read draws the list again
     });
     let last: Promise<unknown>;
@@ -345,11 +275,10 @@ export async function mount(backend: Backend): Promise<void> {
       return;
     }
     go('startAdd');
-    const file = FILE[shown], today = localDate(new Date());
-    const when = shown === 'today' ? today : shown === 'upcoming' ? nextDay(today) : undefined;
+    const to = shown;
     let next: Docs | null;
     try {
-      next = await edit(inFile(file, doc => append(doc, title, when)));
+      next = await edit(addTask(to, title, localDate(new Date())));
     } catch (e) {
       go('addFailed');
       toast(reason(e));   // the file could not be read or saved: the reason is for the person
@@ -360,19 +289,17 @@ export async function mount(backend: Backend): Promise<void> {
     if (!next) return;   // a reread failed while the add waited: its notice stays
     if (was.composer === 'open') hideComposer(true);
     const listed = showTasks(next);
-    // Tasks are in file order, so a new line the file's rules do not hide is the file's last open task.
-    const saved = openTasks(next[file]).at(-1);
-    if (saved?.title !== titleOf(title)) {
-      toast('"' + title + '" is saved at the end of ' + NAME[file] + ', but a line above it hides it.');
+    const saved = added(next, to, title, day);
+    if (!saved) {
+      toast('"' + title + '" is saved at the end of ' + FILE_NAME[fileOf(to)] + ', but a line above it hides it.');
       performance.measure('plaintask:add', { start: started });
       return;
     }
-    const list = listOf(file, saved);
-    if (list === shown) {
-      const added = rows.reveal(listed.findIndex(other => rowKey(other) === rowKey(saved)));
-      if (added) P.enter($('.pt-task', added));
+    if (saved.list === shown) {
+      const row = rows.reveal(listed.findIndex(other => rowKey(other) === rowKey(saved.task)));
+      if (row) P.enter($('.pt-task', row));
     } else {
-      P.toast(toasts, 'Added to ' + TITLE[list] + ': ' + saved.title, 'Show', () => { select(list); });
+      P.toast(toasts, 'Added to ' + TITLE[saved.list] + ': ' + saved.task.title, 'Show', () => { select(saved.list); });
     }
     performance.measure('plaintask:add', { start: started });
   }
@@ -380,7 +307,7 @@ export async function mount(backend: Backend): Promise<void> {
   function complete(li: HTMLElement) {
     const task = rows.taskOf(li);
     if (!task) return;
-    const id = task.id, from = shown, file = FILE[from];
+    const id = task.id, from = shown, file = fileOf(from);
     const started = performance.now();
     const hadFocus = li.contains(document.activeElement);
     rows.leave(li);
@@ -396,17 +323,17 @@ export async function mount(backend: Backend): Promise<void> {
     P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file); });
     // Draws the list from the saved file, which holds what another editor changed since the last read. With no such
     // change the file's open tasks are the rows on screen less the ticked one, and rows.show() then changes nothing.
-    edit(inFile(file, doc => completeTask(doc, id, localDate(new Date())))).then(saved => { if (saved) showTasks(saved); }).catch(failed);
+    edit(completeTask(file, id, localDate(new Date()))).then(saved => { if (saved) showTasks(saved); }).catch(failed);
     performance.measure('plaintask:tick', { start: started });
   }
 
   async function undo(li: HTMLElement, id: TaskId, file: FileId) {
     try {
-      const saved = await edit(inFile(file, doc => reopen(doc, id)));
+      const saved = await edit(reopen(file, id));
       if (!saved) return;
       rows.drop(li);
       const listed = showTasks(saved);
-      const back = FILE[shown] === file ? rows.row(listed.findIndex(task => rowKey(task) === key(id))) : undefined;
+      const back = fileOf(shown) === file ? rows.row(listed.findIndex(task => rowKey(task) === key(id))) : undefined;
       if (back) P.enter($('.pt-task', back));
     } catch (e) { await failed(e); }
   }
@@ -417,36 +344,20 @@ export async function mount(backend: Backend): Promise<void> {
   async function planForToday(li: HTMLElement) {
     const task = rows.taskOf(li);
     if (!task || s.rename !== 'none') return;
-    const from = shown, today = localDate(new Date()), at = rows.indexOf(li);
-    const planned = from !== 'inbox' && plannedByToday(task.when, today);
-    let ref = task.ref, place: Place | null = null;
-    const forward = (docs: Docs): Docs => {
-      if (from !== 'inbox') return inFile('tasks', doc => setWhen(doc, task.id, planned ? null : today))(docs);
-      ref ??= newRef(docs);
-      const taken = take(setRef(setWhen(docs.inbox, task.id, today), task.id, ref), task.id);
-      place = taken.place;
-      return { inbox: taken.doc, tasks: put(docs.tasks, taken.lines, null) };
-    };
-    const back = (docs: Docs): Docs => {
-      if (from !== 'inbox') return inFile('tasks', doc => setWhen(doc, task.id, task.when ?? null))(docs);
-      const moved = tasks(docs.tasks).find(other => other.ref === ref);
-      if (!moved) throw new Error('"' + task.title + '" is no longer in ' + NAME.tasks + '.');
-      const taken = take(setWhen(docs.tasks, moved.id, task.when ?? null), moved.id);
-      return { inbox: put(docs.inbox, taken.lines, place), tasks: taken.doc };
-    };
-    const run = async (change: (docs: Docs) => Docs) => { const saved = await edit(change); return saved && { docs: saved, listed: showTasks(saved) }; };
+    const from = shown, at = rows.indexOf(li);
+    const plan = planTask(fileOf(from), task, localDate(new Date()));
+    const run = async (change: Change) => { const saved = await edit(change); return saved && { docs: saved, listed: showTasks(saved) }; };
     try {
-      const done = await run(forward);
+      const done = await run(plan.apply);
       if (!done) return;
-      const changed = from === 'inbox' ? undefined : openTasks(done.docs.tasks).find(other => rowKey(other) === rowKey(task));
-      const now = changed ? listOf('tasks', changed) : 'today';
+      const now = plan.lands(done.docs, day);
       if (shown === from) {
         const index = now === from ? done.listed.findIndex(other => rowKey(other) === rowKey(task)) : Math.min(at, done.listed.length - 1);
         const next = rows.reveal(index);
         if (next) check(next).focus({ preventScroll: true });
       }
-      const said = now !== from ? 'Moved to ' + TITLE[now] + ': ' : planned ? 'Plan removed: ' : 'Planned for today: ';
-      P.toast(toasts, said + task.title, 'Undo', () => { run(back).catch(failed); });
+      const said = now !== from ? 'Moved to ' + TITLE[now] + ': ' : plan.removes ? 'Plan removed: ' : 'Planned for today: ';
+      P.toast(toasts, said + task.title, 'Undo', () => { run(plan.undo).catch(failed); });
     } catch (e) { await failed(e); }
   }
 
@@ -481,7 +392,7 @@ export async function mount(backend: Backend): Promise<void> {
   setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
   function startRename(li: HTMLElement) {
-    const id = rows.taskOf(li)?.id, file = FILE[shown];
+    const id = rows.taskOf(li)?.id, file = fileOf(shown);
     if (!can(s, 'startRename') || !id) return;
     const at = rows.indexOf(li), label = $('.pt-task__title', li);
     const input = document.createElement('input');
@@ -519,7 +430,7 @@ export async function mount(backend: Backend): Promise<void> {
       field = null;
       go('saveRename');
       try {
-        const saved = await edit(inFile(file, doc => rename(doc, id, title)));
+        const saved = await edit(rename(file, id, title));
         go('renameSaved');
         if (!saved) return;
         showTasks(saved);

@@ -45,8 +45,8 @@ const REPO = 'airshiplabs/plaintask';
 const BASE = 'origin/main';
 const REQUIRED_CHECK = 'test';
 const NOTARY_PROFILE = 'plaintask-notary';
-/** A commit that touches none of these paths is not part of a desktop release. build.mjs copies from the design system. */
-const RELEASE_PATHS = Object.freeze(['apps/desktop', 'packages/design-system']);
+/** A commit that touches none of these paths is not part of a desktop release. build.mjs bundles the core and copies from the design system. */
+const RELEASE_PATHS = Object.freeze(['apps/desktop', 'packages/core', 'packages/design-system']);
 /** The desktop component's tag prefix, from the keep-a-changelog skill: version 0.1.0 is the tag desktop-v0.1.0. */
 const TAG_PREFIX = componentFor(CHANGELOG).tagPrefix;
 /** The desktop releases tagged other than desktop-v<version>, from MOVED_TAGS_FILE next to the changelog: { "<version>": "<tag>" }. */
