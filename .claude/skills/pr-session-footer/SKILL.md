@@ -21,7 +21,7 @@ Codex session: 0199a213-81c0-7800-8aa1-bbab2a035a53
 
 3. Pass `body-final.md` to `gh pr create --body-file` or `gh pr edit --body-file`.
 
-- Exit 0: `body-final.md` holds the body plus the footer. If that exact footer line is already in the body, the body comes back unchanged.
+- Exit 0: `body-final.md` holds the body plus the footer. If that exact footer line is already in the body, it moves to the end, with the `🤖 Generated with` attribution line directly above it. A body that already ends in the footer comes back unchanged.
 - Exit 1: no session id in the environment. Stderr names the env vars it checked. Do not invent an id or drop the step silently: tell the user the PR has no session footer and why.
 
 ## Harnesses

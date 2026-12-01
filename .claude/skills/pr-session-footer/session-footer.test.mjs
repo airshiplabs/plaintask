@@ -30,6 +30,29 @@ test('appendFooter does not add the same footer twice', () => {
   assert.equal(appendFooter(body, 'Codex session: x'), body);
 });
 
+test('appendFooter moves a footer from the middle of the body to the end', () => {
+  const body = 'Summary\n\nCodex session: x\n\n## Screenshots\n\n![After](a.png)\n';
+  assert.equal(appendFooter(body, 'Codex session: x'), 'Summary\n\n## Screenshots\n\n![After](a.png)\n\nCodex session: x\n');
+});
+
+test('appendFooter moves the attribution line directly above the old footer with it', () => {
+  const body = 'Summary\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nClaude Code session: abc\n\n## Screenshots\n\n![After](a.png)\n';
+  assert.equal(
+    appendFooter(body, 'Claude Code session: abc'),
+    'Summary\n\n## Screenshots\n\n![After](a.png)\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nClaude Code session: abc\n',
+  );
+});
+
+test('appendFooter leaves a line above the old footer that is not an attribution line in place', () => {
+  const body = 'Summary\n\nCodex session: x\n\n## Screenshots\n';
+  assert.equal(appendFooter(body, 'Codex session: x'), 'Summary\n\n## Screenshots\n\nCodex session: x\n');
+});
+
+test('appendFooter returns a body whose last line is the footer unchanged', () => {
+  const body = 'Summary\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\nClaude Code session: abc\n';
+  assert.equal(appendFooter(body, 'Claude Code session: abc'), body);
+});
+
 test('CLI writes the body with the footer and exits 0', () => {
   const result = runCli({ CLAUDE_CODE_SESSION_ID: 'abc' }, 'Summary\n');
   assert.equal(result.status, 0);

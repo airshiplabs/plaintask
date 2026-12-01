@@ -2,7 +2,7 @@
 // session-footer.mjs - appends the agent harness session footer to a PR body.
 //   node session-footer.mjs < body.md > body-with-footer.md
 // Reads the PR body on stdin and writes it to stdout ending in "<Harness> session: <id>".
-// Leaves the body unchanged when that exact line is already in it.
+// When that exact line is already in it, moves it (and the attribution line above it) to the end.
 // Exit 0: body written. Exit 1: no known harness session id in the environment.
 import { fileURLToPath } from 'node:url';
 
@@ -21,11 +21,25 @@ export function sessionFooter(env) {
   return null;
 }
 
+const ATTRIBUTION = /^🤖 Generated with /;
+
 // Returns body ending in footer, separated by one blank line.
+// A footer already in the body moves to the end, with the attribution line directly above it.
 export function appendFooter(body, footer) {
   const trimmed = body.replace(/\s+$/, '');
-  if (trimmed.split('\n').includes(footer)) return `${trimmed}\n`;
-  return trimmed ? `${trimmed}\n\n${footer}\n` : `${footer}\n`;
+  const lines = trimmed.split('\n');
+  const at = lines.indexOf(footer);
+  if (at === -1) return trimmed ? `${trimmed}\n\n${footer}\n` : `${footer}\n`;
+  if (at === lines.length - 1) return `${trimmed}\n`;
+
+  let above = at - 1;
+  while (above >= 0 && lines[above].trim() === '') above -= 1;
+  const start = above >= 0 && ATTRIBUTION.test(lines[above]) ? above : at;
+  const tail = lines.slice(start, at + 1).join('\n');
+  const before = lines.slice(0, start).join('\n').replace(/\s+$/, '');
+  const after = lines.slice(at + 1).join('\n').replace(/^(?:[ \t]*\n)+/, '');
+  const rest = [before, after].filter(Boolean).join('\n\n');
+  return rest ? `${rest}\n\n${tail}\n` : `${tail}\n`;
 }
 
 async function main() {

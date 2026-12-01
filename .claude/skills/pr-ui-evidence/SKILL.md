@@ -75,7 +75,7 @@ An agent watches the video as a contact sheet: `ffmpeg -v error -i demo.mp4 -vf 
 
 Use the `bostonaholic:attaching-pr-screenshots` skill to upload the files into one `## Screenshots` section of the PR body. Name each picture by what it shows ("Before: ...", "After: ..."). Do not add a `- [ ]` box for the evidence.
 
-- The attach step adds `## Screenshots` at the end of the body. Run the `pr-session-footer` skill after it, on the body without its old footer and attribution lines, so the footer is the last line again.
+- The attach step adds `## Screenshots` at the end of the body. Pipe the body through the `pr-session-footer` script after it. The script moves the footer and the attribution line above it back to the end.
 - The attach step refuses a body that holds a word in angle brackets, a code span included. Write a placeholder in braces in a PR body: `when:{today}`.
 - To replace evidence after a later UI change, first remove the whole `## Screenshots` section from the body with `gh pr edit --body-file`, then attach every current file in one run, then run `pr-session-footer` again. The attach step will not replace a section with fewer files, or one holding an image it did not write. Upload only after its check exits 0.
 
