@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Today list: tasks planned for today or earlier, or due by today, with a sidebar count ([#13])
+- Today list: tasks outside the Inbox planned or due by today, with a sidebar count ([#13])
 - T moves a task from the Inbox to Today; in Today, T removes its plan ([#13])
 - Upcoming and Anytime lists ([#14])
 - T in Upcoming or Anytime plans a task for today; Undo reverses any T move ([#14])
