@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # a pull request checks out a merge commit; its first parent is the base branch
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10
@@ -21,25 +23,38 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # A pull request runs only the checks its changes can affect (scripts/select-tests.mjs); a push to main runs all.
+      - id: select
+        run: |
+          set -o pipefail # a step with no shell: runs bash -e only, so tee would hide the script's exit status
+          node scripts/select-tests.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--all' }} | tee -a "$GITHUB_OUTPUT"
       # Format only: a pull request never has to edit a changelog (Keep a Changelog 2.0.0).
-      - run: node .claude/skills/keep-a-changelog/validate.mjs
-      - run: pnpm -r typecheck
+      - if: steps.select.outputs.changelog == 'true'
+        run: node .claude/skills/keep-a-changelog/validate.mjs
+      - if: steps.select.outputs.typecheck == 'true'
+        run: pnpm -r typecheck
       # TLC, for the TLA+ specs in specs/: the model checks here, and the tests that compare the code with them.
-      - uses: actions/setup-java@v6
+      - if: steps.select.outputs.tlc == 'true'
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       # The TLC jar specs/tlc.mjs downloads to its default cache folder, kept between runs and keyed on its pinned VERSION.
-      - id: tla
+      - if: steps.select.outputs.tlc == 'true'
+        id: tla
         run: |
           version=$(sed -n "s/^const VERSION = '\(.*\)';$/\1/p" specs/tlc.mjs)
           test -n "$version" || { echo "::error file=specs/tlc.mjs::no const VERSION = '...'; line"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+      - if: steps.select.outputs.tlc == 'true'
+        uses: actions/cache@v6
         with:
           path: ~/.cache/plaintask-tla
           key: tla2tools-${{ steps.tla.outputs.version }}
-      - run: pnpm check:specs
-      - run: pnpm test
+      - if: steps.select.outputs.specs == 'true'
+        run: pnpm check:specs
+      - if: steps.select.outputs.tests != ''
+        run: node --experimental-strip-types --test $TESTS
         env:
+          TESTS: ${{ steps.select.outputs.tests }}
           CHROME: /usr/bin/google-chrome # tests/browser.mjs defaults to the macOS path
