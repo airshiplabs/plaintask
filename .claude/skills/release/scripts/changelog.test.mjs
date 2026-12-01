@@ -98,6 +98,10 @@ test('releaseBody writes a release for GitHub, with bare references, and null fo
   assert.ok(releaseBody(withSummary, '0.1.0').startsWith('The first release.\n\n### Added\n\n'));
 });
 
+test('releaseBody leaves out references for notes read inside the app', () => {
+  assert.equal(releaseBody(first(), '0.1.0', { refs: false }), `### Added\n\n- ${INBOX.text}\n\n### Fixed\n\n- ${FOLDER.text}`);
+});
+
 test('render fills placeholders and refuses a template and values that do not match', () => {
   assert.equal(render('v{{version}} at {{sha}}, again {{version}}', { version: '0.1.0', sha: 'abc' }), 'v0.1.0 at abc, again 0.1.0');
   assert.throws(() => render('{{version}} {{sha}}', { version: '0.1.0' }), /\{\{sha\}\} but no value/);

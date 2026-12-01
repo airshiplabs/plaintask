@@ -78,13 +78,15 @@ function requireValid(text, when, moved) {
 /**
  * A release as Markdown for a GitHub release or pull request body: its summary, then each section with its
  * entries. A reference is written bare, `(#30)` or `(887e173)`, which GitHub links by itself; the changelog's
- * `([#30])` form needs the file's link block. null when the changelog has no such release.
+ * `([#30])` form needs the file's link block. With `refs: false` there are none: the app's update window shows
+ * them as plain text. null when the changelog has no such release.
  */
-export function releaseBody(text, version) {
+export function releaseBody(text, version, { refs = true } = {}) {
   const found = parse(text).doc.releases.find((item) => item.version === version);
   if (!found) return null;
   const blocks = found.summary.length > 0 ? [found.summary.join('\n')] : [];
-  for (const section of found.sections) blocks.push(`### ${section.type}`, section.entries.map((entry) => `- ${entry.text} (${entry.ref})`).join('\n'));
+  const line = (entry) => (refs ? `- ${entry.text} (${entry.ref})` : `- ${entry.text}`);
+  for (const section of found.sections) blocks.push(`### ${section.type}`, section.entries.map(line).join('\n'));
   return blocks.join('\n\n');
 }
 

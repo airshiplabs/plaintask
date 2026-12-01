@@ -1011,8 +1011,10 @@ function stage({ version }) {
     if (!dryRun && remoteTagSha(tag) !== sha) fail(`tag ${tag} on origin does not point at ${sha} after the push`);
   }
 
-  const section = releaseBody(showAt(sha, CHANGELOG) ?? '', version);
+  const changelog = showAt(sha, CHANGELOG) ?? '';
+  const section = releaseBody(changelog, version);
   if (section === null) fail(`${CHANGELOG} at ${sha} has no "## [${version}]" release`, SEE.rules);
+  const appNotes = releaseBody(changelog, version, { refs: false });   // the update window shows "(#13)" as plain text
   const notes = join(dir, 'release-notes.md');
   const notesText = render(asset('release-notes.md'), {
     changelogSection: section, dmgName: record.dmg, checksumsName: CHECKSUMS_NAME, sha256: record.sha256, teamName: record.teamName, teamId: record.teamId,
@@ -1020,7 +1022,7 @@ function stage({ version }) {
   if (!dryRun) writeFileSync(notes, notesText);
   if (!release) {
     const appcast = join(dir, APPCAST_NAME);
-    writeAppcast(version, sha, dmg, record, section, appcast);
+    writeAppcast(version, sha, dmg, record, appNotes, appcast);
     change('gh', ['release', 'create', tag, dmg, checksums, appcast, '--draft', '--verify-tag', '--title', titleFor(version), '--notes-file', notes]);
   }
   if (dryRun) return;
