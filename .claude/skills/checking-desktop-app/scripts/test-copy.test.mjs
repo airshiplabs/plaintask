@@ -84,6 +84,16 @@ test('stop refuses the installed identifier and deletes nothing', () => {
   assert.equal(existsSync(container), true);
 });
 
+test('stop refuses an identifier it started no copy under and deletes nothing', () => {
+  const { home } = fakeBuild('com.airshiplabs.plaintask.dev');
+  const container = join(home, 'Library/Containers/com.airshiplabs.plaintask.other');
+  mkdirSync(container, { recursive: true });
+  const result = cli(['stop', 'com.airshiplabs.plaintask.other'], home);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no copy under com\.airshiplabs\.plaintask\.other was started/);
+  assert.equal(existsSync(container), true);
+});
+
 test('an unknown command or a stop with no identifier is a usage error', () => {
   const { home } = fakeBuild('com.airshiplabs.plaintask.dev');
   assert.equal(cli(['launch'], home).status, 2);

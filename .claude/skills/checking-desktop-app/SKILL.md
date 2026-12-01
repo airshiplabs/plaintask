@@ -12,7 +12,7 @@ description: Check a change to the desktop app (apps/desktop) in its real macOS 
 - The screen must be unlocked and awake. macOS paints no new window while it is locked, so a launch looks hung and a request to control the app is refused.
 - A build from this repo and the app in `~/Applications` share the identifier `com.airshiplabs.plaintask`. They share one container and one remembered folder, so typing into a build under that identifier writes to the person's own `Inbox.md`. Never check with that identifier.
 - Before you ask for control of the copy, tell the person in the chat which app you will ask for and what you will do in it. The request reaches them as a system prompt with no other context.
-- If the request is refused, run `test-copy.mjs stop` and wait for the person to say whether to try again. Keep the build under `target/`: it takes minutes to repeat, and `test-copy.mjs start` makes a new copy from it. Run the rest of "Afterwards" only once the check is done or the person says to skip it.
+- If the request is refused, run `test-copy.mjs stop` and wait for the person to say whether to try again. `stop` deletes the copy and its container, test files included. Keep the build under `target/` and the test files outside the repo: the build takes minutes to repeat, and `test-copy.mjs start` makes the copy, the container and the folder again from them in seconds. Run the rest of "Afterwards" only once the check is done or the person says to skip it.
 
 ## Make a separate copy
 
@@ -50,6 +50,6 @@ The recipe is in `docs/feature-map/check-for-updates.md`, "A real install". It b
 
 ## Afterwards
 
-- Quit the copy and delete it and its container: `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs stop <identifier>`. It keeps the container when another app under that identifier still runs.
+- Quit the copy and delete it and its container: `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs stop <identifier>`. It refuses an identifier that `start` made no copy under, and keeps the container when another app under that identifier still runs.
 - Build again without `--config`, so the bundle under `target/` carries the real identifier.
 - Record what was checked, and what was not, in `apps/desktop/README.md` under "Checked in the built app's window".

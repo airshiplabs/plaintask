@@ -163,6 +163,7 @@ async function stop(args) {
   if (problem) throw new Refusal(problem);
 
   const paths = layout(homedir(), identifier);
+  if (!existsSync(paths.copyDir)) throw new Refusal(`no copy under ${identifier} was started by test-copy.mjs; nothing is deleted`);
   if (existsSync(paths.state)) {
     const { pid } = JSON.parse(readFileSync(paths.state, 'utf8'));
     if (runsBinary(pid, paths.binary)) await quit(pid);
