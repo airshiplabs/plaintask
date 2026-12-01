@@ -6,6 +6,7 @@ import { access, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -50,37 +51,35 @@ const stop = async child => {
   await once(child, 'exit');
 };
 
-/** Serves one folder of the repo (such as apps/desktop/dist) on a spare port and opens it
-    in a width x height viewport. `before` is JavaScript that runs in the page ahead of the page's own scripts; `page` is the
-    path and query to open, '' for the folder's index.
-    Everything started here is stopped and removed when the test ends, whatever its outcome. */
-export async function openSite(t, site, width, height, { before, page = '' } = {}) {
-  await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
-  const undo = [];   // newest first: the profile goes only after Chrome has exited
-  t.after(async () => { for (const step of undo) await step(); });
-
-  const port = await freePort();
-  const server = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), site, String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
-  undo.unshift(() => stop(server));
-  await output(server, server.stdout, /http:\/\/127\.0\.0\.1:\d+\//, 'scripts/serve.mjs');
-
+// One Chrome serves every test in a file: node:test runs each file in its own process, so this is one Chrome per file.
+// A start takes about 1 s, but macOS checks Chrome's code signature as it loads, and starts that overlap wait their turn:
+// with 6 to 8 starting at once, 1 in 15 waited 10 to 31 s (Dec 2026), and a whole pnpm test, which started one Chrome
+// per test, saw a start pass 40 s. Each test still gets its own browser context, with storage no other test sees.
+let chrome = null;   // a promise of { child, debugPort, quit }; null until a test asks, and again once Chrome has gone
+async function launch() {
   const prof = await mkdtemp(join(tmpdir(), 'pt-test-'));
-  undo.unshift(() => rm(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-  const chrome = spawn(CHROME, ['--headless=new', '--user-data-dir=' + prof, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
+  const child = spawn(CHROME, ['--headless=new', '--user-data-dir=' + prof, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--hide-scrollbars', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  undo.unshift(() => stop(chrome));
-  const [, debugPort] = await output(chrome, chrome.stderr, /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//, 'Chrome', CHROME_START_WAIT);
+  // the profile goes only after Chrome has exited
+  const quit = async () => { await stop(child); await rm(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
+  child.once('exit', () => { chrome = null; });   // a Chrome that crashed is started again for the next test
+  try {
+    const [, debugPort] = await output(child, child.stderr, /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//, 'Chrome', CHROME_START_WAIT);
+    return { child, debugPort, quit };
+  } catch (e) { await quit(); throw e; }
+}
+const sharedChrome = () => (chrome ??= launch().catch(e => { chrome = null; throw e; }));
+after(async () => { if (chrome) await (await chrome.catch(() => null))?.quit(); });
 
-  const targets = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
-  const ws = new WebSocket(targets.find(x => x.type === 'page').webSocketDebuggerUrl);
-  undo.unshift(() => ws.close());
+/** A DevTools connection. send() answers with the call's result; every event goes to onEvent. */
+async function connect(url, onEvent = () => {}) {
+  const ws = new WebSocket(url);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('no DevTools connection to Chrome')); });
-
-  let id = 0, loaded;
+  let id = 0;
   const calls = new Map();
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
-    if (m.method === 'Page.loadEventFired') loaded();
+    if (m.method) onEvent(m);
     const call = calls.get(m.id);
     if (!call) return;   // an event, or the late answer to a call that already timed out
     calls.delete(m.id); clearTimeout(call.timer);
@@ -91,6 +90,36 @@ export async function openSite(t, site, width, height, { before, page = '' } = {
     calls.set(++id, { res, rej, method, timer });
     ws.send(JSON.stringify({ id, method, params }));
   });
+  return { send, close: () => ws.close() };
+}
+
+/** Serves one folder of the repo (such as apps/desktop/dist) on a spare port and opens it
+    in a width x height viewport. `before` is JavaScript that runs in the page ahead of the page's own scripts; `page` is the
+    path and query to open, '' for the folder's index.
+    Everything started here is stopped and removed when the test ends, whatever its outcome; Chrome itself, when the file's tests end. */
+export async function openSite(t, site, width, height, { before, page = '' } = {}) {
+  await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
+  const undo = [];   // newest first
+  t.after(async () => { for (const step of undo) await step(); });
+
+  const port = await freePort();
+  const server = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), site, String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  undo.unshift(() => stop(server));
+  await output(server, server.stdout, /http:\/\/127\.0\.0\.1:\d+\//, 'scripts/serve.mjs');
+
+  const { child, debugPort } = await sharedChrome();
+  const { webSocketDebuggerUrl } = await (await fetch('http://127.0.0.1:' + debugPort + '/json/version')).json();
+  const browser = await connect(webSocketDebuggerUrl);
+  undo.unshift(() => browser.close());
+  const { browserContextId } = await browser.send('Target.createBrowserContext');
+  // a Chrome that has gone took its contexts with it
+  undo.unshift(() => child.exitCode === null && !child.signalCode ? browser.send('Target.disposeBrowserContext', { browserContextId }) : undefined);
+  const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId });
+
+  let loaded;
+  const ws = await connect('ws://127.0.0.1:' + debugPort + '/devtools/page/' + targetId, m => { if (m.method === 'Page.loadEventFired') loaded(); });
+  undo.unshift(() => ws.close());
+  const send = ws.send;
 
   /** the value of a JavaScript expression in the page (a promise is awaited) */
   const evaluate = async expression => {
