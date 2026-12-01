@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- ⌘1 to ⌘4 show the Inbox, Today, Upcoming and Anytime ([#26])
+
 ## [0.4.0] - 2026-12-01
 
 ### Added
@@ -90,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#11]: https://github.com/airshiplabs/plaintask/pull/11
 [#13]: https://github.com/airshiplabs/plaintask/pull/13
 [#14]: https://github.com/airshiplabs/plaintask/pull/14
+[#26]: https://github.com/airshiplabs/plaintask/pull/26
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
