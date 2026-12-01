@@ -11,5 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The plaintask command: add, list, complete, reopen, rename, plan and repeat tasks from a terminal ([#41])
 
+### Changed
+
+- plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
+
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/cli
 [#41]: https://github.com/airshiplabs/plaintask/pull/41
+[#55]: https://github.com/airshiplabs/plaintask/pull/55
