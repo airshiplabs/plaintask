@@ -27,18 +27,23 @@ const ATTRIBUTION = /^🤖 Generated with /;
 // A footer already in the body moves to the end, with the attribution line directly above it.
 export function appendFooter(body, footer) {
   const trimmed = body.replace(/\s+$/, '');
-  const lines = trimmed.split('\n');
-  const at = lines.indexOf(footer);
-  if (at === -1) return trimmed ? `${trimmed}\n\n${footer}\n` : `${footer}\n`;
-  if (at === lines.length - 1) return `${trimmed}\n`;
+  let lines = trimmed.split('\n');
+  const first = lines.indexOf(footer);
+  if (first === -1) return trimmed ? `${trimmed}\n\n${footer}\n` : `${footer}\n`;
+  if (first === lines.length - 1) return `${trimmed}\n`;
 
-  let above = at - 1;
-  while (above >= 0 && lines[above].trim() === '') above -= 1;
-  const start = above >= 0 && ATTRIBUTION.test(lines[above]) ? above : at;
-  const tail = lines.slice(start, at + 1).join('\n');
-  const before = lines.slice(0, start).join('\n').replace(/\s+$/, '');
-  const after = lines.slice(at + 1).join('\n').replace(/^(?:[ \t]*\n)+/, '');
-  const rest = [before, after].filter(Boolean).join('\n\n');
+  let attribution = null;
+  for (let at = first; at !== -1; at = lines.indexOf(footer)) {
+    let above = at - 1;
+    while (above >= 0 && lines[above].trim() === '') above -= 1;
+    const start = above >= 0 && ATTRIBUTION.test(lines[above]) ? above : at;
+    if (start < at) attribution ??= lines[start];
+    const before = lines.slice(0, start).join('\n').replace(/\s+$/, '');
+    const after = lines.slice(at + 1).join('\n').replace(/^(?:[ \t]*\n)+/, '');
+    lines = [before, after].filter(Boolean).join('\n\n').split('\n');
+  }
+  const rest = lines.join('\n');
+  const tail = attribution ? `${attribution}\n\n${footer}` : footer;
   return rest ? `${rest}\n\n${tail}\n` : `${tail}\n`;
 }
 
