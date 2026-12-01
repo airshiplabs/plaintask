@@ -154,6 +154,7 @@ value  = 1*( any character except space and tab )
 ```
 
 - Only the keys in the table are fields. Any other `word:word` token (`http://example.com`, `ratio:3`, `10:30`) is a word in the title. A key a later format adds therefore reads as title text in a format 1 reader, and is kept.
+- The Lists column names the files in which a key is a field. A key listed for "All" is a field in every file. A key listed for "Trash" is a field only in `Trash.md`, and in any other file a token with that key is a word in the title: `from:amazon` is a field in `Trash.md` and a word in `Inbox.md`.
 - A token whose key is in the table but whose value does not parse as that key's type is a word, not a field.
 - A task has at most one of each field. If a key appears twice, the first is the field and the rest are words.
 - A writer MUST quote a value that contains a space, tab or `"`, and MAY quote any value.
@@ -310,6 +311,7 @@ The Inbox view is `Inbox.md` line for line: every open task in the file shows in
 `Trash.md` holds deleted tasks. It follows section 5.
 
 - A writer that deletes a task moves its lines to the end of `Trash.md`, adds `from:<path of its list>` and `deleted:<today>`, and adds an id if it has none.
+- If the task's title holds a word that `Trash.md` reads as `from` or `deleted`, such as `from:amazon`, the writer writes its own field just before that word instead of after the last token, so its field comes first and is the field (section 5.4) and the word stays in the title.
 - A writer that restores a task moves its lines to the end of its `from` list, or to Inbox if that list is gone, and removes `from` and `deleted`.
 - Emptying Trash removes every task in `Trash.md` and the lines that belong to them, and keeps every other line.
 
