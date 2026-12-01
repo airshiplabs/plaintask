@@ -13,10 +13,12 @@ The macOS app is on the [releases page](https://github.com/airshiplabs/plaintask
 | Path | What |
 | --- | --- |
 | `apps/desktop` | The desktop app (Tauri 2, macOS first). Build, test and release commands are in its [README](apps/desktop/README.md) |
+| `apps/cli` | The `plaintask` command, for people and agents. Commands are in its [README](apps/cli/README.md) |
 | `apps/mobile` | The mobile app. Not started |
 | `packages/core` | The task rules every app shares: what the files mean, which list a task is in, how a change is saved. See its [README](packages/core/README.md) |
 | `packages/design-system` | Tokens and components the apps draw with |
 | `specs` | TLA+ models of the app's state machines, and the tests that compare the code with them |
+| `docs/cli-principles.md` | The rules every CLI command follows, and the table of which features the app, the CLI and the MCP server have |
 | `docs/file-format.md` | How tasks, projects and areas are stored in the task folder |
 | `docs/feature-map` | Each user-facing feature, where it lives in the code, and how to drive it in a test |
 | `.claude/skills` | Agent skills for releases, changelogs, commit messages, branch names and checking the app |
