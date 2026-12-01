@@ -1,0 +1,230 @@
+// cli.ts - every `plaintask` command: reads the arguments, calls @plaintask/core, and returns what to print.
+// docs/cli-principles.md holds the rules each command follows.
+import { parseArgs } from 'node:util';
+import {
+  add, added, cleanTitle, complete, doneOf, fileOf, FolderGone, isRepeatRule, LISTS, listsOf, localDate, NO_TITLE, parseAll, planForToday, readFiles,
+  rename, reopen, repeatChange, repeatLabel, save, TITLE, titleOf,
+  type Change, type Docs, type FileId, type ListId, type Storage, type Task,
+} from '@plaintask/core';
+import { rememberFolder, taskFolder, type Env } from './config.ts';
+import { fsStorage } from './storage.ts';
+
+export interface Result { readonly code: 0 | 1 | 2; readonly out: string; readonly err: string }
+
+export const USAGE = `plaintask: your tasks, kept as plain Markdown files in a folder you pick.
+
+Usage:
+  plaintask folder [<path>]              Set the task folder, or print the one in use
+  plaintask list <list> [--json]         Print the open tasks of a list
+  plaintask add <title> [--to <list>]    Add a task, to the Inbox unless --to names a list
+  plaintask done <text>                  Complete a task
+  plaintask reopen <text>                Reopen a completed task
+  plaintask rename <text> <new title>    Give a task a new title; a #tag left out of it is removed
+  plaintask plan <text>                  Plan a task for today
+  plaintask unplan <text>                Remove a task's plan for today
+  plaintask repeat <text> <rule>         Make a task come back each time it is completed
+
+Lists: inbox, today, upcoming, anytime.
+Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25,
+after-10d (10 days after it is completed), or never to stop.
+
+Naming a task: <text> is any part of its title, case ignored. A task whose whole
+title is <text> wins. If several tasks match, the command names them and changes nothing.
+
+Running a command again is safe: it prints the same result and changes nothing.
+Two differ: add adds another task, and done on a repeating task completes its next copy.
+
+Options:
+  --folder <path>   Use this task folder for this command
+  --help            Print this text
+
+The task folder is --folder, else $PLAINTASK_ROOT, else the one set with: plaintask folder <path>
+
+Examples:
+  plaintask folder ~/Tasks
+  plaintask add "Call the tiler"
+  plaintask add "Renew passport due:2027-01-15 #admin" --to today
+  plaintask list today
+  plaintask done tiler
+  plaintask repeat rent monthly@1
+  plaintask rename passport "Renew my passport"
+
+Exit codes: 0 done, 1 could not do it, 2 wrong usage.
+`;
+
+const done = (line: string): Result => ({ code: 0, out: line + '\n', err: '' });
+const failed = (why: string): Result => ({ code: 1, out: '', err: 'plaintask: ' + why + '\n' });
+const misused = (why: string): Result => ({ code: 2, out: '', err: 'plaintask: ' + why + '\nSee every command with: plaintask --help\n' });
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const isList = (name: string | undefined): name is ListId => LISTS.includes(name as ListId);
+const NOT_A_LIST = (name: string) => '"' + name + '" is not a list. The lists are ' + LISTS.join(', ') + '.';
+const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25 or after-10d, or never to stop.';
+
+/** A task a command can act on: the file it is in, and where a person sees it. */
+interface Found { readonly file: FileId; readonly task: Task; readonly where: string }
+
+function openIn(docs: Docs, today: string, lists: readonly ListId[] = LISTS): Found[] {
+  const found = listsOf(docs, today);
+  return lists.flatMap(list => found[list].map(task => ({ file: fileOf(list), task, where: TITLE[list] })));
+}
+const completedIn = (docs: Docs): Found[] => doneOf(docs).map(found => ({ ...found, where: 'Completed' }));
+
+/** The tasks `text` names: those whose whole title is the text, else those whose title contains it. Case is ignored. */
+function named(tasks: readonly Found[], text: string): Found[] {
+  const wanted = text.trim().toLowerCase();
+  const whole = tasks.filter(found => found.task.title.toLowerCase() === wanted);
+  return whole.length ? whole : tasks.filter(found => found.task.title.toLowerCase().includes(wanted));
+}
+
+function several(matches: readonly Found[], text: string): Result {
+  return failed(matches.length + ' tasks match "' + text + '". Give more of the title:\n'
+    + matches.map(found => '  ' + found.where + ': ' + found.task.title).join('\n'));
+}
+
+interface Action {
+  /** The tasks the text names that the command would change. */
+  readonly pending: readonly Found[];
+  /** The tasks the text names that are already as the command would leave them. */
+  readonly settled: readonly Found[];
+  readonly change: (found: Found) => Change;
+  readonly said: string;
+  readonly noMatch: string;
+}
+
+/** Changes the one pending task. With none pending, a settled task gets the same answer and nothing is written, so
+    running a command twice is the same as running it once. */
+async function act(storage: Storage, text: string, action: Action): Promise<Result> {
+  const { pending, settled } = action;
+  if (pending.length > 1) return several(pending, text);
+  if (pending[0]) {
+    await save(storage, action.change(pending[0]));
+    return done(action.said + pending[0].task.title);
+  }
+  if (new Set(settled.map(found => found.task.title)).size > 1) return several(settled, text);
+  if (settled[0]) return done(action.said + settled[0].task.title);
+  return failed(action.noMatch);
+}
+
+const SEE_TITLES = 'See the titles with: plaintask list inbox';
+
+function taskLine(task: Task): string {
+  return task.title + (task.when === undefined ? '' : ' when:' + task.when) + (task.due === undefined ? '' : ' due:' + task.due)
+    + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + task.tags.map(tag => ' #' + tag).join('');
+}
+function taskData(task: Task) {
+  return { title: task.title, ...(task.when !== undefined && { when: task.when }), ...(task.due !== undefined && { due: task.due }),
+    ...(task.repeat !== undefined && { repeat: task.repeat }), tags: task.tags };
+}
+
+async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string): Promise<Result> {
+  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, repeat: 2 };
+  if (!(name in arity)) return misused('"' + name + '" is not a command.');
+  if (args.length !== arity[name]) return misused(name + ' takes ' + arity[name] + (arity[name] === 1 ? ' argument' : ' arguments') + ', and got ' + args.length + '. Put a title with spaces in quotes.');
+  if (flags.to !== undefined && name !== 'add') return misused('--to works only with add.');
+  if (flags.json && name !== 'list') return misused('--json works only with list.');
+  const first = args[0]!;
+
+  if (name === 'add') {
+    const list = flags.to ?? 'inbox';
+    if (!isList(list)) return misused(NOT_A_LIST(list));
+    const write = add(list, first, today);
+    let landed: ReturnType<typeof added> = null;
+    await save(storage, docs => {
+      const next = write(docs);
+      landed = added(next, list, first, today);
+      if (!landed) throw new Error('"' + cleanTitle(first) + '" would be saved but not read as a task. Use a title of plain words on one line.');
+      return next;
+    });
+    return done('Added to ' + TITLE[landed!.list] + ': ' + landed!.task.title);
+  }
+
+  const texts = await readFiles(storage);
+  if (texts === null) throw new FolderGone();
+  const docs = parseAll(texts);
+
+  if (name === 'list') {
+    if (!isList(first)) return misused(NOT_A_LIST(first));
+    const tasks = listsOf(docs, today)[first];
+    if (flags.json) return done(JSON.stringify(tasks.map(taskData), null, 2));
+    return { code: 0, out: tasks.map(task => taskLine(task) + '\n').join(''), err: '' };
+  }
+
+  const open = openIn(docs, today), completed = completedIn(docs);
+  if (name === 'done') return act(storage, first, {
+    pending: named(open, first), settled: named(completed, first), said: 'Completed: ',
+    change: found => complete(found.file, found.task.id, today),
+    noMatch: 'no open task matches "' + first + '". ' + SEE_TITLES,
+  });
+  if (name === 'reopen') return act(storage, first, {
+    pending: named(completed, first), settled: named(open, first), said: 'Reopened: ',
+    change: found => reopen(found.file, found.task.id),
+    noMatch: 'no completed task matches "' + first + '". Use text from the title of a task you completed.',
+  });
+  if (name === 'rename') {
+    const title = titleOf(args[1]!);
+    if (!title) return failed(NO_TITLE);
+    const renamed = await act(storage, first, {
+      pending: named(open, first), settled: open.filter(found => found.task.title === title), said: 'Renamed: ',
+      change: found => rename(found.file, found.task.id, args[1]!),
+      noMatch: 'no open task matches "' + first + '". ' + SEE_TITLES,
+    });
+    return renamed.code === 0 ? done('Renamed: ' + title) : renamed;
+  }
+  if (name === 'repeat') {
+    const rule = args[1] === 'never' ? null : args[1]!;
+    if (rule !== null && !isRepeatRule(rule)) return misused(NOT_A_RULE(rule));
+    const repeatsSo = (found: Found) => (found.task.repeat ?? null) === rule;
+    return act(storage, first, {
+      pending: named(open.filter(found => !repeatsSo(found)), first), settled: named(open.filter(repeatsSo), first),
+      said: rule === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ',
+      change: found => repeatChange(found.file, found.task, rule).apply,
+      noMatch: 'no open task matches "' + first + '". ' + SEE_TITLES,
+    });
+  }
+
+  const plans = open.map(found => ({ found, plan: planForToday(found.file, found.task, today) }));
+  const changeOf = (found: Found) => plans.find(entry => entry.found === found)!.plan.apply;
+  const plannedToday = plans.filter(entry => entry.plan.removes).map(entry => entry.found);
+  if (name === 'plan') return act(storage, first, {
+    pending: named(plans.filter(entry => !entry.plan.removes).map(entry => entry.found), first), settled: named(plannedToday, first), said: 'Planned for today: ',
+    change: changeOf,
+    noMatch: 'no open task matches "' + first + '". ' + SEE_TITLES,
+  });
+  return act(storage, first, {
+    pending: named(plannedToday, first),
+    settled: named(plans.filter(entry => !entry.plan.removes && entry.found.file === 'tasks').map(entry => entry.found), first), said: 'Plan removed: ',
+    change: changeOf,
+    noMatch: 'no task planned for today matches "' + first + '". See them with: plaintask list today',
+  });
+}
+
+/** Runs one `plaintask` command line and resolves with its exit code and what it prints. It never rejects. */
+export async function run(argv: readonly string[], env: Env, now: Date): Promise<Result> {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: [...argv], allowPositionals: true, strict: true,
+      options: { folder: { type: 'string' }, help: { type: 'boolean' }, to: { type: 'string' }, json: { type: 'boolean' } },
+    });
+  } catch (e) { return misused(reason(e)); }
+  const { values, positionals } = parsed;
+  if (values.help) return { code: 0, out: USAGE, err: '' };
+  const [name, ...args] = positionals;
+  if (name === undefined) return { code: 2, out: '', err: USAGE };
+
+  try {
+    if (name === 'folder') {
+      if (args.length > 1) return misused('folder takes one path, and got ' + args.length + '. Put a path with spaces in quotes.');
+      if (args[0] !== undefined) return done('Task folder: ' + await rememberFolder(args[0], env));
+    }
+    const folder = await taskFolder(values.folder, env);
+    if (folder === null) return failed('no task folder is set. Set it with: plaintask folder <path>');
+    if (name === 'folder') return done(folder);
+    try {
+      return await command(name, args, values, fsStorage(folder), localDate(now));
+    } catch (e) {
+      if (e instanceof FolderGone) return failed('Your task folder cannot be found: ' + folder + '\nSet it again with: plaintask folder <path>');
+      throw e;
+    }
+  } catch (e) { return failed(reason(e)); }
+}

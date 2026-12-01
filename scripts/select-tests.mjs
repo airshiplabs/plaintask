@@ -23,6 +23,8 @@ export const RUNS = {
   'tests/pre-commit-hook.test.mjs': ['.githooks/', '.claude/skills/conventional-commits/', '.claude/skills/keep-a-changelog/'],
   'tests/require-git-hooks.test.mjs': ['.claude/hooks/require-git-hooks.mjs'],
   'tests/desktop-app.test.mjs': ['apps/desktop/build.mjs'],
+  'tests/cli.test.mjs': ['apps/cli/build.mjs'],
+  'apps/cli/build.mjs': ['apps/cli/src/main.ts'],
   'apps/desktop/build.mjs': ['apps/desktop/src/main.ts', 'apps/desktop/src/about-main.ts'],
   '.claude/skills/branch-naming/branch-name.test.mjs': ['.claude/skills/branch-naming/validate.mjs'],
   '.claude/skills/conventional-commits/conventional-commits.test.mjs': ['.claude/skills/conventional-commits/validate.mjs'],
@@ -44,7 +46,7 @@ export const SPECS_CHECK = 'specs/check.mjs';
 const TLC = 'specs/tlc.mjs';
 export const CHANGELOG_CHECK = '.claude/skills/keep-a-changelog/validate.mjs';
 /** What CHANGELOG_CHECK reads when run with no arguments, as the test job runs it. */
-const CHANGELOG_CHECK_READS = ['apps/desktop/CHANGELOG.md', 'apps/mobile/CHANGELOG.md', 'apps/desktop/moved-tags.json'];
+const CHANGELOG_CHECK_READS = ['apps/cli/CHANGELOG.md', 'apps/desktop/CHANGELOG.md', 'apps/mobile/CHANGELOG.md', 'apps/desktop/moved-tags.json'];
 const TYPECHECKED = /^(apps|packages)\/.*(\.ts|\/tsconfig\.json)$/;
 const IMPORT = /^\s*(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm;
 const SOURCE = /\.(mjs|js|ts)$/;

@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The plaintask command: add, list, complete, reopen, rename, plan and repeat tasks from a terminal ([#41])
+
+[Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/cli
+[#41]: https://github.com/airshiplabs/plaintask/pull/41

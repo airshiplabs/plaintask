@@ -3,6 +3,7 @@
 
 /** Every changelog in the repo, relative to the repo root. Add a path here and to FORMAT.md, in its own commit. */
 export const CHANGELOGS = Object.freeze([
+  'apps/cli/CHANGELOG.md',
   'apps/desktop/CHANGELOG.md',
   'apps/mobile/CHANGELOG.md',
 ]);

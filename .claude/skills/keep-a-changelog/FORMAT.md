@@ -8,6 +8,7 @@ The exact format of every `CHANGELOG.md` in this repo. It is a strict subset of 
 
 | Path | Tag prefix |
 |---|---|
+| `apps/cli/CHANGELOG.md` | `cli-v` |
 | `apps/desktop/CHANGELOG.md` | `desktop-v` |
 | `apps/mobile/CHANGELOG.md` | `mobile-v` |
 
