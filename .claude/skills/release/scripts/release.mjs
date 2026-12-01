@@ -1020,7 +1020,7 @@ function stage({ version }) {
   if (!dryRun) writeFileSync(notes, notesText);
   if (!release) {
     const appcast = join(dir, APPCAST_NAME);
-    writeAppcast(version, sha, dmg, record, section, appcast);
+    writeAppcast(version, sha, dmg, record, releaseBody(showAt(sha, CHANGELOG) ?? '', version, { refs: false }), appcast);
     change('gh', ['release', 'create', tag, dmg, checksums, appcast, '--draft', '--verify-tag', '--title', titleFor(version), '--notes-file', notes]);
   }
   if (dryRun) return;
