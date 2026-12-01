@@ -39,13 +39,14 @@ flowchart TD
 
 - Click the sidebar item `Today`. Click `Inbox`, `Upcoming` or `Anytime` to show another list.
 - Tab to a sidebar item and press Return or Space.
+- Press Command-`2` for Today, or Command-`1`, Command-`3` or Command-`4` for Inbox, Upcoming or Anytime. See [Keyboard navigation](./keyboard-navigation.md).
 - In the Inbox, move the keyboard to a row with `j`, `k` or the arrow keys, then press `T`.
 - With Today showing, press `N` or click `New task`, type a title and press Return or click `Add task`.
 - In Today, move the keyboard to a row, then press `T`.
 - Click `Undo` on the toast `Moved to Today: <title>`, `Moved to Anytime: <title>`, `Plan removed: <title>` or `Planned for today: <title>`, or `Show` on `Added to Upcoming: <title>` or `Added to Anytime: <title>`.
 - Click a row's checkbox in Today, or press Space on the row.
 
-No key shows a list. `T` has no button. A task planned for another day has no control in the app: write `when:YYYY-MM-DD` in the title when adding it from Today, Upcoming or Anytime, or in the file. No control moves a task from `Tasks.md` back to `Inbox.md` except `Undo` on the move's own toast.
+`T` has no button. A task planned for another day has no control in the app: write `when:YYYY-MM-DD` in the title when adding it from Today, Upcoming or Anytime, or in the file. No control moves a task from `Tasks.md` back to `Inbox.md` except `Undo` on the move's own toast.
 
 ## Driving it with control-desktop
 

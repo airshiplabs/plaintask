@@ -534,6 +534,7 @@ export async function mount(backend: Backend): Promise<void> {
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || s.view !== 'inbox' || s.composer === 'open') return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openComposer(); return; }
     const focused = rowOf(e.target, '.pt-check');

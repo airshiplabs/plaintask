@@ -44,6 +44,7 @@ const ROWS = '[...document.querySelectorAll("[data-list] .pt-task__title")].map(
 const DRAWN = 'window.__disk.calls.includes("ready")';
 const click = selector => `document.querySelector(${js(selector)}).click()`;
 const press = key => `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${js(key)}, bubbles: true, cancelable: true }))`;
+const pressCommand = (key, shiftKey = false) => `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${js(key)}, metaKey: true, shiftKey: ${shiftKey}, bubbles: true, cancelable: true }))`;
 /** text typed into the new-task field */
 const type = text => `(() => { const field = document.querySelector('[data-composer] input'); field.value = ${js(text)}; field.dispatchEvent(new Event('input', { bubbles: true })); })()`;
 /** Return in the new-task field: the browser submits a form on Return, which a made-up key event does not */
@@ -969,6 +970,53 @@ test('each list with nothing in it shows its own empty state, and choosing a lis
   assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong'), text => text !== 'Nothing coming up'), 'Nothing waiting');
   assert.deepEqual(await page.evaluate(BADGES), ['1', '']);
   assert.deepEqual(await page.evaluate('window.__disk.taskWrites'), [], 'a folder with no Tasks.md gets none until a task goes into it');
+});
+
+test('Command-1 to Command-4 show the Inbox, Today, Upcoming and Anytime, and no other number or modifier does', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  assert.equal(await page.evaluate(pressCommand('2')), false, 'Command-2 should be taken by the app');
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === TODAY_TITLES[0]), TODAY_TITLES);
+  assert.deepEqual(await page.evaluate(CURRENT), ['today']);
+  await page.evaluate(pressCommand('3'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === UPCOMING_TITLES[0]), UPCOMING_TITLES);
+  assert.deepEqual(await page.evaluate(CURRENT), ['upcoming']);
+  await page.evaluate(pressCommand('4'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === ANYTIME_TITLES[0]), ANYTIME_TITLES);
+  assert.deepEqual(await page.evaluate(CURRENT), ['anytime']);
+  await page.evaluate(pressCommand('1'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === INBOX_TITLES[0]), INBOX_TITLES);
+  assert.deepEqual(await page.evaluate(CURRENT), ['inbox']);
+
+  assert.equal(await page.evaluate(pressCommand('5')), true, 'Command-5 has no list, so the app should leave it alone');
+  assert.equal(await page.evaluate(pressCommand('0')), true, 'Command-0 has no list, so the app should leave it alone');
+  assert.equal(await page.evaluate(pressCommand('2', true)), true, 'Command-Shift-2 is not a list key');
+  assert.equal(await page.evaluate(press('2')), true, '2 alone is not a list key');
+  assert.deepEqual(await page.evaluate(CURRENT), ['inbox']);
+  assert.deepEqual(await page.evaluate(ROWS), INBOX_TITLES);
+  assert.deepEqual([await page.evaluate(WRITES), await page.evaluate(TASK_WRITES)], [[], []], 'changing lists writes nothing');
+});
+
+test('Command-2 with the new-task form open closes the form, and from a rename field it saves the title as a click on the sidebar does', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await page.evaluate(press('n'));
+  assert.equal(await page.poll(COMPOSER_OPEN), true, 'precondition: N did not open the form');
+  await page.evaluate(pressCommand('2'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === TODAY_TITLES[0]), TODAY_TITLES, 'Command-2 typed in the new-task field should show Today');
+  assert.equal(await page.evaluate(COMPOSER_OPEN), false);
+
+  await page.evaluate(doubleClick('[data-list] li:nth-child(1) .pt-task__title'));
+  assert.equal(await page.poll(EDITING), true, 'precondition: a double-click did not open the rename field');
+  await page.evaluate(renameTo('Call the plumber'));
+  await page.evaluate(pressCommand('1'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === INBOX_TITLES[0]), INBOX_TITLES, 'Command-1 typed in the rename field should show the Inbox');
+  assert.equal(await page.evaluate(EDITING), false);
+  assert.deepEqual(await page.poll(TASK_WRITES, writes => writes.length === 1), [TASKS.replace('Call the tiler', 'Call the plumber')], 'the changed title should be saved');
+  assert.deepEqual(await page.evaluate(ROWS), INBOX_TITLES, 'the save should leave the Inbox showing, not draw the list the task is in');
+  assert.deepEqual(await page.evaluate(CURRENT), ['inbox']);
+  assert.deepEqual(await page.evaluate(TOAST), [], 'a save that works shows no message');
+  await page.evaluate(pressCommand('2'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Call the plumber'), ['Call the plumber', ...TODAY_TITLES.slice(1)]);
+  assert.deepEqual(await page.evaluate(WRITES), [], 'Inbox.md should not be written');
 });
 
 test('T on an Inbox row moves its lines to the end of Tasks.md with when:<today> and an id, and Undo puts them back where they were', { timeout: 60000 }, async t => {
