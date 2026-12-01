@@ -7,6 +7,7 @@ A person ticks a task by clicking its checkbox or pressing Space on its row. The
 - As a person who finished a task, I tick it and it leaves the list.
 - As a person who ticked the wrong task, I press `Undo` and the task is back where it was.
 - As a person who works from the keyboard, I tick with Space and the keyboard moves to the next row.
+- As a person who ticks with the mouse, the keyboard also moves to the next row, so `j`, `k` and Space go on from there.
 
 ## Sub-features
 

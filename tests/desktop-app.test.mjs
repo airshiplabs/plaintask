@@ -436,6 +436,17 @@ test('j, k and the arrow keys move between rows, Space ticks, and the keyboard l
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'with no row below, the keyboard should move to the row above');
 });
 
+test('a mouse tick lands the keyboard on the next row even where a click does not focus a button, as in WebKit', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: THREE });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+  await page.evaluate(`document.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }, true)`);
+
+  const box = await page.evaluate(`(r => [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)])([...document.querySelectorAll("[data-list] li")].find(li => li.querySelector(".pt-task__title").textContent === 'Buy milk').querySelector(".pt-check").getBoundingClientRect())`);
+  await page.mouse.click(box[0], box[1]);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Call mum', 'Water plants'], 'precondition: the ticked row did not leave');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'after a mouse tick the keyboard should be on the row that took its place');
+});
+
 test('a click on a task selects its row in the Inbox and in Today, without ticking it', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: THREE, tasks: '- [ ] Pay rent when:' + TODAY + '\n' });
   assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
