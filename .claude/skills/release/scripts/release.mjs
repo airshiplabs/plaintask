@@ -226,6 +226,19 @@ function findPr(version) {
   return pr ?? null;
 }
 
+const BUG_LABEL = 'bug';
+
+/** The open issues labeled "bug". A release ships with none. */
+const openBugs = () => ghJson(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', BUG_LABEL, '--limit', '100', '--json', 'number,title']);
+const listBugs = (bugs) => bugs.map(({ number, title }) => `#${number} ${title}`).join(', ');
+const BUG_FIX = 'fix and close each one, then run again';
+const bugsBlock = (bugs) => `open issues labeled "${BUG_LABEL}" block a release: ${listBugs(bugs)}: ${BUG_FIX}`;
+
+function requireNoOpenBugs() {
+  const bugs = openBugs();
+  if (bugs.length > 0) fail(bugsBlock(bugs));
+}
+
 /** The GitHub release for a version's tag (drafts included), or null when there is none. */
 function viewRelease(version) {
   const args = ['release', 'view', tagFor(version), '--json', 'isDraft,url,tagName,assets,publishedAt'];
@@ -411,6 +424,8 @@ function status({ version: explicit }) {
     problems.push(`qa.json records release blockers (${qa.blockers.map((n) => `#${n}`).join(', ')}): fix forward with a pull request, then build again`);
   }
   if (mainAhead) problems.push(`${BASE} is at ${main}, ahead of the build of ${build.sha}: build again with --sha ${main}`);
+  const bugs = phase === 'published' ? [] : openBugs();
+  if (bugs.length > 0) problems.push(bugsBlock(bugs));
 
   print({
     version,
@@ -550,6 +565,10 @@ function setupChecks() {
       const state = ciState(mainSha());
       return state === 'pass' ? null : `the "${REQUIRED_CHECK}" check on ${BASE} is ${state}`;
     }],
+    ['open-bugs', BUG_FIX, () => {
+      const bugs = openBugs();
+      return bugs.length === 0 ? null : `open issues labeled "${BUG_LABEL}": ${listBugs(bugs)}`;
+    }],
   ];
 }
 
@@ -620,6 +639,7 @@ function pr({ version, entries }) {
   fetchMain();
   if (!dryRun) mkdirSync(outDir(version), { recursive: true });
   let found = findPr(version);
+  if (found?.state !== 'MERGED') requireNoOpenBugs();
   if (found?.state !== 'MERGED' && found?.state !== 'OPEN') {
     openReleasePr(version, entries);
     if (dryRun) {
@@ -991,6 +1011,7 @@ function requireAssets(release, record) {
 function stage({ version }) {
   const { dir, record, dmg, checksums } = requireVerifiedBuild(version);
   requireQaPassed(dir, record);
+  requireNoOpenBugs();
   const tag = tagFor(version);
   const { sha } = record;
   fetchMain();
@@ -1036,6 +1057,7 @@ function stage({ version }) {
 function publish({ version }) {
   const { dir, record, verdict } = requireVerifiedBuild(version);
   const qaRecord = requireQaPassed(dir, record);
+  requireNoOpenBugs();
   const tag = tagFor(version);
   let release = viewRelease(version);
   if (!release) fail(`no GitHub release for ${tag}: run stage first`, SEE.skill);

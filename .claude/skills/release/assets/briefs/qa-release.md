@@ -29,7 +29,7 @@ Allow 30 minutes. `$OUT` is a new folder under the system temporary folder. Keep
    - A person cannot finish a row's flow: choose a folder, add, tick, Undo, rename, or see another editor's change.
    - A flow that worked in the last release no longer works.
 
-   Everything else is not a blocker. Pick its label: `bug` for wrong behaviour, `accessibility` for a barrier to a person using assistive technology or the keyboard, `enhancement` for something that works as built and should work better, `documentation` for a feature file or README that disagrees with the app.
+   Everything else is not a blocker. Any open issue labeled `bug`, blocker or not, still holds the release: `stage` refuses while one is open. Pick its label: `bug` for wrong behaviour, `accessibility` for a barrier to a person using assistive technology or the keyboard, `enhancement` for something that works as built and should work better, `documentation` for a feature file or README that disagrees with the app.
 7. File the issues. Follow steps 5 and 6 of the `exploratory-qa` skill: evidence, a duplicate search, one body per issue from `.claude/skills/exploratory-qa/assets/issue-body.md`, and one read-back. A blocker gets `--label bug --label release-blocker`. If the label is missing, create it once: `gh label create release-blocker --color B60205 --description "Stops a release until fixed"`. Put `Found by release QA of <version> at <sha>.` as the first line under "How it was checked".
 8. Write the report into `$OUT/qa-report.md` from `.claude/skills/release/assets/qa-report.md`. The verdict is `blocked` when any blocker was filed, else `ready`.
 9. From the repo root, record it:
