@@ -42,6 +42,7 @@ export function run(spec, config = spec) {
     ], { cwd: SPECS, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (result.error) throw new Error(`cannot run java (TLC needs Java 11 or later on PATH): ${result.error.message}`);
     const output = result.stdout + result.stderr;
+    if (result.status !== 0 && !/TLC2 Version/.test(output)) throw new Error(`cannot run java (TLC needs Java 11 or later on PATH): ${output.trim()}`);
     const ok = result.status === 0 && /Model checking completed\. No error has been found\./.test(output);
     return { ok, output, graph: ok ? readGraph(readFileSync(dot, 'utf8')) : null };
   } finally {
