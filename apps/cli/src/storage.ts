@@ -1,4 +1,5 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
+import type { Stats } from 'node:fs';
 import { chmod, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { FILE_NAME, type Storage } from '@plaintask/core';
@@ -22,15 +23,15 @@ async function read(folder: string, name: string): Promise<string | null> {
 async function write(folder: string, name: string, text: string): Promise<void> {
   const named = join(folder, name);
   const target = await realpath(named).catch(() => named);
-  const existing = await stat(target).catch(() => null);
-  if (existing) {
-    if (existing.nlink > 1) throw new Error(target + ' has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.');
-    try { await (await open(target, 'r+')).close(); }
-    catch (e) {
-      if (code(e) === 'EACCES' || code(e) === 'EPERM') throw new Error(target + ' is read-only or locked, so Plaintask will not change it.');
-      throw new Error('Could not save ' + target + ': ' + reason(e));
-    }
+  let existing: Stats | null = null;
+  try {
+    const file = await open(target, 'r+');
+    try { existing = await file.stat(); } finally { await file.close(); }
+  } catch (e) {
+    if (code(e) === 'EACCES' || code(e) === 'EPERM') throw new Error(target + ' is read-only or locked, so Plaintask will not change it.');
+    if (code(e) !== 'ENOENT') throw new Error('Could not save ' + target + ': ' + reason(e));
   }
+  if (existing && existing.nlink > 1) throw new Error(target + ' has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.');
   const temp = join(dirname(target), '.' + name + '.' + process.pid + '.tmp');
   try {
     const file = await open(temp, 'w');
