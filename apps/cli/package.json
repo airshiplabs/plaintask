@@ -1,9 +1,20 @@
 {
   "name": "@plaintask/cli",
-  "private": true,
   "version": "0.0.0",
   "type": "module",
   "description": "Plaintask on the command line, for people and agents.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/airshiplabs/plaintask.git",
+    "directory": "apps/cli"
+  },
+  "files": [
+    "dist/plaintask.mjs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "plaintask": "./dist/plaintask.mjs"
   },

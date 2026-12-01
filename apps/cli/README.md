@@ -21,6 +21,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Set the task folder | `plaintask folder ~/Tasks` | `Task folder: /Users/you/Tasks` |
 | Print the task folder in use | `plaintask folder` | `/Users/you/Tasks` |
 | Use one task folder in the desktop app and here | `plaintask link` | `Linked. The desktop app and plaintask use: /Users/you/Tasks` |
+| Print the version | `plaintask --version` | `0.1.0` |
 | See a list | `plaintask list today` | One task per line: `- Call the tiler when:2026-12-01 #home` |
 | See a list as data | `plaintask list today --json` | An array of `{"title", "when", "due", "repeat", "tags"}` |
 | Add a task to the Inbox | `plaintask add "Call the tiler"` | `Added to Inbox: Call the tiler` |
