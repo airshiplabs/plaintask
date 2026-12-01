@@ -112,6 +112,7 @@ const EMPTY: Record<ListId, string> = {
 export async function mount(backend: Backend): Promise<void> {
   const list = $('[data-list]'), head = $('[data-head]'), toasts = $('[data-toasts]');
   let shown: ListId = 'inbox';
+  const picked: Partial<Record<ListId, string>> = {};
   let day = localDate(new Date());   // the day the list and the header are drawn for
   const rowHTML = (task: Task) => P.TaskRow({
     id: rowKey(task), title: task.title, tags: [...task.tags],
@@ -456,15 +457,18 @@ export async function mount(backend: Backend): Promise<void> {
     shown = next;
     for (const item of nav.querySelectorAll('[data-view]')) item.setAttribute('aria-current', String(item.getAttribute('data-view') === shown));
     P.moveIndicator(nav);
-    redraw();
+    const listed = redraw();
+    const at = listed?.findIndex(task => rowKey(task) === picked[shown]) ?? -1;
+    const row = at >= 0 ? rows.reveal(at) : undefined;
+    if (row) check(row).focus({ preventScroll: true });
   }
 
   /** Draws the header and the list again from the files as last read: after another list is chosen, or the day changes. */
   function redraw() {
     showHeader(text !== null);
-    if (text === null) return;
+    if (text === null) return null;
     rows.clear('');
-    showTasks(parseAll(text), false);
+    return showTasks(parseAll(text), false);
   }
 
   function newDay() {
@@ -552,6 +556,12 @@ export async function mount(backend: Backend): Promise<void> {
     else if (e.target.closest('[data-choose]')) void choose();
     else if (e.target.closest('[data-head] .pt-btn')) openComposer();
     else if (e.target.closest('[data-composer] .pt-btn--ghost')) closeComposer();
+  });
+
+  document.addEventListener('focusin', e => {
+    const li = rowOf(e.target, '.pt-check');
+    const task = li && rows.taskOf(li);
+    if (task) picked[shown] = rowKey(task);
   });
 
   document.addEventListener('dblclick', e => {

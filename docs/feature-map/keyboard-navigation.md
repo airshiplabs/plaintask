@@ -53,6 +53,8 @@ The full key list:
 
 A mouse click on a row, outside its checkbox, gives that row the keyboard without ticking it, in every list. A click in an open rename field keeps the keyboard in the field. A click on a checkbox ticks the task.
 
+Each list remembers the task that last had the keyboard. Showing that list again gives the task the keyboard back, if the list still holds it. A list where no task has had the keyboard yet shows none selected.
+
 ## Driving it with control-desktop
 
 Preconditions:
