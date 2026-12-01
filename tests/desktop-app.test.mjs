@@ -15,10 +15,10 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
 /** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file), `tasks` that of its Tasks.md and `trash` that of its Trash.md;
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
-    `linkError` makes linking the `plaintask` command fail with that message;
+    `cliFolder` is the folder the `plaintask` command uses; `linkError` makes linking the `plaintask` command fail with that message;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
-function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, linkError = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, linkError, folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
+function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, linkError = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, linkError, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     /** What the Rust layer sends the window, such as "update-available". */
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
@@ -28,7 +28,8 @@ function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', tras
       if (command === 'plugin:event|listen') { listeners.set(args.event, [...(listeners.get(args.event) ?? []), args.handler]); return args.handler; }
       if (command === 'check_for_updates' || command === 'restart_for_update') return null;
       if (command === 'folder') { if (disk.folderError) throw disk.folderError; return disk.folder; }
-      if (command === 'choose_folder') { if (disk.pick) { disk.folder = disk.pick; disk.gone = false; } return disk.pick; }
+      if (command === 'cli_folder') return disk.cliFolder;
+      if (command === 'choose_folder') { disk.chooseStarts.push(args.start ?? null); if (disk.pick) { disk.folder = disk.pick; disk.gone = false; } return disk.pick; }
       if (command === 'read_inbox') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.inbox; }
       if (command === 'write_inbox') { if (disk.writeError || disk.inboxWriteError) throw disk.writeError || disk.inboxWriteError; disk.inbox = args.text; disk.writes.push(args.text); return null; }
       if (command === 'read_tasks') { if (disk.readError || disk.tasksReadError) throw disk.readError || disk.tasksReadError; return disk.gone ? null : disk.tasks; }
@@ -78,6 +79,32 @@ test('with no folder chosen, the app asks for one and shows the Inbox once it is
 
   await page.evaluate(click('[data-list] .pt-btn'));
   assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'after picking a folder the list should show its Inbox');
+});
+
+test('with no folder chosen and a plaintask command that has one, the app offers that folder and opens the panel on it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { folder: null, cliFolder: '/Users/test/Tasks', pick: '/Users/test/Tasks', inbox: '- [ ] Buy milk\n' });
+  assert.equal(await page.poll(TEXT('[data-list] strong')), 'Use the plaintask command\'s folder?');
+  assert.equal(await page.evaluate(TEXT('[data-list] strong + span')), 'Press Open in the folder panel to use /Users/test/Tasks');
+  assert.equal(await page.evaluate(TEXT('[data-list] .pt-btn')), 'Use this folder');
+  assert.deepEqual(await page.evaluate('window.__disk.calls.filter(c => c === "read_inbox")'), [], 'no file should be read before the person picks the folder');
+
+  await page.evaluate(click('[data-list] .pt-btn'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'after the pick the list should show the folder\'s Inbox');
+  assert.deepEqual(await page.evaluate('window.__disk.chooseStarts'), ['/Users/test/Tasks'], 'the panel should open on the command\'s folder');
+});
+
+test('a cancelled offer of the command\'s folder stays, and a command with no folder leaves the plain request', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { folder: null, cliFolder: '/Users/test/Tasks' });
+  assert.equal(await page.poll(TEXT('[data-list] strong')), 'Use the plaintask command\'s folder?', 'precondition: the app did not offer the folder');
+  await page.evaluate(click('[data-list] .pt-btn'));
+  assert.ok(await page.poll('window.__disk.calls.includes("choose_folder")'), 'precondition: the button did not open the folder panel');
+  assert.equal(await page.evaluate(TEXT('[data-list] strong')), 'Use the plaintask command\'s folder?', 'a cancelled panel should leave the offer');
+
+  const plain = await openApp(t, { folder: null });
+  assert.equal(await plain.poll(TEXT('[data-list] strong')), 'Choose a folder for your tasks');
+  await plain.evaluate(click('[data-list] .pt-btn'));
+  assert.ok(await plain.poll('window.__disk.calls.includes("choose_folder")'), 'precondition: the button did not open the folder panel');
+  assert.deepEqual(await plain.evaluate('window.__disk.chooseStarts'), [null], 'the panel should open where macOS puts it');
 });
 
 test('picking a folder with no Inbox.md replaces the request with the empty state', { timeout: 60000 }, async t => {

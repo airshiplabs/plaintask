@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Empty Trash deletes every task in Trash forever, after asking first ([#58])
 - Link Command Line in the app menu makes the plaintask command use the app's task folder ([#57])
 - A folder opened with the app, or dropped on its Dock icon, becomes its task folder ([#57])
+- First launch offers the plaintask command's folder when it has one ([#67])
 
 ### Fixed
 
@@ -130,6 +131,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#56]: https://github.com/airshiplabs/plaintask/pull/56
 [#57]: https://github.com/airshiplabs/plaintask/pull/57
 [#58]: https://github.com/airshiplabs/plaintask/pull/58
+[#67]: https://github.com/airshiplabs/plaintask/pull/67
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

@@ -8,7 +8,8 @@ const call = <T>(command: string, args?: Record<string, unknown>) =>
 
 await mount({
   folder: () => call<string | null>('folder'),
-  chooseFolder: () => call<string | null>('choose_folder'),
+  chooseFolder: start => call<string | null>('choose_folder', { start }),
+  cliFolder: () => call<string | null>('cli_folder'),
   read: file => call<string | null>({ inbox: 'read_inbox', tasks: 'read_tasks', trash: 'read_trash' }[file]),
   write: (file, text) => call<void>({ inbox: 'write_inbox', tasks: 'write_tasks', trash: 'write_trash' }[file], { text }),
   badge: count => call<void>('set_badge', { count }),

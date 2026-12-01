@@ -13,7 +13,9 @@ export interface Backend extends Storage {
   /** The task folder's path, or null when the person has not chosen one. */
   folder(): Promise<string | null>;
   /** Asks the person for a folder. Null when they cancel. */
-  chooseFolder(): Promise<string | null>;
+  chooseFolder(start?: string): Promise<string | null>;
+  /** The folder the `plaintask` command uses, or null when it has none. The app cannot open it until the person picks it. */
+  cliFolder(): Promise<string | null>;
   /** Shows this number on the app's Dock icon. 0 removes it. */
   badge(count: number): Promise<void>;
   /** Starts listening for the app's update checks, which run at launch and every 24 hours once the window is drawn.
@@ -699,8 +701,11 @@ export async function mount(backend: Backend): Promise<void> {
     input.addEventListener('blur', () => { void save(false); });
   }
 
+  /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
+  let commandFolder: string | null = null;
   async function choose() {
-    if (!(await backend.chooseFolder())) return;
+    if (!(await backend.chooseFolder(commandFolder ?? undefined))) return;
+    commandFolder = null;
     go('folderPicked');
     await load();
   }
@@ -777,5 +782,10 @@ export async function mount(backend: Backend): Promise<void> {
   try { folder = await backend.folder(); }
   catch (e) { showNotice('folderFailed', notice('Could not open your task folder', reason(e), 'Choose folder')); return; }
   if (folder !== null) { go('folderFound'); await load(); }
-  else showNotice('folderNone', notice('Choose a folder for your tasks', 'Plaintask keeps them there as plain Markdown files.', 'Choose folder'));
+  else {
+    commandFolder = await backend.cliFolder().catch(() => null);
+    showNotice('folderNone', commandFolder === null
+      ? notice('Choose a folder for your tasks', 'Plaintask keeps them there as plain Markdown files.', 'Choose folder')
+      : notice('Use the plaintask command\'s folder?', 'Press Open in the folder panel to use ' + commandFolder, 'Use this folder'));
+  }
 }

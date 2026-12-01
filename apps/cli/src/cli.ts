@@ -42,7 +42,7 @@ Options:
   --folder <path>   Use this task folder for this command
   --help            Print this text
 
-The task folder is --folder, else $PLAINTASK_ROOT, else the one set with: plaintask folder <path>
+The task folder is --folder, else $PLAINTASK_ROOT, else plaintask folder <path>, else the desktop app's
 
 Examples:
   plaintask folder ~/Tasks
@@ -249,7 +249,12 @@ export async function run(argv: readonly string[], env: Env, now: Date): Promise
   try {
     if (name === 'folder') {
       if (args.length > 1) return misused('folder takes one path, and got ' + args.length + '. Put a path with spaces in quotes.');
-      if (args[0] !== undefined) return done('Task folder: ' + await rememberFolder(args[0], env));
+      if (args[0] !== undefined) {
+        const folder = await rememberFolder(args[0], env);
+        // A desktop app with no folder of its own takes this one. With no app installed there is nothing to do.
+        if (await appFolder(env) === null) await openInApp(folder, env, true).catch(() => undefined);
+        return done('Task folder: ' + folder);
+      }
     }
     if (name === 'link') {
       if (args.length) return misused('link takes no arguments, and got ' + args.length + '.');
@@ -257,7 +262,7 @@ export async function run(argv: readonly string[], env: Env, now: Date): Promise
       return await link(env);
     }
     const folder = await taskFolder(values.folder, env);
-    if (folder === null) return failed('no task folder is set. Set it with: plaintask folder <path>');
+    if (folder === null) return failed('no task folder is set. Set it with: plaintask folder <path>\nOr choose one in the desktop app.');
     if (name === 'folder') return done(folder);
     try {
       return await command(name, args, values, fsStorage(folder), localDate(now));

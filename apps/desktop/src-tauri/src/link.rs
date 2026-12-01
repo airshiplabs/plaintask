@@ -43,6 +43,14 @@ pub fn publish(config_dir: &Path, folder: &Path) -> Result<(), String> {
     write(config_dir, APP_FOLDER_FILE, folder)
 }
 
+/// The `plaintask` command's saved folder, or None when it has none. The sandbox gives the app this path, not the
+/// folder: the person still picks it in the folder panel.
+pub fn cli_folder(config_dir: &Path) -> Option<PathBuf> {
+    let text = fs::read_to_string(config_dir.join(CLI_FOLDER_FILE)).ok()?;
+    let path = text.trim();
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
 /// Makes `folder` the `plaintask` command's saved folder.
 pub fn link_cli(config_dir: &Path, folder: &Path) -> Result<(), String> {
     write(config_dir, CLI_FOLDER_FILE, folder)
@@ -86,6 +94,17 @@ mod tests {
         link_cli(&dir, Path::new("/Users/you/My Tasks")).unwrap();
         link_cli(&dir, Path::new("/Users/you/My Tasks")).unwrap();
         assert_eq!(fs::read_to_string(dir.join("folder")).unwrap(), "/Users/you/My Tasks\n");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_commands_folder_is_read_back_and_none_when_it_has_none() {
+        let dir = temp("link-read");
+        assert_eq!(cli_folder(&dir), None);
+        link_cli(&dir, Path::new("/Users/you/My Tasks")).unwrap();
+        assert_eq!(cli_folder(&dir), Some(PathBuf::from("/Users/you/My Tasks")));
+        fs::write(dir.join("folder"), "\n").unwrap();
+        assert_eq!(cli_folder(&dir), None);
         fs::remove_dir_all(&dir).unwrap();
     }
 

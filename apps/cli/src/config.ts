@@ -19,21 +19,23 @@ export const savedFolder = (env: Env): Promise<string | null> => line(savedPath(
 /** The folder the desktop app uses, or null when the app has none or has not run. */
 export const appFolder = (env: Env): Promise<string | null> => line(configPath(env, 'app-folder'));
 
-/** Opens `folder` with the desktop app, which makes it the app's task folder. Rejects when the app cannot be opened. */
-export function openInApp(folder: string, env: Env): Promise<void> {
+/** Opens `folder` with the desktop app, which makes it the app's task folder. Rejects when the app cannot be opened.
+    `behind` leaves the app's window behind the others. */
+export function openInApp(folder: string, env: Env, behind = false): Promise<void> {
   return new Promise((done, failed) => {
-    execFile('open', ['-b', APP_ID, folder], { env: { ...env } }, error => {
+    execFile('open', [...(behind ? ['-g'] : []), '-b', APP_ID, folder], { env: { ...env } }, error => {
       if (error) failed(new Error('the Plaintask app could not be opened. Install it, then run: plaintask link'));
       else done();
     });
   });
 }
 
-/** The task folder to use: `flag`, else $PLAINTASK_ROOT, else the saved choice. Null when none is set. */
+/** The task folder to use: `flag`, else $PLAINTASK_ROOT, else the saved choice, else the desktop app's folder. Null
+    when none is set. */
 export async function taskFolder(flag: string | undefined, env: Env): Promise<string | null> {
   if (flag) return resolve(flag);
   if (env.PLAINTASK_ROOT) return resolve(env.PLAINTASK_ROOT);
-  return savedFolder(env);
+  return (await savedFolder(env)) ?? appFolder(env);
 }
 
 /** Saves `path` as the task folder and resolves with it as an absolute path. Rejects, and saves nothing, when it is

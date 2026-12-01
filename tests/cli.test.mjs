@@ -20,7 +20,8 @@ const made = [];
 before(() => { execFileSync(process.execPath, [path('../apps/cli/build.mjs')]); });
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
-/** A task folder with these files, and a home with no saved folder. */
+/** A task folder with these files, and a home with no saved folder. A stand-in `open` is first on PATH, so no run
+    reaches the desktop app installed on this machine; `opened()` is what it was called with. */
 function folder(files = {}) {
   const root = mkdtempSync(join(tmpdir(), 'plaintask-cli-'));
   made.push(root);
@@ -28,7 +29,8 @@ function folder(files = {}) {
   mkdirSync(tasks);
   mkdirSync(home);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(tasks, name), text);
-  const env = { PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config') };
+  const { PATH, calls: opened } = fakeOpen(home);
+  const env = { PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config') };
   const run = (args, extra = {}) => {
     const ran = spawnSync(process.execPath, [BIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     return { code: ran.status, out: ran.stdout, err: ran.stderr };
@@ -36,7 +38,7 @@ function folder(files = {}) {
   const cli = (...args) => run(['--folder', tasks, ...args]);
   const file = name => (existsSync(join(tasks, name)) ? readFileSync(join(tasks, name), 'utf8') : null);
   const bytes = () => ({ inbox: file('Inbox.md'), tasks: file('Tasks.md'), trash: file('Trash.md'), names: readdirSync(tasks).sort() });
-  return { tasks, home, env, run, cli, file, bytes };
+  return { tasks, home, env, run, cli, file, bytes, opened };
 }
 const ok = out => ({ code: 0, out, err: '' });
 
@@ -85,7 +87,7 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
 test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; saving it writes nothing in the folder (7, 9)', () => {
   const a = folder({ 'Inbox.md': '- [ ] In A\n' }), b = folder({ 'Inbox.md': '- [ ] In B\n' }), c = folder({ 'Inbox.md': '- [ ] In C\n' });
   const none = a.run(['list', 'inbox']);
-  assert.deepEqual(none, { code: 1, out: '', err: 'plaintask: no task folder is set. Set it with: plaintask folder <path>\n' });
+  assert.deepEqual(none, { code: 1, out: '', err: 'plaintask: no task folder is set. Set it with: plaintask folder <path>\nOr choose one in the desktop app.\n' });
 
   assert.deepEqual(a.run(['folder', a.tasks]), ok('Task folder: ' + a.tasks + '\n'));
   assert.deepEqual(a.run(['folder', a.tasks]), ok('Task folder: ' + a.tasks + '\n'), 'setting it twice is the same as once');
@@ -103,7 +105,7 @@ test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; savi
 
 /** A stand-in for macOS's `open` on a PATH of its own: it writes its arguments to a file and exits with `code`. */
 function fakeOpen(home, code = 0) {
-  const bin = join(home, 'bin'), calls = join(home, 'open-calls');
+  const bin = join(home, 'bin' + code), calls = join(home, 'open-calls' + code);
   mkdirSync(bin);
   writeFileSync(join(bin, 'open'), '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "' + calls + '"\nexit ' + code + '\n');
   chmodSync(join(bin, 'open'), 0o755);
@@ -111,29 +113,59 @@ function fakeOpen(home, code = 0) {
 }
 
 test('link gives the saved folder to the desktop app, and a second run says the same (1, 9, 12)', () => {
-  const { tasks, home, run, bytes } = folder({ 'Inbox.md': INBOX });
-  const { PATH, calls } = fakeOpen(home);
+  const { tasks, home, run, bytes, opened } = folder({ 'Inbox.md': INBOX });
+  mkdirSync(join(home, 'config/plaintask'), { recursive: true });
+  writeFileSync(join(home, 'config/plaintask/app-folder'), join(home, 'elsewhere') + '\n');
   run(['folder', tasks]);
+  assert.equal(opened(), '', 'precondition: an app with a folder of its own is left alone when the folder is set');
   const before = bytes(), saved = readFileSync(join(home, 'config/plaintask/folder'), 'utf8');
   const linked = ok('Linked. The desktop app and plaintask use: ' + tasks + '\n');
-  assert.deepEqual(run(['link'], { PATH }), linked);
-  assert.equal(calls(), '-b\ncom.airshiplabs.plaintask\n' + tasks + '\n', 'the app is opened on the folder');
-  assert.deepEqual(run(['link'], { PATH }), linked, 'linking twice is the same as once');
+  assert.deepEqual(run(['link']), linked);
+  assert.equal(opened(), '-b\ncom.airshiplabs.plaintask\n' + tasks + '\n', 'the app is opened on the folder');
+  assert.deepEqual(run(['link']), linked, 'linking twice is the same as once');
   assert.equal(readFileSync(join(home, 'config/plaintask/folder'), 'utf8'), saved);
   assert.deepEqual(bytes(), before, 'linking writes nothing in the task folder');
 });
 
 test('link with no saved folder takes the desktop app\'s, and the commands then use it (1, 9)', () => {
-  const { tasks, home, run } = folder({ 'Inbox.md': '- [ ] In the app\n' });
-  const { PATH, calls } = fakeOpen(home);
+  const { tasks, home, run, opened } = folder({ 'Inbox.md': '- [ ] In the app\n' });
   mkdirSync(join(home, 'config/plaintask'), { recursive: true });
   writeFileSync(join(home, 'config/plaintask/app-folder'), tasks + '\n');
   const linked = ok('Linked. The desktop app and plaintask use: ' + tasks + '\n');
-  assert.deepEqual(run(['link'], { PATH }), linked);
-  assert.equal(calls(), '', 'the app already uses the folder, so it is not opened');
+  assert.deepEqual(run(['link']), linked);
+  assert.equal(opened(), '', 'the app already uses the folder, so it is not opened');
   assert.deepEqual(run(['folder']), ok(tasks + '\n'));
   assert.deepEqual(run(['list', 'inbox']), ok('- In the app\n'));
-  assert.deepEqual(run(['link'], { PATH }), linked, 'linking twice is the same as once');
+  assert.deepEqual(run(['link']), linked, 'linking twice is the same as once');
+});
+
+test('with no folder set, every command works on the desktop app\'s folder; a folder set here wins (4, 7)', () => {
+  const app = folder({ 'Inbox.md': '- [ ] In the app\n' }), own = folder({ 'Inbox.md': '- [ ] Set here\n' });
+  const { home, run, bytes } = app;
+  mkdirSync(join(home, 'config/plaintask'), { recursive: true });
+  writeFileSync(join(home, 'config/plaintask/app-folder'), app.tasks + '\n');
+  assert.deepEqual(run(['folder']), ok(app.tasks + '\n'));
+  assert.deepEqual(run(['list', 'inbox']), ok('- In the app\n'));
+  assert.deepEqual(run(['add', 'From the command']), ok('Added to Inbox: From the command\n'));
+  assert.equal(bytes().inbox, '- [ ] In the app\n- [ ] From the command\n');
+  assert.equal(existsSync(join(home, 'config/plaintask/folder')), false, 'using the app\'s folder saves nothing');
+
+  assert.deepEqual(run(['folder', own.tasks]), ok('Task folder: ' + own.tasks + '\n'));
+  assert.deepEqual(run(['list', 'inbox']), ok('- Set here\n'), 'a folder set here is used before the app\'s');
+  assert.equal(app.opened(), '', 'an app with a folder of its own is not given another');
+});
+
+test('setting the folder gives it to a desktop app that has none, behind the other windows; no app is no error (1, 7, 9)', () => {
+  const { tasks, home, run, opened } = folder({ 'Inbox.md': INBOX });
+  const set = ok('Task folder: ' + tasks + '\n'), once = '-g\n-b\ncom.airshiplabs.plaintask\n' + tasks + '\n';
+  assert.deepEqual(run(['folder', tasks]), set);
+  assert.equal(opened(), once, 'the app is opened on the folder');
+  assert.deepEqual(run(['folder', tasks]), set, 'setting it twice prints the same');
+
+  const none = folder({ 'Inbox.md': INBOX }), noApp = fakeOpen(none.home, 1);
+  assert.deepEqual(none.run(['folder', none.tasks], { PATH: noApp.PATH }), ok('Task folder: ' + none.tasks + '\n'), 'with no app installed the folder is still set');
+  assert.equal(noApp.calls(), '-g\n-b\ncom.airshiplabs.plaintask\n' + none.tasks + '\n');
+  assert.deepEqual(none.run(['folder']), ok(none.tasks + '\n'));
 });
 
 test('link that cannot be done says what to run, and changes nothing (10, 11, 15)', () => {

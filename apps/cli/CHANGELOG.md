@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
+- With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/cli
 [#41]: https://github.com/airshiplabs/plaintask/pull/41
@@ -24,3 +25,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#56]: https://github.com/airshiplabs/plaintask/pull/56
 [#57]: https://github.com/airshiplabs/plaintask/pull/57
 [#58]: https://github.com/airshiplabs/plaintask/pull/58
+[#67]: https://github.com/airshiplabs/plaintask/pull/67
