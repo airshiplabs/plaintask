@@ -298,7 +298,8 @@ test('delete moves a task to the Trash, list trash shows it with the day, and re
   assert.deepEqual(cli('delete', 'TILER'), ok('Moved to Trash: Call the tiler\n'));
   assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Buy milk\n- [x] Water the plants done:2026-11-30\n');
   assert.equal(bytes().tasks, TASKS);
-  assert.match(bytes().trash, new RegExp('^' + TRASH.replace(/[\^[\]]/g, '\\$&') + '- \\[ \\] Call the tiler #home from:Inbox\\.md deleted:' + TODAY + ' \\^[a-z0-9]{6}\n$'));
+  assert.ok(bytes().trash.startsWith(TRASH), 'the tasks already in the Trash stay as they were');
+  assert.match(bytes().trash.slice(TRASH.length), new RegExp('^- \\[ \\] Call the tiler #home from:Inbox\\.md deleted:' + TODAY + ' \\^[a-z0-9]{6}\n$'));
   assert.deepEqual(cli('list', 'inbox'), ok('- Buy milk\n'));
 
   const listed = cli('list', 'trash');
