@@ -1,19 +1,39 @@
 // config.ts - which task folder the CLI works on, and where it remembers the person's choice: one line of text in
 // $XDG_CONFIG_HOME/plaintask/folder, or ~/.config/plaintask/folder. Never inside the task folder (docs/file-format.md 9).
+// The desktop app writes the folder it uses beside it, in app-folder (apps/desktop/src-tauri/src/link.rs).
+import { execFile } from 'node:child_process';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
-const savedPath = (env: Env) => join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'plaintask', 'folder');
+const APP_ID = 'com.airshiplabs.plaintask';
+const configPath = (env: Env, name: string) => join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'plaintask', name);
+const savedPath = (env: Env) => configPath(env, 'folder');
+const line = async (file: string) => (await readFile(file, 'utf8').catch(() => '')).trim() || null;
+
+/** The folder saved with `plaintask folder <path>`, or null. */
+export const savedFolder = (env: Env): Promise<string | null> => line(savedPath(env));
+
+/** The folder the desktop app uses, or null when the app has none or has not run. */
+export const appFolder = (env: Env): Promise<string | null> => line(configPath(env, 'app-folder'));
+
+/** Opens `folder` with the desktop app, which makes it the app's task folder. Rejects when the app cannot be opened. */
+export function openInApp(folder: string, env: Env): Promise<void> {
+  return new Promise((done, failed) => {
+    execFile('open', ['-b', APP_ID, folder], { env: { ...env } }, error => {
+      if (error) failed(new Error('the Plaintask app could not be opened. Install it, then run: plaintask link'));
+      else done();
+    });
+  });
+}
 
 /** The task folder to use: `flag`, else $PLAINTASK_ROOT, else the saved choice. Null when none is set. */
 export async function taskFolder(flag: string | undefined, env: Env): Promise<string | null> {
   if (flag) return resolve(flag);
   if (env.PLAINTASK_ROOT) return resolve(env.PLAINTASK_ROOT);
-  const saved = (await readFile(savedPath(env), 'utf8').catch(() => '')).trim();
-  return saved || null;
+  return savedFolder(env);
 }
 
 /** Saves `path` as the task folder and resolves with it as an absolute path. Rejects, and saves nothing, when it is

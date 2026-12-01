@@ -11,6 +11,13 @@
   <true/>
   <key>com.apple.security.files.bookmarks.app-scope</key>
   <true/>
+  <!-- The `plaintask` command's config folder, where the app writes the folder it uses and links the command to it
+       (src/link.rs). scripts/build-app.mjs writes a build's own folder name here when its bundle identifier is not
+       com.airshiplabs.plaintask. -->
+  <key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+  <array>
+    <string>/.config/plaintask/</string>
+  </array>
   <!-- Sparkle's Installer.xpc and its status port, which install an update from inside the sandbox
        (https://sparkle-project.org/documentation/sandboxing/). scripts/build-app.mjs writes a build's own
        bundle identifier into these two names when it is not com.airshiplabs.plaintask. -->

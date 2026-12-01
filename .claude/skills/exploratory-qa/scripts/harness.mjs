@@ -39,6 +39,7 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
     const file = () => { if (!current) throw 'No task folder is chosen yet.'; return join(current, name.endsWith('_tasks') ? 'Tasks.md' : name.endsWith('_trash') ? 'Trash.md' : 'Inbox.md'); };
     if (name === 'folder') return current;
     if (name === 'choose_folder') return (current = picked);
+    if (name === 'link_cli') { if (!current) throw 'No task folder is chosen yet.'; return current; }
     if (name === 'read_inbox' || name === 'read_tasks' || name === 'read_trash') {
       const path = file();
       let bytes;

@@ -45,6 +45,7 @@ flowchart TD
 - Put a folder that has gone back in its place, then switch to another app and back.
 - In the folder panel, pick a folder, or create one with the panel's own new-folder control, or cancel.
 - Launch with `PLAINTASK_ROOT` set to a folder path to skip the panel.
+- Open a folder with the app: see [Link the command line](./link-cli.md), `folder-opened`.
 
 The buttons have no key of their own. No key opens the folder panel.
 
@@ -81,7 +82,7 @@ Preconditions:
 - The page tests in headless Chrome replace the panel with a fixed answer. They prove the notices and the buttons. They do not cover the panel, the stored choice or the sandbox.
 - A build under the identifier `com.airshiplabs.plaintask` shares its stored folder choice with the installed app. A pick in that build changes the folder the installed app opens.
 - `PLAINTASK_ROOT` takes precedence over a stored choice on every launch. A run that sets it cannot prove `folder-ask`, `folder-remembered` or `folder-forgotten`.
-- While an Inbox is shown, the window has no control that changes the folder. The buttons exist only on the four notices.
+- While an Inbox is shown, the window has no control that changes the folder. The buttons exist only on the four notices. A folder opened with the app changes it from outside the window.
 - A folder deleted while the app is closed leads to `folder-ask` at the next launch. A folder that goes while the app is open leads to `Your task folder cannot be found`. Neither shows `Could not open your task folder`.
 - An ad-hoc-signed rebuild kept the remembered folder in the hand check recorded in `apps/desktop/README.md`. A changed signature can make macOS refuse the stored choice, which leads to `folder-ask`.
 - While a notice is shown, `N`, `j`, `k` and the arrow keys do nothing. A window focus change rereads the folder under `Could not open Inbox.md` and `Your task folder cannot be found`. It reads nothing under `Choose a folder for your tasks` and `Could not open your task folder`.

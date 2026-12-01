@@ -3,13 +3,14 @@
 mod about;
 mod folder;
 mod inbox_file;
+mod link;
 mod update;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
 
 const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(2);
@@ -35,11 +36,28 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| format!("The app has no data folder: {e}"))
 }
 
+fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    link::config_dir(&app.config().identifier)
+}
+
+/// Tells `plaintask link` which folder the app uses. The app works without it, so a failure is logged, not shown.
+fn publish(app: &AppHandle, folder: &std::path::Path) {
+    if let Err(e) = config_dir(app).and_then(|dir| link::publish(&dir, folder)) {
+        eprintln!("plaintask: {e}");
+    }
+}
+
 #[tauri::command]
 async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
     let found = match std::env::var_os("PLAINTASK_ROOT") {
         Some(root) => Some(PathBuf::from(root)),
-        None => folder::recall(&data_dir(&app)?)?,
+        None => {
+            let recalled = folder::recall(&data_dir(&app)?)?;
+            if let Some(path) = &recalled {
+                publish(&app, path);
+            }
+            recalled
+        }
     };
     state.set(found.clone());
     Ok(found.map(|path| path.display().to_string()))
@@ -52,7 +70,25 @@ async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: Stat
     let path = picked.into_path().map_err(|e| e.to_string())?;
     folder::remember(&data_dir(&app)?, &path)?;
     state.set(Some(path.clone()));
+    publish(&app, &path);
     Ok(Some(path.display().to_string()))
+}
+
+/// Makes the app's task folder the `plaintask` command's saved folder, and resolves with it.
+#[tauri::command]
+async fn link_cli(app: AppHandle, state: State<'_, TaskFolder>) -> Result<String, String> {
+    let path = state.get()?;
+    link::link_cli(&config_dir(&app)?, &path)?;
+    Ok(path.display().to_string())
+}
+
+/// A folder opened with the app, as `plaintask link` does with `open`, becomes its task folder. macOS gives the
+/// sandboxed app access to what is opened with it, as it does for a pick in the folder panel.
+fn open_folder(app: &AppHandle, path: PathBuf) -> Result<(), String> {
+    folder::remember(&data_dir(app)?, &path)?;
+    app.state::<TaskFolder>().set(Some(path.clone()));
+    publish(app, &path);
+    app.emit_to("main", "folder-changed", path.display().to_string()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -131,7 +167,16 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| about::on_menu_event(app, event.id()))
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
-        .run(tauri::generate_context!())
-        .expect("Plaintask could not start");
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .build(tauri::generate_context!())
+        .expect("Plaintask could not start")
+        .run(|app, event| {
+            if let RunEvent::Opened { urls } = event {
+                // A folder's URL ends in "/", which collecting its components drops.
+                let Some(path) = urls.iter().filter_map(|url| url.to_file_path().ok()).find(|path| path.is_dir()).map(|path| path.components().collect::<PathBuf>()) else { return };
+                if let Err(e) = open_folder(app, path) {
+                    eprintln!("plaintask: {e}");
+                }
+            }
+        });
 }

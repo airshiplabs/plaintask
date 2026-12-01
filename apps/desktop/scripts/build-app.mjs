@@ -28,9 +28,11 @@ const framework = join(APP, 'Contents/Frameworks/Sparkle.framework');
 for (const nested of ['XPCServices/Installer.xpc', 'XPCServices/Downloader.xpc', 'Autoupdate', 'Updater.app']) sign(join(framework, 'Versions/B', nested));
 sign(framework);
 
-// Sparkle's mach-lookup names carry the bundle identifier: a build under a test identifier needs its own.
+// Sparkle's mach-lookup names carry the bundle identifier: a build under a test identifier needs its own. So does the
+// `plaintask` command's config folder, named as src-tauri/src/link.rs names it.
 const id = execFileSync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(APP, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
-const entitlements = (await readFile(ENTITLEMENTS, 'utf8')).replaceAll(`<string>${RELEASE_ID}-sp`, `<string>${id}-sp`);
+const entitlements = (await readFile(ENTITLEMENTS, 'utf8')).replaceAll(`<string>${RELEASE_ID}-sp`, `<string>${id}-sp`)
+  .replace('<string>/.config/plaintask/</string>', `<string>/.config/${id.replace('com.airshiplabs.', '')}/</string>`);
 const work = await mkdtemp(join(tmpdir(), 'plaintask-sign-'));
 try {
   await writeFile(join(work, 'Entitlements.plist'), entitlements);

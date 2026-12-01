@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plaintask command: add, list, complete, reopen, rename, plan and repeat tasks from a terminal ([#41])
 - `plaintask delete`, `plaintask restore` and `plaintask list trash` ([#56])
 - `plaintask empty-trash` deletes every task in the Trash forever ([#58])
+- `plaintask link` makes the desktop app and the command use one task folder ([#57])
 
 ### Changed
 
@@ -21,4 +22,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#41]: https://github.com/airshiplabs/plaintask/pull/41
 [#55]: https://github.com/airshiplabs/plaintask/pull/55
 [#56]: https://github.com/airshiplabs/plaintask/pull/56
+[#57]: https://github.com/airshiplabs/plaintask/pull/57
 [#58]: https://github.com/airshiplabs/plaintask/pull/58

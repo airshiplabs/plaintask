@@ -4,7 +4,7 @@
 //   node --test tests/cli.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -51,7 +51,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -99,6 +99,58 @@ test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; savi
   const missing = join(a.home, 'nope');
   assert.deepEqual(a.run(['folder', missing]), { code: 1, out: '', err: 'plaintask: ' + missing + ' is not a folder. Create it first, or give the path of one that exists.\n' });
   assert.deepEqual(a.run(['folder']), ok(a.tasks + '\n'), 'a refused path does not replace the saved one');
+});
+
+/** A stand-in for macOS's `open` on a PATH of its own: it writes its arguments to a file and exits with `code`. */
+function fakeOpen(home, code = 0) {
+  const bin = join(home, 'bin'), calls = join(home, 'open-calls');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'open'), '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "' + calls + '"\nexit ' + code + '\n');
+  chmodSync(join(bin, 'open'), 0o755);
+  return { PATH: bin + ':' + process.env.PATH, calls: () => (existsSync(calls) ? readFileSync(calls, 'utf8') : '') };
+}
+
+test('link gives the saved folder to the desktop app, and a second run says the same (1, 9, 12)', () => {
+  const { tasks, home, run, bytes } = folder({ 'Inbox.md': INBOX });
+  const { PATH, calls } = fakeOpen(home);
+  run(['folder', tasks]);
+  const before = bytes(), saved = readFileSync(join(home, 'config/plaintask/folder'), 'utf8');
+  const linked = ok('Linked. The desktop app and plaintask use: ' + tasks + '\n');
+  assert.deepEqual(run(['link'], { PATH }), linked);
+  assert.equal(calls(), '-b\ncom.airshiplabs.plaintask\n' + tasks + '\n', 'the app is opened on the folder');
+  assert.deepEqual(run(['link'], { PATH }), linked, 'linking twice is the same as once');
+  assert.equal(readFileSync(join(home, 'config/plaintask/folder'), 'utf8'), saved);
+  assert.deepEqual(bytes(), before, 'linking writes nothing in the task folder');
+});
+
+test('link with no saved folder takes the desktop app\'s, and the commands then use it (1, 9)', () => {
+  const { tasks, home, run } = folder({ 'Inbox.md': '- [ ] In the app\n' });
+  const { PATH, calls } = fakeOpen(home);
+  mkdirSync(join(home, 'config/plaintask'), { recursive: true });
+  writeFileSync(join(home, 'config/plaintask/app-folder'), tasks + '\n');
+  const linked = ok('Linked. The desktop app and plaintask use: ' + tasks + '\n');
+  assert.deepEqual(run(['link'], { PATH }), linked);
+  assert.equal(calls(), '', 'the app already uses the folder, so it is not opened');
+  assert.deepEqual(run(['folder']), ok(tasks + '\n'));
+  assert.deepEqual(run(['list', 'inbox']), ok('- In the app\n'));
+  assert.deepEqual(run(['link'], { PATH }), linked, 'linking twice is the same as once');
+});
+
+test('link that cannot be done says what to run, and changes nothing (10, 11, 15)', () => {
+  const { tasks, home, run, bytes } = folder({ 'Inbox.md': INBOX });
+  const before = bytes();
+  assert.deepEqual(run(['link']), { code: 1, out: '', err: 'plaintask: no task folder is set here or in the desktop app. Set it with: plaintask folder <path>\nThen run: plaintask link\n' });
+  assert.equal(existsSync(join(home, 'config/plaintask/folder')), false);
+
+  const usage = 'See every command with: plaintask --help\n';
+  assert.deepEqual(run(['link', tasks]), { code: 2, out: '', err: 'plaintask: link takes no arguments, and got 1.\n' + usage });
+  assert.deepEqual(run(['link', '--folder', tasks]), { code: 2, out: '', err: 'plaintask: --folder does not work with link, which links the folder set with: plaintask folder <path>\n' + usage });
+
+  assert.equal(run(['folder', tasks]).code, 0, 'the command the error names works');
+  const noApp = fakeOpen(home, 1);
+  assert.deepEqual(run(['link'], { PATH: noApp.PATH }), { code: 1, out: '', err: 'plaintask: the Plaintask app could not be opened. Install it, then run: plaintask link\n' });
+  assert.deepEqual(run(['folder']), ok(tasks + '\n'), 'the saved folder stays');
+  assert.deepEqual(bytes(), before);
 });
 
 test('list prints each list\'s open tasks, one per line, and the same tasks as data with --json (14)', () => {

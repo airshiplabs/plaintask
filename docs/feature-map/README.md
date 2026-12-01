@@ -71,6 +71,7 @@ Every edit (add, complete, Undo, rename) reads `Inbox.md` from disk, changes it 
 8. As a person who plans ahead, I read what is planned for later days in Upcoming and what has no day in Anytime, and press `T` on a task there to do it today. See [View Upcoming](./view-upcoming.md) and [View Anytime](./view-anytime.md).
 9. As a person who forgot a key, I press `?`, type what I want to do, such as `today`, and read the shortcuts for it. See [Keyboard shortcuts list](./keyboard-shortcuts-help.md).
 10. As a person with tasks that come back, I press `R` on a row and pick how it repeats; ticking it writes the next one. See [Repeat a task](./repeat-task.md).
+11. As a person who uses the app and the `plaintask` command, I link them once and both work on the same folder. See [Link the command line](./link-cli.md).
 
 ## Feature entry contract
 
@@ -223,6 +224,7 @@ Both tiers:
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
 - [Repeat a task](./repeat-task.md) covers the `R` dialog, its mode menu, every N days, weeks, months or years, named days (weekdays, days of the month, a day of a year), N units after completion, the next dates it shows, removing a repeat, the row's repeat label, and the next copy a tick writes and its Undo.
+- [Link the command line](./link-cli.md) covers the app menu item that gives the task folder to the `plaintask` command, its toast, and a folder opened with the app.
 - [Check for updates](./check-for-updates.md) covers the daily check, the update toast, the restart that waits for the form, the About window and a real install.
 
 ## Not mapped

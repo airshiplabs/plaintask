@@ -15,9 +15,10 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
 /** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file), `tasks` that of its Tasks.md and `trash` that of its Trash.md;
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
+    `linkError` makes linking the `plaintask` command fail with that message;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
-function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
+function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, linkError = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, linkError, folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     /** What the Rust layer sends the window, such as "update-available". */
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
@@ -34,6 +35,7 @@ function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', tras
       if (command === 'write_tasks') { if (disk.writeError) throw disk.writeError; disk.tasks = args.text; disk.taskWrites.push(args.text); return null; }
       if (command === 'read_trash') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.trash; }
       if (command === 'write_trash') { if (disk.writeError) throw disk.writeError; disk.trash = args.text; disk.trashWrites.push(args.text); return null; }
+      if (command === 'link_cli') { if (disk.linkError) throw disk.linkError; if (!disk.folder) throw 'No task folder is chosen yet.'; return disk.folder; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
@@ -1305,6 +1307,42 @@ test('when the day changes, the lists are drawn for the new day the next time th
 });
 
 const CALLS = command => `window.__disk.calls.filter(c => c === ${js(command)}).length`;
+
+
+test('Link Command Line in the app menu links the plaintask command to the task folder and says so', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'precondition: the Inbox did not show');
+  await page.evaluate('window.__emit("link-cli")');
+  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), ['Linked. The plaintask command uses: /Users/test/Tasks']);
+  assert.equal(await page.evaluate(CALLS('link_cli')), 1);
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk'], 'linking should leave the list as it is');
+});
+
+test('a link that fails, or is asked for before a folder is chosen, says why', { timeout: 60000 }, async t => {
+  const refused = 'Could not write in /Users/test/.config/plaintask: Operation not permitted. In a terminal, run: plaintask folder \'/Users/test/Tasks\'';
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n', linkError: refused });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'precondition: the Inbox did not show');
+  await page.evaluate('window.__emit("link-cli")');
+  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), [refused]);
+
+  const none = await openApp(t, { folder: null });
+  assert.equal(await none.poll(TEXT('[data-list] strong')), 'Choose a folder for your tasks', 'precondition: the app did not ask for a folder');
+  await none.evaluate('window.__emit("link-cli")');
+  assert.deepEqual(await none.poll(TOASTS, toasts => toasts.length > 0), ['No task folder is chosen yet.']);
+  assert.equal(await none.evaluate(TEXT('[data-list] strong')), 'Choose a folder for your tasks', 'the request for a folder should stay');
+});
+
+test('a folder opened with the app, as plaintask link does, replaces the list or the request for a folder', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'precondition: the Inbox did not show');
+  await page.evaluate('window.__disk.folder = "/Users/test/Other"; window.__disk.inbox = "- [ ] Call the tiler\\n"; window.__emit("folder-changed", "/Users/test/Other")');
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Call the tiler'), ['Call the tiler'], 'the list should show the opened folder\'s Inbox');
+
+  const none = await openApp(t, { folder: null });
+  assert.equal(await none.poll(TEXT('[data-list] strong')), 'Choose a folder for your tasks', 'precondition: the app did not ask for a folder');
+  await none.evaluate('window.__disk.folder = "/Users/test/Tasks"; window.__disk.inbox = "- [ ] Buy milk\\n"; window.__emit("folder-changed", "/Users/test/Tasks")');
+  assert.deepEqual(await none.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'the request should give way to the opened folder\'s Inbox');
+});
 
 test('an update the check finds is offered in a toast that stays; Update opens the update window', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
