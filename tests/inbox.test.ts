@@ -3,7 +3,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"      (pnpm test:perf runs the speed budget)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { append, complete, parse, put, rename, reopen, serialize, setRef, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
+import { append, complete, parse, put, rename, reopen, serialize, setRef, setRepeat, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
 
 const titles = (text: string) => tasks(parse(text)).map(t => (t.done ? 'x ' : '. ') + t.title);
 /** the positions at which two strings of the same length differ */
@@ -99,7 +99,11 @@ test('a task line reads as fields, tags, an id and words, and the title is the w
     ['a due date', 'Pay due:2026-11-28', { title: 'Pay', due: '2026-11-28', tags: [] }],
     ['fields anywhere in the line', 'when:2026-12-01 Call due:2026-12-02 the tiler', { title: 'Call the tiler', when: '2026-12-01', due: '2026-12-02', tags: [] }],
     ['a quoted value', 'Call when:"2026-12-01"', { title: 'Call', when: '2026-12-01', tags: [] }],
-    ['done, cancelled and repeat are fields, not words', 'Water repeat:2w done:2026-11-30 cancelled:2026-11-30', { title: 'Water', tags: [] }],
+    ['done and cancelled are fields, not words', 'Water done:2026-11-30 cancelled:2026-11-30', { title: 'Water', tags: [] }],
+    ['a repeat every n units', 'Water repeat:2w', { title: 'Water', repeat: '2w', tags: [] }],
+    ['a named repeat', 'Water repeat:monthly', { title: 'Water', repeat: 'monthly', tags: [] }],
+    ['a repeat after completion', 'Water repeat:after-10d', { title: 'Water', repeat: 'after-10d', tags: [] }],
+    ['a repeat rule the format does not have is a word', 'Water repeat:hourly repeat:0d repeat:after-w', { title: 'Water repeat:hourly repeat:0d repeat:after-w', tags: [] }],
     ['a key the format does not have is a word', 'See http://example.com ratio:3 at 10:30', { title: 'See http://example.com ratio:3 at 10:30', tags: [] }],
     ['a value that is not a date is a word', 'Call when:tomorrow due:2026-13-01 due:2026-02-30', { title: 'Call when:tomorrow due:2026-13-01 due:2026-02-30', tags: [] }],
     ['a time that does not exist is a word', 'Call when:2026-12-01T24:00', { title: 'Call when:2026-12-01T24:00', tags: [] }],
@@ -135,6 +139,32 @@ test('completing a task writes x and done:<today> after its last token that is n
   assert.equal(done('﻿- [ ] One'), '﻿- [x] One done:2026-11-30', 'a byte order mark and a missing final newline stay');
   const { doc, task } = first('- [x] Buy milk done:2026-11-01\n');
   assert.equal(complete(doc, task.id, TODAY), doc, 'a task that is already done is left as it is');
+});
+
+test('setting a repeat writes the field in place, or after the last token that is not an id, and removing it drops only it', () => {
+  const set = (text: string, rule: string | null) => { const { doc, task } = first(text); return serialize(setRepeat(doc, task.id, rule)); };
+  assert.equal(set('- [ ] Water ^abc123\n', 'weekly'), '- [ ] Water repeat:weekly ^abc123\n');
+  assert.equal(set('- [ ] Water repeat:weekly #home\n', 'after-2w'), '- [ ] Water repeat:after-2w #home\n');
+  assert.equal(set('- [ ] Water repeat:weekly #home\r\n', null), '- [ ] Water #home\r\n');
+  assert.equal(set('- [ ] Water\n', null), '- [ ] Water\n');  assert.equal(set('- [ ] Gym when:2026-12-03 due:2026-12-04 #fit\n', 'weekly@mon'), '- [ ] Gym when:2026-12-07 due:2026-12-08 #fit repeat:weekly@mon\n', 'a rule with named days moves when to its first named day');
+  assert.equal(set('- [ ] Gym when:2026-12-07\n', 'weekly@mon,thu'), '- [ ] Gym when:2026-12-07 repeat:weekly@mon,thu\n', 'a when on a named day stays');
+  assert.equal(set('- [ ] Gym\n', 'weekly@mon'), '- [ ] Gym repeat:weekly@mon\n', 'a task with no when gets none');
+  assert.equal(titleOf('Gym repeat:weekly@mon,thu repeat:daily@mon'), 'Gym repeat:daily@mon', 'a rule outside the grammar is a word');
+});
+
+test('completing a repeating task closes it without its repeat and writes the next open copy under its lines', () => {
+  const done = (text: string) => { const { doc, task } = first(text); return serialize(complete(doc, task.id, TODAY, 'next01')); };
+  assert.equal(done('- [ ] Water when:2026-11-30 repeat:weekly #home\n- [ ] Other\n'),
+    '- [x] Water when:2026-11-30 #home done:2026-11-30\n- [ ] Water when:2026-12-07 repeat:weekly #home ^next01\n- [ ] Other\n');
+  assert.equal(done('- [ ] Pay due:2026-11-28 when:2026-11-27 repeat:after-1m ^old123\n'),
+    '- [x] Pay due:2026-11-28 when:2026-11-27 done:2026-11-30 ^old123\n- [ ] Pay due:2026-12-31 when:2026-12-30 repeat:after-1m ^next01\n');
+  assert.equal(done('- [ ] Stretch repeat:daily'), '- [x] Stretch done:2026-11-30\n- [ ] Stretch repeat:daily when:2026-12-01 ^next01\n', 'a task with no when gets one, and its line is ended first');
+  assert.equal(done('- [ ] Clean when:2026-11-30 repeat:2w\n  - [x] Sink\n\n  Use the blue cloth.\n  - [ ] Floor\n# Later\n'),
+    '- [x] Clean when:2026-11-30 done:2026-11-30\n  - [x] Sink\n\n  Use the blue cloth.\n  - [ ] Floor\n' +
+    '- [ ] Clean when:2026-12-14 repeat:2w ^next01\n  - [ ] Sink\n\n  Use the blue cloth.\n  - [ ] Floor\n# Later\n', 'checklist items and notes come along, opened');
+  assert.equal(done('\uFEFF- [ ] Water when:2026-11-30 repeat:weekly\r\n'), '\uFEFF- [x] Water when:2026-11-30 done:2026-11-30\r\n- [ ] Water when:2026-12-07 repeat:weekly ^next01\r\n');
+  const { doc, task } = first('- [ ] Water repeat:weekly\n');
+  assert.throws(() => complete(doc, task.id, TODAY), /id/, 'a repeating task needs an id for its next copy');
 });
 
 test('reopening a task writes a space and removes done and cancelled, so completing then reopening restores the file', () => {

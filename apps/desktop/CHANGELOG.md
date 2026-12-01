@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Repeat a task daily, weekly, monthly or yearly, on named days, or N days after it is done ([#39])
+
 ### Fixed
 
 - A tag can be removed from a task: the rename field shows its tags, and a deleted one is removed ([#43])
@@ -117,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#32]: https://github.com/airshiplabs/plaintask/pull/32
 [#34]: https://github.com/airshiplabs/plaintask/pull/34
 [#37]: https://github.com/airshiplabs/plaintask/pull/37
+[#39]: https://github.com/airshiplabs/plaintask/pull/39
 [#43]: https://github.com/airshiplabs/plaintask/pull/43
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee

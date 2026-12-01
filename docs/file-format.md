@@ -1,6 +1,6 @@
 # Plaintask task folder format, version 1
 
-This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements `Inbox.md` and `Tasks.md` (section 6): open and done tasks, the fields `when`, `due` and `done`, tags, ids on a move, and the Inbox, Today, Upcoming and Anytime views over those two files. It shows `when:someday` tasks in Anytime, as it has no Someday view yet. The rest is the format the apps grow into.
+This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements `Inbox.md` and `Tasks.md` (section 6): open and done tasks, the fields `when`, `due`, `repeat` and `done`, tags, ids on a move, and the Inbox, Today, Upcoming and Anytime views over those two files. It shows `when:someday` tasks in Anytime, as it has no Someday view yet. The rest is the format the apps grow into.
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. A **reader** is any app that reads the folder. A **writer** is any app that changes it.
 
@@ -165,7 +165,7 @@ Value types:
 | Date | `YYYY-MM-DD` | `2026-12-01` |
 | Date-time | `YYYY-MM-DDTHH:MM`, 24-hour, no time zone | `2026-11-24T18:00` |
 | Path | A path (section 2) | `"Work/Q1 launch.md"` |
-| Repeat rule | `daily`, `weekly`, `monthly`, `yearly`, or `<n>d`, `<n>w`, `<n>m`, `<n>y` for every n days, weeks, months or years | `2w` |
+| Repeat rule | `daily`, `weekly`, `monthly`, `yearly`, or `<n>d`, `<n>w`, `<n>m`, `<n>y` for every n days, weeks, months or years, on a fixed schedule; or `after-<n>d`, `after-<n>w`, `after-<n>m`, `after-<n>y` for n days, weeks, months or years after the task is completed. A fixed-schedule rule on weeks, months or years may name the days it lands on after `@` (section 5.9) | `2w`, `after-10d`, `weekly@mon,thu` |
 
 Dates and date-times are local to the person wherever they are: `when:2026-11-24T18:00` is 6pm in the device's current time zone. A writer writes the current date in the device's time zone.
 
@@ -232,9 +232,65 @@ A writer that completes a task with `repeat`:
 
 1. removes `repeat` from that line and completes it;
 2. writes a new open task directly after that task's lines, with the same title, tags, checklist items (all open) and notes, and the same `repeat`;
-3. sets the new task's `when` to the old `when` plus one interval, and its `due` to the old `due` plus the same interval, keeping each field only if the old task had it. If the old task had no `when`, the new `when` is the completion date plus one interval.
+3. gives the new task an id (section 5.7) and sets its `when` and `due`. Below, the old `when` counts only when it is a date or date-time, not `someday`, and "the next date" of a date on a fixed schedule is that date plus the fewest whole intervals, at least one, that put it after the completion date.
+   - Fixed-schedule rule (`weekly`, `2w`) with no `@`: the new `when` is the next date of the old `when`, or the completion date plus one interval if there is no old `when`. The new `due` is the next date of the old `due`.
+   - `after-` rule: the new `when` is the completion date plus one interval. The new `due` is the old `due` moved by as many days as `when` moved, or the new `when` if there is no old `when`.
+   - Rule with `@`: section 5.9.
+   - The new task has a `due` only if the old one had. A `when:someday` is replaced.
 
-Only the open copy carries `repeat`, so editing it edits the series. Adding a month to a day the target month lacks gives that month's last day (2026-01-31 plus `monthly` is 2026-02-28).
+A `when` with a time keeps its time. Only the open copy carries `repeat`, so editing it edits the series. Adding a month to a day the target month lacks gives that month's last day (2026-01-31 plus `monthly` is 2026-02-28), and each interval is added to the old date, not to the date one interval before (2026-01-31 plus two months is 2026-03-31).
+
+### 5.9 Repeat rules with named days
+
+A fixed-schedule rule may name the days it lands on, after `@`:
+
+| Rule | Meaning |
+| --- | --- |
+| `weekly@mon,wed,fri` | Every week, on Monday, Wednesday and Friday |
+| `2w@tue` | Every 2 weeks, on Tuesday |
+| `monthly@1,15` | Every month, on the 1st and the 15th |
+| `monthly@last` | Every month, on its last day |
+| `3m@2tue` | Every 3 months, on the second Tuesday |
+| `monthly@lastfri` | Every month, on the last Friday |
+| `yearly@may-25` | Every year, on 25 May |
+| `yearly@may-lastmon` | Every year, on the last Monday of May |
+
+```
+named-rule  = interval "@" days
+interval    = "weekly" | "monthly" | "yearly" | count ( "w" | "m" | "y" )
+days        = week-days        ; with a week interval
+            | month-days       ; with a month interval
+            | month "-" month-day   ; with a year interval
+week-days   = weekday *( "," weekday )
+month-days  = month-day *( "," month-day )
+month-day   = "1"–"31" | "last" | ( "1" | "2" | "3" | "4" | "last" ) weekday
+weekday     = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+month       = "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct" | "nov" | "dec"
+```
+
+Day intervals and `after-` rules take no `@`. Names are lowercase. A day named twice counts once. A day number past a month's end is that month's last day: `monthly@31` lands on 30 April and 28 February.
+
+**Periods.** A period is a week, Monday to Sunday on every device, a calendar month or a calendar year, by the rule's unit. A rule's periods start at an anchor period and repeat every n-th period after it. A rule's candidate days are its named days in each of its periods.
+
+**Completing.** In section 5.8 step 3, a rule with `@`:
+
+- sets the new `when` to the first candidate day after both the completion date and the old `when` day, with the anchor period holding the old `when` day. With no old `when` day, the anchor period holds the completion date and the new `when` is the first candidate day after it. The new `when` keeps the old one's time.
+- moves the new `due` by as many days as `when` moved. With no old `when` day, the new `due` is the first candidate day after both the completion date and the old `due`, with the anchor period holding the old `due`.
+
+**Setting.** A writer that gives an open task a rule with `@` while its `when` day is not one of the rule's candidate days moves that `when` to the first candidate day on or after it, with the anchor period holding it, and moves `due` by as many days. A task with no `when` day keeps none.
+
+Ticked on Tue 1 Dec 2026:
+
+| Old `when` | Rule | New `when` |
+| --- | --- | --- |
+| Mon 30 Nov | `weekly@mon,thu` | Thu 3 Dec |
+| Thu 3 Dec | `weekly@mon,thu` | Mon 7 Dec |
+| Mon 16 Nov | `2w@mon` | Mon 14 Dec |
+| none | `monthly@1` | Fri 1 Jan 2027 |
+| Fri 27 Nov | `monthly@lastfri` | Fri 25 Dec |
+| none | `yearly@may-lastmon` | Mon 31 May 2027 |
+
+A reader that predates this section reads a rule with `@` as title words and keeps it (section 5.4). It does not write a next copy.
 
 ## 6. Inbox
 

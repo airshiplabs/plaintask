@@ -76,3 +76,196 @@ export function dueLabel(due: string, today: string): string {
   if (days < 0) return 'Overdue · ' + shortDate(due, today);
   return (days <= DUE_SOON_DAYS ? 'Due soon · ' : 'Due ') + dayLabel(due, today);
 }
+
+interface Interval {
+  readonly after: boolean; readonly count: number; readonly unit: 'd' | 'w' | 'm' | 'y';
+  /** The named days after `@` (docs/file-format.md 5.9): `mon`, `15`, `last`, `2tue`, `lastfri`. Empty for none. */
+  readonly days: readonly string[];
+  /** A yearly rule's month: `may`. */
+  readonly month?: string;
+}
+
+const NAMED: Readonly<Record<string, string>> = { daily: '1d', weekly: '1w', monthly: '1m', yearly: '1y' };
+const UNIT_WORD = { d: 'day', w: 'week', m: 'month', y: 'year' } as const;
+
+const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const INTERVAL = /^(daily|weekly|monthly|yearly|(after-)?[1-9]\d*[dwmy])$/;
+const MONTH_DAY = /^(?:([1-9]|[12]\d|3[01])|last|([1-4]|last)(mon|tue|wed|thu|fri|sat|sun))$/;
+const YEAR_DAY = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)-(.+)$/;
+
+function intervalOf(rule: string): Interval {
+  const [base, named] = rule.split('@') as [string, string | undefined];
+  const after = base.startsWith('after-');
+  const plain = NAMED[base] ?? (after ? base.slice(6) : base);
+  const unit = plain.at(-1) as Interval['unit'], count = Number(plain.slice(0, -1));
+  if (named === undefined) return { after, count, unit, days: [] };
+  const year = unit === 'y' ? YEAR_DAY.exec(named) : null;
+  return year ? { after, count, unit, days: [year[2]!], month: year[1]! } : { after, count, unit, days: named.split(',') };
+}
+
+/** Whether a `repeat` value is a rule (docs/file-format.md 5.4, 5.9). */
+export function isRepeatRule(value: string): boolean {
+  const parts = value.split('@');
+  if (parts.length > 2 || !INTERVAL.test(parts[0]!)) return false;
+  if (parts.length === 1) return true;
+  const { after, unit } = intervalOf(parts[0]!), named = parts[1]!;
+  if (after || unit === 'd') return false;
+  if (unit === 'w') return named.split(',').every(day => WEEKDAYS.includes(day));
+  if (unit === 'm') return named.split(',').every(day => MONTH_DAY.test(day));
+  const year = YEAR_DAY.exec(named);
+  return !!year && MONTH_DAY.test(year[2]!);
+}
+
+const isoOf = (ms: number) => { const at = new Date(ms); return at.getUTCFullYear() + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate()); };
+
+/** A `YYYY-MM-DD` date plus `times` intervals of a repeat rule (docs/file-format.md 5.4). A month that lacks the day gives
+    its last day, and the months are added to `date` itself, so 2026-01-31 plus two months is 2026-03-31. */
+export function addInterval(date: string, rule: string, times: number): string {
+  const { count, unit } = intervalOf(rule), n = count * times;
+  if (unit === 'd' || unit === 'w') return isoOf(utc(date) + n * (unit === 'w' ? 7 : 1) * DAY_MS);
+  const months = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + (unit === 'y' ? 12 * n : n);
+  const year = Math.floor(months / 12), month = months % 12;
+  const day = Math.min(Number(date.slice(8, 10)), new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
+  return isoOf(Date.UTC(year, month, day));
+}
+
+const dayOfWeek = (date: string) => (new Date(utc(date)).getUTCDay() + 6) % 7;   // Monday 0 to Sunday 6
+const plusDays = (date: string, days: number) => isoOf(utc(date) + days * DAY_MS);
+const later = (a: string, b: string) => (a > b ? a : b);
+
+/** The first day of the week (Monday), month or year that holds `date`. */
+function periodStart(date: string, unit: Interval['unit']): string {
+  if (unit === 'w') return plusDays(date, -dayOfWeek(date));
+  return unit === 'm' ? date.slice(0, 8) + '01' : date.slice(0, 5) + '01-01';
+}
+
+/** The day a month-day name (`15`, `last`, `2tue`, `lastfri`) falls on in a month. A number past the month's end is its last day. */
+function monthDay(year: number, month: number, name: string): string {
+  const match = MONTH_DAY.exec(name)!, last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const first = isoOf(Date.UTC(year, month, 1));
+  if (match[1]) return isoOf(Date.UTC(year, month, Math.min(Number(match[1]), last)));
+  if (!match[3]) return isoOf(Date.UTC(year, month, last));
+  const weekday = WEEKDAYS.indexOf(match[3]);
+  if (match[2] === 'last') { const end = isoOf(Date.UTC(year, month, last)); return plusDays(end, -((dayOfWeek(end) - weekday + 7) % 7)); }
+  return plusDays(first, (weekday - dayOfWeek(first) + 7) % 7 + 7 * (Number(match[2]) - 1));
+}
+
+/** A rule's named days in the period that starts on `start`, in order. */
+function namedDays(start: string, interval: Interval): string[] {
+  const year = Number(start.slice(0, 4));
+  const days = interval.unit === 'w' ? interval.days.map(day => plusDays(start, WEEKDAYS.indexOf(day)))
+    : interval.unit === 'm' ? interval.days.map(day => monthDay(year, Number(start.slice(5, 7)) - 1, day))
+    : interval.days.map(day => monthDay(year, MONTH_KEYS.indexOf(interval.month!), day));
+  return [...new Set(days)].sort();
+}
+
+/** The first of a rule's named days after `after`, counting the rule's periods from the one that holds `anchor`. */
+function nextNamed(anchor: string, rule: string, after: string): string {
+  const interval = intervalOf(rule), start = periodStart(anchor, interval.unit), step = '1' + interval.unit;
+  for (let times = 0; ; times++) {
+    const found = namedDays(addInterval(start, step, times * interval.count), interval).find(day => day > after);
+    if (found) return found;
+  }
+}
+
+/** The date plus the fewest intervals, at least one, that put it after `completed`. */
+function nextAfter(date: string, rule: string, completed: string): string {
+  for (let times = 1; ; times++) { const next = addInterval(date, rule, times); if (next > completed) return next; }
+}
+
+/** The `when` and `due` of a repeating task's next copy when it is completed on `completed` (docs/file-format.md 5.8).
+    `when` keeps its time; `someday` counts as no `when`. */
+export function nextDates(task: { readonly when?: string; readonly due?: string }, rule: string, completed: string): { when: string; due?: string } {
+  const old = task.when && task.when !== 'someday' ? task.when : undefined;
+  const day = old?.slice(0, 10), time = old?.slice(10) ?? '';
+  if (intervalOf(rule).days.length) {
+    if (day) {
+      const when = nextNamed(day, rule, later(completed, day));
+      return task.due === undefined ? { when: when + time } : { when: when + time, due: plusDays(task.due, (utc(when) - utc(day)) / DAY_MS) };
+    }
+    const when = nextNamed(completed, rule, completed);
+    return task.due === undefined ? { when } : { when, due: nextNamed(task.due, rule, later(completed, task.due)) };
+  }
+  const fromCompleted = addInterval(completed, rule, 1);
+  if (!intervalOf(rule).after) {
+    const when = (day ? nextAfter(day, rule, completed) : fromCompleted) + time;
+    return task.due === undefined ? { when } : { when, due: nextAfter(task.due, rule, completed) };
+  }
+  if (task.due === undefined) return { when: fromCompleted + time };
+  const due = day ? isoOf(utc(task.due) + (utc(fromCompleted) - utc(day))) : fromCompleted;
+  return { when: fromCompleted + time, due };
+}
+
+/** How a repeat rule reads: "Weekly", "Every 2 weeks", "10 days after done". */
+export function repeatLabel(rule: string): string {
+  const interval = intervalOf(rule), base = rule.split('@')[0]!;
+  const { after, count, unit } = interval;
+  const span = count + ' ' + UNIT_WORD[unit] + (count === 1 ? '' : 's');
+  const every = base in NAMED ? base[0]!.toUpperCase() + base.slice(1) : after ? span + ' after done' : count === 1 ? 'Every ' + UNIT_WORD[unit] : 'Every ' + span;
+  if (!interval.days.length) return every;
+  if (unit === 'w') return every + ' on ' + interval.days.map(capital).join(', ');
+  if (unit === 'm') return every + ' on the ' + interval.days.map(dayName).join(', ');
+  const month = capital(interval.month!), day = interval.days[0]!;
+  return every + (/^\d+$/.test(day) ? ' on ' + day + ' ' + month : ' on the ' + dayName(day) + ' of ' + month);
+}
+
+const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1);
+/** "1st", "22nd", "last day", "2nd Tue", "last Fri". */
+function dayName(name: string): string {
+  const match = MONTH_DAY.exec(name)!;
+  if (match[1]) return ordinal(Number(match[1]));
+  if (!match[3]) return 'last day';
+  return (match[2] === 'last' ? 'last' : ordinal(Number(match[2]))) + ' ' + capital(match[3]);
+}
+export function ordinal(n: number): string {
+  const tens = n % 100, ones = n % 10;
+  return n + (tens > 10 && tens < 14 ? 'th' : ones === 1 ? 'st' : ones === 2 ? 'nd' : ones === 3 ? 'rd' : 'th');
+}
+
+/** A task's `when` and `due` once it is given a rule (docs/file-format.md 5.9): a rule with named days moves a `when` day
+    that is not one of them to the first one on or after it, and `due` by as many days. Otherwise nothing moves. */
+export function datesForRule<T extends { readonly when?: string; readonly due?: string }>(task: T, rule: string): { when?: string; due?: string } {
+  const dates = { ...(task.when !== undefined && { when: task.when }), ...(task.due !== undefined && { due: task.due }) };
+  const day = task.when && task.when !== 'someday' ? task.when.slice(0, 10) : undefined;
+  if (!day || !intervalOf(rule).days.length) return dates;
+  const moved = nextNamed(day, rule, plusDays(day, -1)), shift = (utc(moved) - utc(day)) / DAY_MS;
+  return { when: moved + task.when!.slice(10), ...(task.due !== undefined && { due: plusDays(task.due, shift) }) };
+}
+
+export type RepeatMode = 'after' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+export type RepeatUnit = Interval['unit'];
+/** What the repeat dialog shows: how the task repeats, every how many units, and the unit. A fixed mode fixes the unit. */
+export interface RepeatChoice { readonly mode: RepeatMode; readonly count: number; readonly unit: RepeatUnit; readonly days?: readonly string[]; readonly month?: string }
+const MODE_OF_UNIT: Readonly<Record<RepeatUnit, Exclude<RepeatMode, 'after'>>> = { d: 'daily', w: 'weekly', m: 'monthly', y: 'yearly' };
+
+/** The dialog's choice for a rule; a task with no rule starts on every week. */
+export function repeatChoice(rule: string | undefined): RepeatChoice {
+  if (rule === undefined) return { mode: 'weekly', count: 1, unit: 'w' };
+  const { after, count, unit, days, month } = intervalOf(rule);
+  return { mode: after ? 'after' : MODE_OF_UNIT[unit], count, unit, ...(days.length && { days }), ...(month !== undefined && { month }) };
+}
+
+/** The rule a choice writes: `weekly` for every 1 week, `3m` for every 3 months, `after-10d`. */
+export function repeatRule(choice: RepeatChoice): string {
+  if (choice.mode === 'after') return 'after-' + choice.count + choice.unit;
+  const unit = (Object.keys(MODE_OF_UNIT) as RepeatUnit[]).find(u => MODE_OF_UNIT[u] === choice.mode)!;
+  const base = choice.count === 1 ? choice.mode : choice.count + unit;
+  if (!choice.days?.length || choice.mode === 'daily') return base;
+  return base + '@' + (choice.mode === 'yearly' ? choice.month + '-' + choice.days[0] : choice.days.join(','));
+}
+
+/** The dates the dialog shows for a rule: the task's `when` day and the three after it, or, with no `when` day, one
+    interval from today and the three after that. An after-completion rule shows one date: when the task comes back if
+    it is done today. */
+export function repeatPreview(when: string | undefined, rule: string, today: string): string[] {
+  if (intervalOf(rule).after) return [addInterval(today, rule, 1)];
+  if (intervalOf(rule).days.length) {
+    const day = when && when !== 'someday' ? when.slice(0, 10) : undefined;
+    const dates = [day ? nextNamed(day, rule, plusDays(day, -1)) : nextNamed(today, rule, today)];
+    while (dates.length < 4) dates.push(nextNamed(dates.at(-1)!, rule, dates.at(-1)!));
+    return dates;
+  }
+  const first = when && when !== 'someday' ? when.slice(0, 10) : addInterval(today, rule, 1);
+  return [first, ...[1, 2, 3].map(times => addInterval(first, rule, times))];
+}

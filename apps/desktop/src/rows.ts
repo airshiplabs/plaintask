@@ -54,7 +54,7 @@ function after(tops: Float64Array, y: number): number {
   return lo;
 }
 
-const drawsAlike = (a: Task, b: Task) => a === b || (a.when === b.when && a.due === b.due && a.tags.join(' ') === b.tags.join(' '));
+const drawsAlike = (a: Task, b: Task) => a === b || (a.when === b.when && a.due === b.due && a.repeat === b.repeat && a.tags.join(' ') === b.tags.join(' '));
 
 /** Rows drawn into `list`, which scrolls inside `scroller`. `draw` makes a task's <li>; `empty` makes what shows when no row is left. */
 export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: Task) => string, keyOf: (task: Task) => string, empty: () => string): Rows {

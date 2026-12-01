@@ -2,7 +2,7 @@
 // how a change is saved. It reaches the files only through the Storage it is given.
 import { inToday, nextDay, plannedByToday, plannedLater } from './dates.ts';
 import {
-  append, complete as completeTask, parse, put, rename as renameTask, reopen as reopenTask, serialize, setRef, setWhen, take, tasks, titleOf,
+  append, complete as completeTask, parse, put, rename as renameTask, reopen as reopenTask, serialize, setDue, setRef, setRepeat, setWhen, take, tasks, titleOf,
   type Doc, type Place, type Task, type TaskId,
 } from './inbox.ts';
 
@@ -121,9 +121,42 @@ export function added(docs: Docs, list: ListId, title: string, today: string): {
   return task?.title === titleOf(title) ? { list: listOf(file, task, today), task } : null;
 }
 
-/** Completes an open task. A done task is left as it is. */
+/** Completes an open task. A done task is left as it is. A repeating task's next copy is written under it with a new
+    id (docs/file-format.md 5.8). */
 export function complete(file: FileId, id: TaskId, today: string): Change {
-  return inFile(file, doc => completeTask(doc, id, today));
+  return docs => inFile(file, doc => completeTask(doc, id, today, newRef(docs)))(docs);
+}
+
+export interface Completion {
+  /** Completes the task, as complete() does. */
+  readonly apply: Change;
+  /** Reopens it. A repeating task also gets its `repeat` back and loses the next copy `apply` wrote. Use it only after
+      `apply` has run: it reads the copy's id then. */
+  readonly undo: Change;
+}
+
+/** Completing an open task of `file`, as the task is now, and taking that back. */
+export function completion(file: FileId, task: Task, today: string): Completion {
+  let ref: string | undefined;
+  const apply: Change = docs => {
+    if (task.repeat !== undefined) ref = newRef(docs);
+    return inFile(file, doc => completeTask(doc, task.id, today, ref))(docs);
+  };
+  const undo: Change = inFile(file, doc => {
+    if (task.repeat === undefined) return reopenTask(doc, task.id);
+    const copy = tasks(doc).find(other => other.ref === ref);
+    return setRepeat(reopenTask(copy ? take(doc, copy.id).doc : doc, task.id), task.id, task.repeat);
+  });
+  return { apply, undo };
+}
+
+/** Setting how an open task of `file` repeats, or that it does not for null, and taking that back. A rule with named
+    days may move the task's `when` and `due` (docs/file-format.md 5.9); `undo` puts the old rule, `when` and `due` back. */
+export function repeatChange(file: FileId, task: Task, rule: string | null): { readonly apply: Change; readonly undo: Change } {
+  return {
+    apply: inFile(file, doc => setRepeat(doc, task.id, rule)),
+    undo: inFile(file, doc => setDue(setWhen(setRepeat(doc, task.id, task.repeat ?? null), task.id, task.when ?? null), task.id, task.due ?? null)),
+  };
 }
 
 /** Reopens a done task. An open task is left as it is. */
