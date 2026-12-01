@@ -185,7 +185,7 @@ test('plan lists the commits on the release paths and bumps by the changelog ent
   repo.git('push', '--quiet', 'origin', TAG, 'v9.0.0');
   const none = repo.cli(['plan']);
   assert.equal(none.status, 1);
-  assert.match(none.stderr, /nothing to release: no commit on apps\/desktop or packages\/design-system since 0\.1\.0/);
+  assert.match(none.stderr, /nothing to release: no commit on apps\/desktop or packages\/core or packages\/design-system since 0\.1\.0/);
 
   repo.commit({ 'sites/index.html': 'x' }, 'feat(sites): add a page (#3)');
   assert.equal(repo.cli(['plan']).status, 1, 'a commit outside the release paths is not a release');
