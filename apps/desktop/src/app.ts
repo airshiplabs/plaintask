@@ -547,6 +547,7 @@ export async function mount(backend: Backend): Promise<void> {
     if (!(e.target instanceof Element)) return;
     const ticked = rowOf(e.target, '.pt-check');
     if (ticked) { if (s.rename === 'none' || ticked !== renamed) complete(ticked); }
+    else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); }
     else if (e.target.closest('[data-choose]')) void choose();
     else if (e.target.closest('[data-head] .pt-btn')) openComposer();

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ? lists the keyboard shortcuts, with a search that narrows the list; Escape closes it ([#25])
 - Holding ⌘ shows each list’s number in the sidebar ([#27])
 
+### Fixed
+
+- A click on a task now selects its row, so the keyboard works on it without pressing j first ([#32])
+
 ## [0.4.0] - 2026-12-01
 
 ### Added
@@ -99,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#25]: https://github.com/airshiplabs/plaintask/pull/25
 [#26]: https://github.com/airshiplabs/plaintask/pull/26
 [#27]: https://github.com/airshiplabs/plaintask/pull/27
+[#32]: https://github.com/airshiplabs/plaintask/pull/32
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
