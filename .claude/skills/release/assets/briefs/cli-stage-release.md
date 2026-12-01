@@ -1,6 +1,6 @@
 # Task: tag the CLI release commit and stage the draft release
 
-Run one command. It creates the signed tag `cli-v<version>` on the built commit, pushes the tag, and creates a draft GitHub release with the release notes, `plaintask.mjs`, `plaintask-cli-<version>.tgz` and `SHA256SUMS.txt`. The draft is created with `--latest=false`: the desktop app reads its updates from the repository's latest release, which must stay a desktop release. A draft is visible only to people with write access to the repository. This task does not publish, to GitHub or to npm.
+Run one command. It creates the signed tag `cli-v<version>` on the built commit, pushes the tag, and creates a draft GitHub release with the release notes, `plaintask.mjs`, `plaintask-<version>.tgz` and `SHA256SUMS.txt`. The draft is created with `--latest=false`: the desktop app reads its updates from the repository's latest release, which must stay a desktop release. A draft is visible only to people with write access to the repository. This task does not publish, to GitHub or to npm.
 
 ## Inputs
 

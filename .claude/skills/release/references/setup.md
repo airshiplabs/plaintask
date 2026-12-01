@@ -125,15 +125,15 @@ Xcode supplies `codesign`, `notarytool`, `stapler`, `hdiutil`, `spctl`, and `sys
 
 ## `npm-auth`: publishing the CLI
 
-Only a CLI release (`--component cli`) runs this check. The CLI ships as `@plaintask/cli` on npm.
+Only a CLI release (`--component cli`) runs this check. The CLI ships as `plaintask` on npm.
 
-Once, the person creates the `plaintask` organization on npmjs.com, which owns the `@plaintask` scope, and then signs in on this Mac:
+Once, the person creates the `plaintask` organization on npmjs.com, which holds the `@plaintask` scope so no one else can publish under it, and then signs in on this Mac:
 
 ```sh
 npm login
 ```
 
-`npm whoami` must print the user. That user must be a member of the organization with the right to publish. An agent never types the npm password or a one-time password: when the account asks for one at publish time, `publish` stops and prints the `npm publish` command for the person to run.
+`npm whoami` must print the user. The first publish makes that user the owner of `plaintask`. After it, give the organization's developers team the package with `npm access grant read-write plaintask:developers plaintask`; from then on, a member of that team can publish. An agent never types the npm password or a one-time password: when the account asks for one at publish time, `publish` stops and prints the `npm publish` command for the person to run.
 
 ## `github`
 

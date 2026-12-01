@@ -9,7 +9,7 @@ Every command follows [docs/cli-principles.md](https://github.com/airshiplabs/pl
 Needs Node 22 or later.
 
 ```bash
-npm install --global @plaintask/cli
+npm install --global plaintask
 ```
 
 Or download `plaintask.mjs` from a `cli-v` release on the [releases page](https://github.com/airshiplabs/plaintask/releases). It is one file with no dependencies: make it executable and put it on your `PATH` as `plaintask`.
@@ -20,7 +20,7 @@ To build it from this repo:
 
 ```bash
 pnpm install
-pnpm --filter @plaintask/cli build
+pnpm --filter ./apps/cli build
 node apps/cli/dist/plaintask.mjs --help
 ```
 
@@ -88,7 +88,7 @@ The `release` skill (`.claude/skills/release/SKILL.md`) releases the CLI: it fin
 
 ```bash
 pnpm test
-pnpm --filter @plaintask/cli typecheck
+pnpm --filter ./apps/cli typecheck
 ```
 
 `tests/cli.test.mjs` builds the CLI and runs it on temporary folders: output, exit code and file bytes for every command. `tests/storage.test.ts` checks the file layer.

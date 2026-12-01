@@ -26,7 +26,7 @@
 // Desktop files: dist/release/entries.json holds the changelog entries a release adds. dist/release/<V>/ holds the DMG, SHA256SUMS.txt, appcast.xml, build.json, verify.json, qa.json, qa-report.md,
 // app-notary-log.json, notary-log.json, release-notes.md and release-report.md.
 // The app updates itself through Sparkle from appcast.xml on this repo's latest release, which offers the release's DMG. An --adhoc rehearsal uses dist/release/<V>-adhoc/ and can never be staged.
-// CLI files: dist/release/cli-v<V>/ holds plaintask.mjs, plaintask-cli-<V>.tgz, SHA256SUMS.txt, build.json, verify.json, release-notes.md and release-report.md.
+// CLI files: dist/release/cli-v<V>/ holds plaintask.mjs, plaintask-<V>.tgz, SHA256SUMS.txt, build.json, verify.json, release-notes.md and release-report.md.
 // Exit 0: done. Exit 1: a check failed; do not go on. Exit 2: usage error or a missing prerequisite.
 // Exit 3: outside work (CI, notarization) is still running; run the same command again.
 import { spawn, spawnSync } from 'node:child_process';
@@ -1185,7 +1185,7 @@ function buildCli({ version, sha }) {
   requireRelease(version, readWorktree, `commit ${sha}`);
 
   mustStream('pnpm', ['install', '--frozen-lockfile']);
-  mustStream('pnpm', ['--filter', CLI_PACKAGE, 'build']);
+  mustStream('pnpm', ['--filter', `./${CLI_DIR}`, 'build']);
   rmSync(tarball, { force: true });
   // pnpm pack, not npm pack: it writes the workspace's "workspace:*" ranges as versions and adds the repo's LICENSE.
   must('pnpm', ['pack', '--pack-destination', dir], { cwd: inRoot(CLI_DIR) });

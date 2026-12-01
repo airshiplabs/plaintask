@@ -1,6 +1,6 @@
 # Task: publish the CLI release and check what was published
 
-Run one command. It publishes `plaintask-cli-<version>.tgz` to npm as `@plaintask/cli@<version>`, turns the draft GitHub release into a published one that is not marked latest, downloads the assets, compares them with the verified build, and writes `dist/release/cli-v<version>/release-report.md`. The person has approved publishing this version.
+Run one command. It publishes `plaintask-<version>.tgz` to npm as `plaintask@<version>`, turns the draft GitHub release into a published one that is not marked latest, downloads the assets, compares them with the verified build, and writes `dist/release/cli-v<version>/release-report.md`. The person has approved publishing this version.
 
 A version published to npm cannot be replaced or used again.
 

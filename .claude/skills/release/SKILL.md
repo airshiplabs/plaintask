@@ -15,7 +15,7 @@ Run it from the repo root. Its header lists every subcommand. Every subcommand b
 
 A release ships `Plaintask_<version>_aarch64.dmg`, for Apple Silicon Macs, built on this Mac, with `SHA256SUMS.txt` and `appcast.xml`. The tag is `desktop-v<version>`. The app updates itself through Sparkle from `appcast.xml` on the repository's latest release, which offers that same DMG, signed with the updates' EdDSA key (`references/setup.md`, `sparkle-key`).
 
-A CLI release ships `@plaintask/cli@<version>` on npm, and `plaintask.mjs`, `plaintask-cli-<version>.tgz` and `SHA256SUMS.txt` on a GitHub release. The tag is `cli-v<version>`. Its GitHub release is never marked latest: a CLI release marked latest would take `appcast.xml` away from every installed app.
+A CLI release ships `plaintask@<version>` on npm, and `plaintask.mjs`, `plaintask-<version>.tgz` and `SHA256SUMS.txt` on a GitHub release. The tag is `cli-v<version>`. Its GitHub release is never marked latest: a CLI release marked latest would take `appcast.xml` away from every installed app.
 
 The changelogs are `apps/desktop/CHANGELOG.md` and `apps/cli/CHANGELOG.md`. Their format, its scripts, and those tag names belong to the `keep-a-changelog` skill; this skill calls its module and never restates its rules.
 
@@ -179,7 +179,7 @@ After `stage-release`, show the person:
 3. How many `verify` checks passed, by count, and every notary log issue the verifier reported.
 4. The QA verdict, each checklist row marked `not covered` and why, and each issue QA filed, with its link. None is labeled `bug`, or `stage` would have refused; the person decides whether any of them should hold the release.
 
-For `cli`, show instead: the draft release URL, the tag and the commit; each asset's name and SHA-256; how many `verify` checks passed; and that publishing puts `@plaintask/cli@<version>` on npm, where a version can never be replaced or used again, and that the GitHub release will not be marked latest.
+For `cli`, show instead: the draft release URL, the tag and the commit; each asset's name and SHA-256; how many `verify` checks passed; and that publishing puts `plaintask@<version>` on npm, where a version can never be replaced or used again, and that the GitHub release will not be marked latest.
 
 Ask whether to publish. A published release cannot be withdrawn: the tag and the asset stay as they are, and a fix ships as the next version.
 

@@ -3,10 +3,10 @@
 import { MANIFESTS, NEXT_TASK } from './plan.mjs';
 
 /** The npm package a CLI release publishes, and the files it ships. */
-export const CLI_PACKAGE = '@plaintask/cli';
+export const CLI_PACKAGE = 'plaintask';
 export const CLI_DIR = 'apps/cli';
 export const CLI_FILE = 'plaintask.mjs';
-export const cliTarball = (version) => `plaintask-cli-${version}.tgz`;
+export const cliTarball = (version) => `plaintask-${version}.tgz`;
 /** What `tar -tzf` lists for the npm tarball, sorted. Anything else in it fails verify. */
 export const CLI_TARBALL_FILES = Object.freeze(['package/LICENSE', 'package/README.md', `package/dist/${CLI_FILE}`, 'package/package.json']);
 
@@ -53,7 +53,7 @@ export const COMPONENTS = Object.freeze({
     skipChecks: Object.freeze(['host', 'signing-identity', 'signing-probe', 'notary-profile', 'sparkle-key', 'sparkle-pubkey']),
     tools: Object.freeze(['git', 'gh', 'pnpm', 'npm', 'tar']),
     gates: Object.freeze([
-      ['gate-typecheck', 'pnpm', ['--filter', CLI_PACKAGE, 'typecheck']],
+      ['gate-typecheck', 'pnpm', ['--filter', `./${CLI_DIR}`, 'typecheck']],
     ]),
   }),
 });

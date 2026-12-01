@@ -1,6 +1,6 @@
 # Task: build the CLI and pack the npm tarball
 
-Run one command. It checks out the release commit, bundles the CLI into `plaintask.mjs`, packs `plaintask-cli-<version>.tgz` with `pnpm pack`, and writes both with `build.json` and `SHA256SUMS.txt` into `dist/release/cli-v<version>/`. Nothing is signed or uploaded.
+Run one command. It checks out the release commit, bundles the CLI into `plaintask.mjs`, packs `plaintask-<version>.tgz` with `pnpm pack`, and writes both with `build.json` and `SHA256SUMS.txt` into `dist/release/cli-v<version>/`. Nothing is signed or uploaded.
 
 ## Inputs
 

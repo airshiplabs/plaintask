@@ -625,14 +625,14 @@ test('plan reads a tag named in moved-tags.json as the release it names', (t) =>
 const CLI_CHANGELOG = 'apps/cli/CHANGELOG.md';
 const CLI_MANIFEST = 'apps/cli/package.json';
 const CLI_TAG = `cli-v${VERSION}`;
-const CLI_TARBALL = `plaintask-cli-${VERSION}.tgz`;
+const CLI_TARBALL = `plaintask-${VERSION}.tgz`;
 const CLI_OUT = `dist/release/cli-v${VERSION}`;
 const CLI = ['--component', 'cli'];
 
 /** Adds the CLI to the repo: its manifest, an empty changelog, and one source file. */
 function addCli(repo) {
   return repo.commit({
-    [CLI_MANIFEST]: '{\n  "name": "@plaintask/cli",\n  "version": "0.0.0"\n}\n',
+    [CLI_MANIFEST]: '{\n  "name": "plaintask",\n  "version": "0.0.0"\n}\n',
     [CLI_CHANGELOG]: EMPTY_CHANGELOG.replace('commits/HEAD/apps/desktop', 'commits/HEAD/apps/cli'),
     'apps/cli/src/cli.ts': 'x',
   }, 'feat(cli): add the command (#5)');
@@ -770,7 +770,7 @@ test('CLI stage and publish never mark the release latest, and publish puts the 
   const would = staged.stderr.split('\n').filter((line) => line.startsWith('would run: '));
   assert.equal(would[0], `would run: git tag --sign cli-v0.1.0 ${sha} --message Plaintask CLI 0.1.0`);
   assert.equal(would[1], 'would run: git push origin refs/tags/cli-v0.1.0');
-  assert.match(would[2], /^would run: gh release create cli-v0\.1\.0 .*plaintask-cli-0\.1\.0\.tgz .*plaintask\.mjs .*SHA256SUMS\.txt --draft --latest=false --verify-tag --title Plaintask CLI 0\.1\.0 --notes-file /);
+  assert.match(would[2], /^would run: gh release create cli-v0\.1\.0 .*plaintask-0\.1\.0\.tgz .*plaintask\.mjs .*SHA256SUMS\.txt --draft --latest=false --verify-tag --title Plaintask CLI 0\.1\.0 --notes-file /);
   assert.ok(!staged.log.some((line) => line.startsWith('sign_update')), 'no Sparkle signature for the CLI');
   assert.equal(repo.cli(['stage', ...CLI, '--version', VERSION], OPEN_BUG).status, 1, 'an open bug stops a CLI release too');
 
@@ -780,7 +780,7 @@ test('CLI stage and publish never mark the release latest, and publish puts the 
   const dry = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': notOnNpm });
   assert.equal(dry.status, 0, dry.stderr);
   const publishes = dry.stderr.split('\n').filter((line) => line.startsWith('would run: '));
-  assert.match(publishes[0], /^would run: npm publish .*plaintask-cli-0\.1\.0\.tgz --access public$/);
+  assert.match(publishes[0], /^would run: npm publish .*plaintask-0\.1\.0\.tgz --access public$/);
   assert.equal(publishes[1], 'would run: gh release edit cli-v0.1.0 --draft=false --latest=false');
   assert.ok(!dry.stderr.includes('--latest\n') && !/--latest(?!=false)/.test(dry.stderr), 'never --latest');
 
@@ -792,7 +792,7 @@ test('CLI stage and publish never mark the release latest, and publish puts the 
 
   const otp = repo.cli(['publish', ...CLI, '--version', VERSION], { 'gh release view': cliRelease(true), 'npm view': notOnNpm, 'npm publish': { status: 1, stderr: 'npm error code EOTP\n' } });
   assert.equal(otp.status, 2);
-  assert.match(otp.stderr, /npm publish .*plaintask-cli-0\.1\.0\.tgz --access public --otp <code>/);
+  assert.match(otp.stderr, /npm publish .*plaintask-0\.1\.0\.tgz --access public --otp <code>/);
   assert.ok(!otp.log.some((line) => line.startsWith('gh release edit')), 'the GitHub release stays a draft until npm has the version');
 
   const latest = repo.cli(['publish', ...CLI, '--version', VERSION], {
