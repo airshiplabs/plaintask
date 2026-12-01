@@ -1019,6 +1019,36 @@ test('Command-2 with the new-task form open closes the form, and from a rename f
   assert.deepEqual(await page.evaluate(WRITES), [], 'Inbox.md should not be written');
 });
 
+const keyEvent = (type, key, mods = {}) => `document.activeElement.dispatchEvent(new KeyboardEvent(${js(type)}, { key: ${js(key)}, ...${js(mods)}, bubbles: true, cancelable: true }))`;
+const HINTS = '[...document.querySelectorAll(".pt-nav-item")].map(item => [item.querySelector(".pt-nav-kbd").textContent, getComputedStyle(item.querySelector(".pt-nav-kbd")).visibility, getComputedStyle(item.querySelector(".pt-badge")).visibility])';
+const shown = hints => hints.every(([, key, count]) => key === 'visible' && count === 'hidden');
+const hidden = hints => hints.every(([, key, count]) => key === 'hidden' && count === 'visible');
+
+test('holding Command shows each list\'s key in the sidebar in place of its count, and letting go puts the counts back', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  const keys = await page.evaluate('[1, 2, 3, 4].map(n => window.Plaintask.shortcut(String(n)))');
+  assert.deepEqual((await page.evaluate(HINTS)).map(([text]) => text), keys, 'each sidebar item should carry its key');
+  assert.ok(hidden(await page.evaluate(HINTS)), 'the keys should be hidden until Command is held');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-nav-kbd")].map(e => e.getAttribute("aria-hidden"))'), ['true', 'true', 'true', 'true'], 'the keys should stay out of the items\' names');
+
+  await page.evaluate(keyEvent('keydown', 'Meta', { metaKey: true }));
+  assert.ok(await page.poll(HINTS, shown), 'holding Command should show the keys and hide the counts');
+  await page.evaluate(pressCommand('2'));
+  assert.deepEqual(await page.poll(CURRENT, current => current[0] === 'today'), ['today']);
+  assert.ok(shown(await page.evaluate(HINTS)), 'the keys should stay while Command is still held');
+  await page.evaluate(keyEvent('keyup', 'Meta'));
+  assert.ok(await page.poll(HINTS, hidden), 'letting go of Command should hide the keys and show the counts');
+
+  await page.evaluate(keyEvent('keydown', 'Meta', { metaKey: true }));
+  assert.ok(await page.poll(HINTS, shown), 'precondition: the keys did not show');
+  await page.evaluate('window.dispatchEvent(new Event("blur"))');
+  assert.ok(await page.poll(HINTS, hidden), 'the keys should hide when the window loses focus, as after Command-Tab');
+
+  await page.evaluate(keyEvent('keydown', 'Shift', { metaKey: true, shiftKey: true }));
+  await new Promise(done => setTimeout(done, 500));
+  assert.ok(hidden(await page.evaluate(HINTS)), 'Command with Shift is not a list key, so no key should show');
+});
+
 test('T on an Inbox row moves its lines to the end of Tasks.md with when:<today> and an id, and Undo puts them back where they were', { timeout: 60000 }, async t => {
   const page = await openLists(t);
   await page.evaluate(press('j'));

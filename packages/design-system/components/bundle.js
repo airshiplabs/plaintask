@@ -62,9 +62,9 @@
   }
   function GroupHeader(p) { return '<h3 class="pt-group-h">' + esc(p.label) + (p.note ? ' <small>' + esc(p.note) + '</small>' : '') + '</h3>'; }
   function EmptyState(p) { return '<div class="pt-empty" role="status"><span class="pt-empty__mark">' + TICK + '</span><strong>' + esc(p.title) + '</strong><span>' + esc(p.body) + '</span></div>'; }
-  // items: [{ id, label, icon, count?, current? }], sections: [{ label, items }]
+  // items: [{ id, label, icon, count?, current?, kbd? }], sections: [{ label, items }]
   function Sidebar(p) {
-    var item = function (it) { return '<button type="button" class="pt-nav-item" data-view="' + esc(it.id) + '" aria-current="' + !!it.current + '">' + icon(it.icon || 'folder') + '<span>' + esc(it.label) + '</span>' + Badge(it.count, it.id) + '</button>'; };
+    var item = function (it) { return '<button type="button" class="pt-nav-item" data-view="' + esc(it.id) + '" aria-current="' + !!it.current + '">' + icon(it.icon || 'folder') + '<span>' + esc(it.label) + '</span>' + Badge(it.count, it.id) + (it.kbd ? '<kbd class="pt-kbd pt-nav-kbd" aria-hidden="true">' + esc(it.kbd) + '</kbd>' : '') + '</button>'; };
     return '<nav class="pt-sidebar" aria-label="Lists"><div class="pt-nav"><span class="pt-nav__ind" aria-hidden="true"></span>' + p.items.map(item).join('') +
       (p.sections || []).map(function (s) { return '<h3 class="pt-nav-h">' + esc(s.label) + '</h3>' + s.items.map(item).join(''); }).join('') + '</div></nav>';
   }
