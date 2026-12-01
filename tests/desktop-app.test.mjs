@@ -454,6 +454,28 @@ test('a click on a task selects its row in the Inbox and in Today, without ticki
   assert.deepEqual([await page.evaluate(WRITES), await page.evaluate(TASK_WRITES)], [[], []], 'a click on a title should not tick the task or write anything');
 });
 
+test('each list keeps its selected task while another list is shown', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: THREE, tasks: '- [ ] Pay rent when:' + TODAY + '\n' });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+  await page.evaluate(press('j'));
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'precondition: j, j should select the second Inbox row');
+
+  await page.evaluate(pressCommand('2'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Pay rent'), ['Pay rent'], 'precondition: Command-2 did not show Today');
+  assert.equal(await page.evaluate(FOCUSED_ROW), null, 'a list with no selected task yet should show no selection');
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Pay rent', 'precondition: j should select the Today row');
+
+  await page.evaluate(pressCommand('1'));
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: Command-1 did not show the Inbox');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'back in the Inbox, the task selected there should be selected again');
+
+  await page.evaluate(pressCommand('2'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Pay rent'), ['Pay rent'], 'precondition: Command-2 did not show Today again');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Pay rent', 'back in Today, the task selected there should be selected again');
+});
+
 const FIELD_FOCUSED = 'document.activeElement === document.querySelector("[data-composer] input")';
 
 test('N pressed while a ticked row folds away keeps the keyboard in the new-task field', { timeout: 60000 }, async t => {
