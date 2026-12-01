@@ -48,6 +48,7 @@ const CHANGELOG_CHECK_READS = ['apps/desktop/CHANGELOG.md', 'apps/mobile/CHANGEL
 const TYPECHECKED = /^(apps|packages)\/.*(\.ts|\/tsconfig\.json)$/;
 const IMPORT = /^\s*(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/gm;
 const SOURCE = /\.(mjs|js|ts)$/;
+const UNSAFE_IN_TESTS = /[\s*?[\]{}]/;
 
 const fail = message => { console.error(`select-tests: ${message}`); process.exit(1); };
 const gitText = (...args) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' });
@@ -79,6 +80,8 @@ export function testFiles() {
   return globs.flatMap(glob => {
     const files = globSync(glob, { cwd: ROOT });
     if (files.length === 0) fail(`"${glob}" in package.json's test script matches no file`);
+    const unsafe = files.find(file => UNSAFE_IN_TESTS.test(file));
+    if (unsafe) fail(`"${unsafe}" has a space or glob character, which the test job's unquoted $TESTS would split or expand`);
     return files;
   }).sort();
 }

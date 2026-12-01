@@ -25,7 +25,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # A pull request runs only the checks its changes can affect (scripts/select-tests.mjs); a push to main runs all.
       - id: select
-        run: node scripts/select-tests.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--all' }} | tee -a "$GITHUB_OUTPUT"
+        run: |
+          set -o pipefail # a step with no shell: runs bash -e only, so tee would hide the script's exit status
+          node scripts/select-tests.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--all' }} | tee -a "$GITHUB_OUTPUT"
       # Format only: a pull request never has to edit a changelog (Keep a Changelog 2.0.0).
       - if: steps.select.outputs.changelog == 'true'
         run: node .claude/skills/keep-a-changelog/validate.mjs
