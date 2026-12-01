@@ -290,6 +290,15 @@ test('a tag left in a task\'s text stays on its line once', () => {
   assert.equal(serialize(rename(doc, tasks(doc)[0]!.id, 'Buy milk #errand')), '- [ ] Buy milk #errand\n');
 });
 
+test('a rename that would give a task an id it does not have is refused', () => {
+  const tagged = parse('- [ ] Buy ^abc #call\n');
+  assert.throws(() => rename(tagged, tasks(tagged)[0]!.id, 'Buy ^abc'), /\^abc/, 'with the tag gone, ^abc would be the last token');
+  const plain = parse('- [ ] Buy milk #errand\n');
+  assert.throws(() => rename(plain, tasks(plain)[0]!.id, 'Buy milk ^zzz'), /\^zzz/, 'a typed last ^zzz would be an id');
+  const kept = parse('- [ ] Buy ^abc #call ^k3x9ab\n');
+  assert.equal(serialize(rename(kept, tasks(kept)[0]!.id, 'Buy ^abc')), '- [ ] Buy ^abc ^k3x9ab\n', 'the line\'s own id stays last');
+});
+
 test('a renamed task\'s new title is one line with no space around it, and a blank title is refused', () => {
   const doc = parse('- [ ] Buy milk\n');
   const id = tasks(doc)[0]!.id;

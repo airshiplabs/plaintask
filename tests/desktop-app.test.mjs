@@ -861,6 +861,18 @@ test('a rename and a tick that cannot be saved say why and leave the list as the
   assert.equal(await page.evaluate('window.__disk.inbox'), THREE);
 });
 
+test('a rename that would turn a word into the task\'s id says why and leaves the file as it was', { timeout: 60000 }, async t => {
+  const inbox = '- [ ] Buy ^abc #call\n';
+  const page = await openApp(t, { inbox });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy ^abc'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] li:nth-child(1) .pt-task__title'));
+  await page.evaluate(renameTo('Buy ^abc'));
+  await page.evaluate(press('Enter'));
+  assert.equal((await page.poll(TOAST, toasts => toasts.some(s => s.includes('^abc')))).filter(s => s.includes('^abc')).length, 1, 'a toast should say the title cannot end with ^abc');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy ^abc']);
+  assert.equal(await page.evaluate('window.__disk.inbox'), inbox);
+});
+
 test('a right-click shows no web page menu on the window, and the usual menu in the task field', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
   assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk'], 'precondition: the task did not show');
