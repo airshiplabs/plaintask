@@ -51,7 +51,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -191,6 +191,7 @@ test('running a command twice is the same as running it once (9)', () => {
     [['delete', 'milk'], 'Moved to Trash: Buy milk\n'],
     [['delete', 'rent'], 'Moved to Trash: Pay rent\n'],
     [['restore', 'shoes'], 'Restored: Old shoes\n'],
+    [['empty-trash'], 'Trash is empty\n'],
   ];
   for (const [args, said] of twice) {
     const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS, 'Trash.md': TRASH });
@@ -315,6 +316,19 @@ test('delete moves a task to the Trash, list trash shows it with the day, and re
   assert.deepEqual(cli('restore', 'tiler'), ok('Restored: Call the tiler\n'));
   assert.match(bytes().inbox, /\n- \[ \] Call the tiler #home \^[a-z0-9]{6}\n$/);
   assert.equal(bytes().trash, '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n');
+});
+
+test('empty-trash deletes every task in the Trash forever and keeps the other lines and the other lists (5, 12)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS, 'Trash.md': '# Trash\n\n' + TRASH });
+  assert.deepEqual(cli('empty-trash'), ok('Trash is empty\n'), 'it asks nothing');
+  assert.deepEqual(bytes(), { inbox: INBOX, tasks: TASKS, trash: '# Trash\n\n', names: ['Inbox.md', 'Tasks.md', 'Trash.md'] });
+  assert.deepEqual(cli('list', 'trash'), ok(''));
+  assert.deepEqual(cli('restore', 'shoes'), { code: 1, out: '', err: 'plaintask: no task in the Trash matches "shoes". See them with: plaintask list trash\n' });
+
+  const none = folder({ 'Inbox.md': INBOX });
+  assert.deepEqual(none.cli('empty-trash'), ok('Trash is empty\n'));
+  assert.deepEqual(none.bytes().names, ['Inbox.md'], 'a folder with no Trash gets no file');
+  assert.deepEqual(none.cli('empty-trash', 'now'), { code: 2, out: '', err: 'plaintask: empty-trash takes no arguments, and got 1.\nSee every command with: plaintask --help\n' });
 });
 
 test('a deleted task is not open: done, rename and plan do not find it, and delete and restore say what to do (10, 15)', () => {

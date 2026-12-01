@@ -1579,6 +1579,9 @@ test('the repeat dialog names days: weekday toggles, "on the" lines for months, 
 const LONG_AGO = dayFromToday(-400);
 const TRASH = `# Trash\n\n- [ ] Old shoes #home from:Tasks.md deleted:${LONG_AGO} ^abc123\n  size 9\n- [x] Old receipt done:${LONG_AGO} from:Inbox.md deleted:${YESTERDAY} ^def456\n- [ ] Old rope when:${TODAY} from:Tasks.md deleted:${YESTERDAY} ^ghi789\n`;
 const TRASH_TITLES = ['Old receipt', 'Old rope', 'Old shoes'];
+const HEAD_BUTTONS = '[...document.querySelectorAll("[data-head] .pt-btn")].map(b => b.textContent.trim())';
+const headButton = label => `[...document.querySelectorAll("[data-head] .pt-btn")].find(b => b.textContent.trim() === ${js(label)}).click()`;
+const ASKS = 'document.querySelector("[data-confirm] span")?.textContent ?? null';
 const TOASTS = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving)")].map(e => e.innerText.replace(/\\s+/g, " ").trim())';
 
 test('Delete on a row moves its lines to the end of Trash.md with from, deleted and an id, and Undo puts them back where they were', { timeout: 60000 }, async t => {
@@ -1631,7 +1634,7 @@ test('Trash shows the deleted tasks under one heading per day, newest first, wit
   assert.equal(await page.evaluate(TEXT('[data-view="trash"]')), 'Trash', 'the sidebar item should carry no count');
   await open(page, 'trash', TRASH_TITLES);
   assert.deepEqual(await page.evaluate(HEADER), ['Trash', null]);
-  assert.equal(await page.evaluate('document.querySelector("[data-head] .pt-btn")'), null, 'Trash has no New task button');
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash'], 'Trash has no New task button');
   assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-check, [data-list] .pt-trash-btn").length'), 0);
   const groups = await page.evaluate('[...document.querySelectorAll("[data-list] li[data-row]")].map(li => [li.querySelector(".pt-group-h")?.textContent ?? null, li.querySelector(".pt-task__title").textContent, li.querySelector(".pt-restore").getAttribute("aria-label")])');
   assert.deepEqual(groups.map(([, title, restore]) => [title, restore]), TRASH_TITLES.map(title => [title, 'Restore: ' + title]));
@@ -1679,4 +1682,69 @@ test('a delete that cannot be saved says why, puts the row back and leaves the f
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES);
   assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
   assert.deepEqual([await page.evaluate('window.__disk.inbox'), await page.evaluate('window.__disk.trash')], [INBOX, ''], 'Trash.md is put back as it was');
+});
+
+test('Empty Trash asks in the header first, Cancel and Escape take the question away, and Delete forever removes every task and keeps the other lines', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { trash: TRASH });
+  await open(page, 'trash', TRASH_TITLES);
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash']);
+  assert.equal(await page.evaluate('document.querySelector("[data-head] .pt-btn").className'), 'pt-btn pt-btn--ghost');
+
+  await page.evaluate(headButton('Empty Trash'));
+  assert.equal(await page.evaluate(ASKS), 'Delete 3 tasks forever?');
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Cancel', 'Delete forever'], 'the question takes the button\'s place');
+  assert.equal(await page.evaluate('document.querySelector("[data-confirm] .pt-btn--danger").textContent'), 'Delete forever');
+  assert.equal(await page.evaluate('document.activeElement.textContent'), 'Cancel', 'the keyboard starts on Cancel, so Return deletes nothing');
+  await page.evaluate(headButton('Cancel'));
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash']);
+  assert.equal(await page.evaluate('document.activeElement.textContent'), 'Empty Trash', 'the keyboard goes back to the button');
+
+  await page.evaluate(headButton('Empty Trash'));
+  assert.equal(await page.evaluate(press('Escape')), false, 'Escape should be taken by the app');
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash']);
+  await page.evaluate(headButton('Empty Trash'));
+  await page.evaluate(show('inbox'));
+  await open(page, 'trash', TRASH_TITLES);
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash'], 'leaving Trash takes the question away');
+  assert.deepEqual(await page.evaluate(ROWS), TRASH_TITLES);
+  assert.deepEqual(await page.evaluate(TRASH_WRITES), [], 'nothing is deleted until Delete forever');
+
+  await page.evaluate(headButton('Empty Trash'));
+  await page.evaluate('document.querySelector("[data-confirm] .pt-btn--danger").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))');
+  assert.deepEqual([await page.evaluate(ASKS), await page.evaluate(TRASH_WRITES)], ['Delete 3 tasks forever?', []], 'the second click of a double-click on Empty Trash lands on Delete forever, and deletes nothing');
+  await page.evaluate(headButton('Delete forever'));
+  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'Trash is empty');
+  assert.deepEqual(await page.evaluate(TRASH_WRITES), ['# Trash\n\n'], 'every task and the line that belongs to one is gone, and the heading stays');
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), [], 'an empty Trash has no Empty Trash button');
+  assert.deepEqual(await page.evaluate(TOASTS), [], 'no toast, and no Undo');
+  assert.deepEqual([await page.evaluate(WRITES), await page.evaluate(TASK_WRITES)], [[], []], 'the other files are not written');
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
+});
+
+test('the Empty Trash question counts the tasks as they are now, and goes with the last one', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { trash: `- [ ] One from:Inbox.md deleted:${TODAY} ^aaaaaa\n- [ ] Two from:Inbox.md deleted:${TODAY} ^bbbbbb\n` });
+  await open(page, 'trash', ['One', 'Two']);
+  await page.evaluate(headButton('Empty Trash'));
+  assert.equal(await page.evaluate(ASKS), 'Delete 2 tasks forever?');
+  await page.evaluate(click('[data-list] .pt-restore'));
+  assert.equal(await page.poll(ASKS, asks => asks !== 'Delete 2 tasks forever?'), 'Delete 1 task forever?');
+  await page.evaluate(click('[data-list] .pt-restore'));
+  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'Trash is empty');
+  assert.deepEqual([await page.evaluate(ASKS), await page.evaluate(HEAD_BUTTONS)], [null, []]);
+
+  const none = await openLists(t);
+  await none.evaluate(show('trash'));
+  assert.equal(await none.poll(TEXT('[data-list] .pt-empty strong')), 'Trash is empty');
+  assert.deepEqual(await none.evaluate(HEAD_BUTTONS), [], 'a folder with no Trash.md has no Empty Trash button');
+});
+
+test('an Empty Trash that cannot be saved says why and keeps the tasks', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { trash: TRASH, writeError: 'Could not save /Users/test/Tasks/Trash.md: Permission denied' });
+  await open(page, 'trash', TRASH_TITLES);
+  await page.evaluate(headButton('Empty Trash'));
+  await page.evaluate(headButton('Delete forever'));
+  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length === 1), ['Could not save /Users/test/Tasks/Trash.md: Permission denied']);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), TRASH_TITLES);
+  assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash']);
+  assert.equal(await page.evaluate('window.__disk.trash'), TRASH);
 });

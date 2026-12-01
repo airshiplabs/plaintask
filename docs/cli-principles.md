@@ -148,5 +148,6 @@ The MCP server is not built yet. The pull request that adds it ships every row a
 | Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | Not built |
 | Delete a task | `Delete`, or the row's Move to Trash button | `plaintask delete <text>` | Not built |
 | Restore a deleted task | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | Not built |
+| Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | Not built |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.

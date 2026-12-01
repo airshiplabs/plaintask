@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  add, added, complete, completion, doneOf, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, trash,
+  add, added, complete, completion, doneOf, emptyTrash, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, trash,
   Unreadable,
   type FileId, type ListId, type Storage, type Texts,
 } from '../packages/core/src/folder.ts';
@@ -320,4 +320,26 @@ test('a task no longer where it was is refused by name: deleting a deleted task,
   const gone = listsOf(parseAll(store.files!), TODAY).trash[0]!;
   await save(store, restore(gone));
   await assert.rejects(save(store, restore(gone)), { message: '"One" is no longer in the file.' });
+});
+
+test('emptying the Trash removes every task of Trash.md with the lines that belong to it, and keeps every other line', async () => {
+  const trashed = '---\nnote: kept\n---\n# Trash\n\n- [ ] Old shoes #home from:Tasks.md deleted:2026-11-20 ^abc123\n  size 9\n\n  - [ ] laces\nA line of prose\n'
+    + '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n- [ ] from:only deleted:2026-11-28\n- [ ] Bare\n';
+  const store = memory('- [ ] One\n', '- [ ] Two\n', trashed);
+  const out = await save(store, emptyTrash());
+  assert.deepEqual(out, { inbox: '- [ ] One\n', tasks: '- [ ] Two\n', trash: '---\nnote: kept\n---\n# Trash\n\nA line of prose\n- [ ] from:only deleted:2026-11-28\n' });
+  assert.deepEqual(listsOf(parseAll(out), TODAY).trash, []);
+  assert.deepEqual(writes(store), ['write trash']);
+});
+
+test('emptying a Trash that holds no task writes nothing, and a byte order mark stays first', async () => {
+  for (const trashed of ['', '# Trash\n']) {
+    const store = memory('- [ ] One\n', '', trashed);
+    await save(store, emptyTrash());
+    assert.deepEqual(writes(store), [], JSON.stringify(trashed));
+  }
+  const marked = memory('', '', '﻿- [ ] Gone deleted:2026-11-20\n# Kept\n- [ ] Also gone\n');
+  assert.equal((await save(marked, emptyTrash())).trash, '﻿# Kept\n');
+  const only = memory('', '', '﻿- [ ] Gone\n');
+  assert.equal((await save(only, emptyTrash())).trash, '﻿');
 });

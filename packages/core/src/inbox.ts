@@ -440,6 +440,17 @@ export function put(doc: Doc, lines: readonly Line[], place: Place | null): Doc 
   return [...doc.slice(0, at), ...added, ...doc.slice(at)];
 }
 
+/** The file without its tasks and the lines that belong to them. Every other line stays, and a byte order mark stays
+    first. `trashed` reads the file as Trash.md. */
+export function withoutTasks(doc: Doc, trashed = false): Doc {
+  const gone = new Set<number>();
+  eachTask(doc, line => { for (let i = line, end = lastLineOf(doc, line); i <= end; i++) gone.add(i); return false; }, trashed);
+  if (!gone.size) return doc;
+  const rest = doc.filter((_line, i) => !gone.has(i));
+  if (!gone.has(0) || !doc[0]!.text.startsWith(BOM)) return rest;
+  return rest[0] ? [{ text: BOM + rest[0].text, ending: rest[0].ending }, ...rest.slice(1)] : [{ text: BOM, ending: '' }];
+}
+
 const BOX = '- [ ] '.length;
 const withContent = (lines: readonly Line[], change: (content: string) => string): Line[] =>
   [{ text: lines[0]!.text.slice(0, BOX) + change(lines[0]!.text.slice(BOX)), ending: lines[0]!.ending }, ...lines.slice(1)];

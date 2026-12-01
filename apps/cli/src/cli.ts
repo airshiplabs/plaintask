@@ -2,7 +2,7 @@
 // docs/cli-principles.md holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  add, added, cleanTitle, complete, doneOf, fileOf, FolderGone, isRepeatRule, LISTS, listsOf, localDate, NO_TITLE, parseAll, planForToday, readFiles,
+  add, added, cleanTitle, complete, doneOf, emptyTrash, fileOf, FolderGone, isRepeatRule, LISTS, listsOf, localDate, NO_TITLE, parseAll, planForToday, readFiles,
   rename, reopen, repeatChange, repeatLabel, restore, save, TITLE, titleOf, trash,
   type Change, type Docs, type FileId, type ListId, type Storage, type Task,
 } from '@plaintask/core';
@@ -25,6 +25,7 @@ Usage:
   plaintask repeat <text> <rule>         Make a task come back each time it is completed
   plaintask delete <text>                Move a task to the Trash
   plaintask restore <text>               Put a task in the Trash back in its list
+  plaintask empty-trash                  Delete every task in the Trash forever
 
 Lists: inbox, today, upcoming, anytime, trash.
 Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25,
@@ -48,7 +49,6 @@ Examples:
   plaintask add "Renew passport due:2027-01-15 #admin" --to today
   plaintask list today
   plaintask done tiler
-  plaintask repeat rent monthly@1
 
 Exit codes: 0 done, 1 could not do it, 2 wrong usage.
 `;
@@ -121,13 +121,18 @@ function taskData(task: Task) {
 }
 
 async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string): Promise<Result> {
-  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, repeat: 2, delete: 1, restore: 1 };
+  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, repeat: 2, delete: 1, restore: 1, 'empty-trash': 0 };
   if (!(name in arity)) return misused('"' + name + '" is not a command.');
+  if (args.length !== arity[name] && arity[name] === 0) return misused(name + ' takes no arguments, and got ' + args.length + '.');
   if (args.length !== arity[name]) return misused(name + ' takes ' + arity[name] + (arity[name] === 1 ? ' argument' : ' arguments') + ', and got ' + args.length + '. Put a title with spaces in quotes.');
   if (flags.to !== undefined && name !== 'add') return misused('--to works only with add.');
   if (flags.json && name !== 'list') return misused('--json works only with list.');
   const first = args[0]!;
 
+  if (name === 'empty-trash') {
+    await save(storage, emptyTrash());
+    return done('Trash is empty');
+  }
   if (name === 'add') {
     const list = flags.to ?? 'inbox';
     if (!isList(list)) return misused(NOT_A_LIST(list));

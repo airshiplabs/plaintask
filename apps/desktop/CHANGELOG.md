@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repeat a task daily, weekly, monthly or yearly, on named days, or N days after it is done ([#39])
 - Delete a task with Delete or its row button, see deleted tasks in Trash, and restore them ([#56])
+- Empty Trash deletes every task in Trash forever, after asking first ([#58])
 
 ### Fixed
 
@@ -125,6 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#39]: https://github.com/airshiplabs/plaintask/pull/39
 [#43]: https://github.com/airshiplabs/plaintask/pull/43
 [#56]: https://github.com/airshiplabs/plaintask/pull/56
+[#58]: https://github.com/airshiplabs/plaintask/pull/58
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
