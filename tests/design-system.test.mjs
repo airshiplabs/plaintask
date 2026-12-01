@@ -21,6 +21,7 @@ const CASES = [
   { name: 'Checkbox, checked', html: '<button class="pt-check" role="checkbox" aria-checked="true"></button>', want: { 'background-color': 'var(--accent)' } },
   { name: 'Sidebar item, current', html: '<button class="pt-nav-item" aria-current="true">Today</button>', want: { color: 'var(--accent)', 'border-radius': 'var(--radius-md)' } },
   { name: 'Sidebar item, current, focused', focus: true, html: '<button class="pt-nav-item" aria-current="true">Today</button>', want: { 'border-radius': 'var(--radius-md)' } },
+  { name: 'Sidebar key hint', html: '<div class="pt-nav"><button class="pt-nav-item"><kbd class="pt-kbd pt-nav-kbd">\u23181</kbd></button></div>', target: 'kbd', want: { 'font-family': 'var(--font-sans)', 'background-color': 'var(--surface-2)' } },
   { name: 'Tab', html: '<button class="pt-tab">Today</button>', want: { color: 'var(--muted)' } },
   { name: 'Tab, current', html: '<button class="pt-tab" aria-current="true">Today</button>', want: { color: 'var(--accent)' } },
   { name: 'Back button', html: '<button class="pt-back">Browse</button>', want: { color: 'var(--accent)' } },
