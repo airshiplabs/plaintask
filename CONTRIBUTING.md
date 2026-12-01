@@ -12,6 +12,7 @@ Pull requests from anyone are welcome. There is no CLA and no DCO sign-off: by o
 
 ## Review
 
+- Link the issue a pull request closes with `Closes #N` in its body, so merging closes the issue.
 - Keep history linear: update your branch with `git rebase origin/main`, not a merge.
 - Every `- [ ]` box in the PR body must be checked before merge, so list only steps you will finish.
 - A maintainer reviews and merges. CI runs on every pull request.
