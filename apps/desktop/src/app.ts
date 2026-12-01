@@ -119,7 +119,7 @@ export async function mount(backend: Backend): Promise<void> {
     ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
   }, { showWhen: shown !== 'today' });
   const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, () => EMPTY[shown]);
-  $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map(id => ({ id, label: TITLE[id], icon: id, current: id === shown })) });
+  $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
   const badges = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
@@ -577,6 +577,11 @@ export async function mount(backend: Backend): Promise<void> {
     const next = rows.reveal(down ? Math.min(at + 1, count - 1) : Math.max(at - 1, 0));
     if (next) check(next).focus();
   });
+
+  const hint = (e: KeyboardEvent) => { nav.classList.toggle('is-hinting', e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey); };
+  document.addEventListener('keydown', hint);
+  document.addEventListener('keyup', hint);
+  window.addEventListener('blur', () => { nav.classList.remove('is-hinting'); });
 
   document.addEventListener('contextmenu', e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
 

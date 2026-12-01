@@ -106,6 +106,9 @@
 .pt-nav-item .pt-icon { color: var(--muted); }
 .pt-nav-item[aria-current="true"] .pt-icon { color: var(--accent); }
 .pt-nav-item .pt-badge { margin-left: auto; }
+.pt-nav-kbd { position: absolute; right: 10px; visibility: hidden; }
+.pt-nav.is-hinting .pt-nav-kbd { visibility: visible; transition: visibility 0s 300ms; }
+.pt-nav.is-hinting .pt-nav-item .pt-badge { visibility: hidden; transition: visibility 0s 300ms; }
 .pt-nav-h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 0; padding: var(--space-4) 10px var(--space-1); }
 
 /* TabBar (mobile: iOS, Android) */

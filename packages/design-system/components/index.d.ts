@@ -18,7 +18,7 @@ export interface GroupHeaderProps { label: string; note?: string }
 export declare function GroupHeader(props: GroupHeaderProps): string;
 export interface EmptyStateProps { title: string; body: string }
 export declare function EmptyState(props: EmptyStateProps): string;
-export interface NavItem { id: string; label: string; icon?: IconName; count?: number; current?: boolean }
+export interface NavItem { id: string; label: string; icon?: IconName; count?: number; current?: boolean; kbd?: string }
 export interface SidebarProps { items: NavItem[]; sections?: { label: string; items: NavItem[] }[] }
 export declare function Sidebar(props: SidebarProps): string;
 export interface TabBarProps { tabs: { id: string; label: string; icon: IconName; current?: boolean }[] }
