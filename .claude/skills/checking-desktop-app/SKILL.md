@@ -12,17 +12,18 @@ description: Check a change to the desktop app (apps/desktop) in its real macOS 
 - The screen must be unlocked and awake. macOS paints no new window while it is locked, so a launch looks hung and a request to control the app is refused.
 - A build from this repo and the app in `~/Applications` share the identifier `com.airshiplabs.plaintask`. They share one container and one remembered folder, so typing into a build under that identifier writes to the person's own `Inbox.md`. Never check with that identifier.
 - Before you ask for control of the copy, tell the person in the chat which app you will ask for and what you will do in it. The request reaches them as a system prompt with no other context.
-- If the request is refused, quit the copy and stop. Keep the copy and its container until the person says whether to try again: the build takes minutes to repeat. Run "Afterwards" only once the check is done or the person says to skip it.
+- If the request is refused, run `test-copy.mjs stop` and wait for the person to say whether to try again. Keep the build under `target/`: it takes minutes to repeat, and `test-copy.mjs start` makes a new copy from it. Run the rest of "Afterwards" only once the check is done or the person says to skip it.
 
 ## Make a separate copy
 
 1. Build under a test identifier:
    `pnpm --filter @plaintask/desktop app --config '{"identifier":"com.airshiplabs.plaintask.dev"}'`
    `app`, not `tauri build`: it signs Sparkle's nested code again afterwards and writes the test identifier into Sparkle's sandbox entitlements. A plain `tauri build` makes an app whose update fails with "An error occurred while launching the installer".
-2. Copy `apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app` somewhere outside the repo. The next build overwrites it.
-3. Open the copy once and quit it. macOS creates `~/Library/Containers/com.airshiplabs.plaintask.dev` on first launch.
-4. Write a test `Inbox.md` into a folder under that container's `Data/tmp/`. The sandboxed copy can read its own container with no folder panel.
-5. Start the copy's binary (`Contents/MacOS/plaintask`) with `PLAINTASK_ROOT` set to that folder.
+   Any `com.airshiplabs.plaintask.<suffix>` works. Use a suffix of your own when another session may run a copy under `.dev`.
+2. Write the test files, such as `Inbox.md`, somewhere outside the repo, then start the copy:
+   `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs start <file>...`
+   It refuses a build under `com.airshiplabs.plaintask`, and refuses to start while an app under the test identifier already runs. It copies the build to `~/Library/Caches/plaintask-test-copies/<identifier>/`, since the next build overwrites the one under `target/`. It opens the copy once and waits up to 30 s for macOS to create `~/Library/Containers/<identifier>`, quits it, writes the files into `Data/tmp/tasks/` there, and starts the copy's binary with `PLAINTASK_ROOT` set to that folder. The sandboxed copy reads its own container with no folder panel.
+   It prints the folder's path on stdout. Compare the files there with `cmp`. The copy's output goes to `plaintask.log` beside it. `--app <path>` starts a build other than the one under `target/`.
 
 ## Check an update
 
@@ -49,6 +50,6 @@ The recipe is in `docs/feature-map/check-for-updates.md`, "A real install". It b
 
 ## Afterwards
 
-- Quit the copy, delete it, and delete `~/Library/Containers/com.airshiplabs.plaintask.dev`.
+- Quit the copy and delete it and its container: `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs stop <identifier>`. It keeps the container when another app under that identifier still runs.
 - Build again without `--config`, so the bundle under `target/` carries the real identifier.
 - Record what was checked, and what was not, in `apps/desktop/README.md` under "Checked in the built app's window".

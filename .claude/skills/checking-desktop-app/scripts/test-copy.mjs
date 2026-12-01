@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// test-copy.mjs - a copy of a built Plaintask.app under a test identifier, running on test files inside its own sandbox container.
+//   node test-copy.mjs start [--app PATH] FILE...   copies the build out of the repo, opens it once so macOS makes its container,
+//                                                   quits it, writes each FILE into <container>/Data/tmp/tasks/, and starts the copy
+//                                                   with PLAINTASK_ROOT set to that folder. Prints the folder's path on stdout.
+//                                                   PATH defaults to apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app.
+//   node test-copy.mjs stop IDENTIFIER              quits the copy, deletes it and deletes ~/Library/Containers/IDENTIFIER.
+// The build's identifier must be com.airshiplabs.plaintask.<suffix>; the installed app's com.airshiplabs.plaintask is refused.
+// Exit 0: done. Exit 1: refused or failed. Exit 2: usage error.
+import { spawn, spawnSync } from 'node:child_process';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BUNDLE_ID, plistString } from '../../release/scripts/artifact.mjs';
+
+const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+const DEFAULT_APP = join(REPO_ROOT, 'apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app');
+const TEST_IDENTIFIER = new RegExp(`^${BUNDLE_ID.replaceAll('.', '\\.')}\\.[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$`);
+const CONTAINER_TIMEOUT_MS = 30_000;
+const QUIT_TIMEOUT_MS = 10_000;
+const STARTUP_GRACE_MS = 1_500;
+const POLL_MS = 200;
+
+/** Why `identifier` is not a test identifier, or null when it is one. */
+export function identifierProblem(identifier) {
+  if (identifier === BUNDLE_ID) return `${BUNDLE_ID} is the installed app's identifier: a copy under it writes to the person's own task folder`;
+  if (!TEST_IDENTIFIER.test(identifier ?? '')) return `${JSON.stringify(identifier)} is not a test identifier: build with --config '{"identifier":"${BUNDLE_ID}.<suffix>"}'`;
+  return null;
+}
+
+/** Where a copy under `identifier` keeps its files, given the home folder. */
+export function layout(home, identifier) {
+  const container = join(home, 'Library/Containers', identifier);
+  const copyDir = join(home, 'Library/Caches/plaintask-test-copies', identifier);
+  return {
+    container,
+    containerData: join(container, 'Data'),
+    folder: join(container, 'Data/tmp/tasks'),
+    copyDir,
+    app: join(copyDir, 'Plaintask.app'),
+    binary: join(copyDir, 'Plaintask.app/Contents/MacOS/plaintask'),
+    state: join(copyDir, 'state.json'),
+    log: join(copyDir, 'plaintask.log'),
+  };
+}
+
+class Refusal extends Error {}
+class UsageError extends Error {}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const say = (line) => process.stderr.write(`${line}\n`);
+
+function run(command, args) {
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  if (result.error) throw new Refusal(`${command} failed to start: ${result.error.message}`);
+  if (result.status !== 0) throw new Refusal(`${command} ${args.join(' ')} exited ${result.status}: ${result.stderr.trim()}`);
+  return result.stdout;
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitFor(check, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (check()) return true;
+    await sleep(POLL_MS);
+  }
+  return check();
+}
+
+const runsBinary = (pid, binary) => spawnSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8' }).stdout.trim() === binary;
+
+const runningUnder =(identifier) => run('lsappinfo', ['find', `bundleid=${identifier}`]).trim() !== '';
+
+async function quit(pid) {
+  if (!isAlive(pid)) return;
+  process.kill(pid, 'SIGTERM');
+  if (await waitFor(() => !isAlive(pid), QUIT_TIMEOUT_MS)) return;
+  process.kill(pid, 'SIGKILL');
+  if (!(await waitFor(() => !isAlive(pid), QUIT_TIMEOUT_MS))) throw new Refusal(`process ${pid} did not quit`);
+}
+
+function readIdentifier(app) {
+  const plist = join(app, 'Contents/Info.plist');
+  if (!existsSync(plist)) throw new Refusal(`no build at ${app}: run pnpm --filter @plaintask/desktop app --config '{"identifier":"${BUNDLE_ID}.<suffix>"}'`);
+  const identifier = plistString(readFileSync(plist, 'utf8'), 'CFBundleIdentifier');
+  if (identifier === null) throw new Refusal(`${plist} has no CFBundleIdentifier string`);
+  return identifier;
+}
+
+function parseStart(args) {
+  let app = DEFAULT_APP;
+  const files = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--app') {
+      if (args[i + 1] === undefined) throw new UsageError('--app needs a path');
+      app = resolve(args[i + 1]);
+      i += 1;
+    } else {
+      files.push(resolve(args[i]));
+    }
+  }
+  if (files.length === 0) throw new UsageError('start needs at least one file to seed');
+  for (const file of files) {
+    if (!existsSync(file) || !statSync(file).isFile()) throw new UsageError(`${file} is not a file`);
+  }
+  const names = files.map((file) => basename(file));
+  const repeated = names.find((name, i) => names.indexOf(name) !== i);
+  if (repeated) throw new UsageError(`two files are named ${repeated}`);
+  return { app, files };
+}
+
+async function makeContainer(paths) {
+  if (existsSync(paths.containerData)) return;
+  const first = spawn(paths.binary, [], { stdio: 'ignore' });
+  const made = await waitFor(() => existsSync(paths.containerData), CONTAINER_TIMEOUT_MS);
+  await quit(first.pid);
+  if (!made) throw new Refusal(`macOS made no ${paths.containerData} within ${CONTAINER_TIMEOUT_MS / 1000} s; is the screen locked?`);
+}
+
+async function start(args) {
+  const { app, files } = parseStart(args);
+  const identifier = readIdentifier(app);
+  const problem = identifierProblem(identifier);
+  if (problem) throw new Refusal(problem);
+  if (runningUnder(identifier)) throw new Refusal(`an app under ${identifier} already runs; stop it, or build under another ${BUNDLE_ID}.<suffix>`);
+
+  const paths = layout(homedir(), identifier);
+  rmSync(paths.copyDir, { recursive: true, force: true });
+  mkdirSync(paths.copyDir, { recursive: true });
+  run('ditto', [app, paths.app]);
+  await makeContainer(paths);
+
+  rmSync(paths.folder, { recursive: true, force: true });
+  mkdirSync(paths.folder, { recursive: true });
+  for (const file of files) copyFileSync(file, join(paths.folder, basename(file)));
+
+  const log = openSync(paths.log, 'w');
+  const copy = spawn(paths.binary, [], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, PLAINTASK_ROOT: paths.folder } });
+  closeSync(log);
+  copy.unref();
+  writeFileSync(paths.state, `${JSON.stringify({ pid: copy.pid, identifier, folder: paths.folder })}\n`);
+  await sleep(STARTUP_GRACE_MS);
+  if (!isAlive(copy.pid)) throw new Refusal(`the copy quit at startup; its output is in ${paths.log}`);
+
+  say(`started ${paths.app} (pid ${copy.pid}) on ${paths.folder}`);
+  say(`stop it with: node ${fileURLToPath(import.meta.url)} stop ${identifier}`);
+  process.stdout.write(`${paths.folder}\n`);
+}
+
+async function stop(args) {
+  if (args.length !== 1) throw new UsageError('stop needs exactly one identifier');
+  const [identifier] = args;
+  const problem = identifierProblem(identifier);
+  if (problem) throw new Refusal(problem);
+
+  const paths = layout(homedir(), identifier);
+  if (existsSync(paths.state)) {
+    const { pid } = JSON.parse(readFileSync(paths.state, 'utf8'));
+    if (runsBinary(pid, paths.binary)) await quit(pid);
+  }
+  if (runningUnder(identifier)) throw new Refusal(`another app under ${identifier} still runs; its container ${paths.container} is kept`);
+  rmSync(paths.copyDir, { recursive: true, force: true });
+  rmSync(paths.container, { recursive: true, force: true });
+  say(`deleted ${paths.copyDir} and ${paths.container}`);
+}
+
+async function main([command, ...args]) {
+  if (command === 'start') return start(args);
+  if (command === 'stop') return stop(args);
+  throw new UsageError('usage: test-copy.mjs start [--app PATH] FILE... | test-copy.mjs stop IDENTIFIER');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    say(`test-copy: ${error.message}`);
+    process.exitCode = error instanceof UsageError ? 2 : 1;
+    if (!(error instanceof UsageError || error instanceof Refusal)) say(error.stack);
+  });
+}
