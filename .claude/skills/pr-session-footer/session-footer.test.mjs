@@ -48,6 +48,12 @@ test('appendFooter leaves a line above the old footer that is not an attribution
   assert.equal(appendFooter(body, 'Codex session: x'), 'Summary\n\n## Screenshots\n\nCodex session: x\n');
 });
 
+test('appendFooter keeps one footer and one attribution line when the body holds the footer twice', () => {
+  const attribution = '🤖 Generated with [Claude Code](https://claude.com/claude-code)';
+  const body = `Summary\n\n${attribution}\n\nCodex session: x\n\n## Screenshots\n\n${attribution}\n\nCodex session: x\n\n## Notes\n`;
+  assert.equal(appendFooter(body, 'Codex session: x'), `Summary\n\n## Screenshots\n\n## Notes\n\n${attribution}\n\nCodex session: x\n`);
+});
+
 test('appendFooter returns a body whose last line is the footer unchanged', () => {
   const body = 'Summary\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\nClaude Code session: abc\n';
   assert.equal(appendFooter(body, 'Claude Code session: abc'), body);
