@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - ⌘1 to ⌘4 show the Inbox, Today, Upcoming and Anytime ([#26])
 - ? lists the keyboard shortcuts, with a search that narrows the list; Escape closes it ([#25])
+- Holding ⌘ shows each list’s number in the sidebar ([#27])
 
 ## [0.4.0] - 2026-12-01
 
@@ -97,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#14]: https://github.com/airshiplabs/plaintask/pull/14
 [#25]: https://github.com/airshiplabs/plaintask/pull/25
 [#26]: https://github.com/airshiplabs/plaintask/pull/26
+[#27]: https://github.com/airshiplabs/plaintask/pull/27
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
