@@ -122,7 +122,7 @@ test('complete, reopen and rename change one task of one file', async () => {
   assert.deepEqual(done.map(found => [found.file, found.task.title]), [['tasks', 'Three']]);
   await save(store, reopen('tasks', done[0]!.task.id));
   assert.equal(store.files!.tasks, '- [ ] Three when:2026-12-01 ^abc123\n');
-  await save(store, rename('inbox', lists.inbox[0]!.id, 'Uno'));
+  await save(store, rename('inbox', lists.inbox[0]!.id, 'Uno #a'));
   assert.equal(store.files!.inbox, '- [ ] Uno #a\n- [ ] Two\n');
 });
 

@@ -667,6 +667,17 @@ test('a double-click on a title edits it, and Escape leaves the task as it was',
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Water plants', 'the keyboard should be back on the row');
 });
 
+test('the rename field shows a task\'s tags after its words, and a tag deleted there is removed from the file', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '# Inbox\n\n- [ ] Buy milk\n- [ ] Order floor tiles #call\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Order floor tiles'], 'precondition: the two tasks did not show');
+  await page.evaluate(doubleClick('[data-list] li:nth-child(2) .pt-task__title'));
+  assert.equal(await page.poll(`document.querySelector(${js(RENAME)})?.value ?? null`), 'Order floor tiles #call', 'the field should hold the words, then the tag');
+
+  await page.evaluate(renameTo('Order floor tiles'));
+  await page.evaluate(press('Enter'));
+  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), ['# Inbox\n\n- [ ] Buy milk\n- [ ] Order floor tiles\n'], 'the line should be saved without the tag');
+});
+
 test('Return on an empty title keeps the field open and marks it; leaving the field empty puts the old title back', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: THREE });
   assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
@@ -1061,7 +1072,7 @@ test('Command-2 with the new-task form open closes the form, and from a rename f
   await page.evaluate(pressCommand('1'));
   assert.deepEqual(await page.poll(ROWS, rows => rows[0] === INBOX_TITLES[0]), INBOX_TITLES, 'Command-1 typed in the rename field should show the Inbox');
   assert.equal(await page.evaluate(EDITING), false);
-  assert.deepEqual(await page.poll(TASK_WRITES, writes => writes.length === 1), [TASKS.replace('Call the tiler', 'Call the plumber')], 'the changed title should be saved');
+  assert.deepEqual(await page.poll(TASK_WRITES, writes => writes.length === 1), [TASKS.replace(`Call the tiler when:${TODAY} #call`, `Call the plumber when:${TODAY}`)], 'the changed title should be saved, without the tag the typed text left out');
   assert.deepEqual(await page.evaluate(ROWS), INBOX_TITLES, 'the save should leave the Inbox showing, not draw the list the task is in');
   assert.deepEqual(await page.evaluate(CURRENT), ['inbox']);
   assert.deepEqual(await page.evaluate(TOAST), [], 'a save that works shows no message');
