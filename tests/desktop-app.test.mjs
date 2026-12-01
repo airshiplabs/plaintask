@@ -1011,6 +1011,9 @@ test('Command-2 with the new-task form open closes the form, and from a rename f
   assert.deepEqual(await page.poll(ROWS, rows => rows[0] === INBOX_TITLES[0]), INBOX_TITLES, 'Command-1 typed in the rename field should show the Inbox');
   assert.equal(await page.evaluate(EDITING), false);
   assert.deepEqual(await page.poll(TASK_WRITES, writes => writes.length === 1), [TASKS.replace('Call the tiler', 'Call the plumber')], 'the changed title should be saved');
+  assert.deepEqual(await page.evaluate(ROWS), INBOX_TITLES, 'the save should leave the Inbox showing, not draw the list the task is in');
+  assert.deepEqual(await page.evaluate(CURRENT), ['inbox']);
+  assert.deepEqual(await page.evaluate(TOAST), [], 'a save that works shows no message');
   await page.evaluate(pressCommand('2'));
   assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Call the plumber'), ['Call the plumber', ...TODAY_TITLES.slice(1)]);
   assert.deepEqual(await page.evaluate(WRITES), [], 'Inbox.md should not be written');
