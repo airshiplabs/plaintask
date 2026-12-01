@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A tag can be removed from a task: the rename field shows its tags, and a deleted one is removed ([#43])
 - Retyping a tag in the rename field no longer writes it twice ([#43])
 - Renaming a task no longer turns a last word such as ^abc into its id; the app says why instead ([#43])
+- The New task button, task rows and new-task form line up, and shortcut keys sit level with labels ([#72])
 
 ## [0.5.0] - 2026-12-01
 
@@ -133,6 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#58]: https://github.com/airshiplabs/plaintask/pull/58
 [#67]: https://github.com/airshiplabs/plaintask/pull/67
 [#68]: https://github.com/airshiplabs/plaintask/pull/68
+[#72]: https://github.com/airshiplabs/plaintask/pull/72
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
