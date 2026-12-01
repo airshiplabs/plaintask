@@ -1400,7 +1400,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
   assert.equal(await page.evaluate(press('?')), false, '? should be taken by the app');
   assert.equal(await page.evaluate(KEYS_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 11, 'every shortcut should show before a search');
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 12, 'every shortcut should show before a search');
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
 
   await page.evaluate(search('today'));
@@ -1416,7 +1416,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
 
   await page.evaluate(press('?'));
   assert.equal(await page.evaluate('document.querySelector("[data-keys] input").value'), '', 'the search should be empty when the shortcuts open again');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 11);
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 12);
 });
 
 test('while the keyboard shortcuts are open no other shortcut acts, and ? in the Task field is text', { timeout: 60000 }, async t => {
@@ -1446,4 +1446,123 @@ test('? opens the keyboard shortcuts while no folder is chosen', { timeout: 6000
   assert.equal(await page.evaluate(KEYS_OPEN), false, '? with Command held should be left alone');
   await page.evaluate(press('?'));
   assert.equal(await page.evaluate(KEYS_OPEN), true);
+});
+
+const REPEAT_OPEN = 'document.querySelector("[data-repeat]").open';
+const REPEAT_PANEL = '[...document.querySelectorAll("[data-repeat] .app__repeat-panel > .app__repeat-line > :not([hidden])")].map(e => e.matches("input, select") ? "[" + e.value + "]" : e.textContent).join(" ")';
+const setRepeat = (mode, count, unit) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.mode.value = ${js(mode)}; f.mode.dispatchEvent(new Event("change", { bubbles: true })); f.count.value = ${js(count)}; ${unit ? `f.unit.value = ${js(unit)};` : ''} f.count.dispatchEvent(new Event("input", { bubbles: true })); })()`;
+const REPEAT_OK = 'document.querySelector("[data-repeat-form]").requestSubmit()';
+const IN_A_WEEK = dayFromToday(7);
+
+test('R on a row opens the repeat dialog, its mode and count write repeat to the task, and Undo takes it back', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(press('r')), false, 'R on a row should be taken by the app');
+  assert.equal(await page.evaluate(REPEAT_OPEN), true);
+  assert.equal(await page.evaluate(FOCUS), 'SELECT[mode]', 'the keyboard starts on the mode menu');
+  assert.equal(await page.evaluate(TEXT('[data-repeat] h2')), 'Call the tiler', 'the task\'s title is the heading');
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Next: .+, …$/, 'a task that does not repeat starts on every week, with its next dates');
+  assert.equal(await page.evaluate('document.querySelector("[data-repeat-stop]").hidden'), true, 'a task that does not repeat has no "Don\'t repeat"');
+  await page.evaluate(REPEAT_OK);
+  const repeating = TASKS.replace('#call', '#call repeat:weekly');
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), repeating);
+  assert.equal(await page.evaluate(REPEAT_OPEN), false);
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call the tiler', 'the keyboard goes back to the row');
+  assert.match((await page.evaluate(SIDES))[0][1], /Weekly/, 'the row shows how it repeats');
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats weekly: Call the tiler');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('repeat:')), TASKS, 'Undo takes the repeat away');
+
+  await page.evaluate(press('r'));
+  await page.evaluate(setRepeat('monthly', '3'));
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[3\] months Next: /);
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), TASKS.replace('#call', '#call repeat:3m'));
+
+  await page.evaluate(press('r'));
+  assert.equal(await page.evaluate('document.querySelector("#repeat-mode").value + " " + document.querySelector("#repeat-count").value'), 'monthly 3', 'the dialog opens on the task\'s rule');
+  await page.evaluate(setRepeat('after', '0', 'd'));
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter a whole number from 1 to 999.');
+  assert.equal(await page.evaluate(REPEAT_OPEN), true, 'a count that is not a number keeps the dialog open');
+  await page.evaluate(setRepeat('after', '10', 'd'));
+  assert.match(await page.evaluate(REPEAT_PANEL), /^\[10\] \[d\] after completion Next: .+, if done today$/);
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('after-')), TASKS.replace('#call', '#call repeat:after-10d'));
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats 10 days after done: Call the tiler');
+
+  await page.evaluate(press('r'));
+  await page.evaluate(click('[data-repeat-stop] button'));
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('repeat:')), TASKS, '"Don\'t repeat" removes the field');
+
+  await page.evaluate(press('r'));
+  await page.evaluate(setRepeat('daily', '2'));
+  await page.evaluate(click('[data-repeat-cancel] button'));
+  assert.equal(await page.evaluate(REPEAT_OPEN), false, 'Cancel closes the dialog');
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'and writes nothing');
+});
+
+test('ticking a repeating task writes its next copy under it, which shows in its list, and Undo removes the copy', { timeout: 60000 }, async t => {
+  const tasks = TASKS.replace('#call', '#call repeat:weekly');
+  const page = await openLists(t, { tasks });
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(tick(0));
+  const written = await page.poll('window.__disk.tasks', text => text !== tasks);
+  assert.match(written, new RegExp(`\\n- \\[x\\] Call the tiler when:${TODAY} #call done:${TODAY}\\n- \\[ \\] Call the tiler when:${IN_A_WEEK} #call repeat:weekly \\^[a-z0-9]{6}\\n- \\[ \\] Pay the invoice`));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Pay the invoice', 'Renew passport']);
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('^')), tasks, 'Undo reopens the task with its repeat and removes the copy');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), TODAY_TITLES);
+});
+
+test('Undo clicked before a repeating tick is saved still removes the next copy', { timeout: 60000 }, async t => {
+  const tasks = TASKS.replace('#call', '#call repeat:weekly');
+  const page = await openLists(t, { tasks });
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(`${tick(0)}; ${LAST_TOAST_BUTTON}`);
+  await page.poll(TASK_WRITES, writes => writes.length === 2);
+  assert.equal(await page.evaluate('window.__disk.tasks'), tasks, 'the task is open with its repeat and the copy is gone');
+});
+
+test('the repeat dialog names days: weekday toggles, "on the" lines for months, and one line with a month for years', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('r'));
+  await page.evaluate(click('[data-weekday="mon"]'));
+  await page.evaluate(click('[data-weekday="thu"]'));
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-weekday][aria-pressed=true]")].map(b => b.textContent)'), ['Mon', 'Thu']);
+  await page.evaluate(REPEAT_OK);
+  const tasks = await page.poll('window.__disk.tasks', text => text.includes('repeat:'));
+  assert.match(tasks, new RegExp(`- \\[ \\] Call the tiler when:(\\d{4}-\\d{2}-\\d{2}) #call repeat:weekly@mon,thu\\n`), 'the rule names the days');
+  const moved = /Call the tiler when:(\S+)/.exec(tasks)[1];
+  assert.ok([1, 4].includes(new Date(moved + 'T12:00').getDay()), 'when moves to a Monday or Thursday: ' + moved);
+  assert.ok(moved >= TODAY, 'on or after the day it was planned');
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats weekly on Mon, Thu: Call the tiler');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('repeat:')), TASKS, 'Undo puts the rule and the when back');
+
+  await page.poll(ROWS, rows => rows[0] === 'Call the tiler');
+  await page.evaluate('document.querySelector("[data-list] li .pt-check").focus()');
+  await page.evaluate(press('r'));
+  await page.evaluate(setRepeat('monthly', '1'));
+  await page.evaluate(click('[data-day-add]'));
+  await page.evaluate(click('[data-day-add]'));
+  await page.evaluate(`(() => { const rows = document.querySelectorAll("[data-day-row]"); rows[1].querySelector("[data-which]").value = "last"; rows[1].querySelector("[data-kind]").value = "fri"; rows[1].querySelector("[data-kind]").dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  assert.match(await page.evaluate(TEXT('[data-repeat-next]')), /, …$/);
+  await page.evaluate(REPEAT_OK);
+  assert.match(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), /#call repeat:monthly@1,lastfri\n/);
+  await page.evaluate(LAST_TOAST_BUTTON);
+  await page.poll('window.__disk.tasks', text => !text.includes('repeat:'));
+
+  await page.poll(ROWS, rows => rows[0] === 'Call the tiler');
+  await page.evaluate('document.querySelector("[data-list] li .pt-check").focus()');
+  await page.evaluate(press('r'));
+  await page.evaluate(setRepeat('yearly', '1'));
+  await page.evaluate(click('[data-day-add]'));
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-day-add]").length'), 0, 'a yearly rule names one day');
+  await page.evaluate(`(() => { const row = document.querySelector("[data-day-row]"); row.querySelector("[data-which]").value = "25"; row.querySelector("[data-month]").value = "may"; row.querySelector("[data-month]").dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await page.evaluate(REPEAT_OK);
+  assert.match(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), /Call the tiler when:\d{4}-05-25 #call repeat:yearly@may-25\n/, 'when moves to 25 May');
 });

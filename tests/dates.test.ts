@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dueLabel, dueSoon, inToday, localDate, plannedByToday, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
+import { addInterval, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
 
 const TODAY = '2026-11-30';   // a Monday
 
@@ -59,4 +59,126 @@ test('a due date warns at two days or less and once it is past', () => {
     assert.equal(dueLabel(due, TODAY), label, due);
     assert.equal(dueSoon(due, TODAY), soon, due + ' due soon');
   }
+});
+
+test('an interval adds days, weeks, months or years, and a month the day is missing from gives its last day', () => {
+  const cases: [string, string, number, string][] = [
+    ['2026-11-30', 'daily', 1, '2026-12-01'], ['2026-12-31', '3d', 1, '2027-01-03'], ['2026-11-30', 'weekly', 1, '2026-12-07'],
+    ['2026-11-30', '2w', 2, '2026-12-28'], ['2026-01-31', 'monthly', 1, '2026-02-28'], ['2028-01-31', 'monthly', 1, '2028-02-29'],
+    ['2026-01-31', 'monthly', 2, '2026-03-31'], ['2026-11-15', '3m', 1, '2027-02-15'], ['2028-02-29', 'yearly', 1, '2029-02-28'],
+    ['2028-02-29', 'yearly', 4, '2032-02-29'], ['2026-11-30', 'after-1w', 1, '2026-12-07'], ['2026-11-30', 'after-2m', 1, '2027-01-30'],
+  ];
+  for (const [date, rule, times, expected] of cases) assert.equal(addInterval(date, rule, times), expected, date + ' + ' + times + ' x ' + rule);
+});
+
+test('a fixed-schedule repeat moves when and due to their next dates after the day it was completed', () => {
+  const cases: [string, { when?: string; due?: string }, string, { when: string; due?: string }][] = [
+    ['done on its day', { when: '2026-11-30' }, 'weekly', { when: '2026-12-07' }],
+    ['done early', { when: '2026-12-03' }, 'weekly', { when: '2026-12-10' }],
+    ['done three weeks late skips the missed weeks', { when: '2026-11-09' }, 'weekly', { when: '2026-12-07' }],
+    ['done late on a month-end schedule', { when: '2026-08-31' }, 'monthly', { when: '2026-12-31' }],
+    ['a time stays', { when: '2026-11-30T18:00' }, 'daily', { when: '2026-12-01T18:00' }],
+    ['due moves on its own schedule', { when: '2026-11-27', due: '2026-11-28' }, 'weekly', { when: '2026-12-04', due: '2026-12-05' }],
+    ['no when: when is one interval after completion', { due: '2026-12-01' }, 'monthly', { when: '2026-12-30', due: '2027-01-01' }],
+    ['no dates', {}, '2d', { when: '2026-12-02' }],
+    ['someday is replaced', { when: 'someday' }, 'weekly', { when: '2026-12-07' }],
+  ];
+  for (const [what, task, rule, expected] of cases) assert.deepEqual(nextDates(task, rule, TODAY), expected, what);
+});
+
+test('an after-completion repeat counts from the day it was completed, and due moves with when', () => {
+  const cases: [string, { when?: string; due?: string }, string, { when: string; due?: string }][] = [
+    ['done late', { when: '2026-11-09' }, 'after-1w', { when: '2026-12-07' }],
+    ['done early', { when: '2026-12-20' }, 'after-10d', { when: '2026-12-10' }],
+    ['due keeps its gap to when', { when: '2026-11-20', due: '2026-11-23' }, 'after-1w', { when: '2026-12-07', due: '2026-12-10' }],
+    ['no when: due is the new when', { due: '2026-11-01' }, 'after-1m', { when: '2026-12-30', due: '2026-12-30' }],
+    ['a time stays', { when: '2026-11-28T07:30' }, 'after-1d', { when: '2026-12-01T07:30' }],
+  ];
+  for (const [what, task, rule, expected] of cases) assert.deepEqual(nextDates(task, rule, TODAY), expected, what);
+});
+
+test('a repeat rule reads in words', () => {
+  const cases: [string, string][] = [
+    ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly'],
+    ['1d', 'Every day'], ['2w', 'Every 2 weeks'], ['3m', 'Every 3 months'], ['10y', 'Every 10 years'],
+    ['after-1w', '1 week after done'], ['after-3d', '3 days after done'], ['after-1y', '1 year after done'],
+  ];
+  for (const [rule, label] of cases) assert.equal(repeatLabel(rule), label, rule);
+});
+
+test('a repeat rule reads as the dialog\'s mode, count and unit, and those write back the shortest rule', () => {
+  const cases: [string | undefined, object, string][] = [
+    [undefined, { mode: 'weekly', count: 1, unit: 'w' }, 'weekly'],
+    ['daily', { mode: 'daily', count: 1, unit: 'd' }, 'daily'],
+    ['yearly', { mode: 'yearly', count: 1, unit: 'y' }, 'yearly'],
+    ['1w', { mode: 'weekly', count: 1, unit: 'w' }, 'weekly'],
+    ['3m', { mode: 'monthly', count: 3, unit: 'm' }, '3m'],
+    ['10d', { mode: 'daily', count: 10, unit: 'd' }, '10d'],
+    ['after-10d', { mode: 'after', count: 10, unit: 'd' }, 'after-10d'],
+    ['after-1y', { mode: 'after', count: 1, unit: 'y' }, 'after-1y'],
+    ['weekly@mon,thu', { mode: 'weekly', count: 1, unit: 'w', days: ['mon', 'thu'] }, 'weekly@mon,thu'],
+    ['3m@2tue,last', { mode: 'monthly', count: 3, unit: 'm', days: ['2tue', 'last'] }, '3m@2tue,last'],
+    ['yearly@may-lastmon', { mode: 'yearly', count: 1, unit: 'y', days: ['lastmon'], month: 'may' }, 'yearly@may-lastmon'],
+  ];
+  for (const [rule, choice, written] of cases) {
+    assert.deepEqual(repeatChoice(rule), choice, String(rule));
+    assert.equal(repeatRule(repeatChoice(rule)), written, String(rule) + ' written back');
+  }
+});
+
+test('the dialog previews the task\'s date and the ones after it, or the day it comes back after completion', () => {
+  assert.deepEqual(repeatPreview('2026-12-04', '2w', TODAY), ['2026-12-04', '2026-12-18', '2027-01-01', '2027-01-15'], 'from the task\'s when');
+  assert.deepEqual(repeatPreview('2026-12-04T09:00', 'weekly', TODAY), ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25'], 'a time is left out');
+  assert.deepEqual(repeatPreview(undefined, 'monthly', TODAY), ['2026-12-30', '2027-01-30', '2027-02-28', '2027-03-30'], 'no when: one interval from today');
+  assert.deepEqual(repeatPreview('someday', 'daily', TODAY), ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'], 'someday counts as no when');
+  assert.deepEqual(repeatPreview('2026-12-04', 'after-10d', TODAY), ['2026-12-10'], 'after completion: done today, back in 10 days');
+});
+
+test('a rule may name its days after @, for weeks, months and years only', () => {
+  const valid = ['weekly@mon', 'weekly@mon,wed,fri', '2w@sun', 'monthly@1', 'monthly@1,15,31', 'monthly@last', '3m@2tue', 'monthly@lastfri',
+    'monthly@4sat,last', 'yearly@may-25', 'yearly@feb-last', 'yearly@may-lastmon', '2y@dec-1mon', 'weekly', '3m', 'after-10d'];
+  const invalid = ['daily@mon', '3d@mon', 'after-1w@mon', 'weekly@', 'weekly@1', 'weekly@Mon', 'weekly@mon,', 'monthly@0', 'monthly@32',
+    'monthly@5tue', 'monthly@mon', 'yearly@25', 'yearly@may', 'yearly@may-25,26', 'yearly@foo-1', 'monthly@1@2'];
+  for (const rule of valid) assert.equal(isRepeatRule(rule), true, rule);
+  for (const rule of invalid) assert.equal(isRepeatRule(rule), false, rule);
+});
+
+test('a rule with named days moves when to its first named day after the completion date and the old when', () => {
+  const TICKED = '2026-12-01';
+  const cases: [string, { when?: string; due?: string }, string, { when: string; due?: string }][] = [
+    ['later in the same week', { when: '2026-11-30' }, 'weekly@mon,thu', { when: '2026-12-03' }],
+    ['ticked early moves on, never to its own day', { when: '2026-12-03' }, 'weekly@mon,thu', { when: '2026-12-07' }],
+    ['every 2 weeks counts weeks from the when', { when: '2026-11-16' }, '2w@mon', { when: '2026-12-14' }],
+    ['no when: from the completion date', {}, 'monthly@1', { when: '2027-01-01' }],
+    ['last Friday', { when: '2026-11-27' }, 'monthly@lastfri', { when: '2026-12-25' }],
+    ['last Monday of May', {}, 'yearly@may-lastmon', { when: '2027-05-31' }],
+    ['the 31st in a short month', { when: '2026-01-31' }, 'monthly@31', { when: '2027-01-31' }],
+    ['the 31st lands on the last day', { when: '2026-11-30' }, 'monthly@31', { when: '2026-12-31' }],
+    ['February\'s last day', { when: '2027-01-31' }, 'monthly@31', { when: '2027-02-28' }],
+    ['a time stays and due keeps its gap', { when: '2026-11-30T08:00', due: '2026-12-02' }, 'weekly@mon,thu', { when: '2026-12-03T08:00', due: '2026-12-05' }],
+    ['no when: due follows its own named day', { due: '2026-11-15' }, 'monthly@15', { when: '2026-12-15', due: '2026-12-15' }],
+    ['someday counts as no when', { when: 'someday' }, 'weekly@fri', { when: '2026-12-04' }],
+  ];
+  for (const [what, task, rule, expected] of cases) assert.deepEqual(nextDates(task, rule, what === 'the 31st in a short month' ? '2026-12-31' : TICKED), expected, what);
+});
+
+test('setting a rule with named days moves when to its first named day on or after it, and due by as many days', () => {
+  assert.deepEqual(datesForRule({ when: '2026-12-03', due: '2026-12-04' }, 'weekly@mon'), { when: '2026-12-07', due: '2026-12-08' }, 'Thursday to Monday');
+  assert.deepEqual(datesForRule({ when: '2026-12-07T09:30' }, 'weekly@mon,thu'), { when: '2026-12-07T09:30' }, 'a named day stays');
+  assert.deepEqual(datesForRule({ when: '2026-12-20' }, 'monthly@1,15'), { when: '2027-01-01' });
+  assert.deepEqual(datesForRule({ due: '2026-12-04' }, 'weekly@mon'), { due: '2026-12-04' }, 'no when: nothing moves');
+  assert.deepEqual(datesForRule({ when: 'someday' }, 'weekly@mon'), { when: 'someday' });
+  assert.deepEqual(datesForRule({ when: '2026-12-03' }, 'weekly'), { when: '2026-12-03' }, 'a rule with no named days moves nothing');
+});
+
+test('a rule with named days reads in words, and the dialog previews its days', () => {
+  const cases: [string, string][] = [
+    ['weekly@mon,wed,fri', 'Weekly on Mon, Wed, Fri'], ['2w@tue', 'Every 2 weeks on Tue'], ['monthly@1,15', 'Monthly on the 1st, 15th'],
+    ['monthly@last', 'Monthly on the last day'], ['3m@2tue', 'Every 3 months on the 2nd Tue'], ['monthly@lastfri,22', 'Monthly on the last Fri, 22nd'],
+    ['yearly@may-25', 'Yearly on 25 May'], ['yearly@may-lastmon', 'Yearly on the last Mon of May'], ['monthly@3,21,23', 'Monthly on the 3rd, 21st, 23rd'],
+  ];
+  for (const [rule, label] of cases) assert.equal(repeatLabel(rule), label, rule);
+  assert.deepEqual(repeatPreview('2026-12-03', 'weekly@mon,thu', TODAY), ['2026-12-03', '2026-12-07', '2026-12-10', '2026-12-14']);
+  assert.deepEqual(repeatPreview('2026-12-02', 'weekly@mon', TODAY), ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'], 'from the day setting the rule moves it to');
+  assert.deepEqual(repeatPreview(undefined, 'monthly@1', TODAY), ['2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01'], 'no when: from the first named day after today');
 });

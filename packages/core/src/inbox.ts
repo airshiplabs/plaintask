@@ -1,13 +1,16 @@
-// inbox.ts - the rules of a Plaintask task file (Inbox.md, Tasks.md), as pure functions over its text. No imports, no IO.
+// inbox.ts - the rules of a Plaintask task file (Inbox.md, Tasks.md), as pure functions over its text. No IO.
 //
 // A file is kept as its lines, each with the exact line ending that followed it, so serialize(parse(text)) === text
 // for any text. Each edit touches as little as it can: completing a task changes its mark and adds its done date, renaming
-// one changes its words, planning one changes its `when` field, adding one appends a line, and moving one to another file
+// one changes its words, planning one changes its `when` field, adding one appends a line, completing a repeating one also
+// writes its next copy under it, and moving one to another file
 // takes its line and the lines that belong to it out of one file and puts them in the other. Every line the app does not
 // understand (headings, notes, front matter, indented subtasks) is carried through unchanged and never shown.
 //
 // A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
 // The title is the words.
+
+import { datesForRule, isRepeatRule, nextDates } from './dates.ts';
 
 export type Ending = '' | '\n' | '\r\n';
 export interface Line { readonly text: string; readonly ending: Ending }
@@ -24,6 +27,8 @@ export interface Task {
   readonly when?: string;
   /** `YYYY-MM-DD`. */
   readonly due?: string;
+  /** A repeat rule (docs/file-format.md 5.4): `weekly`, `2w`, `after-10d`. */
+  readonly repeat?: string;
   /** As written, without the `#`. */
   readonly tags: readonly string[];
   /** The task's `^id` without the `^`, when its line ends with one. */
@@ -33,7 +38,8 @@ export interface Task {
 export const NO_TITLE = 'Give the task a name first.';
 
 const BOM = '﻿';
-const TASK = /^- \[([ xX])\] (.*)$/;   // at the left margin: an indented line is a subtask, which the app does not show yet
+const TASK = /^- \[([ xX])\] (.*)$/;
+const CHECKLIST_ITEM = /^([ \t]+- \[)[xX](\] )/;   // at the left margin: an indented line is a subtask, which the app does not show yet
 const FENCE = '---';
 const CODE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;   // CommonMark: a backtick fence's info string has no backtick
 const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;   // the opening fence's character, at least as many of it
@@ -43,13 +49,12 @@ const COMMENT_CLOSE = '-->';
 type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled';
 type TokenKind = 'field' | 'tag' | 'id' | 'word';
 interface Token { readonly start: number; readonly end: number; readonly kind: TokenKind; readonly key?: FieldKey; readonly value?: string }
-interface Content { readonly title: string; readonly when?: string; readonly due?: string; readonly tags: readonly string[]; readonly ref?: string }
+interface Content { readonly title: string; readonly when?: string; readonly due?: string; readonly repeat?: string; readonly tags: readonly string[]; readonly ref?: string }
 
 const FIELD = /^(when|due|repeat|done|cancelled):(.+)$/;
 const QUOTED_FIELD = /(?:when|due|repeat|done|cancelled):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const REPEAT = /^(daily|weekly|monthly|yearly|[1-9]\d*[dwmy])$/;
 const TAG = /^#[\p{L}\p{N}_\-/]+$/u;
 const LETTER = /\p{L}/u;
 const ID = /^\^[a-z0-9-]+$/;
@@ -72,7 +77,7 @@ function isWhen(value: string): boolean {
 function fieldValue(key: FieldKey, raw: string): string | null {
   const value = raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(["\\])/g, '$1') : raw;
   if (raw.startsWith('"') && (raw.length < 2 || !raw.endsWith('"'))) return null;
-  const valid = key === 'when' ? isWhen(value) : key === 'repeat' ? REPEAT.test(value) : isDate(value);
+  const valid = key === 'when' ? isWhen(value) : key === 'repeat' ? isRepeatRule(value) : isDate(value);
   return valid ? value : null;
 }
 
@@ -109,13 +114,14 @@ function readContent(content: string): Content {
   if (!HAS_TOKENS_OR_SPACING.test(plain)) return { title: plain, tags: NO_TAGS };
   const tokens = tokenize(content);
   const text = (token: Token) => content.slice(token.start, token.end);
-  const when = fieldOf(tokens, 'when')?.value, due = fieldOf(tokens, 'due')?.value;
+  const when = fieldOf(tokens, 'when')?.value, due = fieldOf(tokens, 'due')?.value, repeat = fieldOf(tokens, 'repeat')?.value;
   const tags = tokens.filter(token => token.kind === 'tag').map(token => text(token).slice(1));
   const id = tokens.at(-1)?.kind === 'id' ? text(tokens.at(-1)!).slice(1) : undefined;
   return {
     title: tokens.filter(token => token.kind === 'word').map(text).join(' '),
     ...(when !== undefined && { when }),
     ...(due !== undefined && { due }),
+    ...(repeat !== undefined && { repeat }),
     tags: tags.length ? tags : NO_TAGS,
     ...(id !== undefined && { ref: id }),
   };
@@ -196,7 +202,7 @@ function textAt(doc: Doc, i: number): string {
 
 /** A task and where it sits: its line, and the position in that line of the character between the brackets.
     The line's content starts three characters after the mark. */
-interface Found { readonly id: TaskId; readonly done: boolean; readonly line: number; readonly mark: number }
+interface Found { readonly id: TaskId; readonly done: boolean; readonly line: number; readonly mark: number; readonly content: Content }
 
 /** The line that closes the front matter, or -1 when the file has none. Front matter is a first line of `---` up to the
     next line of `---`. A first `---` that is never closed is a horizontal rule, and the lines after it are read as usual. */
@@ -241,7 +247,7 @@ function locate(doc: Doc, id: TaskId): Found {
   let before = 0, task: Found | undefined;
   eachTask(doc, (line, mark, done, content) => {
     if (content.title !== id.title || before++ !== id.occurrence) return false;
-    task = { id, done, line, mark };
+    task = { id, done, line, mark, content };
     return true;
   });
   if (!task) throw new Error('"' + id.title + '" is no longer in the file.');
@@ -262,10 +268,32 @@ function withTask(doc: Doc, task: Found, mark: ' ' | 'x' | null, change: (conten
 }
 
 /** Completes an open task: its mark becomes `x` and it gets `done:<today>`. A done task returns the file as it was.
-    Throws if the task is not in the file. */
-export function complete(doc: Doc, id: TaskId, today: string): Doc {
+    A task with `repeat` loses it, and its next open copy, with id `^nextRef`, goes directly under its lines
+    (docs/file-format.md 5.8). Throws if the task is not in the file, or repeats and `nextRef` is missing. */
+export function complete(doc: Doc, id: TaskId, today: string, nextRef?: string): Doc {
   const task = locate(doc, id);
-  return task.done ? doc : withTask(doc, task, 'x', content => setField(content, 'done', today));
+  if (task.done) return doc;
+  const rule = task.content.repeat;
+  if (rule === undefined) return withTask(doc, task, 'x', content => setField(content, 'done', today));
+  if (!nextRef) throw new Error('"' + id.title + '" repeats, so its next copy needs an id.');
+  const end = lastLineOf(doc, task.line);
+  const copy = nextCopy(doc.slice(task.line, end + 1), task, rule, today, nextRef);
+  const closed = withTask(doc, task, 'x', content => setField(dropField(content, 'repeat'), 'done', today));
+  return put(closed.slice(0, end + 1), copy, null).concat(closed.slice(end + 1));
+}
+
+/** The lines of a repeating task's next copy: open, without `done`, `cancelled` or its old id, with its next `when` and
+    `due` and the id `^ref`, and its checklist items opened. */
+function nextCopy(lines: readonly Line[], task: Found, rule: string, today: string, ref: string): Line[] {
+  const next = nextDates(task.content, rule, today);
+  let content = dropField(dropField(lines[0]!.text.slice(task.mark + 3), 'done'), 'cancelled');
+  content = setField(content, 'when', next.when);
+  if (next.due !== undefined) content = setField(content, 'due', next.due);
+  const tokens = tokenize(content), last = tokens.at(-1)!;
+  if (last.kind === 'id') content = dropToken(content, tokens, last);
+  const at = tokenize(content).at(-1)!.end;
+  const first = { text: '- [ ] ' + content.slice(0, at) + ' ^' + ref + content.slice(at), ending: lines[0]!.ending };
+  return [first, ...lines.slice(1).map(line => ({ text: line.text.replace(CHECKLIST_ITEM, '$1 $2'), ending: line.ending }))];
 }
 
 /** Reopens a done task: its mark becomes a space and it loses `done` and `cancelled`. An open task returns the file as it
@@ -273,6 +301,25 @@ export function complete(doc: Doc, id: TaskId, today: string): Doc {
 export function reopen(doc: Doc, id: TaskId): Doc {
   const task = locate(doc, id);
   return task.done ? withTask(doc, task, ' ', content => dropField(dropField(content, 'done'), 'cancelled')) : doc;
+}
+
+/** Sets a task's `repeat` field, in place if it has one, or removes it for null. A rule with named days also moves a
+    `when` that is not on one of them, and `due` with it (docs/file-format.md 5.9). Throws if the task is not in the file. */
+export function setRepeat(doc: Doc, id: TaskId, rule: string | null): Doc {
+  const task = locate(doc, id);
+  if (rule === null) return withTask(doc, task, null, content => dropField(content, 'repeat'));
+  const dates = datesForRule(task.content, rule);
+  return withTask(doc, task, null, content => {
+    let next = content;
+    if (dates.when !== undefined && dates.when !== task.content.when) next = setField(next, 'when', dates.when);
+    if (dates.due !== undefined && dates.due !== task.content.due) next = setField(next, 'due', dates.due);
+    return setField(next, 'repeat', rule);
+  });
+}
+
+/** Sets a task's `due` field, in place if it has one, or removes it for null. Throws if the task is not in the file. */
+export function setDue(doc: Doc, id: TaskId, due: string | null): Doc {
+  return withTask(doc, locate(doc, id), null, content => (due === null ? dropField(content, 'due') : setField(content, 'due', due)));
 }
 
 /** Sets a task's `when` field, in place if it has one, or removes it for null. Throws if the task is not in the file. */

@@ -1,9 +1,9 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, complete as completeTask, dueLabel, dueSoon, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
-  localDate, NO_TITLE, parseAll, planForToday as planTask, readFiles, rename, reopen, sameTexts, save, shortDate, TITLE, titleOf, Unreadable,
-  untilMidnight, whenLabel,
-  type Change, type Docs, type FileId, type ListId, type Storage, type Task, type TaskId, type Texts,
+  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
+  localDate, NO_TITLE, ordinal, parseAll, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
+  repeatRule, sameTexts, save, shortDate, TITLE, titleOf, Unreadable, untilMidnight, whenLabel,
+  type Change, type Docs, type FileId, type ListId, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
@@ -66,6 +66,56 @@ const shortcutsHTML = (query: string) => {
   return found.length ? found.map(groupHTML).join('') : '<p role="status">No shortcuts match "' + esc(query.trim()) + '"</p>';
 };
 
+const MODES: [RepeatMode, string][] = [['after', 'after completion'], ['daily', 'daily'], ['weekly', 'weekly'], ['monthly', 'monthly'], ['yearly', 'yearly']];
+const UNITS: [RepeatUnit, string][] = [['d', 'day'], ['w', 'week'], ['m', 'month'], ['y', 'year']];
+const UNIT_OF_MODE: Record<RepeatMode, RepeatUnit | null> = { after: null, daily: 'd', weekly: 'w', monthly: 'm', yearly: 'y' };
+const unitWord = (unit: RepeatUnit, count: number) => UNITS.find(([u]) => u === unit)![1] + (count === 1 ? '' : 's');
+const REPEAT =
+  '<form class="app__repeat-body" data-repeat-form novalidate>' +
+  '<h2 class="app__repeat-task" data-repeat-task></h2>' +
+  '<div class="app__repeat-head"><label for="repeat-mode">Repeat</label>' +
+  '<select class="pt-select" id="repeat-mode" name="mode">' + MODES.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select></div>' +
+  '<div class="app__repeat-panel"><div class="app__repeat-line">' +
+  '<span data-repeat-every>Every</span><input class="pt-input app__repeat-count" id="repeat-count" name="count" inputmode="numeric" autocomplete="off" aria-label="Count">' +
+  '<span data-repeat-unit-word></span>' +
+  '<select class="pt-select app__repeat-unit" id="repeat-unit" name="unit" aria-label="Unit"></select>' +
+  '<span data-repeat-after>after completion</span></div>' +
+  '<div class="app__repeat-days" data-repeat-days></div>' +
+  '<div class="app__repeat-line app__repeat-next"><span>Next:</span><span data-repeat-next></span></div></div>' +
+  '<p class="pt-error" aria-live="polite"></p>' +
+  '<div class="pt-composer__actions app__repeat-actions">' +
+  '<span data-repeat-stop>' + P.Button({ label: 'Don\'t repeat', variant: 'ghost' }) + '</span>' +
+  '<span data-repeat-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
+  P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
+const NOT_A_COUNT = 'Enter a whole number from 1 to 999.';
+const WEEKDAY_NAMES: [string, string, string][] = [['mon', 'Mon', 'Monday'], ['tue', 'Tue', 'Tuesday'], ['wed', 'Wed', 'Wednesday'],
+  ['thu', 'Thu', 'Thursday'], ['fri', 'Fri', 'Friday'], ['sat', 'Sat', 'Saturday'], ['sun', 'Sun', 'Sunday']];
+const MONTH_NAMES: [string, string][] = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+  .map(name => [name.slice(0, 3).toLowerCase(), name]);
+const option = (value: string, label: string, selected: boolean) => '<option value="' + value + '"' + (selected ? ' selected' : '') + '>' + label + '</option>';
+/** A named month day split for the two menus "on the [2nd] [Tuesday]": `15` is 15 + day, `lastfri` is last + fri. */
+const dayParts = (name: string) => { const match = /^(\d+|last)([a-z]*)$/.exec(name)!; return { which: match[1]!, kind: match[2] || 'day' }; };
+const dayName = (which: string, kind: string) => (kind === 'day' ? which : which + kind);
+const whichOptions = (which: string, kind: string) =>
+  [...Array.from({ length: kind === 'day' ? 31 : 4 }, (_, i) => String(i + 1)), 'last'].map(n => option(n, n === 'last' ? 'last' : ordinal(Number(n)), n === which)).join('');
+const dayRowHTML = (name: string, month?: string) => {
+  const { which, kind } = dayParts(name);
+  return '<div class="app__repeat-line" data-day-row><span>on the</span>' +
+    '<select class="pt-select" data-which aria-label="Which day">' + whichOptions(which, kind) + '</select>' +
+    '<select class="pt-select" data-kind aria-label="Day">' + option('day', 'day', kind === 'day') + WEEKDAY_NAMES.map(([v, , long]) => option(v, long, v === kind)).join('') + '</select>' +
+    (month === undefined ? '' : '<span>of</span><select class="pt-select" data-month aria-label="Month">' + MONTH_NAMES.map(([v, long]) => option(v, long, v === month)).join('') + '</select>') +
+    '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon" data-day-remove aria-label="Remove this day">' + P.icon('close') + '</button></div>';
+};
+const ADD_DAY = '<button type="button" class="pt-btn pt-btn--ghost app__repeat-add" data-day-add>' + P.icon('plus') + ' Add a day</button>';
+/** The panel's days for a mode: weekday toggles for weekly, "on the …" lines for monthly, one line with a month for yearly. */
+function daysHTML(mode: RepeatMode, days: readonly string[], month: string): string {
+  if (mode === 'weekly') return '<div class="app__repeat-line app__repeat-weekdays" role="group" aria-label="On these days"><span>on</span>' +
+    WEEKDAY_NAMES.map(([v, short, long]) => '<button type="button" class="app__repeat-weekday" data-weekday="' + v + '" aria-label="' + long + '" aria-pressed="' + days.includes(v) + '">' + short + '</button>').join('') + '</div>';
+  if (mode === 'monthly') return days.map(day => dayRowHTML(day)).join('') + ADD_DAY;
+  if (mode === 'yearly') return days.length ? dayRowHTML(days[0]!, month) : ADD_DAY;
+  return '';
+}
+
 const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
 
 const isList = (id: string | undefined): id is ListId => LISTS.includes(id as ListId);
@@ -84,6 +134,7 @@ export async function mount(backend: Backend): Promise<void> {
   let day = localDate(new Date());   // the day the list and the header are drawn for
   const rowHTML = (task: Task) => P.TaskRow({
     id: rowKey(task), title: task.title, tags: [...task.tags],
+    ...(task.repeat !== undefined && { repeat: repeatLabel(task.repeat) }),
     ...(task.when !== undefined && { when: whenLabel(task.when, day) }),
     ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
   }, { showWhen: shown !== 'today' });
@@ -110,6 +161,115 @@ export async function mount(backend: Backend): Promise<void> {
     keys.showModal();
   }
   search.addEventListener('input', showShortcuts);
+
+  const repeatDialog = $<HTMLDialogElement>('[data-repeat]');
+  repeatDialog.innerHTML = REPEAT;
+  const repeatForm = $<HTMLFormElement>('[data-repeat-form]', repeatDialog), repeatError = $('.pt-error', repeatForm);
+  const repeatMode = $<HTMLSelectElement>('#repeat-mode', repeatForm), repeatCount = $<HTMLInputElement>('#repeat-count', repeatForm);
+  const repeatUnit = $<HTMLSelectElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
+  /** The named days the panel holds now, and a yearly rule's month. */
+  function daysOfDialog(): { days: string[]; month: string } {
+    const toggles = [...repeatDays.querySelectorAll<HTMLElement>('[data-weekday][aria-pressed="true"]')].map(b => b.dataset.weekday!);
+    const lines = [...repeatDays.querySelectorAll('[data-day-row]')].map(row => dayName($<HTMLSelectElement>('[data-which]', row).value, $<HTMLSelectElement>('[data-kind]', row).value));
+    return { days: [...toggles, ...lines], month: repeatDays.querySelector<HTMLSelectElement>('[data-month]')?.value ?? 'jan' };
+  }
+  let repeating: { li: HTMLElement; when?: string } | null = null;   // the row the open repeat dialog is for
+  /** The rule the dialog holds now, or null while the count is not a whole number from 1 to 999. */
+  function repeatOfDialog(): string | null {
+    const count = repeatCount.value.trim();
+    if (!/^[1-9]\d{0,2}$/.test(count)) return null;
+    return repeatRule({ mode: repeatMode.value as RepeatMode, count: Number(count), unit: repeatUnit.value as RepeatUnit, ...daysOfDialog() });
+  }
+  /** Shows the panel for the chosen mode: "Every 3 months" on a schedule, "10 days after completion" after it, and the next dates. */
+  function showRepeat() {
+    const after = repeatMode.value === 'after', count = Number(repeatCount.value) || 1;
+    const fixedUnit = UNIT_OF_MODE[repeatMode.value as RepeatMode];
+    if (fixedUnit) repeatUnit.value = fixedUnit;
+    const selected = repeatUnit.value;
+    repeatUnit.innerHTML = UNITS.map(([u]) => '<option value="' + u + '"' + (u === selected ? ' selected' : '') + '>' + unitWord(u, count) + '</option>').join('');
+    $('[data-repeat-every]', repeatForm).hidden = after;
+    $('[data-repeat-unit-word]', repeatForm).hidden = after;
+    $('[data-repeat-unit-word]', repeatForm).textContent = unitWord(repeatUnit.value as RepeatUnit, count);
+    repeatUnit.hidden = !after;
+    $('[data-repeat-after]', repeatForm).hidden = !after;
+    const rule = repeatOfDialog(), day = localDate(new Date());
+    const dates = rule && repeating ? repeatPreview(repeating.when, rule, day).map(date => shortDate(date, day)) : [];
+    $('[data-repeat-next]', repeatForm).textContent = !dates.length ? '' : after ? dates[0] + ', if done today' : dates.join(', ') + ', …';
+  }
+  function openRepeat(li: HTMLElement) {
+    const task = rows.taskOf(li);
+    if (!task || s.rename !== 'none') return;
+    repeating = { li, ...(task.when !== undefined && { when: task.when }) };
+    const choice = repeatChoice(task.repeat);
+    $('[data-repeat-task]', repeatDialog).textContent = task.title;
+    repeatMode.value = choice.mode;
+    repeatCount.value = String(choice.count);
+    repeatCount.removeAttribute('aria-invalid');
+    repeatUnit.innerHTML = '<option value="' + choice.unit + '" selected></option>';
+    repeatDays.innerHTML = daysHTML(choice.mode, choice.days ?? [], choice.month ?? 'jan');
+    $('[data-repeat-stop]', repeatForm).hidden = task.repeat === undefined;
+    repeatError.textContent = '';
+    showRepeat();
+    repeatDialog.showModal();
+    repeatMode.focus();
+  }
+  function closeRepeat(rule?: string | null) {
+    const li = repeating?.li;
+    repeating = null;
+    repeatDialog.close();
+    if (!li) return;
+    if (li.isConnected) check(li).focus({ preventScroll: true });
+    if (rule !== undefined) void saveRepeat(li, rule);
+  }
+  repeatForm.addEventListener('input', showRepeat);
+  repeatForm.addEventListener('change', e => {
+    if (e.target === repeatMode) repeatDays.innerHTML = daysHTML(repeatMode.value as RepeatMode, [], MONTH_NAMES[new Date().getMonth()]![0]);
+    const kind = e.target instanceof HTMLSelectElement && e.target.matches('[data-kind]') ? e.target : null;
+    if (kind) { const which = $<HTMLSelectElement>('[data-which]', kind.closest('[data-day-row]')!); const keep = which.value; which.innerHTML = whichOptions(keep, kind.value); if (!which.value) which.value = 'last'; }
+    showRepeat();
+  });
+  repeatDialog.addEventListener('click', e => {
+    const at = e.target instanceof Element ? e.target : null;
+    if (e.target === repeatDialog || at?.closest('[data-repeat-cancel]')) closeRepeat();
+    else if (at?.closest('[data-repeat-stop]')) closeRepeat(null);
+    const weekday = at?.closest<HTMLElement>('[data-weekday]');
+    if (weekday) weekday.setAttribute('aria-pressed', String(weekday.getAttribute('aria-pressed') !== 'true'));
+    if (at?.closest('[data-day-add]')) {
+      const yearly = repeatMode.value === 'yearly';
+      at.closest('[data-day-add]')!.insertAdjacentHTML('beforebegin', dayRowHTML('1', yearly ? MONTH_NAMES[new Date().getMonth()]![0] : undefined));
+      if (yearly) at.closest('[data-day-add]')!.remove();
+    }
+    const removed = at?.closest('[data-day-remove]');
+    if (removed) { removed.closest('[data-day-row]')!.remove(); if (repeatMode.value === 'yearly') repeatDays.innerHTML = ADD_DAY; }
+    if (weekday || at?.closest('[data-day-add], [data-day-remove]')) showRepeat();
+  });
+  repeatDialog.addEventListener('cancel', e => { e.preventDefault(); closeRepeat(); });
+  repeatForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const rule = repeatOfDialog();
+    if (rule === null) { repeatError.textContent = NOT_A_COUNT; repeatCount.setAttribute('aria-invalid', 'true'); P.shake(repeatCount); repeatCount.focus(); return; }
+    closeRepeat(rule);
+  });
+
+  /** R on a row, then a choice. Writes the task's `repeat` field, or removes it for null; Undo puts the old field, `when` and `due` back. */
+  async function saveRepeat(li: HTMLElement, rule: string | null) {
+    const task = rows.taskOf(li);
+    if (!task || rule === (task.repeat ?? null)) return;
+    const change = repeatChange(fileOf(shown), task, rule);
+    const run = async (edited: Change) => {
+      const saved = await edit(edited);
+      if (!saved) return null;
+      const at = showTasks(saved).findIndex(other => rowKey(other) === rowKey(task));
+      const row = at >= 0 ? rows.reveal(at) : undefined;
+      if (row) check(row).focus({ preventScroll: true });
+      return saved;
+    };
+    try {
+      if (!await run(change.apply)) return;
+      const said = rule === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ';
+      P.toast(toasts, said + task.title, 'Undo', () => { run(change.undo).catch(failed); });
+    } catch (e) { await failed(e); }
+  }
   keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
 
   let text: Texts | null = null;    // the two files as last read or written; null while no list is shown
@@ -320,16 +480,18 @@ export async function mount(backend: Backend): Promise<void> {
       const lost = document.activeElement === document.body || (at && !rows.taskOf(at));
       if (hadFocus && lost && next) check(next).focus({ preventScroll: true });
     });
-    P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file); });
+    const done = completion(file, task, localDate(new Date()));
+    P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file, done.undo); });
     // Draws the list from the saved file, which holds what another editor changed since the last read. With no such
     // change the file's open tasks are the rows on screen less the ticked one, and rows.show() then changes nothing.
-    edit(completeTask(file, id, localDate(new Date()))).then(saved => { if (saved) showTasks(saved); }).catch(failed);
+    edit(done.apply).then(saved => { if (saved) showTasks(saved); }).catch(failed);
     performance.measure('plaintask:tick', { start: started });
   }
 
-  async function undo(li: HTMLElement, id: TaskId, file: FileId) {
+  /** Reopens a completed task with its completion's `undo`, which edits run after the tick's own edit. */
+  async function undo(li: HTMLElement, id: TaskId, file: FileId, undone: Change) {
     try {
-      const saved = await edit(reopen(file, id));
+      const saved = await edit(undone);
       if (!saved) return;
       rows.drop(li);
       const listed = showTasks(saved);
@@ -483,6 +645,7 @@ export async function mount(backend: Backend): Promise<void> {
 
   document.addEventListener('keydown', e => {
     if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
+    if (repeatDialog.open) return;
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
@@ -491,6 +654,7 @@ export async function mount(backend: Backend): Promise<void> {
     const focused = rowOf(e.target, '.pt-check');
     if (e.key === 'Enter' && focused) { e.preventDefault(); startRename(focused); return; }
     if ((e.key === 't' || e.key === 'T') && focused) { e.preventDefault(); void planForToday(focused); return; }
+    if ((e.key === 'r' || e.key === 'R') && focused) { e.preventDefault(); openRepeat(focused); return; }
     const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp';
     const count = rows.count();
     if (!(down || up) || !count) return;

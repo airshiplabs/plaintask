@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  add, added, complete, doneOf, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, save, Unreadable,
+  add, added, complete, completion, doneOf, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, repeatChange, save, Unreadable,
   type FileId, type ListId, type Storage, type Texts,
 } from '../packages/core/src/folder.ts';
 
@@ -124,6 +124,30 @@ test('complete, reopen and rename change one task of one file', async () => {
   assert.equal(store.files!.tasks, '- [ ] Three when:2026-12-01 ^abc123\n');
   await save(store, rename('inbox', lists.inbox[0]!.id, 'Uno #a'));
   assert.equal(store.files!.inbox, '- [ ] Uno #a\n- [ ] Two\n');
+});
+
+test('completing a repeating task writes its next copy, and its undo reopens it and removes the copy', async () => {
+  const before = '- [ ] Gym when:2026-11-30 repeat:weekly@mon,thu\n';
+  const store = memory('', before);
+  const gym = listsOf(parseAll(store.files!), TODAY).today[0]!;
+  const done = completion('tasks', gym, TODAY);
+  await save(store, done.apply);
+  assert.match(store.files!.tasks, /^- \[x\] Gym when:2026-11-30 done:2026-12-01\n- \[ \] Gym when:2026-12-03 repeat:weekly@mon,thu \^[a-z0-9]{6}\n$/);
+  await save(store, done.undo);
+  assert.equal(store.files!.tasks, '- [ ] Gym when:2026-11-30 repeat:weekly@mon,thu\n');
+  await save(store, complete('tasks', gym.id, TODAY));
+  assert.match(store.files!.tasks, /\n- \[ \] Gym when:2026-12-03 repeat:weekly@mon,thu \^[a-z0-9]{6}\n$/, 'complete() writes the copy too');
+});
+
+test('setting a repeat may move when and due, and its undo puts the rule, when and due back', async () => {
+  const before = '- [ ] Gym when:2026-12-01 due:2026-12-02 repeat:daily\n';
+  const store = memory('', before);
+  const gym = listsOf(parseAll(store.files!), TODAY).today[0]!;
+  const change = repeatChange('tasks', gym, 'weekly@thu');
+  await save(store, change.apply);
+  assert.equal(store.files!.tasks, '- [ ] Gym when:2026-12-03 due:2026-12-04 repeat:weekly@thu\n');
+  await save(store, change.undo);
+  assert.equal(store.files!.tasks, before);
 });
 
 test('a task that is no longer in the file is refused by name and nothing is written', async () => {

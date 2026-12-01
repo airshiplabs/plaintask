@@ -48,3 +48,35 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__keys-found li { display: grid; grid-template-columns: 72px 1fr; gap: var(--space-3); align-items: baseline; }
 .app__keys-key { text-align: end; white-space: nowrap; }
 .app__keys-found p { margin: 0; color: var(--muted); column-span: all; }
+
+/* The repeat dialog, opened with R on a row: a menu for how the task repeats, a panel for that choice, and its next dates. */
+.app__repeat { width: min(500px, calc(100vw - 2 * var(--space-6))); padding: 0; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+.app__repeat::backdrop { background: var(--scrim); }
+.app__repeat-body { display: grid; gap: var(--space-4); padding: var(--space-5); margin: 0; }
+.app__repeat h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.app__repeat-task { overflow-wrap: anywhere; }
+.app__repeat-head label { font-weight: 500; }
+.app__repeat-head { display: flex; align-items: center; gap: var(--space-3); }
+.app__repeat-head .pt-select { width: auto; min-width: 180px; }
+.app__repeat-panel { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-2); }
+.app__repeat-line { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; }
+.app__repeat-line [hidden] { display: none; }
+/* The fields and selects in the dialog are one height, so the panel's lines and the header line up. */
+.app__repeat .pt-input, .app__repeat .pt-select { box-sizing: border-box; height: 36px; }
+.app__repeat-count { width: 64px; text-align: center; }
+.app__repeat .app__repeat-unit { width: auto; }
+.app__repeat-next { color: var(--muted); }
+.app__repeat-next span:first-child { color: var(--ink); }
+.app__repeat-actions [data-repeat-stop] { margin-inline-end: auto; }
+.app__repeat-actions [hidden] { display: none; }
+.app__repeat-body .pt-error:empty { display: none; }
+.app__repeat-days { display: grid; gap: var(--space-2); }
+.app__repeat-days:empty { display: none; }
+.app__repeat-days .pt-select { width: auto; }
+.app__repeat-add { justify-self: start; margin: 0; }
+.app__repeat-days [data-day-remove] { margin-left: auto; }
+.app__repeat-weekdays { gap: 4px; }
+.app__repeat-weekdays > span { margin-inline-end: 4px; }
+.app__repeat-weekday { box-sizing: border-box; height: 32px; min-width: 40px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.app__repeat-weekday:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.app__repeat-weekday[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

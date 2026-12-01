@@ -1,6 +1,6 @@
 # Keyboard navigation
 
-A person moves between task rows with `j` and `k` or the arrow keys. The keyboard sits on a row's checkbox. From a focused row, Space ticks the task, Return opens its title for renaming and `T` plans it for today, which in the Inbox moves it to Today, or takes that plan away. `N` opens the new-task form from anywhere outside a text field. Command-`1` to Command-`4` show the Inbox, Today, Upcoming and Anytime from anywhere. Other keys typed in a text field are text.
+A person moves between task rows with `j` and `k` or the arrow keys. The keyboard sits on a row's checkbox. From a focused row, Space ticks the task, Return opens its title for renaming `T` plans it for today, which in the Inbox moves it to Today, or takes that plan away, and `R` sets how it repeats. `N` opens the new-task form from anywhere outside a text field. Command-`1` to Command-`4` show the Inbox, Today, Upcoming and Anytime from anywhere. Other keys typed in a text field are text.
 
 ## Use cases
 
@@ -35,6 +35,7 @@ The full key list:
 | Space | A row's checkbox | Ticks the task | [Complete a task and Undo](./complete-task.md) |
 | Return | A row's checkbox | Opens the rename field | [Rename a task](./rename-task.md) |
 | `T` or `t` | A row's checkbox | In the Inbox, moves the task's lines to `Tasks.md` with `when:<today>`, so it is in Today. In Today, removes the `when` of a task planned for today or earlier, which moves it to Anytime unless it is due, or writes `when:<today>` on a task that is only due. In Upcoming and Anytime, writes `when:<today>`, which moves the task to Today | [View Today](./view-today.md), [View Upcoming](./view-upcoming.md), [View Anytime](./view-anytime.md) |
+| `R` or `r` | A row's checkbox | Opens the dialog `Repeat` for the task | [Repeat a task](./repeat-task.md) |
 | Return | Rename field | Saves the title | [Rename a task](./rename-task.md) |
 | Escape | Rename field | Keeps the old title | [Rename a task](./rename-task.md) |
 | Command-`1`, `2`, `3`, `4` | Anywhere | Shows the Inbox, Today, Upcoming or Anytime | this file |
