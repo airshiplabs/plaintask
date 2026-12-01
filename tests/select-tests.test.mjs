@@ -33,7 +33,7 @@ test('a core change reaches the desktop app through @plaintask/core', () => {
 
 test('a TLA+ spec change runs the model checks and the tests that compare code with the specs', () => {
   const result = selected(['specs/DesktopSession.tla']);
-  assert.deepEqual(result.tests, ['tests/spec-desktop-session.test.mjs', 'tests/spec-release-phases.test.mjs', 'tests/spec-skip-without-java.test.mjs']);
+  assert.deepEqual(result.tests, ['tests/spec-desktop-session.test.mjs', 'tests/spec-release-phases.test.mjs', 'tests/spec-skip-without-java.test.mjs', 'tests/spec-tlc.test.mjs']);
   assert.equal(result.specs, true);
   assert.equal(result.tlc, true);
 });
