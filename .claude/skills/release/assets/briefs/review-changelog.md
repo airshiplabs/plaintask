@@ -4,23 +4,24 @@ Judge the entries a release will publish against the commits they describe. You 
 
 ## Inputs
 
+- `component`: `desktop` or `cli`. Pass it to every `release.mjs` command as `--component <component>`. Its changelog is `apps/<component>/CHANGELOG.md`; its paths are `apps/desktop`, `packages/core` and `packages/design-system` for `desktop`, and `apps/cli` and `packages/core` for `cli`.
 - `version`: the version being released.
-- `entriesFile`: the entries the release adds, `dist/release/entries.json`.
+- `entriesFile`: the entries the release adds.
 
 ## Steps
 
 Run every command from the repo root.
 
-1. Run `node .claude/skills/release/scripts/release.mjs plan --version <version> --entries <entriesFile>`. Its stdout lists the `commits` in this release, the entries already `unreleased` in `apps/desktop/CHANGELOG.md`, the `additions` from the entries file, and the version those entries call for.
+1. Run `node .claude/skills/release/scripts/release.mjs plan --component <component> --version <version> --entries <entriesFile>`. Its stdout lists the `commits` in this release, the entries already `unreleased` in the component's changelog, the `additions` from the entries file, and the version those entries call for.
 2. Read `.claude/skills/release/references/changelog.md` in full, then the "Add an entry" section of `.claude/skills/keep-a-changelog/SKILL.md`.
-3. Run `node .claude/skills/release/scripts/release.mjs cut --version <version> --entries <entriesFile> --dry-run`. Exit 1 is a finding: quote the message. Exit 0: its stdout holds the release as it will be published.
-4. For each entry in that release, existing or added, read the diff of the pull request or commit it cites (`git show <sha> -- apps/desktop packages/design-system`; `plan` maps a pull request number to its commit). Ask:
-   - Is it true? Does the diff show the shipped app doing exactly this? `apps/desktop/README.md` lists what is not built.
+3. Run `node .claude/skills/release/scripts/release.mjs cut --component <component> --version <version> --entries <entriesFile> --dry-run`. Exit 1 is a finding: quote the message. Exit 0: its stdout holds the release as it will be published.
+4. For each entry in that release, existing or added, read the diff of the pull request or commit it cites (`git show <sha> -- <the component's paths>`; `plan` maps a pull request number to its commit). Ask:
+   - Is it true? Does the diff show the shipped component doing exactly this? `apps/<component>/README.md` lists what is not built.
    - Does the reference point at the change that made it?
-   - Would a person using the app understand it without knowing the code?
+   - Would a person using the component understand it without knowing the code?
    - Is it under the right type, by the "Pick the type" questions?
-5. For each commit in `plan` that no entry covers, read its diff. Ask: would a person using the app notice this change? If yes, the omission is a finding.
-6. Check the version against the table in the references file. A breaking change with no `**Breaking:** ` prefix is a finding, because it also makes the version too low.
+5. For each commit in `plan` that no entry covers, read its diff. Ask: would a person using the component notice this change? If yes, the omission is a finding.
+6. Check the version against the table in the references file. A breaking change with no `**Breaking:** ` prefix is a finding, because it also makes the version too low. For `cli`, the "Versions" section of `docs/cli-principles.md` lists what is breaking.
 
 ## Verdict
 

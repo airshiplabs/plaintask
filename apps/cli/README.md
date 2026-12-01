@@ -1,18 +1,28 @@
 # Plaintask CLI
 
-Plaintask on the command line, for people and agents. It reads and writes the same task folder as the desktop app, by the same rules ([docs/file-format.md](../../docs/file-format.md)), through `packages/core`.
+Plaintask on the command line, for people and agents. It reads and writes the same task folder as the desktop app, by the same rules ([docs/file-format.md](https://github.com/airshiplabs/plaintask/blob/main/docs/file-format.md)), through `packages/core`.
 
-Every command follows [docs/cli-principles.md](../../docs/cli-principles.md). Read it before you add or change one.
+Every command follows [docs/cli-principles.md](https://github.com/airshiplabs/plaintask/blob/main/docs/cli-principles.md). Read it before you add or change one.
 
-Not published yet: build it from this repo. Needs Node 22.
+## Install
+
+Needs Node 22 or later.
+
+```bash
+npm install --global @plaintask/cli
+```
+
+Or download `plaintask.mjs` from a `cli-v` release on the [releases page](https://github.com/airshiplabs/plaintask/releases). It is one file with no dependencies: make it executable and put it on your `PATH` as `plaintask`.
+
+`plaintask --version` prints the version, and [CHANGELOG.md](https://github.com/airshiplabs/plaintask/blob/main/apps/cli/CHANGELOG.md) lists what each one changed.
+
+To build it from this repo:
 
 ```bash
 pnpm install
 pnpm --filter @plaintask/cli build
 node apps/cli/dist/plaintask.mjs --help
 ```
-
-`dist/plaintask.mjs` is one file with no dependencies. Copy it anywhere, or point a shell alias named `plaintask` at it.
 
 ## Commands
 
@@ -42,7 +52,7 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 - **Naming a task.** The text is any part of the task's title, case ignored. A task whose whole title is the text wins. When several tasks match, the command lists them and changes nothing; pass one of the listed titles.
 - **A title can hold fields and tags**, as in the file: `plaintask add "Renew passport due:2027-01-15 #admin"`.
 - **A rename sets the tags too.** The new title is the task's words and its tags: `plaintask rename tiler "Call the plumber #home"` keeps `#home` and removes every other tag. The dates and the repeat rule stay.
-- **A repeat rule** is written as in the file ([docs/file-format.md](../../docs/file-format.md) 5.4 and 5.9): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it.
+- **A repeat rule** is written as in the file ([docs/file-format.md](https://github.com/airshiplabs/plaintask/blob/main/docs/file-format.md) 5.4 and 5.9): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it.
 - **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore`, `empty-trash`, `link` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy.
 - **A failed command writes nothing.** Exit 0: done. Exit 1: could not do it; stderr says why and what to do. Exit 2: wrong usage.
 - **The task folder** is `--folder <path>`, else `$PLAINTASK_ROOT`, else the path set with `plaintask folder <path>`, else the desktop app's folder. The set path is kept as one line in `$XDG_CONFIG_HOME/plaintask/folder`, or `~/.config/plaintask/folder`.
@@ -69,6 +79,10 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 | `src/storage.ts` | The task folder on disk: read a file, replace a file through a temporary file and a rename |
 | `src/config.ts` | Which folder to use, where the choice is saved, the desktop app's folder, and opening the app on a folder |
 | `build.mjs` | Bundles `src/main.ts` and `packages/core` into `dist/plaintask.mjs` |
+
+## Release
+
+The `release` skill (`.claude/skills/release/SKILL.md`) releases the CLI: it finds out whether a release is needed, cuts this changelog, publishes to npm and makes the `cli-v<version>` GitHub release.
 
 ## Test
 

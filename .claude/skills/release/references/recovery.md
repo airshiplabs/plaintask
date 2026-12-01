@@ -47,6 +47,23 @@
 | `publish` | `GitHub marks <tag> as the latest release` | Another release is marked latest. `gh release edit desktop-v<V> --latest`, then run `publish` again. Installed copies read only the latest release's `appcast.xml`. |
 | `publish` | `the published ... has sha256 <other>` | `gh release edit desktop-v<V> --draft=true`, then find out why the asset differs. Re-upload only from the verified `dist/release/<V>/`: `gh release upload desktop-v<V> dist/release/<V>/<dmg> --clobber`. Run `publish` again. |
 
+## The CLI
+
+Every row above that names no DMG, notary, Sparkle or QA step holds for a CLI release too: add `--component cli` to the command, read `cli-v<V>` for `desktop-v<V>`, `apps/cli/CHANGELOG.md` for the changelog, and `dist/release/cli-v<V>/` for `dist/release/<V>/`. These rows are the CLI's own.
+
+| Phase | Failure | Recovery |
+| --- | --- | --- |
+| `build` | `pnpm pack wrote no plaintask-cli-<V>.tgz` | `apps/cli/package.json` at the release commit does not record `<V>`, or its `name` changed. Run `check --component cli --version <V>`. |
+| `verify` | `tarball-files` fails | The tarball holds a file other than `LICENSE`, `README.md`, `dist/plaintask.mjs` and `package.json`, or lacks one. Fix `files` in `apps/cli/package.json` forward, then build again. |
+| `verify` | `version` fails | The installed command printed another version. `apps/cli/build.mjs` writes the version in from `apps/cli/package.json`: fix forward, then build again. |
+| `publish` | `npm asks for a one-time password` | The person runs the printed `npm publish <tarball> --access public --otp <code>` themselves. Then run `publish` again: it sees the version on npm and goes on to the GitHub release. |
+| `publish` | `npm publish ...: exit 1` with `E403` or `E404` | The signed-in npm user cannot publish `@plaintask/cli`. `references/setup.md`, `npm-auth`. Nothing was published; the GitHub release is still a draft. |
+| `publish` | npm has the version, and the GitHub release is still a draft | Run `publish` again. It skips npm when npm's integrity equals the verified tarball's. |
+| `publish` | `npm already has @plaintask/cli@<V> with integrity <other>` | Another tarball was published as `<V>`. It cannot be replaced. Ask the person: the usual answer is `npm deprecate @plaintask/cli@<V> "<reason>"`, undo the stage, and release the next patch version. |
+| `publish` | `GitHub marks cli-v<V> as the latest release` | The desktop app's update check now fails for every installed copy. At once: `gh release edit desktop-v<newest desktop version> --latest`. Then run `publish` again. |
+
+A bad CLI release that is already on npm: never `npm unpublish`. Ask the person, then `npm deprecate @plaintask/cli@<V> "<what is wrong; use <next version>>"` and release the fix as the next patch version.
+
 ## Fix forward
 
 A fault in the app or in this skill's tooling after the release pull request merged is fixed in its own pull request on `main`; the version is not used up until a tag exists.

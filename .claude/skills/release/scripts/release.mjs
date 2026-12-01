@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// release.mjs - every deterministic step of a Plaintask macOS release. Run from anywhere inside the repo.
+// release.mjs - every deterministic step of a Plaintask release: the macOS desktop app, or the CLI. Run from anywhere inside the repo.
+// Every subcommand but survey takes --component desktop|cli and acts on that one; with no --component it is desktop.
+//   node release.mjs survey                                      which components need a release, from origin/main; read-only
 //   node release.mjs status    [--version V]                     where a release stands; read-only
 //   node release.mjs preflight                                   one-time setup and repo checks, then the quality gates; a check with "warn" passes
 //   node release.mjs plan      [--version V] [--entries FILE]    commits and changelog entries since the last release tag, and the next version
@@ -16,12 +18,15 @@
 //                                                                records the QA run of the verified build; writes qa.json
 //   node release.mjs stage     --version V [--dry-run]           signed tag, tag push, Sparkle signature and appcast, draft GitHub release with the assets
 //   node release.mjs publish   --version V [--dry-run]           publishes the draft as the latest release, downloads the assets, compares them
-// Output: one JSON object on stdout, or nothing. Diagnostics and the output of wrapped tools go to stderr.
+// With --component cli: build bundles apps/cli at SHA and packs the npm tarball (no --adhoc, no --identity); verify installs the tarball and runs it;
+// there is no qa; stage makes a draft GitHub release that is not the latest; publish runs "npm publish", then publishes the draft, still not the latest.
+// Output: one JSON object on stdout (survey: a list), or nothing. Diagnostics and the output of wrapped tools go to stderr.
 // --dry-run prints "would run: <command>" for each command that changes something, and runs the read-only ones.
 // The changelog format, its scripts, and the desktop-v<V> tag name belong to .claude/skills/keep-a-changelog/.
-// Files: dist/release/entries.json holds the changelog entries a release adds. dist/release/<V>/ holds the DMG, SHA256SUMS.txt, appcast.xml, build.json, verify.json, qa.json, qa-report.md,
+// Desktop files: dist/release/entries.json holds the changelog entries a release adds. dist/release/<V>/ holds the DMG, SHA256SUMS.txt, appcast.xml, build.json, verify.json, qa.json, qa-report.md,
 // app-notary-log.json, notary-log.json, release-notes.md and release-report.md.
 // The app updates itself through Sparkle from appcast.xml on this repo's latest release, which offers the release's DMG. An --adhoc rehearsal uses dist/release/<V>-adhoc/ and can never be staged.
+// CLI files: dist/release/cli-v<V>/ holds plaintask.mjs, plaintask-cli-<V>.tgz, SHA256SUMS.txt, build.json, verify.json, release-notes.md and release-report.md.
 // Exit 0: done. Exit 1: a check failed; do not go on. Exit 2: usage error or a missing prerequisite.
 // Exit 3: outside work (CI, notarization) is still running; run the same command again.
 import { spawn, spawnSync } from 'node:child_process';
@@ -35,31 +40,50 @@ import {
 } from './artifact.mjs';
 import { appendFooter, sessionFooter } from '../../pr-session-footer/session-footer.mjs';
 import { componentFor, MOVED_TAGS_FILE, tagName, validate as validateChangelog } from '../../keep-a-changelog/changelog.mjs';
-import { CHANGELOG, cutRelease, entriesOf, releaseBody, render, validateAdditions } from './changelog.mjs';
+import { cutRelease, entriesOf, releaseBody, render, validateAdditions } from './changelog.mjs';
+import { CLI_DIR, CLI_FILE, CLI_PACKAGE, CLI_TARBALL_FILES, cliTarball, COMPONENTS } from './components.mjs';
 import {
-  classifyCommit, compareVersions, derivePhase, INITIAL_VERSION, latestVersionTag, MANIFESTS, NEXT_TASK, nextTask, nextVersion, parseVersion,
-  readManifestVersion, setManifestVersion,
+  classifyCommit, compareVersions, derivePhase, INITIAL_VERSION, latestVersionTag, nextTask, nextVersion, parseVersion,
+  readManifestVersion, releaseNeed, setManifestVersion,
 } from './plan.mjs';
 
 const REPO = 'airshiplabs/plaintask';
 const BASE = 'origin/main';
 const REQUIRED_CHECK = 'test';
 const NOTARY_PROFILE = 'plaintask-notary';
-/** A commit that touches none of these paths is not part of a desktop release. build.mjs bundles the core and copies from the design system. */
-const RELEASE_PATHS = Object.freeze(['apps/desktop', 'packages/core', 'packages/design-system']);
-/** The desktop component's tag prefix, from the keep-a-changelog skill: version 0.1.0 is the tag desktop-v0.1.0. */
-const TAG_PREFIX = componentFor(CHANGELOG).tagPrefix;
-/** The desktop releases tagged other than desktop-v<version>, from MOVED_TAGS_FILE next to the changelog: { "<version>": "<tag>" }. */
-const MOVED_TAGS_PATH = `${componentFor(CHANGELOG).dir}/${MOVED_TAGS_FILE}`;
+/**
+ * The component this run releases (components.mjs), and what follows from it. main() sets them once, before the command
+ * runs; survey sets them once per component.
+ * - RELEASE_PATHS: a commit that touches none of these paths is not part of the component's release.
+ * - TAG_PREFIX: from the keep-a-changelog skill; desktop version 0.1.0 is the tag desktop-v0.1.0.
+ * - MOVED_TAGS_PATH: the releases tagged other than <prefix><version>, from MOVED_TAGS_FILE next to the changelog: { "<version>": "<tag>" }.
+ * - BRANCH_PREFIX: the release branch, in the branch-naming skill's <type>--<description> form: no "/" and no "." (0.1.0 is 0-1-0).
+ */
+let component;
+let CHANGELOG;
+let MANIFESTS;
+let RELEASE_PATHS;
+let TAG_PREFIX;
+let MOVED_TAGS_PATH;
+let BRANCH_PREFIX;
+function useComponent(id) {
+  component = COMPONENTS[id];
+  CHANGELOG = component.changelog;
+  MANIFESTS = component.manifests;
+  RELEASE_PATHS = component.paths;
+  TAG_PREFIX = componentFor(CHANGELOG).tagPrefix;
+  MOVED_TAGS_PATH = `${componentFor(CHANGELOG).dir}/${MOVED_TAGS_FILE}`;
+  BRANCH_PREFIX = `chore--release-${TAG_PREFIX}`;
+}
+useComponent(COMPONENTS.desktop.id);
+const isCli = () => component.id === COMPONENTS.cli.id;
 const parseMoved = (text) => (text === null ? {} : JSON.parse(text));
 const movedTags = () => parseMoved(readWorktree(MOVED_TAGS_PATH));
 const tagFor = (version) => tagName(TAG_PREFIX, version, movedTags());
-// The release branch, in the branch-naming skill's <type>--<description> form: no "/" and no "." (0.1.0 is 0-1-0).
-const BRANCH_PREFIX = `chore--release-${TAG_PREFIX}`;
 const branchFor = (version) => `${BRANCH_PREFIX}${version.replaceAll('.', '-')}`;
 /** The version a release branch name holds, or null for any other branch name. */
 const branchVersion = (name) => (name.startsWith(BRANCH_PREFIX) && parseVersion(name.slice(BRANCH_PREFIX.length).replaceAll('-', '.')) ? name.slice(BRANCH_PREFIX.length).replaceAll('-', '.') : null);
-const titleFor = (version) => `${PRODUCT_NAME} ${version} for macOS`;
+const titleFor = (version) => component.title(version);
 const HOOKS = Object.freeze(['commit-msg', 'pre-commit']);
 const CHANGELOG_VALIDATOR = '.claude/skills/keep-a-changelog/validate.mjs';
 const CARGO_MANIFEST = 'apps/desktop/src-tauri/Cargo.toml';
@@ -72,7 +96,6 @@ const APP_BUNDLE = `apps/desktop/src-tauri/target/release/bundle/macos/${PRODUCT
 const APP_BINARY = 'Contents/MacOS/plaintask';
 const HOST_TRIPLE = 'aarch64-apple-darwin';
 const NODE_MAJOR = 22;
-const TOOLS = Object.freeze(['git', 'gh', 'pnpm', 'cargo', 'rustc', 'xcrun', 'codesign', 'security', 'hdiutil', 'spctl', 'syspolicy_check', 'ditto', 'plutil', 'lipo']);
 const NOTARY_IN_PROGRESS = 'In Progress';
 const NOTARY_ACCEPTED = 'Accepted';
 const LAUNCH_LIMIT_MS = 15000;
@@ -88,7 +111,7 @@ const SEE = Object.freeze({
   skill: '.claude/skills/release/SKILL.md',
 });
 const EXIT = Object.freeze({ failed: 1, usage: 2, pending: 3 });
-const USAGE = 'usage: release.mjs <status|preflight|plan|cut|check|pr|build|verify|qa|stage|publish> [--version V] [--entries FILE] [--sha SHA] [--date YYYY-MM-DD] [--identity NAME|HASH] [--verdict ready|blocked] [--report FILE] [--blockers N,N] [--issues N,N] [--adhoc] [--dry-run]';
+const USAGE = 'usage: release.mjs <survey|status|preflight|plan|cut|check|pr|build|verify|qa|stage|publish> [--component desktop|cli] [--version V] [--entries FILE] [--sha SHA] [--date YYYY-MM-DD] [--identity NAME|HASH] [--verdict ready|blocked] [--report FILE] [--blockers N,N] [--issues N,N] [--adhoc] [--dry-run]';
 
 /** A stop with an exit code. `see` names the skill file that explains what to do next. */
 class Stop extends Error {
@@ -160,7 +183,7 @@ function waitFor(what, limitMs, probe) {
 // ---- files ----
 
 const inRoot = (path) => join(root, path);
-const outDir = (version, adhoc = false) => inRoot(`dist/release/${version}${adhoc ? '-adhoc' : ''}`);
+const outDir = (version, adhoc = false) => inRoot(`dist/release/${component.outPrefix}${version}${adhoc ? '-adhoc' : ''}`);
 const readText = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
 const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
 const writeJson = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
@@ -319,7 +342,7 @@ function cutText(version, additions, date) {
   const current = readText(inRoot(CHANGELOG));
   if (current === null) fail(`${CHANGELOG} does not exist`, SEE.rules);
   try {
-    return cutRelease(current, { version, date: date ?? today(), additions, moved: movedTags() });
+    return cutRelease(current, { version, date: date ?? today(), additions, moved: movedTags(), path: CHANGELOG });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return fail(`cannot cut ${version}: ${error.message}`, SEE.rules);
@@ -335,6 +358,7 @@ function cut({ version, entries: entriesPath, date }) {
   }
   writeFileSync(inRoot(CHANGELOG), text);
   for (const { kind, path } of MANIFESTS) writeFileSync(inRoot(path), setManifestVersion(kind, readFileSync(inRoot(path), 'utf8'), version));
+  if (isCli()) return;
   // Exits non-zero when Cargo.lock no longer matches Cargo.toml. Reads the cached index only: no network, no downloads.
   must('cargo', ['update', '--workspace', '--locked', '--offline', '--manifest-path', CARGO_MANIFEST]);
 }
@@ -369,11 +393,37 @@ function check({ version }) {
  * the version the [Unreleased] entries on origin/main call for.
  */
 function versionInFlight() {
+  return startedVersion() ?? gatherPlan().next;
+}
+
+/** The version of a release that has started and is not tagged: its bump is on origin/main, or its pull request is open. Else null. */
+function startedVersion() {
   const manifest = manifestVersionsAt((path) => showAt(BASE, path))[0].version;
-  if (compareVersions(manifest, lastReleaseVersion() ?? INITIAL_VERSION) > 0) return manifest;
+  if (manifest !== null && compareVersions(manifest, lastReleaseVersion() ?? INITIAL_VERSION) > 0) return manifest;
   const open = ghJson(['pr', 'list', '--state', 'open', '--limit', '100', '--json', 'headRefName'])
     .map((found) => branchVersion(found.headRefName ?? '')).filter(Boolean);
-  return open.sort(compareVersions).at(-1) ?? gatherPlan().next;
+  return open.sort(compareVersions).at(-1) ?? null;
+}
+
+// ---- survey ----
+
+/** One row per component: whether origin/main holds anything to release for it, and why. The skill starts from this. */
+function survey() {
+  fetchMain();
+  print(Object.keys(COMPONENTS).map((id) => {
+    useComponent(id);
+    const started = startedVersion();
+    const { last, next, unreleased, commits } = gatherPlan();
+    return {
+      component: id,
+      ...releaseNeed({ inFlight: started !== null, unreleased: unreleased.length, commits: commits.length }),
+      version: started ?? next,
+      lastVersion: last,
+      unreleased: unreleased.length,
+      commits: commits.length,
+      paths: RELEASE_PATHS,
+    };
+  }));
 }
 
 function status({ version: explicit }) {
@@ -384,7 +434,7 @@ function status({ version: explicit }) {
     print({
       version: null,
       phase: 'plan',
-      next: commits.length > 0 ? NEXT_TASK.plan : 'none',
+      next: commits.length > 0 ? component.tasks.plan : 'none',
       releaseSha: null,
       facts: { main: mainSha(), lastVersion: last, commits: commits.length, unreleased: 0 },
       problems: commits.length > 0 ? [] : [`nothing to release: no commit on ${RELEASE_PATHS.join(' or ')} since ${last ?? 'the first commit'}, and no changelog entry`],
@@ -430,7 +480,7 @@ function status({ version: explicit }) {
   print({
     version,
     phase,
-    next: nextTask(phase, { verifyFailed, qaBlocked, replaceable, mainAhead }),
+    next: nextTask(phase, { verifyFailed, qaBlocked, replaceable, mainAhead }, component.tasks),
     releaseSha: (mainAhead ? null : build?.sha) ?? (mainProblems.length === 0 ? main : null),
     facts: {
       main,
@@ -495,12 +545,12 @@ const notaryHistoryIsEmpty = (stdout) => JSON.parse(stdout).history?.length === 
 
 /** The setup and repo checks, in order. Each returns null on pass, a one-line reason on failure, or { warn, fix } for a pass with a warning. */
 function setupChecks() {
-  const identity = findIdentity();
+  const identity = isCli() ? { ok: false, reason: 'not used' } : findIdentity();
   const commonDir = resolve(root, git('rev-parse', '--git-common-dir'));
   return [
-    ['tools', 'install the missing tools; Xcode supplies the Apple ones', () => {
-      const absent = TOOLS.filter((tool) => run('/bin/sh', ['-c', `command -v ${tool}`]).status !== 0);
-      for (const tool of ['notarytool', 'stapler']) if (run('xcrun', ['--find', tool]).status !== 0) absent.push(`xcrun ${tool}`);
+    ['tools', 'install the missing tools; Xcode supplies the Apple ones, Node supplies npm', () => {
+      const absent = component.tools.filter((tool) => run('/bin/sh', ['-c', `command -v ${tool}`]).status !== 0);
+      for (const tool of isCli() ? [] : ['notarytool', 'stapler']) if (run('xcrun', ['--find', tool]).status !== 0) absent.push(`xcrun ${tool}`);
       if (Number(process.versions.node.split('.')[0]) < NODE_MAJOR) absent.push(`node >= ${NODE_MAJOR}`);
       return absent.length === 0 ? null : `missing: ${absent.join(', ')}`;
     }],
@@ -557,7 +607,7 @@ function setupChecks() {
     }],
     ['clean-tree', 'commit or remove the changes', () => (treeIsClean() ? null : 'the working tree has changes or untracked files')],
     ['head-at-main', `run "git switch --detach ${BASE}" so the gates test the code being released`, () => (headSha() === mainSha() ? null : `HEAD is ${headSha()}, ${BASE} is ${mainSha()}`)],
-    ['manifests', 'make the four version manifests agree', () => {
+    ['manifests', 'make the version manifests agree', () => {
       const versions = manifestVersionsAt((path) => showAt(BASE, path));
       return new Set(versions.map(({ version }) => version)).size === 1 ? null : versions.map(({ path, version }) => `${path}=${version}`).join(', ');
     }],
@@ -569,15 +619,19 @@ function setupChecks() {
       const bugs = openBugs();
       return bugs.length === 0 ? null : `open issues labeled "${BUG_LABEL}": ${listBugs(bugs)}`;
     }],
-  ];
+    ['npm-auth', `sign in with "npm login" as a user who can publish ${CLI_PACKAGE}: ${SEE.setup}`, () => {
+      const who = run('npm', ['whoami']);
+      return who.status === 0 && who.stdout.trim() !== '' ? null : 'npm is not signed in';
+    }],
+  ].filter(([id]) => !component.skipChecks.includes(id));
 }
 
-const GATES = Object.freeze([
+/** The quality gates, in order: the two every component shares, then the component's own. */
+const gates = () => [
   ['gate-changelogs', process.execPath, [CHANGELOG_VALIDATOR]],
   ['gate-test', 'pnpm', ['test']],
-  ['gate-typecheck', 'pnpm', ['--filter', '@plaintask/desktop', 'typecheck']],
-  ['gate-rust', 'pnpm', ['--filter', '@plaintask/desktop', 'check:rust']],
-]);
+  ...component.gates,
+];
 
 function preflight() {
   fetchMain();
@@ -588,7 +642,7 @@ function preflight() {
     return { id, ok: false, detail: reason, fix };
   });
   const setupOk = checks.every((item) => item.ok);
-  for (const [id, command, args] of GATES) {
+  for (const [id, command, args] of gates()) {
     if (!setupOk) {
       checks.push({ id, ok: false, detail: 'not run: a setup check failed' });
       continue;
@@ -606,9 +660,10 @@ function preflight() {
 
 /** The release pull request body. AGENTS.md requires an agent-written body to end with the session footer. */
 function releasePrBody(version) {
-  const body = render(asset('release-pr-body.md'), {
-    version, tag: tagFor(version), changelog: CHANGELOG, changelogSection: releaseBody(readWorktree(CHANGELOG), version), dmgName: dmgName(version),
-  });
+  const shared = { version, tag: tagFor(version), changelog: CHANGELOG, changelogSection: releaseBody(readWorktree(CHANGELOG), version) };
+  const body = isCli()
+    ? render(asset('release-pr-body-cli.md'), { ...shared, tarball: cliTarball(version), fileName: CLI_FILE, package: CLI_PACKAGE })
+    : render(asset('release-pr-body.md'), { ...shared, dmgName: dmgName(version) });
   const footer = sessionFooter(process.env);
   if (footer) return appendFooter(body, footer);
   console.error('note: no agent session id is in the environment, so the pull request body has no session footer');
@@ -618,7 +673,7 @@ function releasePrBody(version) {
 function openReleasePr(version, entriesPath) {
   readEntries(resolve(entriesPath));
   const branch = branchFor(version);
-  const title = `chore(desktop): release ${version}`;
+  const title = `chore(${component.id}): release ${version}`;
   requireCleanTree();
   change('git', ['switch', '--force-create', branch, BASE]);
   if (dryRun) console.error(`would write: ${CHANGELOG} and ${MANIFESTS.map(({ path }) => path).join(', ')}`);
@@ -1008,6 +1063,21 @@ function requireAssets(release, record) {
   if (size !== record.bytes) fail(`release asset ${record.dmg} is ${size} bytes; the verified build is ${record.bytes} bytes`);
 }
 
+/** Makes the signed tag at `sha` and pushes it. A tag already there, local or on origin, must point at `sha`. */
+function pushSignedTag(tag, sha, version) {
+  const local = run('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${tag}^{commit}`]);
+  if (local.status === 0 && local.stdout.trim() !== sha) fail(`local tag ${tag} points at ${local.stdout.trim()}, not ${sha}`);
+  if (local.status !== 0) change('git', ['tag', '--sign', tag, sha, '--message', titleFor(version)]);
+  if (!dryRun && run('git', ['tag', '--verify', tag]).status !== 0) fail(`tag ${tag} has no valid signature`, SEE.setup);
+
+  const remote = remoteTagSha(tag);
+  if (remote && remote !== sha) fail(`tag ${tag} on origin points at ${remote}, not ${sha}`);
+  if (!remote) {
+    change('git', ['push', 'origin', `refs/tags/${tag}`]);
+    if (!dryRun && remoteTagSha(tag) !== sha) fail(`tag ${tag} on origin does not point at ${sha} after the push`);
+  }
+}
+
 function stage({ version }) {
   const { dir, record, dmg, checksums } = requireVerifiedBuild(version);
   requireQaPassed(dir, record);
@@ -1020,17 +1090,7 @@ function stage({ version }) {
   let release = viewRelease(version);
   if (release && !release.isDraft) fail(`${tag} is already published at ${release.url}`);
 
-  const local = run('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${tag}^{commit}`]);
-  if (local.status === 0 && local.stdout.trim() !== sha) fail(`local tag ${tag} points at ${local.stdout.trim()}, not ${sha}`);
-  if (local.status !== 0) change('git', ['tag', '--sign', tag, sha, '--message', titleFor(version)]);
-  if (!dryRun && run('git', ['tag', '--verify', tag]).status !== 0) fail(`tag ${tag} has no valid signature`, SEE.setup);
-
-  const remote = remoteTagSha(tag);
-  if (remote && remote !== sha) fail(`tag ${tag} on origin points at ${remote}, not ${sha}`);
-  if (!remote) {
-    change('git', ['push', 'origin', `refs/tags/${tag}`]);
-    if (!dryRun && remoteTagSha(tag) !== sha) fail(`tag ${tag} on origin does not point at ${sha} after the push`);
-  }
+  pushSignedTag(tag, sha, version);
 
   const changelog = showAt(sha, CHANGELOG) ?? '';
   const section = releaseBody(changelog, version);
@@ -1097,24 +1157,231 @@ function publish({ version }) {
   print({ url: release.url, publishedAt: release.publishedAt, sha256: record.sha256, report });
 }
 
+// ---- the CLI: build, verify, stage and publish ----
+
+const sha512Of = (path) => `sha512-${createHash('sha512').update(readFileSync(path)).digest('base64')}`;
+const cliChecksums = (record) => checksumLine(record.fileSha256, record.file) + checksumLine(record.sha256, record.tarball);
+
+/** Bundles the CLI at the release commit and packs the npm tarball. `sha256` and `integrity` are the tarball's. */
+function buildCli({ version, sha }) {
+  const dir = outDir(version);
+  const buildFile = join(dir, 'build.json');
+  const tarball = join(dir, cliTarball(version));
+  const file = join(dir, CLI_FILE);
+  mkdirSync(dir, { recursive: true });
+
+  const earlier = readJson(buildFile);
+  const verifyFailed = readJson(join(dir, 'verify.json'))?.ok === false;
+  if (earlier?.sha === sha && !verifyFailed && existsSync(tarball) && existsSync(file) && earlier.sha256 === sha256Of(tarball)) {
+    print(earlier);
+    return;
+  }
+  if (viewRelease(version)) fail(`a GitHub release for ${tagFor(version)} exists; a new build would not match its assets`);
+
+  requireCleanTree();
+  fetchMain();
+  git('switch', '--detach', sha);
+  if (headSha() !== sha) fail(`HEAD is ${headSha()} after switching to ${sha}; pass the full commit id`);
+  requireRelease(version, readWorktree, `commit ${sha}`);
+
+  mustStream('pnpm', ['install', '--frozen-lockfile']);
+  mustStream('pnpm', ['--filter', CLI_PACKAGE, 'build']);
+  rmSync(tarball, { force: true });
+  // pnpm pack, not npm pack: it writes the workspace's "workspace:*" ranges as versions and adds the repo's LICENSE.
+  must('pnpm', ['pack', '--pack-destination', dir], { cwd: inRoot(CLI_DIR) });
+  if (!existsSync(tarball)) fail(`pnpm pack wrote no ${cliTarball(version)} in ${dir}`);
+  copyFileSync(inRoot(`${CLI_DIR}/dist/${CLI_FILE}`), file);
+
+  const record = {
+    version, sha, dirty: !treeIsClean(), tarball: cliTarball(version), file: CLI_FILE, bytes: statSync(tarball).size,
+    sha256: sha256Of(tarball), integrity: sha512Of(tarball), fileSha256: sha256Of(file), builtAt: new Date().toISOString(),
+  };
+  rmSync(join(dir, 'verify.json'), { force: true });
+  writeFileSync(join(dir, CHECKSUMS_NAME), cliChecksums(record));
+  writeJson(buildFile, record);
+  print(record);
+}
+
+/** Installs the tarball into an empty prefix, as "npm install --global" would, and runs the installed command. */
+function gatherCliChecks(record, tarball, version) {
+  const prefix = mkdtempSync(join(tmpdir(), 'plaintask-cli-verify-'));
+  try {
+    const installed = run('npm', ['install', '--global', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', tarball]);
+    const bin = join(prefix, 'bin', 'plaintask');
+    const packageDir = join(prefix, 'lib', 'node_modules', CLI_PACKAGE);
+    const manifest = readJson(join(packageDir, 'package.json')) ?? {};
+    const tasks = join(prefix, 'tasks');
+    mkdirSync(tasks);
+    // A home of its own: the run reads and writes no real ~/.config/plaintask.
+    const env = { PATH: process.env.PATH, HOME: prefix, XDG_CONFIG_HOME: join(prefix, 'config') };
+    const cli = (...args) => run(bin, args, { env });
+    const listed = run('tar', ['-tzf', tarball]).stdout.split('\n').filter(Boolean).sort();
+    const printedVersion = cli('--version');
+    const added = cli('--folder', tasks, 'add', 'Release check');
+    const list = cli('--folder', tasks, 'list', 'inbox', '--json');
+    const check = (id, ok, detail) => ({ id, ok, detail });
+    return [
+      check('tarball-sha256', sha256Of(tarball) === record.sha256, sha256Of(tarball)),
+      check('tarball-files', JSON.stringify(listed) === JSON.stringify(CLI_TARBALL_FILES), listed.join(', ')),
+      check('install', installed.status === 0, installed.status === 0 ? 'npm install --global' : installed.stderr.trim()),
+      check('package', manifest.name === CLI_PACKAGE && manifest.version === version && manifest.private !== true && Object.keys(manifest.dependencies ?? {}).length === 0,
+        `${manifest.name}@${manifest.version}`),
+      check('file-sha256', existsSync(join(packageDir, 'dist', CLI_FILE)) && sha256Of(join(packageDir, 'dist', CLI_FILE)) === record.fileSha256, record.fileSha256),
+      check('version', printedVersion.status === 0 && printedVersion.stdout === `${version}\n`, printedVersion.stdout.trim() || printedVersion.stderr.trim()),
+      check('help', cli('--help').status === 0, 'plaintask --help'),
+      check('add-and-list', added.status === 0 && list.status === 0 && /"title": "Release check"/.test(list.stdout), (added.stdout || added.stderr).trim()),
+    ];
+  } finally {
+    rmSync(prefix, { recursive: true, force: true });
+  }
+}
+
+function verifyCli({ version }) {
+  const dir = outDir(version);
+  const tarball = join(dir, cliTarball(version));
+  const record = readJson(join(dir, 'build.json'));
+  if (!record?.sha256 || !existsSync(tarball)) missing(`no finished build in ${dir}: run build first`, SEE.skill);
+  const checks = gatherCliChecks(record, tarball, version);
+  const result = { version, sha256: record.sha256, ok: checks.every((item) => item.ok), checks, verifiedAt: new Date().toISOString() };
+  writeJson(join(dir, 'verify.json'), result);
+  print(result);
+  if (!result.ok) fail(`${checks.filter((item) => !item.ok).map((item) => item.id).join(', ')} failed for ${record.tarball}`);
+}
+
+/** The finished, verified CLI build of a version, or a stop that says what is missing. */
+function requireVerifiedCliBuild(version) {
+  const dir = outDir(version);
+  const record = readJson(join(dir, 'build.json'));
+  const verdict = readJson(join(dir, 'verify.json'));
+  const tarball = join(dir, cliTarball(version));
+  const file = join(dir, CLI_FILE);
+  if (!record?.sha256 || !existsSync(tarball) || !existsSync(file)) missing(`no finished build in ${dir}: run build first`, SEE.skill);
+  if (record.dirty) fail(`the build in ${dir} was made from a checkout with uncommitted changes`);
+  if (!verdict?.ok || verdict.sha256 !== record.sha256) fail(`the build in ${dir} has no passing verify.json for sha256 ${record.sha256}: run verify`);
+  if (sha256Of(tarball) !== record.sha256 || sha256Of(file) !== record.fileSha256) fail(`${record.tarball} or ${record.file} changed after it was built and verified`);
+  return { dir, record, verdict, tarball, file, checksums: join(dir, CHECKSUMS_NAME) };
+}
+
+function requireCliAssets(release, record) {
+  const names = release.assets.map(({ name }) => name).sort();
+  const expected = [record.tarball, record.file, CHECKSUMS_NAME].sort();
+  if (JSON.stringify(names) !== JSON.stringify(expected)) fail(`release ${release.tagName} has assets [${names.join(', ')}], expected [${expected.join(', ')}]`);
+  const size = release.assets.find(({ name }) => name === record.tarball).size;
+  if (size !== record.bytes) fail(`release asset ${record.tarball} is ${size} bytes; the verified build is ${record.bytes} bytes`);
+}
+
+// The app reads its updates from the repository's latest release, so a CLI release is created and published with this flag.
+const NOT_LATEST = '--latest=false';
+
+function stageCli({ version }) {
+  const { dir, record, tarball, file, checksums } = requireVerifiedCliBuild(version);
+  requireNoOpenBugs();
+  const tag = tagFor(version);
+  const { sha } = record;
+  fetchMain();
+  if (run('git', ['merge-base', '--is-ancestor', sha, BASE]).status !== 0) fail(`commit ${sha} is not on ${BASE}`);
+  requireGreen(sha, 'release commit');
+  let release = viewRelease(version);
+  if (release && !release.isDraft) fail(`${tag} is already published at ${release.url}`);
+  pushSignedTag(tag, sha, version);
+
+  const section = releaseBody(showAt(sha, CHANGELOG) ?? '', version);
+  if (section === null) fail(`${CHANGELOG} at ${sha} has no "## [${version}]" release`, SEE.rules);
+  const notes = join(dir, 'release-notes.md');
+  if (!dryRun) {
+    writeFileSync(notes, render(asset('release-notes-cli.md'), {
+      changelogSection: section, version, package: CLI_PACKAGE, tag, repo: REPO, fileName: record.file, tarball: record.tarball, checksumsName: CHECKSUMS_NAME, checksums: cliChecksums(record).trimEnd(),
+    }));
+  }
+  if (!release) change('gh', ['release', 'create', tag, tarball, file, checksums, '--draft', NOT_LATEST, '--verify-tag', '--title', titleFor(version), '--notes-file', notes]);
+  if (dryRun) return;
+
+  release = viewRelease(version);
+  if (!release?.isDraft) fail(`no draft release for ${tag} after "gh release create"`);
+  requireCliAssets(release, record);
+  print({ tag, sha, url: release.url, isDraft: true, assets: release.assets.map(({ name, size }) => ({ name, size })) });
+}
+
+/** Publishes the tarball to npm unless npm already holds these bytes as this version. A version on npm is never replaced. */
+function publishToNpm(record, tarball) {
+  const spec = `${CLI_PACKAGE}@${record.version}`;
+  const viewed = run('npm', ['view', spec, 'dist.integrity']);
+  if (viewed.notFound) missing(viewed.stderr);
+  if (viewed.status !== 0 && !/E404/.test(viewed.stderr)) fail(`npm view ${spec}: exit ${viewed.status}\n${viewed.stderr.trim()}`);
+  const onNpm = viewed.status === 0 ? viewed.stdout.trim() : '';
+  if (onNpm === record.integrity) return;
+  if (onNpm !== '') fail(`npm already has ${spec} with integrity ${onNpm}; the verified build has ${record.integrity}. A version on npm cannot be replaced: release the next version`);
+  if (dryRun) {
+    change('npm', ['publish', tarball, '--access', 'public']);
+    return;
+  }
+  const published = run('npm', ['publish', tarball, '--access', 'public']);
+  if (published.notFound) missing(published.stderr);
+  if (/EOTP/.test(published.stderr)) missing(`npm asks for a one-time password, which is the person's to type. They run:\n  npm publish ${tarball} --access public --otp <code>\nthen this command again`);
+  if (published.status !== 0) fail(`npm publish ${tarball}: exit ${published.status}\n${published.stderr.trim()}`, SEE.setup);
+}
+
+function publishCli({ version }) {
+  const { dir, record, verdict, tarball } = requireVerifiedCliBuild(version);
+  requireNoOpenBugs();
+  const tag = tagFor(version);
+  let release = viewRelease(version);
+  if (!release) fail(`no GitHub release for ${tag}: run stage first`, SEE.skill);
+  if (remoteTagSha(tag) !== record.sha) fail(`tag ${tag} on origin does not point at the built commit ${record.sha}`);
+  requireCliAssets(release, record);
+  // npm first: it is the step that cannot be undone, and the draft stays a draft if it fails.
+  publishToNpm(record, tarball);
+  if (release.isDraft) change('gh', ['release', 'edit', tag, '--draft=false', NOT_LATEST]);
+  if (dryRun) return;
+
+  release = viewRelease(version);
+  if (release.isDraft) fail(`release ${tag} is still a draft after "gh release edit"`);
+  const downloads = mkdtempSync(join(tmpdir(), 'plaintask-release-'));
+  try {
+    const latest = ghJson(['release', 'view', '--json', 'tagName']).tagName;
+    if (latest === tag) fail(`GitHub marks ${tag} as the latest release, so the desktop app's update check reads it and finds no appcast.xml: mark the newest desktop release latest again`);
+    must('gh', ['release', 'download', tag, '--dir', downloads, '--pattern', record.tarball, '--pattern', record.file, '--pattern', CHECKSUMS_NAME]);
+    for (const [name, expected] of [[record.tarball, record.sha256], [record.file, record.fileSha256]]) {
+      const downloaded = sha256Of(join(downloads, name));
+      if (downloaded !== expected) fail(`the published ${name} has sha256 ${downloaded}; the verified build has ${expected}`);
+    }
+    if (readFileSync(join(downloads, CHECKSUMS_NAME), 'utf8') !== cliChecksums(record)) fail(`the published ${CHECKSUMS_NAME} does not list the verified build`);
+  } finally {
+    rmSync(downloads, { recursive: true, force: true });
+  }
+
+  const report = join(dir, 'release-report.md');
+  writeFileSync(report, render(asset('release-report-cli.md'), {
+    version, tag, sha: record.sha, releaseUrl: release.url, prUrl: findPr(version)?.url ?? 'none', publishedAt: release.publishedAt, package: CLI_PACKAGE,
+    tarball: record.tarball, bytes: String(record.bytes), sha256: record.sha256, integrity: record.integrity, fileName: record.file, fileSha256: record.fileSha256,
+    checks: verdict.checks.map((item) => `| ${item.id} | ${item.ok ? 'pass' : 'FAIL'} | ${item.detail} |`).join('\n'),
+  }));
+  print({ url: release.url, publishedAt: release.publishedAt, npm: `${CLI_PACKAGE}@${version}`, sha256: record.sha256, report });
+}
+
+/** Runs the CLI's own step for the CLI component, and the desktop step otherwise. */
+const forComponent = (desktopStep, cliStep) => (options) => (isCli() ? cliStep : desktopStep)(options);
+const noCliQa = () => missing('the CLI has no qa step: verify runs the installed command, and stage follows it', SEE.skill);
+
 // ---- command line ----
 
 const COMMANDS = Object.freeze({
+  survey: { run: survey, allowed: [], anyComponent: true },
   status: { run: status, allowed: ['version'] },
   preflight: { run: preflight, allowed: [] },
   plan: { run: plan, allowed: ['version', 'entries'] },
   cut: { run: cut, required: ['version', 'entries'], allowed: ['date', 'dryRun'] },
   check: { run: check, required: ['version'], allowed: [] },
   pr: { run: pr, required: ['version', 'entries'], allowed: ['dryRun'] },
-  build: { run: build, required: ['version'], allowed: ['sha', 'adhoc', 'identity'] },
-  verify: { run: verify, required: ['version'], allowed: ['adhoc'] },
-  qa: { run: qa, required: ['version', 'verdict', 'report'], allowed: ['blockers', 'issues'] },
-  stage: { run: stage, required: ['version'], allowed: ['dryRun'] },
-  publish: { run: publish, required: ['version'], allowed: ['dryRun'] },
+  build: { run: forComponent(build, buildCli), required: ['version'], allowed: ['sha', 'adhoc', 'identity'] },
+  verify: { run: forComponent(verify, verifyCli), required: ['version'], allowed: ['adhoc'] },
+  qa: { run: forComponent(qa, noCliQa), required: ['version', 'verdict', 'report'], allowed: ['blockers', 'issues'] },
+  stage: { run: forComponent(stage, stageCli), required: ['version'], allowed: ['dryRun'] },
+  publish: { run: forComponent(publish, publishCli), required: ['version'], allowed: ['dryRun'] },
 });
 const VALUE_FLAGS = Object.freeze({
   '--version': 'version', '--entries': 'entries', '--sha': 'sha', '--date': 'date', '--identity': 'identity',
-  '--verdict': 'verdict', '--report': 'report', '--blockers': 'blockers', '--issues': 'issues',
+  '--verdict': 'verdict', '--report': 'report', '--blockers': 'blockers', '--issues': 'issues', '--component': 'component',
 });
 const SWITCHES = Object.freeze({ '--adhoc': 'adhoc', '--dry-run': 'dryRun' });
 
@@ -1133,12 +1400,17 @@ function parseArgs(args) {
       options[VALUE_FLAGS[flag]] = value;
     } else return null;
   }
+  const { component: id = COMPONENTS.desktop.id, ...named } = options;
+  if (!Object.hasOwn(COMPONENTS, id) || (command.anyComponent && options.component !== undefined)) return null;
   const required = command.required ?? [];
   const known = [...required, ...command.allowed];
-  if (Object.keys(options).some((key) => !known.includes(key)) || required.some((key) => options[key] === undefined)) return null;
-  if (options.version !== undefined && !parseVersion(options.version)) return null;
-  if (name === 'build' && Boolean(options.sha) === Boolean(options.adhoc)) return null;
-  return { command, options };
+  if (Object.keys(named).some((key) => !known.includes(key)) || required.some((key) => named[key] === undefined)) return null;
+  if (named.version !== undefined && !parseVersion(named.version)) return null;
+  const cli = id === COMPONENTS.cli.id;
+  if (name === 'build' && !cli && Boolean(named.sha) === Boolean(named.adhoc)) return null;
+  // A CLI build is always of a commit, and nothing signs it: no rehearsal build, no identity.
+  if (cli && (named.adhoc || named.identity !== undefined || (name === 'build' && !named.sha))) return null;
+  return { command, options: named, component: id };
 }
 
 // Sets process.exitCode instead of calling process.exit(): output to a pipe is asynchronous on macOS,
@@ -1155,6 +1427,7 @@ async function main(args) {
     if (top.status !== 0) missing('release.mjs must run inside the plaintask git checkout', SEE.skill);
     root = top.stdout.trim();
     dryRun = Boolean(parsed.options.dryRun);
+    useComponent(parsed.component);
     await parsed.command.run(parsed.options);
   } catch (error) {
     if (!(error instanceof Stop)) throw error;

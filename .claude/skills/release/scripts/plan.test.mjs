@@ -2,8 +2,9 @@
 //   node --test plan.test.mjs     (run from this directory)
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { COMPONENTS } from './components.mjs';
 import {
-  classifyCommit, compareVersions, derivePhase, latestVersionTag, nextTask, nextVersion, parseVersion,
+  classifyCommit, compareVersions, derivePhase, latestVersionTag, NEED, nextTask, nextVersion, parseVersion, releaseNeed,
   readManifestVersion, sectionFor, setManifestVersion,
 } from './plan.mjs';
 
@@ -138,4 +139,28 @@ test('nextTask names QA after verify, stage after QA, and a new build after a QA
   assert.equal(nextTask('qa-passed', clear), 'stage-release');
   assert.equal(nextTask('verified', { ...clear, qaBlocked: true }), 'build-artifact');
   assert.equal(nextTask('verified', { ...clear, qaBlocked: true, replaceable: false }), 'qa-release');
+});
+
+test('nextTask names stage after verify for the CLI, which has no QA', () => {
+  const clear = { verifyFailed: false, qaBlocked: false, replaceable: true, mainAhead: false };
+  const { tasks } = COMPONENTS.cli;
+  assert.equal(nextTask('verified', clear, tasks), 'stage-release');
+  assert.equal(nextTask('built', clear, tasks), 'verify-artifact');
+  assert.equal(nextTask('built', { ...clear, verifyFailed: true }, tasks), 'build-artifact');
+  assert.ok(!Object.values(tasks).includes('qa-release'));
+});
+
+test('releaseNeed: a started release or an entry is a yes, commits alone are for the drafter, nothing is a no', () => {
+  const rows = [
+    [{ inFlight: true, unreleased: 0, commits: 0 }, NEED.yes, /has started/],
+    [{ inFlight: false, unreleased: 2, commits: 0 }, NEED.yes, /^2 \[Unreleased\] changelog entries$/],
+    [{ inFlight: false, unreleased: 1, commits: 5 }, NEED.yes, /^1 \[Unreleased\] changelog entry$/],
+    [{ inFlight: false, unreleased: 0, commits: 3 }, NEED.undecided, /^3 commits on its paths and no changelog entry/],
+    [{ inFlight: false, unreleased: 0, commits: 0 }, NEED.no, /^no commit on its paths/],
+  ];
+  for (const [facts, needed, reason] of rows) {
+    const need = releaseNeed(facts);
+    assert.equal(need.needed, needed, JSON.stringify(facts));
+    assert.match(need.reason, reason);
+  }
 });

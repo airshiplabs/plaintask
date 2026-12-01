@@ -1,17 +1,18 @@
 # Task: land the release pull request
 
-Run one command. It creates the release branch from `origin/main`, adds the approved entries to `apps/desktop/CHANGELOG.md`, cuts the release there, writes the four version manifests, commits with a signature, pushes, opens the pull request, waits for the `test` check, and squash-merges. The person has approved this version and these entries.
+Run one command. It creates the release branch from `origin/main`, adds the approved entries to the component's changelog, cuts the release there, writes its version manifests, commits with a signature, pushes, opens the pull request, waits for the `test` check, and squash-merges. The person has approved this version and these entries.
 
 ## Inputs
 
+- `component`: `desktop` or `cli`.
 - `version`: the version being released.
-- `entriesFile`: the approved entries, `dist/release/entries.json`.
+- `entriesFile`: the approved entries.
 
 ## Steps
 
 Run from the repo root. Allow 25 minutes: the command waits for CI.
 
-1. Run `node .claude/skills/release/scripts/release.mjs pr --version <version> --entries <entriesFile>`.
+1. Run `node .claude/skills/release/scripts/release.mjs pr --component <component> --version <version> --entries <entriesFile>`.
 2. Act on the exit code:
 
 | Exit | Do |
@@ -24,7 +25,7 @@ Run from the repo root. Allow 25 minutes: the command waits for CI.
 ## Do not
 
 - Do not pass `--no-verify` to any git command, and do not force-push.
-- Do not edit `apps/desktop/CHANGELOG.md`, the manifests, or the entries file. A wrong changelog goes back to the person, not into a fix here.
+- Do not edit the changelog, the manifests, or the entries file. A wrong changelog goes back to the person, not into a fix here.
 - Do not fix a failed `test` check yourself. Return `failed` with the check's URL.
 - Do not merge the pull request by any other command.
 

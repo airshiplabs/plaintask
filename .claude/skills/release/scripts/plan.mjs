@@ -224,12 +224,33 @@ export function derivePhase({ release, build, verify, qa = null, mainHasRelease,
  * replaced, so it is built again; one they hold cannot, so it is verified or QA'd again, as stage and publish refuse
  * it until both pass.
  * specs/ReleasePhases.tla model-checks this with derivePhase(); tests/spec-release-phases.test.mjs compares them.
+ * `tasks` is the component's table of briefs (components.mjs); the desktop app's is NEXT_TASK.
  * @param {string} phase from derivePhase()
  * @param {{ verifyFailed: boolean, qaBlocked?: boolean, replaceable: boolean, mainAhead: boolean }} facts
  */
-export function nextTask(phase, { verifyFailed, qaBlocked = false, replaceable, mainAhead }) {
-  if (verifyFailed && phase !== 'published') return replaceable ? NEXT_TASK['pr-merged'] : NEXT_TASK.built;
-  if (qaBlocked && phase === 'verified') return replaceable ? NEXT_TASK['pr-merged'] : NEXT_TASK.verified;
-  if (mainAhead && replaceable) return NEXT_TASK['pr-merged'];
-  return NEXT_TASK[phase];
+export function nextTask(phase, { verifyFailed, qaBlocked = false, replaceable, mainAhead }, tasks = NEXT_TASK) {
+  if (verifyFailed && phase !== 'published') return replaceable ? tasks['pr-merged'] : tasks.built;
+  if (qaBlocked && phase === 'verified') return replaceable ? tasks['pr-merged'] : tasks.verified;
+  if (mainAhead && replaceable) return tasks['pr-merged'];
+  return tasks[phase];
+}
+
+/** Whether a component needs a release. `undecided` is for the changelog drafter to settle. */
+export const NEED = Object.freeze({ yes: 'yes', no: 'no', undecided: 'undecided' });
+
+/**
+ * Whether a component needs a release, from what origin/main holds since the component's last release tag.
+ * - a release already started (its version is on main and not tagged, or its pull request is open): yes, resume it;
+ * - [Unreleased] entries in its changelog: yes;
+ * - no entry, but commits on its paths: undecided. The drafter reads each commit and either writes an entry or
+ *   finds no change a user would notice, and then there is nothing to release;
+ * - none of these: no.
+ * @param {{ inFlight: boolean, unreleased: number, commits: number }} facts
+ * @returns {{ needed: 'yes' | 'no' | 'undecided', reason: string }}
+ */
+export function releaseNeed({ inFlight, unreleased, commits }) {
+  if (inFlight) return { needed: NEED.yes, reason: 'a release of it has started and is not published' };
+  if (unreleased > 0) return { needed: NEED.yes, reason: `${count(unreleased, '[Unreleased] changelog entry', '[Unreleased] changelog entries')}` };
+  if (commits > 0) return { needed: NEED.undecided, reason: `${count(commits, 'commit', 'commits')} on its paths and no changelog entry: the drafter decides whether a user would notice any` };
+  return { needed: NEED.no, reason: 'no commit on its paths and no changelog entry since its last release' };
 }

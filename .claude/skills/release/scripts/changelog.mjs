@@ -1,10 +1,10 @@
-// changelog.mjs - what a release does to the desktop changelog, on top of the keep-a-changelog skill's module:
+// changelog.mjs - what a release does to a component's changelog, on top of the keep-a-changelog skill's module:
 // check the entries a drafter adds, add them and cut the release, and read a release back for the release notes.
 // Also renders a {{placeholder}} template. The format and its rules live in .claude/skills/keep-a-changelog/.
 // No I/O and no globals.
 import { addEntry, parse, release, render as renderChangelog, TYPES, validate } from '../../keep-a-changelog/changelog.mjs';
 
-/** The changelog a desktop release cuts, relative to the repo root. One of the keep-a-changelog CHANGELOGS. */
+/** The changelog a desktop release cuts, relative to the repo root, and the default `path` below. One of the keep-a-changelog CHANGELOGS. */
 export const CHANGELOG = 'apps/desktop/CHANGELOG.md';
 
 const ENTRY_KEYS = Object.freeze(['type', 'ref', 'text']);
@@ -48,31 +48,32 @@ const sameEntry = (a) => (b) => a.type === b.type && a.text === b.text && a.ref 
  * Throws RangeError, naming each rule, when the text fails the format before or after, when an addition is
  * already under [Unreleased], when there is nothing to release, or when `version` is not above the newest release.
  * @param {string} text
- * `moved` maps a version to its tag when that tag is not desktop-v<version> (keep-a-changelog's MOVED_TAGS_FILE).
- * @param {{ version: string, date: string, additions: { type: string, ref: string, text: string }[], moved?: Record<string, string> }} cut
+ * `moved` maps a version to its tag when that tag is not <prefix><version> (keep-a-changelog's MOVED_TAGS_FILE).
+ * `path` is the changelog's path from the repo root: it sets the tag prefix and the links.
+ * @param {{ version: string, date: string, additions: { type: string, ref: string, text: string }[], moved?: Record<string, string>, path?: string }} cut
  */
-export function cutRelease(text, { version, date, additions, moved = {} }) {
-  requireValid(text, 'before the release', moved);
+export function cutRelease(text, { version, date, additions, moved = {}, path = CHANGELOG }) {
+  requireValid(text, 'before the release', moved, path);
   const { doc } = parse(text);
   if (doc.releases.some((item) => item.version === version)) {
     const released = entriesOf(text, version);
     if (entriesOf(text).length === 0 && additions.every((entry) => released.some(sameEntry(entry)))) return text;
-    throw new RangeError(`${CHANGELOG} already has a [${version}] release that differs; restore the file with "git checkout -- ${CHANGELOG}" and cut again`);
+    throw new RangeError(`${path} already has a [${version}] release that differs; restore the file with "git checkout -- ${path}" and cut again`);
   }
   const unreleased = entriesOf(text);
   const repeated = additions.find((entry) => unreleased.some(sameEntry(entry)));
   if (repeated) throw new RangeError(`[Unreleased] already has the entry ${JSON.stringify(repeated.text)}; remove it from the entries file`);
 
-  const cut = renderChangelog(release(additions.reduce(addEntry, doc), { version, date }), { path: CHANGELOG, moved });
-  requireValid(cut, 'after the release', moved);
+  const cut = renderChangelog(release(additions.reduce(addEntry, doc), { version, date }), { path, moved });
+  requireValid(cut, 'after the release', moved, path);
   return cut;
 }
 
-function requireValid(text, when, moved) {
-  const violations = validate(text, { path: CHANGELOG, moved });
+function requireValid(text, when, moved, path) {
+  const violations = validate(text, { path, moved });
   if (violations.length === 0) return;
   const lines = violations.map(({ rule, line, text: found, message }) => `  line ${line}: ${found}\n  ${rule}: ${message}`);
-  throw new RangeError(`${CHANGELOG} does not match the changelog format ${when}:\n${lines.join('\n')}`);
+  throw new RangeError(`${path} does not match the changelog format ${when}:\n${lines.join('\n')}`);
 }
 
 /**
