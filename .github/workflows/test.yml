@@ -29,6 +29,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # The TLC jar specs/tlc.mjs downloads to its default cache folder, kept between runs and keyed on its pinned VERSION.
+      - id: tla
+        run: |
+          version=$(sed -n "s/^const VERSION = '\(.*\)';$/\1/p" specs/tlc.mjs)
+          test -n "$version" || { echo "::error file=specs/tlc.mjs::no const VERSION = '...'; line"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/plaintask-tla
+          key: tla2tools-${{ steps.tla.outputs.version }}
       - run: pnpm check:specs
       - run: pnpm test
         env:
