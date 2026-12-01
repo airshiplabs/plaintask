@@ -25,12 +25,9 @@ export interface Backend extends Storage {
   installUpdate(): Promise<void>;
   /** Lets the installed update restart the app. */
   restartForUpdate(): Promise<void>;
-  /** Makes the task folder the `plaintask` command's saved folder too, and resolves with the folder's path. */
-  linkCli(): Promise<string>;
-  /** Starts listening for the two ways the app and the `plaintask` command are linked: `link` runs when the person
-      picks "Link Command Line" in the app menu; `folderOpened` runs when a folder was opened with the app, as
-      `plaintask link` does, and is now the task folder. */
-  onLink(listener: { link(): void; folderOpened(): void }): Promise<void>;
+  /** Starts listening for a task folder changed from outside this window: a folder opened with the app, as
+      `plaintask link` does, or one chosen in the Settings window. `changed` runs once it is the task folder. */
+  onFolderChanged(changed: () => void): Promise<void>;
 }
 
 const P = window.Plaintask;
@@ -710,10 +707,7 @@ export async function mount(backend: Backend): Promise<void> {
     await load();
   }
 
-  await backend.onLink({
-    link: () => { backend.linkCli().then(folder => { toast('Linked. The plaintask command uses: ' + folder); }, (e: unknown) => { toast(reason(e)); }); },
-    folderOpened: () => { if (can(s, 'folderPicked')) { go('folderPicked'); void load(); } },   // while starting, the launch's own read finds the folder
-  });
+  await backend.onFolderChanged(() => { if (can(s, 'folderPicked')) { go('folderPicked'); void load(); } });   // while starting, the launch's own read finds the folder
 
   form.addEventListener('submit', e => { e.preventDefault(); void add(); });
   input.addEventListener('input', clearError);

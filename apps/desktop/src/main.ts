@@ -19,11 +19,7 @@ await mount({
   },
   installUpdate: () => call<void>('check_for_updates'),
   restartForUpdate: () => call<void>('restart_for_update'),
-  linkCli: () => call<string>('link_cli'),
-  onLink: async ({ link, folderOpened }) => {
-    await listen('link-cli', () => link());
-    await listen('folder-changed', () => folderOpened());
-  },
+  onFolderChanged: async changed => { await listen('folder-changed', () => changed(), { target: 'main' }); },
 });
 
 // The window is hidden until the page is drawn. Frames only run once it is visible:

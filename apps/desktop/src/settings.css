@@ -1,0 +1,15 @@
+/* The Settings window: one row per setting, its value on the left and its one button on the right. Paths and reasons
+   wrap; a window too short for them scrolls. Every color, size and motion value comes from tokens.css and bundle.css. */
+html, body { height: 100%; margin: 0; }
+body { background: var(--surface); overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
+
+/* Whole-pixel line and row heights keep the line between the rows on a pixel: the type's own 1.4 line height does not. */
+.settings { padding: var(--space-2) var(--space-5); box-sizing: border-box; height: 100%; overflow-y: auto; line-height: 20px; }
+.settings__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(34px, auto); column-gap: var(--space-4); row-gap: var(--space-1); align-items: center; padding: var(--space-4) 0; }
+.settings__row + .settings__row { border-top: 1px solid var(--line); }
+.settings__name { grid-column: 1 / -1; margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; }
+.settings__value { margin: 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }
+.settings__value.is-unset { color: var(--muted); user-select: none; -webkit-user-select: none; cursor: default; }
+.settings__note { grid-column: 1 / -1; margin: 0; color: var(--muted); }
+.settings__status { grid-column: 1 / -1; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.settings__status:empty { margin-top: calc(-1 * var(--space-1)); }   /* an empty line still takes the row gap above it */

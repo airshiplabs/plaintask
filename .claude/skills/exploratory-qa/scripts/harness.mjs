@@ -40,7 +40,6 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
     if (name === 'folder') return current;
     if (name === 'choose_folder') return (current = picked);
     if (name === 'cli_folder') return null;
-    if (name === 'link_cli') { if (!current) throw 'No task folder is chosen yet.'; return current; }
     if (name === 'read_inbox' || name === 'read_tasks' || name === 'read_trash') {
       const path = file();
       let bytes;

@@ -4,6 +4,7 @@ mod about;
 mod folder;
 mod inbox_file;
 mod link;
+mod settings;
 mod update;
 
 use std::path::PathBuf;
@@ -38,6 +39,14 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
     link::config_dir(&app.config().identifier)
+}
+
+/// Tells every window but `except` that the task folder changed, so each shows the new one.
+fn announce(app: &AppHandle, folder: &std::path::Path, except: Option<&str>) -> Result<(), String> {
+    for label in app.webview_windows().keys().filter(|label| Some(label.as_str()) != except) {
+        app.emit_to(label.as_str(), "folder-changed", folder.display().to_string()).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Tells `plaintask link` which folder the app uses. The app works without it, so a failure is logged, not shown.
@@ -75,6 +84,7 @@ async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: Stat
     folder::remember(&data_dir(&app)?, &path)?;
     state.set(Some(path.clone()));
     publish(&app, &path);
+    announce(&app, &path, Some(window.label()))?;
     Ok(Some(path.display().to_string()))
 }
 
@@ -82,6 +92,12 @@ async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: Stat
 #[tauri::command]
 fn cli_folder(app: AppHandle) -> Result<Option<String>, String> {
     Ok(link::cli_folder(&config_dir(&app)?).map(|path| path.display().to_string()))
+}
+
+/// The task folder as it is now, for the Settings window. Unlike `folder` it recalls nothing.
+#[tauri::command]
+async fn task_folder(state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
+    Ok(state.get().ok().map(|path| path.display().to_string()))
 }
 
 /// Makes the app's task folder the `plaintask` command's saved folder, and resolves with it.
@@ -98,7 +114,7 @@ fn open_folder(app: &AppHandle, path: PathBuf) -> Result<(), String> {
     folder::remember(&data_dir(app)?, &path)?;
     app.state::<TaskFolder>().set(Some(path.clone()));
     publish(app, &path);
-    app.emit_to("main", "folder-changed", path.display().to_string()).map_err(|e| e.to_string())
+    announce(app, &path, None)
 }
 
 #[tauri::command]
@@ -177,7 +193,7 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| about::on_menu_event(app, event.id()))
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

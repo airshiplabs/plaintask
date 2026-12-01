@@ -201,7 +201,7 @@ Trash.md: absent
 sidebar badge: 2
 dock badge: 2
 focus: the document, no element
-commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, read_tasks 1, write_tasks 0, read_trash 1, write_trash 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 4, check_for_updates 0, restart_for_update 0, link_cli 0, cli_folder 0
+commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, read_tasks 1, write_tasks 0, read_trash 1, write_trash 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 4, check_for_updates 0, restart_for_update 0, cli_folder 0
 failing: nothing
 console errors: 0
 --- accessibility tree ---
@@ -316,14 +316,14 @@ The helper reads and writes only inside `.verify/` and rebuilds `apps/desktop/di
 | `write_inbox` | `null` after the save. Rejects, and leaves the file as it is, with `<path> is read-only or locked, so Plaintask will not change it.`, with `<path> has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.`, with `Could not save <path>: <reason>` (a folder that is gone among them), and with the `fail write` message |
 | `set_badge` | `null`. The count is kept for the `dock badge` line |
 | `ready`, `first_frame` | `null` |
-| `plugin:event\|listen` | The handler's id. No `update-available`, `update-restart`, `link-cli` or `folder-changed` event is ever sent, so the update offer never shows and the app is never linked to the `plaintask` command |
+| `plugin:event\|listen` | The handler's id. No `update-available`, `update-restart` or `folder-changed` event is ever sent, so the update offer never shows and the folder never changes from outside the window |
 | `check_for_updates`, `restart_for_update` | `null` |
 | `cli_folder` | `null`: the `plaintask` command has no folder, so the app never offers one |
-| `link_cli` | The folder's path. Nothing is written to the command's config folder. Rejects with `No task folder is chosen yet.` before a pick |
 
 - `write_inbox` writes a temporary file beside `Inbox.md` and renames it over the file. It follows a symlink and keeps the file's permission bits. It does not keep the owner, ACL, extended attributes or creation date, which the app keeps.
 - The file and the folder are real. The code that reads and writes them is this helper's, not `src-tauri/src/inbox_file.rs`. A refusal seen here shows what the page does with it. It does not show that the app refuses.
 - The three refusal texts above are copied from `inbox_file.rs`. The `<reason>` in `Could not save` and `Could not read` is Node's wording, not Rust's. Every other error text is the one you give to `fail`.
+- `task_folder` and `link_cli` are not answered: only the Settings window's page calls them, and the helper serves the main window's page. `tests/desktop-app.test.mjs` (`openSettings`) has that page's stand-in.
 - `choose_folder` returns the run's one folder. A second folder cannot be picked. After `external --move-folder`, a pick moves the folder back first, as a person who picks the moved folder gives the app the same files.
 
 ## Real-window tier

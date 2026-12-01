@@ -33,6 +33,12 @@ const PAGES = [
       { file: 'tests/desktop-app.test.mjs (openAbout)', source: () => functionSource('tests/desktop-app.test.mjs', 'openAbout') },
     ],
   },
+  {
+    entry: 'apps/desktop/src/settings-main.ts',
+    standIns: [
+      { file: 'tests/desktop-app.test.mjs (openSettings)', source: () => functionSource('tests/desktop-app.test.mjs', 'openSettings') },
+    ],
+  },
 ];
 
 test('some page calls each command main.rs registers', () => {
