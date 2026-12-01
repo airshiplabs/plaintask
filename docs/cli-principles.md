@@ -38,7 +38,7 @@ No aliases. No short and long form of one command. No flag that repeats a comman
 A flag exists only where the CLI cannot decide for the person. Each new flag needs its reason written in the pull request.
 
 - Why: every flag is a decision handed to every user of the command.
-- Check: the flags are `--folder`, `--help`, `add --to` and `list --json`. A pull request that adds one says why the CLI could not decide.
+- Check: the flags are `--folder`, `--help`, `--version`, `add --to` and `list --json`. A pull request that adds one says why the CLI could not decide.
 
 ### 5. Use the app's words
 
@@ -126,6 +126,20 @@ An error holds the exact command to run, or the exact titles that matched, so th
 
 - Check: in each error test, the suggested command, or a listed title, passed back unchanged, succeeds.
 
+## Versions
+
+`plaintask --version` prints the version, which follows Semantic Versioning. `apps/cli/CHANGELOG.md` lists each release.
+
+A change to any of these breaks a script or an agent that worked before, so its changelog entry starts with `**Breaking:**`:
+
+- the name of a command or a flag, and the arguments it takes
+- the exit codes 0, 1 and 2, and which one a result gets
+- the line a command prints when it worked
+- the fields of `list --json`
+- the files `~/.config/plaintask/folder` and `~/.config/plaintask/app-folder`
+
+The wording of an error, and of `--help`, may change in any release.
+
 ## Parity
 
 Each feature, and where it is in each of the three. A pull request that changes a feature updates its row.
@@ -156,3 +170,5 @@ The MCP server is not built yet. The pull request that adds it ships every row a
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | Not built |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.
+
+Only in the CLI: `plaintask --version`. The desktop app shows its own version in `About Plaintask`.

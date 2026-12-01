@@ -9,6 +9,9 @@ import {
 import { appFolder, openInApp, rememberFolder, savedFolder, taskFolder, type Env } from './config.ts';
 import { fsStorage } from './storage.ts';
 
+/** The version in apps/cli/package.json. build.mjs writes it in when it bundles. */
+declare const PLAINTASK_VERSION: string;
+
 export interface Result { readonly code: 0 | 1 | 2; readonly out: string; readonly err: string }
 
 export const USAGE = `plaintask: your tasks, kept as plain Markdown files in a folder you pick.
@@ -41,13 +44,13 @@ Two differ: add adds another task, and done on a repeating task completes its ne
 Options:
   --folder <path>   Use this task folder for this command
   --help            Print this text
+  --version         Print the version of this command
 
 The task folder is --folder, else $PLAINTASK_ROOT, else plaintask folder <path>, else the desktop app's
 
 Examples:
   plaintask folder ~/Tasks
   plaintask add "Renew passport due:2027-01-15 #admin" --to today
-  plaintask list today
   plaintask done tiler
 
 Exit codes: 0 done, 1 could not do it, 2 wrong usage.
@@ -238,11 +241,12 @@ export async function run(argv: readonly string[], env: Env, now: Date): Promise
   try {
     parsed = parseArgs({
       args: [...argv], allowPositionals: true, strict: true,
-      options: { folder: { type: 'string' }, help: { type: 'boolean' }, to: { type: 'string' }, json: { type: 'boolean' } },
+      options: { folder: { type: 'string' }, help: { type: 'boolean' }, version: { type: 'boolean' }, to: { type: 'string' }, json: { type: 'boolean' } },
     });
   } catch (e) { return misused(reason(e)); }
   const { values, positionals } = parsed;
   if (values.help) return { code: 0, out: USAGE, err: '' };
+  if (values.version) return done(PLAINTASK_VERSION);
   const [name, ...args] = positionals;
   if (name === undefined) return { code: 2, out: '', err: USAGE };
 

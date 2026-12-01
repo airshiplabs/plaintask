@@ -60,6 +60,12 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   assert.doesNotMatch(help.out, /\.md\b|\bids?\b/, 'the usage text does not name the files or ids (2)');
 });
 
+test('--version prints the version in package.json, and needs no task folder (10)', () => {
+  const { run } = folder();
+  const { version } = JSON.parse(readFileSync(path('../apps/cli/package.json'), 'utf8'));
+  assert.deepEqual(run(['--version']), ok(version + '\n'));
+});
+
 test('wrong usage exits 2, says what is wrong and how to see the commands, and changes nothing (11, 15)', () => {
   const { cli, run, bytes } = folder({ 'Inbox.md': INBOX });
   const before = bytes();
