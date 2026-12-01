@@ -28,8 +28,13 @@ fn home() -> Result<PathBuf, String> {
     if status != 0 || found.is_null() {
         return Err("macOS did not say where your home folder is.".to_string());
     }
-    // SAFETY: `found` is not null, so it points at `record`, whose pw_dir is a C string inside `text`.
-    let dir = unsafe { CStr::from_ptr((*found).pw_dir) };
+    // SAFETY: the call succeeded and found the user, so it filled `record`.
+    let record = unsafe { record.assume_init() };
+    if record.pw_dir.is_null() {
+        return Err("macOS did not say where your home folder is.".to_string());
+    }
+    // SAFETY: pw_dir is not null, and the call wrote it as a C string inside `text`, which is still alive.
+    let dir = unsafe { CStr::from_ptr(record.pw_dir) };
     Ok(PathBuf::from(OsStr::from_bytes(dir.to_bytes())))
 }
 
