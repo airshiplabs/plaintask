@@ -34,7 +34,7 @@ printf '%s\n' 'feat(app): add the checkout banner' | node .claude/skills/convent
 This repo is stricter than the spec: the type and the scope must each match an allowlist exactly, in lowercase. `TYPES` and `SCOPES` in `conventional-commits.mjs` hold the lists. The scope stays optional.
 
 - Types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `test`.
-- Scopes: `app`, `deps`, `design`, `desktop`, `mobile`, `sites`, `sync`.
+- Scopes: `app`, `core`, `deps`, `design`, `desktop`, `mobile`, `sites`, `sync`.
 
 To allow a new type or scope, add it to `TYPES` or `SCOPES` and to the lists above.
 
