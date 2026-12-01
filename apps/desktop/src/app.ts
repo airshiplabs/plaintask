@@ -550,7 +550,7 @@ export async function mount(backend: Backend): Promise<void> {
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element)) return;
     const ticked = rowOf(e.target, '.pt-check');
-    if (ticked) { if (s.rename === 'none' || ticked !== renamed) complete(ticked); }
+    if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
     else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); }
     else if (e.target.closest('[data-choose]')) void choose();
