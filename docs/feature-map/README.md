@@ -10,7 +10,7 @@ The app has one main window, 880 by 620 points at first launch, with no title ba
 | --- | --- |
 | Top strip | Empty. A real mouse drag on it moves the window. The traffic lights sit at its left, over the sidebar. |
 | Sidebar (left) | A navigation region named `Lists` with five items: `Inbox`, `Today`, `Upcoming`, `Anytime` and `Trash`. A click on one shows its list. `Inbox` and `Today` carry the count of their open tasks, blank at zero. `Upcoming`, `Anytime` and `Trash` carry no count. |
-| Header (top of the main area) | The heading `Inbox`, `Today`, `Upcoming`, `Anytime` or `Trash`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list other than Trash is on screen. |
+| Header (top of the main area) | The heading `Inbox`, `Today`, `Upcoming`, `Anytime` or `Trash`. Under `Today`, the date, such as `Mon 30 Nov`. The button `New task` with the key hint `N`, shown only while a list other than Trash is on screen. In Trash, the button `Empty Trash` while Trash holds a task; a click turns it into the question `Delete <n> tasks forever?` with the buttons `Cancel` and `Delete forever`. |
 | New-task form (under the header) | Closed until opened. A field labelled `Task` with the placeholder `e.g. Call the tiler`, an error line, and the buttons `Cancel` and `Add task`. |
 | List (rest of the main area) | One of three things: the task rows, the list's empty state (`Inbox zero`, `All clear for today`, `Nothing coming up`, `Nothing waiting` or `Trash is empty`), or a notice with one button (`Choose folder` or `Choose another folder`). Each row has a checkbox named `Complete: <title>`, the title, the task's tags under it, its dates at the right, and a button named `Move to Trash: <title>` that shows on hover or focus. A Trash row has no checkbox and no dates: it has the button `Restore: <title>`, and the first row of each day deleted has that day as a heading over it. A long title wraps onto more lines. |
 | Keyboard shortcuts dialog (over the window) | Closed until `?` is pressed. It takes most of the window. A search field labelled `Search shortcuts` and the app's shortcuts in two columns under four group titles. |
@@ -218,7 +218,7 @@ Both tiers:
 - [Add a task](./add-task.md) covers the new-task form, saving, a blank title, fields and tags typed in a title, cancelling, the first task in an empty folder, a failed save and a folder that has gone.
 - [Complete a task and Undo](./complete-task.md) covers ticking by mouse and by Space, the `done` date, the toast, Undo, a double-click on Undo, the last task, repeated ticks, long titles, failed saves and a read-only or hard-linked file.
 - [Delete a task and Undo](./delete-task.md) covers deleting by Delete, by Backspace and by the row's button, the lines `Trash.md` gains, the toast, Undo, a task of `Tasks.md`, a repeating task and a failed save.
-- [View Trash and restore](./view-trash.md) covers the Trash list, its day headings and order, its empty state, the keys it leaves alone, and Restore to `Inbox.md` and to `Tasks.md`.
+- [View Trash and restore](./view-trash.md) covers the Trash list, its day headings and order, its empty state, the keys it leaves alone, Restore to `Inbox.md` and to `Tasks.md`, and Empty Trash with its question.
 - [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields a rename keeps, removing a tag, cancelling, a blank title and failed saves.
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
@@ -246,7 +246,7 @@ These are listed as "Not built yet" in `apps/desktop/README.md`. The app has no 
 - Repeating tasks: `repeat` is read as a field and left on the line, and a tick writes no next copy
 - Cancelling a task
 - Ids: a last `^id` is kept, and the app writes none
-- Emptying the Trash, and deleting a completed task
+- Deleting a completed task
 - Reordering
 - A view of completed tasks
 - A live file watcher

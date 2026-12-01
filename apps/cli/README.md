@@ -33,6 +33,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Stop a task repeating | `plaintask repeat tiler never` | `Stopped repeating: Call the tiler` |
 | Delete a task | `plaintask delete tiler` | `Moved to Trash: Call the tiler` |
 | Restore a deleted task | `plaintask restore tiler` | `Restored: Call the tiler` |
+| Delete every task in the Trash forever | `plaintask empty-trash` | `Trash is empty` |
 
 The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` prints the deleted tasks, the day deleted last first, each with `deleted:<day>`. A task cannot be added to `trash`.
 
@@ -40,7 +41,7 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 - **A title can hold fields and tags**, as in the file: `plaintask add "Renew passport due:2027-01-15 #admin"`.
 - **A rename sets the tags too.** The new title is the task's words and its tags: `plaintask rename tiler "Call the plumber #home"` keeps `#home` and removes every other tag. The dates and the repeat rule stay.
 - **A repeat rule** is written as in the file ([docs/file-format.md](../../docs/file-format.md) 5.4 and 5.9): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it.
-- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy.
+- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore`, `empty-trash` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy.
 - **A failed command writes nothing.** Exit 0: done. Exit 1: could not do it; stderr says why and what to do. Exit 2: wrong usage.
 - **The task folder** is `--folder <path>`, else `$PLAINTASK_ROOT`, else the path set with `plaintask folder <path>`. That path is kept as one line in `$XDG_CONFIG_HOME/plaintask/folder`, or `~/.config/plaintask/folder`. The CLI cannot read the folder chosen in the desktop app, which the macOS sandbox keeps inside the app.
 
@@ -52,7 +53,7 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 - `repeat` shows no dates before it saves. The desktop app's dialog shows the next four.
 - The CLI and the desktop app do not lock the files. If both save within the same few milliseconds, the later save wins.
 - `delete` names open tasks only: a completed task cannot be deleted. The desktop app cannot delete one either.
-- Emptying the Trash. The desktop app cannot either.
+- `empty-trash` asks nothing and has no undo: the tasks in the Trash are gone once it runs. The desktop app asks "Delete N tasks forever?" first.
 - Everything the desktop app lists under "Not built yet": Someday, projects, areas, due dates and tags as controls, reordering, a view of completed tasks.
 
 ## Layout

@@ -1,6 +1,6 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
+  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
   repeatRule, restore, sameTexts, save, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
   type Change, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
@@ -299,9 +299,33 @@ export async function mount(backend: Backend): Promise<void> {
   /** The title field open now: drop() takes it away with no save, keep() puts the old title back. */
   let field: { drop(): void; keep(): void } | null = null;
 
+  let trashed = 0;            // the number of tasks in Trash, as last drawn
+  let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
   function showHeader(canAdd: boolean) {
+    const inTrash = shown === 'trash', asks = inTrash && canAdd && trashed > 0;
+    confirming &&= asks;
     head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
-      ...(canAdd && shown !== 'trash' && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }) });
+      ...(canAdd && !inTrash && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }),
+      ...(asks && !confirming && { action: { label: 'Empty Trash', variant: 'ghost' } }) });
+    if (!confirming) return;
+    $('header', head).insertAdjacentHTML('beforeend', '<div class="app__confirm" role="group" aria-label="Empty Trash" data-confirm>' +
+      '<span>Delete ' + trashed + (trashed === 1 ? ' task' : ' tasks') + ' forever?</span>' +
+      P.Button({ label: 'Cancel', variant: 'ghost' }) + P.Button({ label: 'Delete forever', variant: 'danger' }) + '</div>');
+  }
+  /** Shows or takes away the question Empty Trash asks, and puts the keyboard on Cancel or back on Empty Trash. */
+  function confirmEmpty(asks: boolean) {
+    confirming = asks;
+    showHeader(text !== null);
+    head.querySelector<HTMLElement>('.pt-btn--ghost')?.focus({ preventScroll: true });
+  }
+  /** Delete forever. Every task of Trash.md goes; nothing brings them back, so no toast offers Undo. */
+  async function emptyTheTrash() {
+    confirming = false;
+    showHeader(text !== null);   // the question goes at once; a save that fails leaves the tasks and the button
+    try {
+      const saved = await edit(emptyTrash());
+      if (saved) showTasks(saved);
+    } catch (e) { await failed(e); }
   }
   /** The control of a row that takes the keyboard: its checkbox, or its Restore button in Trash. */
   const check = (li: Element) => $('.pt-check, .pt-restore', li);
@@ -326,6 +350,9 @@ export async function mount(backend: Backend): Promise<void> {
   function showTasks(docs: Docs, animate = true): Task[] {
     const lists = listsOf(docs, day), listed = lists[shown];
     if (shown === 'trash') { headings = headingsOf(listed); rows.clear(''); }   // a heading belongs to its day's first row, so every row is drawn again
+    const count = lists.trash.length, changed = count !== trashed;
+    trashed = count;
+    if (shown === 'trash' && changed) showHeader(true);   // Empty Trash shows only while Trash holds a task, and its question names how many
     rows.show(listed);
     showCounts({ inbox: lists.inbox.length, today: lists.today.length, upcoming: lists.upcoming.length, anytime: lists.anytime.length }, animate);
     if (s.rename === 'editing' && !renamed?.isConnected) field?.keep();   // drawn again without the row being renamed
@@ -580,6 +607,7 @@ export async function mount(backend: Backend): Promise<void> {
     if (next === shown) return;
     closeComposer(false);
     if (s.rename === 'editing') field?.keep();
+    confirming = false;
     shown = next;
     for (const item of nav.querySelectorAll('[data-view]')) item.setAttribute('aria-current', String(item.getAttribute('data-view') === shown));
     P.moveIndicator(nav);
@@ -683,6 +711,9 @@ export async function mount(backend: Backend): Promise<void> {
     else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); }
     else if (e.target.closest('[data-choose]')) void choose();
+    // Delete forever sits where Empty Trash was, so the second click of a double-click on Empty Trash lands on it: that click deletes nothing.
+    else if (e.target.closest('[data-confirm] .pt-btn--danger')) { if (e.detail < 2) void emptyTheTrash(); }
+    else if (shown === 'trash' && e.target.closest('[data-head] .pt-btn')) confirmEmpty(!confirming);
     else if (e.target.closest('[data-head] .pt-btn')) openComposer();
     else if (e.target.closest('[data-composer] .pt-btn--ghost')) closeComposer();
   });
@@ -703,6 +734,7 @@ export async function mount(backend: Backend): Promise<void> {
     if (repeatDialog.open) return;
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
+    if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || s.view !== 'inbox' || s.composer === 'open') return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openComposer(); return; }

@@ -3,7 +3,7 @@
 import { inToday, nextDay, plannedByToday, plannedLater } from './dates.ts';
 import {
   append, complete as completeTask, fromTrash, parse, put, rename as renameTask, reopen as reopenTask, serialize, setDue, setRef, setRepeat, setWhen, take,
-  tasks, titleOf, toTrash,
+  tasks, titleOf, toTrash, withoutTasks,
   type Doc, type Place, type Task, type TaskId,
 } from './inbox.ts';
 
@@ -265,4 +265,10 @@ export function restore(task: Task): Change {
     const taken = take(docs.trash, task.id, true), home = homeOf(task);
     return { ...docs, [home]: put(docs[home], fromTrash(taken.lines), null), trash: taken.doc };
   };
+}
+
+/** Empties the Trash: every task of Trash.md goes, with the lines that belong to it. Every other line of the file stays
+    (docs/file-format.md 7). Nothing brings the tasks back. */
+export function emptyTrash(): Change {
+  return docs => ({ ...docs, trash: withoutTasks(docs.trash, true) });
 }
