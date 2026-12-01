@@ -257,6 +257,28 @@ test('rename removes a tag the new title leaves out and keeps one it holds', () 
   assert.equal(bytes().inbox, '- [ ] Order wall tiles due:2030-11-28 #home\n');
 });
 
+test('a person sets a folder, adds a task, makes it repeat, completes it and stops the copy repeating (1, 9)', () => {
+  const { tasks, run, file } = folder();
+  const week = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+  const NEXT_WEEK = week.getFullYear() + '-' + two(week.getMonth() + 1) + '-' + two(week.getDate());
+  assert.deepEqual(run(['folder', tasks]), ok('Task folder: ' + tasks + '\n'));
+  assert.deepEqual(run(['add', 'Call the tiler']), ok('Added to Inbox: Call the tiler\n'));
+  assert.equal(file('Inbox.md'), '- [ ] Call the tiler\n');
+  assert.deepEqual(run(['repeat', 'tiler', 'weekly']), ok('Repeats weekly: Call the tiler\n'));
+  assert.equal(file('Inbox.md'), '- [ ] Call the tiler repeat:weekly\n');
+  assert.deepEqual(run(['done', 'tiler']), ok('Completed: Call the tiler\n'));
+  assert.deepEqual(run(['list', 'inbox']), ok('Call the tiler when:' + NEXT_WEEK + ' repeat:weekly\n'));
+  const copy = /^- \[x\] Call the tiler done:(\S+)\n- \[ \] Call the tiler repeat:weekly when:(\S+) (\^[a-z0-9]{6})\n$/.exec(file('Inbox.md'));
+  assert.ok(copy, 'the ticked line loses repeat, and the open copy under it has the rule, its next day and a new mark:\n' + file('Inbox.md'));
+  assert.deepEqual(copy.slice(1, 3), [TODAY, NEXT_WEEK]);
+  const stopped = '- [x] Call the tiler done:' + TODAY + '\n- [ ] Call the tiler when:' + NEXT_WEEK + ' ' + copy[3] + '\n';
+  assert.deepEqual(run(['repeat', 'tiler', 'never']), ok('Stopped repeating: Call the tiler\n'));
+  assert.equal(file('Inbox.md'), stopped);
+  assert.deepEqual(run(['repeat', 'tiler', 'never']), ok('Stopped repeating: Call the tiler\n'), 'second run');
+  assert.equal(file('Inbox.md'), stopped);
+  assert.equal(file('Tasks.md'), null);
+});
+
 test('done twice is the same as once when older completed tasks share the title (9)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': '- [x] Call mum done:2026-11-01\n- [x] Call mum done:2026-11-08\n- [ ] Call mum\n' });
   assert.deepEqual(cli('done', 'mum'), ok('Completed: Call mum\n'));
