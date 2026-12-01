@@ -102,6 +102,7 @@ No prompts, no pager, no colour. stdout holds only the result, so `plaintask lis
 
 - Why: a prompt stops a script and an agent. Colour codes corrupt a pipe.
 - Check: the tests run with no terminal attached.
+- A command that cannot be undone asks nothing either, and takes no flag to confirm it: `plaintask empty-trash`. Its safety is the step before it, which can be undone: `delete` moves a task to the Trash, and `restore` brings it back.
 
 ## D. Built for people and agents alike
 
@@ -111,6 +112,7 @@ One screen: every command with an example, the rule for naming a task, and the e
 
 - Why: an agent reads the help once per session. A person reads it once per month. Both need all of it in one place.
 - Check: a test asserts that each command, the matching rule and the three exit codes appear, in 40 lines or fewer.
+- The help is at its 40 lines. A new command takes the place of one example: remove the example whose form another example or the Rules line already shows, and name the removed line in the PR body.
 
 ### 14. Every result reads well to a person and parses for a program
 
