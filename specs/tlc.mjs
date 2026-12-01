@@ -16,13 +16,13 @@ const CACHE = process.env.TLA_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(h
 
 const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-/** The path of tla2tools.jar, downloaded on first use. Throws when the download's checksum is not the pinned one. */
+/** The path of tla2tools.jar, downloaded on first use with up to 4 retries. Throws when the download's checksum is not the pinned one. */
 export function jar() {
   const path = join(CACHE, `tla2tools-${VERSION}.jar`);
   if (existsSync(path) && sha256(path) === JAR_SHA256) return path;
   mkdirSync(CACHE, { recursive: true });
   const part = path + '.part';
-  execFileSync('curl', ['--fail', '--silent', '--show-error', '--location', '--output', part, JAR_URL], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '4', '--retry-all-errors', '--retry-delay', '5', '--output', part, JAR_URL], { stdio: ['ignore', 'ignore', 'inherit'] });
   const got = sha256(part);
   if (got !== JAR_SHA256) { rmSync(part, { force: true }); throw new Error(`${JAR_URL} has SHA-256 ${got}, not the pinned ${JAR_SHA256}`); }
   renameSync(part, path);
