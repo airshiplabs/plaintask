@@ -12,6 +12,18 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
 
+  apps/cli:
+    devDependencies:
+      '@plaintask/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   apps/desktop:
     devDependencies:
       '@plaintask/core':

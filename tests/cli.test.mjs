@@ -1,0 +1,273 @@
+// cli.test.mjs - the `plaintask` command as it ships: builds apps/cli into one file, runs it on a temporary task folder
+// with no terminal attached, and checks what it prints, its exit code, and the bytes of Inbox.md and Tasks.md.
+// Each test names the principle of docs/cli-principles.md it holds the CLI to.
+//   node --test tests/cli.test.mjs
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const path = rel => fileURLToPath(new URL(rel, import.meta.url));
+const BIN = path('../apps/cli/dist/plaintask.mjs');
+const two = n => String(n).padStart(2, '0');
+const now = new Date();
+const TODAY = now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
+
+const made = [];
+before(() => { execFileSync(process.execPath, [path('../apps/cli/build.mjs')]); });
+after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+
+/** A task folder with these files, and a home with no saved folder. */
+function folder(files = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'plaintask-cli-'));
+  made.push(root);
+  const tasks = join(root, 'Tasks'), home = join(root, 'home');
+  mkdirSync(tasks);
+  mkdirSync(home);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(tasks, name), text);
+  const env = { PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config') };
+  const run = (args, extra = {}) => {
+    const ran = spawnSync(process.execPath, [BIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return { code: ran.status, out: ran.stdout, err: ran.stderr };
+  };
+  const cli = (...args) => run(['--folder', tasks, ...args]);
+  const file = name => (existsSync(join(tasks, name)) ? readFileSync(join(tasks, name), 'utf8') : null);
+  const bytes = () => ({ inbox: file('Inbox.md'), tasks: file('Tasks.md'), names: readdirSync(tasks).sort() });
+  return { tasks, home, env, run, cli, file, bytes };
+}
+const ok = out => ({ code: 0, out, err: '' });
+
+const INBOX = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler #home\n- [x] Water the plants done:2026-11-30\n';
+const TASKS = [
+  '- [ ] Pay rent when:2026-01-01', '- [ ] Book flights when:2999-01-01', '- [ ] Read a book', '- [ ] File taxes due:2026-01-01 #admin', '',
+].join('\n');
+
+test('--help is the whole CLI on one screen: every command, the rule for naming a task, the exit codes (13)', () => {
+  const { run } = folder();
+  const help = run(['--help']);
+  assert.equal(help.code, 0);
+  assert.equal(help.err, '');
+  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  assert.match(help.out, /any part of its title, case ignored/);
+  assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
+  assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
+  assert.doesNotMatch(help.out, /\.md\b|\bids?\b/, 'the usage text does not name the files or ids (2)');
+});
+
+test('wrong usage exits 2, says what is wrong and how to see the commands, and changes nothing (11, 15)', () => {
+  const { cli, run, bytes } = folder({ 'Inbox.md': INBOX });
+  const before = bytes();
+  const bare = run([]);
+  assert.equal(bare.code, 2);
+  assert.equal(bare.out, '');
+  assert.match(bare.err, /^plaintask: your tasks/);
+  const wrong = [
+    [['frob', 'x'], 'plaintask: "frob" is not a command.\n'],
+    [['list', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime.\n'],
+    [['add', 'Call', 'mum'], 'plaintask: add takes 1 argument, and got 2. Put a title with spaces in quotes.\n'],
+    [['add', 'x', '--to', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime.\n'],
+    [['done', 'milk', '--json'], 'plaintask: --json works only with list.\n'],
+    [['list', 'inbox', '--to', 'today'], 'plaintask: --to works only with add.\n'],
+  ];
+  for (const [args, said] of wrong) {
+    assert.deepEqual(cli(...args), { code: 2, out: '', err: said + 'See every command with: plaintask --help\n' }, args.join(' '));
+  }
+  assert.equal(cli('--nope').code, 2);
+  assert.deepEqual(bytes(), before);
+  assert.equal(run(['--help']).code, 0, 'the command the error names works');
+});
+
+test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; saving it writes nothing in the folder (7, 9)', () => {
+  const a = folder({ 'Inbox.md': '- [ ] In A\n' }), b = folder({ 'Inbox.md': '- [ ] In B\n' }), c = folder({ 'Inbox.md': '- [ ] In C\n' });
+  const none = a.run(['list', 'inbox']);
+  assert.deepEqual(none, { code: 1, out: '', err: 'plaintask: no task folder is set. Set it with: plaintask folder <path>\n' });
+
+  assert.deepEqual(a.run(['folder', a.tasks]), ok('Task folder: ' + a.tasks + '\n'));
+  assert.deepEqual(a.run(['folder', a.tasks]), ok('Task folder: ' + a.tasks + '\n'), 'setting it twice is the same as once');
+  assert.deepEqual(a.bytes().names, ['Inbox.md'], 'the choice is not kept in the task folder');
+  assert.deepEqual(a.run(['folder']), ok(a.tasks + '\n'));
+  assert.deepEqual(a.run(['list', 'inbox']), ok('In A\n'));
+  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: b.tasks }), ok('In B\n'));
+  assert.deepEqual(a.run(['list', 'inbox', '--folder', c.tasks], { PLAINTASK_ROOT: b.tasks }), ok('In C\n'));
+  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: '' }), ok('In A\n'), 'an empty PLAINTASK_ROOT is not set');
+
+  const missing = join(a.home, 'nope');
+  assert.deepEqual(a.run(['folder', missing]), { code: 1, out: '', err: 'plaintask: ' + missing + ' is not a folder. Create it first, or give the path of one that exists.\n' });
+  assert.deepEqual(a.run(['folder']), ok(a.tasks + '\n'), 'a refused path does not replace the saved one');
+});
+
+test('list prints each list\'s open tasks, one per line, and the same tasks as data with --json (14)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  const before = bytes();
+  assert.deepEqual(cli('list', 'inbox'), ok('Buy milk\nCall the tiler #home\n'));
+  assert.deepEqual(cli('list', 'today'), ok('Pay rent when:2026-01-01\nFile taxes due:2026-01-01 #admin\n'));
+  assert.deepEqual(cli('list', 'upcoming'), ok('Book flights when:2999-01-01\n'));
+  assert.deepEqual(cli('list', 'anytime'), ok('Read a book\n'));
+  const data = cli('list', 'today', '--json');
+  assert.equal(data.code, 0);
+  assert.deepEqual(JSON.parse(data.out), [
+    { title: 'Pay rent', when: '2026-01-01', tags: [] },
+    { title: 'File taxes', due: '2026-01-01', tags: ['admin'] },
+  ]);
+  assert.deepEqual(cli('list', 'today', '--json'), data, 'two runs print the same bytes');
+  assert.deepEqual(bytes(), before);
+});
+
+test('an empty folder is four empty lists, and reading it creates no file (7)', () => {
+  const { cli, bytes } = folder();
+  for (const list of ['inbox', 'today', 'upcoming', 'anytime']) assert.deepEqual(cli('list', list), ok(''), list);
+  assert.deepEqual(cli('list', 'inbox', '--json'), ok('[]\n'));
+  assert.deepEqual(bytes().names, []);
+});
+
+test('add is a whole job: a title is enough, and --to puts the task in another list (1, 4)', () => {
+  const { cli, bytes } = folder();
+  assert.deepEqual(cli('add', '  Call the tiler '), ok('Added to Inbox: Call the tiler\n'));
+  assert.deepEqual(bytes(), { inbox: '- [ ] Call the tiler\n', tasks: null, names: ['Inbox.md'] });
+  assert.deepEqual(cli('add', 'Pay rent', '--to', 'today'), ok('Added to Today: Pay rent\n'));
+  assert.deepEqual(cli('add', 'Read a book', '--to', 'anytime'), ok('Added to Anytime: Read a book\n'));
+  assert.deepEqual(cli('add', 'Renew passport when:2999-01-01 #admin', '--to', 'today'), ok('Added to Upcoming: Renew passport\n'), 'it says where the task landed');
+  assert.equal(bytes().tasks, '- [ ] Pay rent when:' + TODAY + '\n- [ ] Read a book\n- [ ] Renew passport when:2999-01-01 #admin\n');
+  assert.equal(bytes().inbox, '- [ ] Call the tiler\n');
+});
+
+test('add keeps every byte it does not mean to change', () => {
+  const crlf = '﻿# Inbox\r\n\r\n- [ ] One\r\n  a note\r\n- [x] Two';
+  const { cli, bytes } = folder({ 'Inbox.md': crlf });
+  assert.equal(cli('add', 'Three').code, 0);
+  assert.equal(bytes().inbox, crlf + '\r\n- [ ] Three\r\n');
+});
+
+test('a title that cannot be a task is refused and nothing is written (11)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX });
+  const before = bytes();
+  assert.deepEqual(cli('add', '  #tag when:2026-12-01 '), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
+  assert.deepEqual(cli('rename', 'milk', ' '), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
+  const hidden = cli('add', 'a b');
+  assert.equal(hidden.code, 1);
+  assert.match(hidden.err, /would be saved but not read as a task\. Use a title of plain words on one line\.\n$/);
+  assert.deepEqual(bytes(), before);
+});
+
+test('done, reopen and rename change one task and nothing else', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  assert.deepEqual(cli('done', 'TILER'), ok('Completed: Call the tiler\n'), 'case is ignored');
+  assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Buy milk\n- [x] Call the tiler #home done:' + TODAY + '\n- [x] Water the plants done:2026-11-30\n');
+  assert.deepEqual(cli('reopen', 'plants'), ok('Reopened: Water the plants\n'));
+  assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Buy milk\n- [x] Call the tiler #home done:' + TODAY + '\n- [ ] Water the plants\n');
+  assert.deepEqual(cli('rename', 'taxes', 'File my taxes'), ok('Renamed: File my taxes\n'));
+  assert.equal(bytes().tasks, TASKS.replace('File taxes', 'File my taxes'));
+});
+
+test('plan moves an Inbox task to Today, plans a task of another list, and unplan takes the plan away', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  assert.deepEqual(cli('plan', 'milk'), ok('Planned for today: Buy milk\n'));
+  assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Call the tiler #home\n- [x] Water the plants done:2026-11-30\n');
+  assert.match(bytes().tasks, new RegExp('- \\[ \\] Read a book\\n- \\[ \\] File taxes due:2026-01-01 #admin\\n- \\[ \\] Buy milk when:' + TODAY + ' \\^[a-z0-9]{6}\\n$'));
+  assert.deepEqual(cli('plan', 'flights'), ok('Planned for today: Book flights\n'));
+  assert.match(bytes().tasks, new RegExp('^- \\[ \\] Pay rent when:2026-01-01\\n- \\[ \\] Book flights when:' + TODAY + '\\n'));
+  assert.deepEqual(cli('list', 'upcoming'), ok(''));
+  assert.deepEqual(cli('unplan', 'rent'), ok('Plan removed: Pay rent\n'));
+  assert.match(bytes().tasks, /^- \[ \] Pay rent\n/);
+  assert.deepEqual(cli('list', 'anytime'), ok('Pay rent\nRead a book\n'));
+});
+
+test('running a command twice is the same as running it once (9)', () => {
+  const twice = [
+    [['done', 'tiler'], 'Completed: Call the tiler\n'],
+    [['reopen', 'plants'], 'Reopened: Water the plants\n'],
+    [['rename', 'milk', 'Buy oat milk'], 'Renamed: Buy oat milk\n'],
+    [['plan', 'milk'], 'Planned for today: Buy milk\n'],
+    [['plan', 'read'], 'Planned for today: Read a book\n'],
+    [['unplan', 'rent'], 'Plan removed: Pay rent\n'],
+  ];
+  for (const [args, said] of twice) {
+    const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+    assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', first run');
+    const after = bytes();
+    assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', second run');
+    assert.deepEqual(bytes(), after, args.join(' ') + ' wrote on its second run');
+  }
+});
+
+test('a command on a task already as it would leave it writes nothing (9)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  const before = bytes();
+  assert.deepEqual(cli('done', 'plants'), ok('Completed: Water the plants\n'));
+  assert.deepEqual(cli('reopen', 'milk'), ok('Reopened: Buy milk\n'));
+  assert.deepEqual(cli('plan', 'rent'), ok('Planned for today: Pay rent\n'));
+  assert.deepEqual(cli('unplan', 'read'), ok('Plan removed: Read a book\n'));
+  assert.deepEqual(cli('rename', 'milk', 'Buy milk'), ok('Renamed: Buy milk\n'));
+  assert.deepEqual(bytes(), before);
+});
+
+test('done twice is the same as once when older completed tasks share the title (9)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [x] Call mum done:2026-11-01\n- [x] Call mum done:2026-11-08\n- [ ] Call mum\n' });
+  assert.deepEqual(cli('done', 'mum'), ok('Completed: Call mum\n'));
+  const after = bytes();
+  assert.equal(after.inbox, '- [x] Call mum done:2026-11-01\n- [x] Call mum done:2026-11-08\n- [x] Call mum done:' + TODAY + '\n');
+  assert.deepEqual(cli('done', 'mum'), ok('Completed: Call mum\n'));
+  assert.deepEqual(bytes(), after);
+});
+
+test('text that names several tasks lists them and changes nothing; a listed title passed back names one (8, 15)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Call\n- [ ] Call the tiler\n', 'Tasks.md': '- [ ] Call the plumber\n' });
+  const before = bytes();
+  for (const command of [['done', 'cal'], ['plan', 'cal'], ['rename', 'cal', 'X']]) {
+    assert.deepEqual(cli(...command), {
+      code: 1, out: '',
+      err: 'plaintask: 3 tasks match "cal". Give more of the title:\n  Inbox: Call\n  Inbox: Call the tiler\n  Anytime: Call the plumber\n',
+    }, command.join(' '));
+  }
+  assert.deepEqual(bytes(), before);
+  assert.deepEqual(cli('done', 'Call'), ok('Completed: Call\n'), 'a whole title wins over the titles that contain it');
+  assert.deepEqual(cli('done', 'Call the plumber'), ok('Completed: Call the plumber\n'));
+  assert.deepEqual(cli('reopen', 'cal'), { code: 1, out: '', err: 'plaintask: 2 tasks match "cal". Give more of the title:\n  Completed: Call\n  Completed: Call the plumber\n' });
+});
+
+test('text that names no task says so, gives the next command, and changes nothing (10, 15)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  const before = bytes();
+  const see = 'See the titles with: plaintask list inbox\n';
+  assert.deepEqual(cli('done', 'zzz'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
+  assert.deepEqual(cli('rename', 'zzz', 'New'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
+  assert.deepEqual(cli('plan', 'zzz'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
+  assert.deepEqual(cli('reopen', 'zzz'), { code: 1, out: '', err: 'plaintask: no completed task matches "zzz". Use text from the title of a task you completed.\n' });
+  assert.deepEqual(cli('unplan', 'zzz'), { code: 1, out: '', err: 'plaintask: no task planned for today matches "zzz". See them with: plaintask list today\n' });
+  assert.deepEqual(bytes(), before);
+  assert.equal(cli('list', 'inbox').code, 0, 'the command the error names works');
+  assert.equal(cli('list', 'today').code, 0);
+});
+
+test('a folder that is gone, and a file that is not UTF-8, are named with what to do, and nothing is written (10, 11)', () => {
+  const gone = folder();
+  rmSync(gone.tasks, { recursive: true });
+  for (const args of [['list', 'inbox'], ['add', 'One'], ['done', 'One']]) {
+    assert.deepEqual(gone.cli(...args), {
+      code: 1, out: '', err: 'plaintask: Your task folder cannot be found: ' + gone.tasks + '\nSet it again with: plaintask folder <path>\n',
+    }, args.join(' '));
+  }
+  assert.equal(existsSync(gone.tasks), false, 'the folder is not made again');
+
+  const bad = folder({ 'Inbox.md': '- [ ] One\n' });
+  const latin1 = Buffer.from([0x2d, 0x20, 0x5b, 0x20, 0x5d, 0x20, 0xe9, 0x0a]);
+  writeFileSync(join(bad.tasks, 'Tasks.md'), latin1);
+  for (const args of [['list', 'inbox'], ['add', 'Two'], ['done', 'One']]) {
+    assert.deepEqual(bad.cli(...args), {
+      code: 1, out: '', err: 'plaintask: ' + join(bad.tasks, 'Tasks.md') + ' is not UTF-8 text, so Plaintask will not change it.\n',
+    }, args.join(' '));
+  }
+  assert.equal(bad.file('Inbox.md'), '- [ ] One\n');
+  assert.deepEqual(readFileSync(join(bad.tasks, 'Tasks.md')), latin1);
+});
+
+test('output has no colour and no prompt, with no terminal attached (12)', () => {
+  const { cli } = folder({ 'Inbox.md': INBOX });
+  for (const args of [['list', 'inbox'], ['done', 'milk'], ['done', 'zzz'], ['--help']]) {
+    const ran = cli(...args);
+    assert.doesNotMatch(ran.out + ran.err, /\u001b/, args.join(' '));
+  }
+});

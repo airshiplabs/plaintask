@@ -1,0 +1,22 @@
+{
+  "name": "@plaintask/cli",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Plaintask on the command line, for people and agents.",
+  "bin": {
+    "plaintask": "./dist/plaintask.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@plaintask/core": "workspace:*",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}
