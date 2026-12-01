@@ -1,0 +1,53 @@
+# GitHub closes the issues a PR links (Closes #N) when a person merges it, but not when
+# merge-warden merges it (PRs #10 and #30). This closes them after a bot merges into main.
+# An issue with an unchecked "- [ ]" box stays open: its acceptance criteria are not done.
+name: Close linked issues
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  close:
+    if: >-
+      github.event.pull_request.merged &&
+      github.event.pull_request.merged_by.type == 'Bot' &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # shellcheck disable=SC2016 # $owner, $name and $pr are GraphQL variables
+          issues=$(gh api graphql \
+            -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" -F pr="$PR" \
+            -f query='
+              query($owner: String!, $name: String!, $pr: Int!) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $pr) {
+                    closingIssuesReferences(first: 50) {
+                      nodes { number state body repository { nameWithOwner } }
+                    }
+                  }
+                }
+              }' \
+            --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
+              | select(.state == "OPEN" and .repository.nameWithOwner == env.GITHUB_REPOSITORY)
+              | "\(.number) \(.body // "" | test("(?m)^\\s*[-*] \\[ \\]"))"')
+          if [ -z "$issues" ]; then
+            echo "PR #$PR links no open issue in $GITHUB_REPOSITORY."
+            exit 0
+          fi
+          while read -r number unchecked; do
+            if [ "$unchecked" = true ]; then
+              echo "::warning::Issue #$number stays open: its body has an unchecked box."
+            else
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed --comment "Closed by #$PR."
+            fi
+          done <<< "$issues"
