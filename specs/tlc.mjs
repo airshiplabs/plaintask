@@ -56,6 +56,12 @@ export function check(spec, config = spec) {
   return result;
 }
 
+export function skipWithoutJava(env = process.env) {
+  if (env.CI) return false;
+  const java = spawnSync('java', ['-version'], { env, stdio: 'ignore' });
+  return (java.error || java.status !== 0) ? 'no Java runtime found: TLC needs Java 11 or later on PATH. CI runs this test' : false;
+}
+
 // ---- the state graph ----
 
 /** TLC's DOT dump as { states: Map<id, state>, initial: id[], edges: [{ from, to, action }] }. A state is its variables

@@ -23,7 +23,7 @@ The macOS app is on the [releases page](https://github.com/airshiplabs/plaintask
 
 ## Develop
 
-Needs Node 22, pnpm 10, Rust (for the desktop app's native layer), Java 11+ (for `check:specs`) and Google Chrome (for the browser tests).
+Needs Node 22, pnpm 10, Rust (for the desktop app's native layer), Java 11+ (for `check:specs` and the TLA+ spec tests, which `pnpm test` skips without it) and Google Chrome (for the browser tests).
 
 ```bash
 pnpm install

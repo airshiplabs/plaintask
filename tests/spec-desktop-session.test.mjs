@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { can, EVENTS, initial, step } from '../apps/desktop/src/session.ts';
 import { conform } from '../specs/conform.mjs';
+import { skipWithoutJava } from '../specs/tlc.mjs';
 
 /** Each spec action, as the session events app.ts sends for it, in order. [] for a step of the queue alone. */
 const ACTIONS = {
@@ -17,7 +18,7 @@ const ACTIONS = {
   RowOk: [], RowFailed: [], RowGone: ['gone'],
 };
 
-test('session.ts makes every transition of specs/DesktopSession.tla, and refuses the person\'s actions exactly where the spec does', { timeout: 120000 }, () => {
+test('session.ts makes every transition of specs/DesktopSession.tla, and refuses the person\'s actions exactly where the spec does', { timeout: 120000, skip: skipWithoutJava() }, () => {
   const { states, checked } = conform({
     spec: 'DesktopSession',
     machine: { initial, step, can, events: EVENTS },

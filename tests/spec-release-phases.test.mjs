@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { derivePhase, NEXT_TASK, nextTask, PHASES } from '../.claude/skills/release/scripts/plan.mjs';
-import { canon, check } from '../specs/tlc.mjs';
+import { canon, check, skipWithoutJava } from '../specs/tlc.mjs';
 
 /** The facts `release.mjs status` would gather in a spec state, in the shapes it reads them. */
 function factsOf(state) {
@@ -24,7 +24,7 @@ function factsOf(state) {
   };
 }
 
-test('derivePhase() and nextTask() name the phase and the next brief specs/ReleasePhases.tla does, in every state', { timeout: 60000 }, () => {
+test('derivePhase() and nextTask() name the phase and the next brief specs/ReleasePhases.tla does, in every state', { timeout: 60000, skip: skipWithoutJava() }, () => {
   const { graph } = check('ReleasePhases');
   const phases = new Set(), tasks = new Set();
   for (const state of graph.states.values()) {
