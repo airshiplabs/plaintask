@@ -436,6 +436,24 @@ test('j, k and the arrow keys move between rows, Space ticks, and the keyboard l
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'with no row below, the keyboard should move to the row above');
 });
 
+test('a click on a task selects its row in the Inbox and in Today, without ticking it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: THREE, tasks: '- [ ] Pay rent when:' + TODAY + '\n' });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+  const titleCentre = title => page.evaluate(`(r => [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)])([...document.querySelectorAll("[data-list] .pt-task__title")].find(e => e.textContent === ${js(title)}).getBoundingClientRect())`);
+
+  const milk = await titleCentre('Buy milk');
+  await page.mouse.click(milk[0], milk[1]);
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'a click on an Inbox title should give its row the keyboard');
+
+  await page.evaluate(pressCommand('2'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Pay rent'), ['Pay rent'], 'precondition: Command-2 did not show Today');
+  const rent = await titleCentre('Pay rent');
+  await page.mouse.click(rent[0], rent[1]);
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Pay rent', 'a click on a Today title should give its row the keyboard');
+
+  assert.deepEqual([await page.evaluate(WRITES), await page.evaluate(TASK_WRITES)], [[], []], 'a click on a title should not tick the task or write anything');
+});
+
 const FIELD_FOCUSED = 'document.activeElement === document.querySelector("[data-composer] input")';
 
 test('N pressed while a ticked row folds away keeps the keyboard in the new-task field', { timeout: 60000 }, async t => {
