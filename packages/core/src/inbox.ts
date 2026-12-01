@@ -280,19 +280,36 @@ export function setWhen(doc: Doc, id: TaskId, when: string | null): Doc {
   return withTask(doc, locate(doc, id), null, content => (when === null ? dropField(content, 'when') : setField(content, 'when', when)));
 }
 
-/** Gives a task a new title: only its words change, not its box, its tick, its fields, tags or id, or the space around it.
-    The same title returns the file as it was. Throws NO_TITLE for a title with no words, or if the task is not in the file. */
+/** Gives a task the words and tags of the typed text: a tag the text leaves out is removed, one it keeps stays where it is,
+    and the rest of the text goes where the first word was. The box, the tick, the fields, the id and the space around them
+    stay. Text with the words and tags the line has returns the file as it was. Throws NO_TITLE for text with no words, or if
+    the task is not in the file. */
 export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
-  const title = cleanTitle(rawTitle);
-  if (!titleOf(title)) throw new Error(NO_TITLE);
+  const typed = cleanTitle(rawTitle);
+  if (!titleOf(typed)) throw new Error(NO_TITLE);
   const task = locate(doc, id);
-  if (title === id.title) return doc;
-  return withTask(doc, task, null, content => {
+  const dropAt = (text: string, at: number) => { const tokens = tokenize(text); return dropToken(text, tokens, tokens[at]!); };
+  const descending = (a: number, b: number) => b - a;
+  const renamed = withTask(doc, task, null, content => {
     const tokens = tokenize(content);
-    const [first, ...rest] = tokens.filter(token => token.kind === 'word');
-    const others = rest.reduceRight((text, word) => dropToken(text, tokens, word), content);
-    return others.slice(0, first!.start) + title + others.slice(first!.end);
+    const typedTags = tokenize(typed).map(token => (token.kind === 'tag' ? typed.slice(token.start, token.end) : null));
+    const kept: number[] = [], gone: number[] = [];
+    tokens.forEach((token, at) => {
+      if (token.kind !== 'tag') return;
+      const match = typedTags.indexOf(content.slice(token.start, token.end));
+      if (match === -1) { gone.push(at); return; }
+      typedTags[match] = null;
+      kept.push(match);
+    });
+    const title = kept.sort(descending).reduce((text, at) => dropAt(text, at), typed);
+    const first = tokens.findIndex(token => token.kind === 'word');
+    if (title !== id.title) tokens.forEach((token, at) => { if (token.kind === 'word' && at !== first) gone.push(at); });
+    const others = gone.sort(descending).reduce((text, at) => dropAt(text, at), content);
+    if (title === id.title) return others;
+    const word = tokenize(others)[first - gone.filter(at => at < first).length]!;
+    return others.slice(0, word.start) + title + others.slice(word.end);
   });
+  return renamed[task.line]!.text === doc[task.line]!.text ? doc : renamed;
 }
 
 /** Gives a task the id `^ref` as its last token, unless it has an id already. Throws if the task is not in the file. */
