@@ -73,15 +73,15 @@ const unitWord = (unit: RepeatUnit, count: number) => UNITS.find(([u]) => u === 
 const REPEAT =
   '<form class="app__repeat-body" data-repeat-form novalidate>' +
   '<h2 class="app__repeat-task" data-repeat-task></h2>' +
-  '<div class="app__repeat-head"><label for="repeat-mode">Repeat</label>' +
+  '<div class="app__repeat-head"><label class="app__repeat-label" for="repeat-mode">Repeat</label>' +
   '<select class="pt-select" id="repeat-mode" name="mode">' + MODES.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select></div>' +
   '<div class="app__repeat-panel"><div class="app__repeat-line">' +
-  '<span data-repeat-every>Every</span><input class="pt-input app__repeat-count" id="repeat-count" name="count" inputmode="numeric" autocomplete="off" aria-label="Count">' +
+  '<span class="app__repeat-label" data-repeat-every>Every</span><span class="app__repeat-label" data-repeat-wait>Wait</span><input class="pt-input app__repeat-count" id="repeat-count" name="count" inputmode="numeric" autocomplete="off" aria-label="Count">' +
   '<span data-repeat-unit-word></span>' +
   '<select class="pt-select app__repeat-unit" id="repeat-unit" name="unit" aria-label="Unit"></select>' +
   '<span data-repeat-after>after completion</span></div>' +
   '<div class="app__repeat-days" data-repeat-days></div>' +
-  '<div class="app__repeat-line app__repeat-next"><span>Next:</span><span data-repeat-next></span></div></div>' +
+  '<div class="app__repeat-line app__repeat-next"><span class="app__repeat-label">Next:</span><span data-repeat-next></span></div></div>' +
   '<p class="pt-error" aria-live="polite"></p>' +
   '<div class="pt-composer__actions app__repeat-actions">' +
   '<span data-repeat-stop>' + P.Button({ label: 'Don\'t repeat', variant: 'ghost' }) + '</span>' +
@@ -100,16 +100,16 @@ const whichOptions = (which: string, kind: string) =>
   [...Array.from({ length: kind === 'day' ? 31 : 4 }, (_, i) => String(i + 1)), 'last'].map(n => option(n, n === 'last' ? 'last' : ordinal(Number(n)), n === which)).join('');
 const dayRowHTML = (name: string, month?: string) => {
   const { which, kind } = dayParts(name);
-  return '<div class="app__repeat-line" data-day-row><span>on the</span>' +
-    '<select class="pt-select" data-which aria-label="Which day">' + whichOptions(which, kind) + '</select>' +
-    '<select class="pt-select" data-kind aria-label="Day">' + option('day', 'day', kind === 'day') + WEEKDAY_NAMES.map(([v, , long]) => option(v, long, v === kind)).join('') + '</select>' +
-    (month === undefined ? '' : '<span>of</span><select class="pt-select" data-month aria-label="Month">' + MONTH_NAMES.map(([v, long]) => option(v, long, v === month)).join('') + '</select>') +
+  return '<div class="app__repeat-line" data-day-row><span class="app__repeat-label">on the</span>' +
+    '<select class="pt-select app__repeat-which" data-which aria-label="Which day">' + whichOptions(which, kind) + '</select>' +
+    '<select class="pt-select app__repeat-kind" data-kind aria-label="Day">' + option('day', 'day', kind === 'day') + WEEKDAY_NAMES.map(([v, , long]) => option(v, long, v === kind)).join('') + '</select>' +
+    (month === undefined ? '' : '<span class="app__repeat-of">of</span><select class="pt-select app__repeat-month" data-month aria-label="Month">' + MONTH_NAMES.map(([v, long]) => option(v, long, v === month)).join('') + '</select>') +
     '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon" data-day-remove aria-label="Remove this day">' + P.icon('close') + '</button></div>';
 };
 const ADD_DAY = '<button type="button" class="pt-btn pt-btn--ghost app__repeat-add" data-day-add>' + P.icon('plus') + ' Add a day</button>';
 /** The panel's days for a mode: weekday toggles for weekly, "on the …" lines for monthly, one line with a month for yearly. */
 function daysHTML(mode: RepeatMode, days: readonly string[], month: string): string {
-  if (mode === 'weekly') return '<div class="app__repeat-line app__repeat-weekdays" role="group" aria-label="On these days"><span>on</span>' +
+  if (mode === 'weekly') return '<div class="app__repeat-line app__repeat-weekdays" role="group" aria-label="On these days"><span class="app__repeat-label">on</span>' +
     WEEKDAY_NAMES.map(([v, short, long]) => '<button type="button" class="app__repeat-weekday" data-weekday="' + v + '" aria-label="' + long + '" aria-pressed="' + days.includes(v) + '">' + short + '</button>').join('') + '</div>';
   if (mode === 'monthly') return days.map(day => dayRowHTML(day)).join('') + ADD_DAY;
   if (mode === 'yearly') return days.length ? dayRowHTML(days[0]!, month) : ADD_DAY;
@@ -188,6 +188,7 @@ export async function mount(backend: Backend): Promise<void> {
     const selected = repeatUnit.value;
     repeatUnit.innerHTML = UNITS.map(([u]) => '<option value="' + u + '"' + (u === selected ? ' selected' : '') + '>' + unitWord(u, count) + '</option>').join('');
     $('[data-repeat-every]', repeatForm).hidden = after;
+    $('[data-repeat-wait]', repeatForm).hidden = !after;
     $('[data-repeat-unit-word]', repeatForm).hidden = after;
     $('[data-repeat-unit-word]', repeatForm).textContent = unitWord(repeatUnit.value as RepeatUnit, count);
     repeatUnit.hidden = !after;

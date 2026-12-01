@@ -1487,7 +1487,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter a whole number from 1 to 999.');
   assert.equal(await page.evaluate(REPEAT_OPEN), true, 'a count that is not a number keeps the dialog open');
   await page.evaluate(setRepeat('after', '10', 'd'));
-  assert.match(await page.evaluate(REPEAT_PANEL), /^\[10\] \[d\] after completion Next: .+, if done today$/);
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Wait \[10\] \[d\] after completion Next: .+, if done today$/);
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.poll('window.__disk.tasks', text => text.includes('after-')), TASKS.replace('#call', '#call repeat:after-10d'));
   assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats 10 days after done: Call the tiler');
