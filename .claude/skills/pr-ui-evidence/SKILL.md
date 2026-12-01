@@ -57,7 +57,7 @@ await app.close();                 // writes $OUT/evidence/demo.mp4
 
 `OUT` is a folder outside the repo. Call `say()` after the action it describes. Each subtitle states what the viewer sees, in the person's terms.
 
-- The recording needs Playwright's own recorder, not the system `ffmpeg`: `playwright-cli install ffmpeg` downloads it. Without it `openApp` fails with "Executable doesn't exist ... ffmpeg". Ask the user before the download. A video joined from `shot()` stills shows no animation: say so in the PR.
+- The recording needs Playwright's own recorder, not the system `ffmpeg`: `playwright-cli install ffmpeg` downloads it. Without it `openApp` fails with "Executable doesn't exist ... ffmpeg". Ask the user before the download. A video joined from `shot()` stills shows no animation: say so in the PR. The version must be the one the Playwright that `session.mjs` loads asks for (its error names it, such as `ffmpeg-1013`), so a cached older `ffmpeg-<n>` does not count. Install it with that same Playwright's CLI; the install also removes older cached browsers, and the session then falls back to the installed Chrome.
 
 **Real window.** A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) needs the `checking-desktop-app` skill. Screenshot the real window there.
 
@@ -65,11 +65,14 @@ await app.close();                 // writes $OUT/evidence/demo.mp4
 
 Open every picture and watch the video once. Drop any claim in the PR body that the evidence does not show. Recapture if the change is cut off, hidden behind a toast, or not on screen.
 
+An agent watches the video as a contact sheet: `ffmpeg -v error -i demo.mp4 -vf "fps=1/3,scale=600:-1,tile=3x2" -frames:v 1 sheet.png`, then open `sheet.png`. Each tile must show the subtitle's claim.
+
 ## 5. Attach it
 
 Use the `bostonaholic:attaching-pr-screenshots` skill to upload the files into one `## Screenshots` section of the PR body. Name each picture by what it shows ("Before: ...", "After: ..."). Do not add a `- [ ]` box for the evidence.
 
 - The attach step adds `## Screenshots` at the end of the body. Run the `pr-session-footer` skill after it, on the body without its old footer and attribution lines, so the footer is the last line again.
 - The attach step refuses a body that holds a word in angle brackets, a code span included. Write a placeholder in braces in a PR body: `when:{today}`.
+- To replace evidence after a later UI change, first remove the whole `## Screenshots` section from the body with `gh pr edit --body-file`, then attach every current file in one run, then run `pr-session-footer` again. The attach step will not replace a section with fewer files, or one holding an image it did not write. Upload only after its check exits 0.
 
 If you cannot capture the change (no screen access for the real window, a tool missing), write why as a plain bullet in the PR body and tell the user. Do not leave a UI PR without evidence silently.

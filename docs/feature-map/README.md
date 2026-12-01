@@ -185,6 +185,7 @@ Both tiers:
 - A `snapshot` or `screenshot` sent as a second command after a tick can arrive after the row has left. Assert the ticked state in the click itself with `control-desktop click <target> --expect <css>`, and take the picture with `control-desktop click <target> --screenshot <name>`.
 - A page-tier run starts from its own copy of the file, so launch a new run in place of restoring the baseline file. In the real window, restore the baseline file after a recipe that changes it. Do not remove proof artifacts during cleanup.
 - A bullet that still ends with `Command: TBD` has no proved command yet.
+- A `<select>` menu: `control-desktop` cannot pick its option by click or arrow keys, which open the macOS menu. Focus the menu, then `control-desktop press <first letter of the option>`; the snapshot's `combobox` line shows the new `value`.
 
 ## Proof and skip reporting
 

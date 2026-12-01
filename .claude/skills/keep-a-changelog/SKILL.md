@@ -40,6 +40,10 @@ node .claude/skills/keep-a-changelog/validate.mjs [<changelog>...]
 node .claude/skills/keep-a-changelog/add.mjs apps/desktop/CHANGELOG.md Fixed '#41' 'Sync no longer drops tasks edited offline'
 ```
 
+## Resolve a rebase conflict
+
+Two PRs that each add to `[Unreleased]` conflict in two places: the sections and the link block. Keep both sides in each: every entry under its type, sections in the order FORMAT.md sets, and the union of the link lines in number order. Then run `validate.mjs` on the file before `git rebase --continue`.
+
 ## Release
 
 1. **Pick the version** from the `[Unreleased]` entries, by SemVer: any `**Breaking:**` → major (minor while below 1.0.0); any `Added` or `Deprecated` → minor; else patch.

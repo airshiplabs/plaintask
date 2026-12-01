@@ -67,7 +67,7 @@ A mark is what a person sees: a run of text, an icon, a box with a fill, a borde
 
 7. **Report.** One row per state: the diff's three counts, what you saw in the crops, and each finding you left with its reason. State what was not inspected (see Limits). A finding you could not fix is reported as open. Do not word it as fine.
 
-A new screen has no before. Run `audit` on its capture: every finding is a bug or needs a reason.
+A new screen has no before. Run `audit` on its capture and keep the findings whose path holds one of the new screen's class names (`audit <capture> | grep -E 'app__<screen>'`): each is a bug or needs a reason. The rest are the app's own, as below.
 
 ## Findings the app already has
 
