@@ -15,4 +15,4 @@ Pull requests from anyone are welcome. There is no CLA and no DCO sign-off: by o
 - Link the issue a pull request closes with `Closes #N` in its body, so merging closes the issue.
 - Keep history linear: update your branch with `git rebase origin/main`, not a merge.
 - Every `- [ ]` box in the PR body must be checked before merge, so list only steps you will finish.
-- A maintainer reviews and merges. CI runs on every pull request.
+- A maintainer reviews and merges. CI runs on every pull request. Its `test` job runs only the tests and checks the changed files can affect (`scripts/select-tests.mjs`); a push to `main` runs them all. A test that runs or reads a file it does not import must name that file in `RUNS` or `READS` there, or a pull request that changes the file skips the test.

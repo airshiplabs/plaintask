@@ -14,7 +14,7 @@ Run from the repo root. Java 11 or later must be on `PATH`. The first run downlo
 
 | Command | Does |
 | --- | --- |
-| `pnpm check:specs` | Model-checks every config (`check.mjs`). CI's `test` job runs it before `pnpm test` |
+| `pnpm check:specs` | Model-checks every config (`check.mjs`). CI's `test` job runs it before the tests, when a change can affect a spec (`scripts/select-tests.mjs`) |
 | `node --experimental-strip-types --test tests/spec-*.test.mjs` | The conformance tests alone. `pnpm test` runs them with the rest |
 
 ## How a conformance test works
