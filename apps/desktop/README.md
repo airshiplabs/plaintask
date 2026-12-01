@@ -30,7 +30,7 @@ Run from the repo root.
 
 | Command | Does |
 | --- | --- |
-| `pnpm install` | Installs the Tauri CLI and TypeScript for this package |
+| `pnpm install --frozen-lockfile` | Installs the Tauri CLI and TypeScript for this package. Run it first in a new git worktree: `apps/desktop/node_modules` is absent there, and the page build fails with `Could not resolve "@tauri-apps/api/core"`. The install creates it even when it prints "Already up to date". No `NODE_PATH` is needed |
 | `PLAINTASK_ROOT=~/Tasks pnpm --filter @plaintask/desktop tauri dev` | Runs the app from source on that folder, with no folder panel and no sandbox |
 | `pnpm --filter @plaintask/desktop app` | Builds `src-tauri/target/release/bundle/macos/Plaintask.app`: sandboxed, ad-hoc signed without the hardened runtime (Developer ID and hardened runtime with `APPLE_SIGNING_IDENTITY`), Sparkle's nested code signed again afterwards. Use it, not `tauri build`, for any app that must install an update |
 | `pnpm --filter @plaintask/desktop typecheck` | Type-checks `src/` |
