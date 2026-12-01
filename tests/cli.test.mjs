@@ -89,10 +89,10 @@ test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; savi
   assert.deepEqual(a.run(['folder', a.tasks]), ok('Task folder: ' + a.tasks + '\n'), 'setting it twice is the same as once');
   assert.deepEqual(a.bytes().names, ['Inbox.md'], 'the choice is not kept in the task folder');
   assert.deepEqual(a.run(['folder']), ok(a.tasks + '\n'));
-  assert.deepEqual(a.run(['list', 'inbox']), ok('In A\n'));
-  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: b.tasks }), ok('In B\n'));
-  assert.deepEqual(a.run(['list', 'inbox', '--folder', c.tasks], { PLAINTASK_ROOT: b.tasks }), ok('In C\n'));
-  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: '' }), ok('In A\n'), 'an empty PLAINTASK_ROOT is not set');
+  assert.deepEqual(a.run(['list', 'inbox']), ok('- In A\n'));
+  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: b.tasks }), ok('- In B\n'));
+  assert.deepEqual(a.run(['list', 'inbox', '--folder', c.tasks], { PLAINTASK_ROOT: b.tasks }), ok('- In C\n'));
+  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: '' }), ok('- In A\n'), 'an empty PLAINTASK_ROOT is not set');
 
   const missing = join(a.home, 'nope');
   assert.deepEqual(a.run(['folder', missing]), { code: 1, out: '', err: 'plaintask: ' + missing + ' is not a folder. Create it first, or give the path of one that exists.\n' });
@@ -102,10 +102,10 @@ test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; savi
 test('list prints each list\'s open tasks, one per line, and the same tasks as data with --json (14)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
   const before = bytes();
-  assert.deepEqual(cli('list', 'inbox'), ok('Buy milk\nCall the tiler #home\n'));
-  assert.deepEqual(cli('list', 'today'), ok('Pay rent when:2026-01-01\nFile taxes due:2026-01-01 #admin\n'));
-  assert.deepEqual(cli('list', 'upcoming'), ok('Book flights when:2999-01-01\n'));
-  assert.deepEqual(cli('list', 'anytime'), ok('Read a book\n'));
+  assert.deepEqual(cli('list', 'inbox'), ok('- Buy milk\n- Call the tiler #home\n'));
+  assert.deepEqual(cli('list', 'today'), ok('- Pay rent when:2026-01-01\n- File taxes due:2026-01-01 #admin\n'));
+  assert.deepEqual(cli('list', 'upcoming'), ok('- Book flights when:2999-01-01\n'));
+  assert.deepEqual(cli('list', 'anytime'), ok('- Read a book\n'));
   const data = cli('list', 'today', '--json');
   assert.equal(data.code, 0);
   assert.deepEqual(JSON.parse(data.out), [
@@ -172,7 +172,7 @@ test('plan moves an Inbox task to Today, plans a task of another list, and unpla
   assert.deepEqual(cli('list', 'upcoming'), ok(''));
   assert.deepEqual(cli('unplan', 'rent'), ok('Plan removed: Pay rent\n'));
   assert.match(bytes().tasks, /^- \[ \] Pay rent\n/);
-  assert.deepEqual(cli('list', 'anytime'), ok('Pay rent\nRead a book\n'));
+  assert.deepEqual(cli('list', 'anytime'), ok('- Pay rent\n- Read a book\n'));
 });
 
 test('running a command twice is the same as running it once (9)', () => {
@@ -214,7 +214,7 @@ test('repeat writes the rule, list shows it, never removes it, and a rule that i
   const before = bytes();
   assert.deepEqual(cli('repeat', 'flights', 'yearly'), ok('Repeats yearly: Book flights\n'));
   assert.equal(bytes().tasks, TASKS.replace('when:2999-01-01', 'when:2999-01-01 repeat:yearly'));
-  assert.deepEqual(cli('list', 'upcoming'), ok('Book flights when:2999-01-01 repeat:yearly\n'));
+  assert.deepEqual(cli('list', 'upcoming'), ok('- Book flights when:2999-01-01 repeat:yearly\n'));
   assert.deepEqual(JSON.parse(cli('list', 'upcoming', '--json').out), [{ title: 'Book flights', when: '2999-01-01', repeat: 'yearly', tags: [] }]);
   assert.deepEqual(cli('repeat', 'flights', '2w'), ok('Repeats every 2 weeks: Book flights\n'));
   assert.equal(bytes().tasks, TASKS.replace('when:2999-01-01', 'when:2999-01-01 repeat:2w'));
@@ -246,7 +246,7 @@ test('done on a repeating task closes it and writes its next copy, so a second d
   const lines = bytes().inbox.split('\n');
   assert.equal(lines[0], '- [x] Water the plants done:' + TODAY);
   assert.match(lines[1], /^- \[ \] Water the plants repeat:after-10d when:\d{4}-\d{2}-\d{2} \^[a-z0-9]{6}$/);
-  assert.deepEqual(cli('list', 'inbox').out.replace(/when:\S+/, 'when:<day>'), 'Water the plants when:<day> repeat:after-10d\n');
+  assert.deepEqual(cli('list', 'inbox').out.replace(/when:\S+/, 'when:<day>'), '- Water the plants when:<day> repeat:after-10d\n');
   assert.deepEqual(cli('done', 'plants'), ok('Completed: Water the plants\n'));
   assert.equal(bytes().inbox.split('\n').filter(line => line.startsWith('- [x] ')).length, 2);
 });
@@ -267,7 +267,7 @@ test('a person sets a folder, adds a task, makes it repeat, completes it and sto
   assert.deepEqual(run(['repeat', 'tiler', 'weekly']), ok('Repeats weekly: Call the tiler\n'));
   assert.equal(file('Inbox.md'), '- [ ] Call the tiler repeat:weekly\n');
   assert.deepEqual(run(['done', 'tiler']), ok('Completed: Call the tiler\n'));
-  assert.deepEqual(run(['list', 'inbox']), ok('Call the tiler when:' + NEXT_WEEK + ' repeat:weekly\n'));
+  assert.deepEqual(run(['list', 'inbox']), ok('- Call the tiler when:' + NEXT_WEEK + ' repeat:weekly\n'));
   const copy = /^- \[x\] Call the tiler done:(\S+)\n- \[ \] Call the tiler repeat:weekly when:(\S+) (\^[a-z0-9]{6})\n$/.exec(file('Inbox.md'));
   assert.ok(copy, 'the ticked line loses repeat, and the open copy under it has the rule, its next day and a new mark:\n' + file('Inbox.md'));
   assert.deepEqual(copy.slice(1, 3), [TODAY, NEXT_WEEK]);
