@@ -19,6 +19,10 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
     `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
 function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, linkError = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
   const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, linkError, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
+    // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
+    // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
+    const TOAST_LIFETIME = 5000, setTimer = window.setTimeout;
+    window.setTimeout = (callback, ms, ...args) => ms === TOAST_LIFETIME ? 0 : setTimer(callback, ms, ...args);
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     /** What the Rust layer sends the window, such as "update-available". */
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
