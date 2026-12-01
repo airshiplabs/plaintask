@@ -3,7 +3,7 @@
 import { parseArgs } from 'node:util';
 import {
   add, added, cleanTitle, complete, doneOf, fileOf, FolderGone, isRepeatRule, LISTS, listsOf, localDate, NO_TITLE, parseAll, planForToday, readFiles,
-  rename, reopen, repeatChange, repeatLabel, save, TITLE, titleOf,
+  rename, reopen, repeatChange, repeatLabel, restore, save, TITLE, titleOf, trash,
   type Change, type Docs, type FileId, type ListId, type Storage, type Task,
 } from '@plaintask/core';
 import { rememberFolder, taskFolder, type Env } from './config.ts';
@@ -15,7 +15,7 @@ export const USAGE = `plaintask: your tasks, kept as plain Markdown files in a f
 
 Usage:
   plaintask folder [<path>]              Set the task folder, or print the one in use
-  plaintask list <list> [--json]         Print the open tasks of a list
+  plaintask list <list> [--json]         Print the tasks of a list
   plaintask add <title> [--to <list>]    Add a task, to the Inbox unless --to names a list
   plaintask done <text>                  Complete a task
   plaintask reopen <text>                Reopen a completed task
@@ -23,8 +23,10 @@ Usage:
   plaintask plan <text>                  Plan a task for today
   plaintask unplan <text>                Remove a task's plan for today
   plaintask repeat <text> <rule>         Make a task come back each time it is completed
+  plaintask delete <text>                Move a task to the Trash
+  plaintask restore <text>               Put a task in the Trash back in its list
 
-Lists: inbox, today, upcoming, anytime.
+Lists: inbox, today, upcoming, anytime, trash.
 Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25,
 after-10d (10 days after it is completed), or never to stop.
 
@@ -47,7 +49,6 @@ Examples:
   plaintask list today
   plaintask done tiler
   plaintask repeat rent monthly@1
-  plaintask rename passport "Renew my passport"
 
 Exit codes: 0 done, 1 could not do it, 2 wrong usage.
 `;
@@ -63,10 +64,12 @@ const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use o
 /** A task a command can act on: the file it is in, and where a person sees it. */
 interface Found { readonly file: FileId; readonly task: Task; readonly where: string }
 
-function openIn(docs: Docs, today: string, lists: readonly ListId[] = LISTS): Found[] {
+/** The open tasks of every list. Trash is left out: its tasks are deleted, not open. */
+function openIn(docs: Docs, today: string): Found[] {
   const found = listsOf(docs, today);
-  return lists.flatMap(list => found[list].map(task => ({ file: fileOf(list), task, where: TITLE[list] })));
+  return LISTS.filter(list => list !== 'trash').flatMap(list => found[list].map(task => ({ file: fileOf(list), task, where: TITLE[list] })));
 }
+const trashedIn = (docs: Docs, today: string): Found[] => listsOf(docs, today).trash.map(task => ({ file: 'trash', task, where: TITLE.trash }));
 const completedIn = (docs: Docs): Found[] => doneOf(docs).map(found => ({ ...found, where: 'Completed' }));
 
 /** The tasks `text` names: those whose whole title is the text, else those whose title contains it. Case is ignored. */
@@ -109,15 +112,16 @@ const SEE_TITLES = 'See the titles with: plaintask list inbox';
 
 function taskLine(task: Task): string {
   return '- ' + task.title + (task.when === undefined ? '' : ' when:' + task.when) + (task.due === undefined ? '' : ' due:' + task.due)
-    + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + task.tags.map(tag => ' #' + tag).join('');
+    + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + (task.deleted === undefined ? '' : ' deleted:' + task.deleted)
+    + task.tags.map(tag => ' #' + tag).join('');
 }
 function taskData(task: Task) {
   return { title: task.title, ...(task.when !== undefined && { when: task.when }), ...(task.due !== undefined && { due: task.due }),
-    ...(task.repeat !== undefined && { repeat: task.repeat }), tags: task.tags };
+    ...(task.repeat !== undefined && { repeat: task.repeat }), ...(task.deleted !== undefined && { deleted: task.deleted }), tags: task.tags };
 }
 
 async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string): Promise<Result> {
-  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, repeat: 2 };
+  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, repeat: 2, delete: 1, restore: 1 };
   if (!(name in arity)) return misused('"' + name + '" is not a command.');
   if (args.length !== arity[name]) return misused(name + ' takes ' + arity[name] + (arity[name] === 1 ? ' argument' : ' arguments') + ', and got ' + args.length + '. Put a title with spaces in quotes.');
   if (flags.to !== undefined && name !== 'add') return misused('--to works only with add.');
@@ -127,6 +131,7 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
   if (name === 'add') {
     const list = flags.to ?? 'inbox';
     if (!isList(list)) return misused(NOT_A_LIST(list));
+    if (list === 'trash') return misused('a task cannot be added to trash. Add it to inbox, today, upcoming or anytime.');
     const write = add(list, first, today);
     let landed: ReturnType<typeof added> = null;
     await save(storage, docs => {
@@ -149,7 +154,17 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
     return { code: 0, out: tasks.map(task => taskLine(task) + '\n').join(''), err: '' };
   }
 
-  const open = openIn(docs, today), completed = completedIn(docs);
+  const open = openIn(docs, today), completed = completedIn(docs), trashed = trashedIn(docs, today);
+  if (name === 'delete') return act(storage, first, {
+    pending: named(open, first), settled: named(trashed, first), said: 'Moved to Trash: ',
+    change: found => trash(found.file, found.task, today).apply,
+    noMatch: 'no open task matches "' + first + '". ' + SEE_TITLES,
+  });
+  if (name === 'restore') return act(storage, first, {
+    pending: named(trashed, first), settled: named(open, first), said: 'Restored: ',
+    change: found => restore(found.task),
+    noMatch: 'no task in the Trash matches "' + first + '". See them with: plaintask list trash',
+  });
   if (name === 'done') return act(storage, first, {
     pending: named(open, first), settled: named(completed, first), said: 'Completed: ',
     change: found => complete(found.file, found.task.id, today),

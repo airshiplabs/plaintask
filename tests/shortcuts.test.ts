@@ -28,7 +28,7 @@ test('a search finds a shortcut by its key', () => {
 });
 
 test('a search finds a group\'s shortcuts by the group\'s title', () => {
-  assert.deepEqual(does('lists'), ['Show Inbox', 'Show Today', 'Show Upcoming', 'Show Anytime']);
+  assert.deepEqual(does('lists'), ['Show Inbox', 'Show Today', 'Show Upcoming', 'Show Anytime', 'Show Trash']);
 });
 
 test('every word of a search must be in the shortcut', () => {

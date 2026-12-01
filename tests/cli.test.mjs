@@ -35,7 +35,7 @@ function folder(files = {}) {
   };
   const cli = (...args) => run(['--folder', tasks, ...args]);
   const file = name => (existsSync(join(tasks, name)) ? readFileSync(join(tasks, name), 'utf8') : null);
-  const bytes = () => ({ inbox: file('Inbox.md'), tasks: file('Tasks.md'), names: readdirSync(tasks).sort() });
+  const bytes = () => ({ inbox: file('Inbox.md'), tasks: file('Tasks.md'), trash: file('Trash.md'), names: readdirSync(tasks).sort() });
   return { tasks, home, env, run, cli, file, bytes };
 }
 const ok = out => ({ code: 0, out, err: '' });
@@ -44,13 +44,14 @@ const INBOX = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler #home\n- [x] Wate
 const TASKS = [
   '- [ ] Pay rent when:2026-01-01', '- [ ] Book flights when:2999-01-01', '- [ ] Read a book', '- [ ] File taxes due:2026-01-01 #admin', '',
 ].join('\n');
+const TRASH = '- [ ] Old shoes #home from:Tasks.md deleted:2026-11-20 ^abc123\n  size 9\n- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n';
 
 test('--help is the whole CLI on one screen: every command, the rule for naming a task, the exit codes (13)', () => {
   const { run } = folder();
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -66,9 +67,10 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
   assert.match(bare.err, /^plaintask: your tasks/);
   const wrong = [
     [['frob', 'x'], 'plaintask: "frob" is not a command.\n'],
-    [['list', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime.\n'],
+    [['list', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime, trash.\n'],
     [['add', 'Call', 'mum'], 'plaintask: add takes 1 argument, and got 2. Put a title with spaces in quotes.\n'],
-    [['add', 'x', '--to', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime.\n'],
+    [['add', 'x', '--to', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime, trash.\n'],
+    [['add', 'x', '--to', 'trash'], 'plaintask: a task cannot be added to trash. Add it to inbox, today, upcoming or anytime.\n'],
     [['done', 'milk', '--json'], 'plaintask: --json works only with list.\n'],
     [['list', 'inbox', '--to', 'today'], 'plaintask: --to works only with add.\n'],
   ];
@@ -126,7 +128,7 @@ test('an empty folder is four empty lists, and reading it creates no file (7)', 
 test('add is a whole job: a title is enough, and --to puts the task in another list (1, 4)', () => {
   const { cli, bytes } = folder();
   assert.deepEqual(cli('add', '  Call the tiler '), ok('Added to Inbox: Call the tiler\n'));
-  assert.deepEqual(bytes(), { inbox: '- [ ] Call the tiler\n', tasks: null, names: ['Inbox.md'] });
+  assert.deepEqual(bytes(), { inbox: '- [ ] Call the tiler\n', tasks: null, trash: null, names: ['Inbox.md'] });
   assert.deepEqual(cli('add', 'Pay rent', '--to', 'today'), ok('Added to Today: Pay rent\n'));
   assert.deepEqual(cli('add', 'Read a book', '--to', 'anytime'), ok('Added to Anytime: Read a book\n'));
   assert.deepEqual(cli('add', 'Renew passport when:2999-01-01 #admin', '--to', 'today'), ok('Added to Upcoming: Renew passport\n'), 'it says where the task landed');
@@ -186,9 +188,12 @@ test('running a command twice is the same as running it once (9)', () => {
     [['repeat', 'rent', 'monthly@1'], 'Repeats monthly on the 1st: Pay rent\n'],
     [['repeat', 'milk', 'after-10d'], 'Repeats 10 days after done: Buy milk\n'],
     [['rename', 'taxes', 'File taxes'], 'Renamed: File taxes\n'],
+    [['delete', 'milk'], 'Moved to Trash: Buy milk\n'],
+    [['delete', 'rent'], 'Moved to Trash: Pay rent\n'],
+    [['restore', 'shoes'], 'Restored: Old shoes\n'],
   ];
   for (const [args, said] of twice) {
-    const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+    const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS, 'Trash.md': TRASH });
     assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', first run');
     const after = bytes();
     assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', second run');
@@ -286,6 +291,44 @@ test('done twice is the same as once when older completed tasks share the title 
   assert.equal(after.inbox, '- [x] Call mum done:2026-11-01\n- [x] Call mum done:2026-11-08\n- [x] Call mum done:' + TODAY + '\n');
   assert.deepEqual(cli('done', 'mum'), ok('Completed: Call mum\n'));
   assert.deepEqual(bytes(), after);
+});
+
+test('delete moves a task to the Trash, list trash shows it with the day, and restore puts it back in its list (5, 14)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS, 'Trash.md': TRASH });
+  assert.deepEqual(cli('delete', 'TILER'), ok('Moved to Trash: Call the tiler\n'));
+  assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Buy milk\n- [x] Water the plants done:2026-11-30\n');
+  assert.equal(bytes().tasks, TASKS);
+  assert.ok(bytes().trash.startsWith(TRASH), 'the tasks already in the Trash stay as they were');
+  assert.match(bytes().trash.slice(TRASH.length), new RegExp('^- \\[ \\] Call the tiler #home from:Inbox\\.md deleted:' + TODAY + ' \\^[a-z0-9]{6}\n$'));
+  assert.deepEqual(cli('list', 'inbox'), ok('- Buy milk\n'));
+
+  const listed = cli('list', 'trash');
+  assert.deepEqual(listed, ok('- Call the tiler deleted:' + TODAY + ' #home\n- Old receipt deleted:2026-11-28\n- Old shoes deleted:2026-11-20 #home\n'), 'the day deleted last comes first');
+  assert.doesNotMatch(listed.out, /\.md|\^/, 'the list names no file and no id (2)');
+  assert.deepEqual(JSON.parse(cli('list', 'trash', '--json').out), [
+    { title: 'Call the tiler', deleted: TODAY, tags: ['home'] }, { title: 'Old receipt', deleted: '2026-11-28', tags: [] }, { title: 'Old shoes', deleted: '2026-11-20', tags: ['home'] },
+  ]);
+
+  assert.deepEqual(cli('restore', 'shoes'), ok('Restored: Old shoes\n'));
+  assert.equal(bytes().tasks, TASKS + '- [ ] Old shoes #home ^abc123\n  size 9\n', 'back at the end of the list it was deleted from, with the lines that belong to it');
+  assert.deepEqual(cli('list', 'anytime'), ok('- Read a book\n- Old shoes #home\n'));
+  assert.deepEqual(cli('restore', 'tiler'), ok('Restored: Call the tiler\n'));
+  assert.match(bytes().inbox, /\n- \[ \] Call the tiler #home \^[a-z0-9]{6}\n$/);
+  assert.equal(bytes().trash, '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n');
+});
+
+test('a deleted task is not open: done, rename and plan do not find it, and delete and restore say what to do (10, 15)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Trash.md': TRASH });
+  const before = bytes();
+  const see = 'See the titles with: plaintask list inbox\n';
+  for (const args of [['done', 'shoes'], ['rename', 'shoes', 'New shoes'], ['plan', 'shoes'], ['delete', 'zzz']]) {
+    assert.deepEqual(cli(...args), { code: 1, out: '', err: 'plaintask: no open task matches "' + args[1] + '". ' + see }, args.join(' '));
+  }
+  assert.deepEqual(cli('restore', 'zzz'), { code: 1, out: '', err: 'plaintask: no task in the Trash matches "zzz". See them with: plaintask list trash\n' });
+  assert.deepEqual(cli('restore', 'old'), { code: 1, out: '', err: 'plaintask: 2 tasks match "old". Give more of the title:\n  Trash: Old receipt\n  Trash: Old shoes\n' });
+  assert.deepEqual(bytes(), before);
+  assert.equal(cli('list', 'trash').code, 0, 'the command the error names works');
+  assert.deepEqual(cli('restore', 'Old shoes'), ok('Restored: Old shoes\n'), 'a listed title passed back names one');
 });
 
 test('text that names several tasks lists them and changes nothing; a listed title passed back names one (8, 15)', () => {

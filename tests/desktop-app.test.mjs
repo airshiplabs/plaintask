@@ -12,12 +12,12 @@ before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/de
 const ESCAPES = { '<': '\\u003C', '>': '\\u003E', '/': '\\u002F', '\u2028': '\\u2028', '\u2029': '\\u2029' };
 const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESCAPES[c]);
 
-/** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file) and `tasks` that of its Tasks.md;
+/** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file), `tasks` that of its Tasks.md and `trash` that of its Trash.md;
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
-function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', pick = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, pick, folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], calls: [], dock: null })};
+function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     /** What the Rust layer sends the window, such as "update-available". */
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
@@ -32,6 +32,8 @@ function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', pick
       if (command === 'write_inbox') { if (disk.writeError || disk.inboxWriteError) throw disk.writeError || disk.inboxWriteError; disk.inbox = args.text; disk.writes.push(args.text); return null; }
       if (command === 'read_tasks') { if (disk.readError || disk.tasksReadError) throw disk.readError || disk.tasksReadError; return disk.gone ? null : disk.tasks; }
       if (command === 'write_tasks') { if (disk.writeError) throw disk.writeError; disk.tasks = args.text; disk.taskWrites.push(args.text); return null; }
+      if (command === 'read_trash') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.trash; }
+      if (command === 'write_trash') { if (disk.writeError) throw disk.writeError; disk.trash = args.text; disk.trashWrites.push(args.text); return null; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
@@ -54,6 +56,7 @@ const FOCUS = '(e => e.tagName + (e.name ? "[" + e.name + "]" : "") + (e.closest
 const WRITES = 'window.__disk.writes';
 const DOCK = 'window.__disk.dock';
 const TASK_WRITES = 'window.__disk.taskWrites';
+const TRASH_WRITES = 'window.__disk.trashWrites';
 /** The page and these tests run on one machine, so they agree on the date. */
 const dayFromToday = days => { const now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const TODAY = dayFromToday(0);
@@ -1046,7 +1049,7 @@ test('each list with nothing in it shows its own empty state, and choosing a lis
   assert.deepEqual(await page.evaluate('window.__disk.taskWrites'), [], 'a folder with no Tasks.md gets none until a task goes into it');
 });
 
-test('Command-1 to Command-4 show the Inbox, Today, Upcoming and Anytime, and no other number or modifier does', { timeout: 60000 }, async t => {
+test('Command-1 to Command-5 show the Inbox, Today, Upcoming, Anytime and Trash, and no other number or modifier does', { timeout: 60000 }, async t => {
   const page = await openLists(t);
   assert.equal(await page.evaluate(pressCommand('2')), false, 'Command-2 should be taken by the app');
   assert.deepEqual(await page.poll(ROWS, rows => rows[0] === TODAY_TITLES[0]), TODAY_TITLES);
@@ -1061,7 +1064,13 @@ test('Command-1 to Command-4 show the Inbox, Today, Upcoming and Anytime, and no
   assert.deepEqual(await page.poll(ROWS, rows => rows[0] === INBOX_TITLES[0]), INBOX_TITLES);
   assert.deepEqual(await page.evaluate(CURRENT), ['inbox']);
 
-  assert.equal(await page.evaluate(pressCommand('5')), true, 'Command-5 has no list, so the app should leave it alone');
+  await page.evaluate(pressCommand('5'));
+  assert.deepEqual(await page.poll(CURRENT, current => current[0] === 'trash'), ['trash']);
+  assert.equal(await page.evaluate(TEXT('[data-list] .pt-empty strong')), 'Trash is empty');
+  await page.evaluate(pressCommand('1'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === INBOX_TITLES[0]), INBOX_TITLES);
+
+  assert.equal(await page.evaluate(pressCommand('6')), true, 'Command-6 has no list, so the app should leave it alone');
   assert.equal(await page.evaluate(pressCommand('0')), true, 'Command-0 has no list, so the app should leave it alone');
   assert.equal(await page.evaluate(pressCommand('2', true)), true, 'Command-Shift-2 is not a list key');
   assert.equal(await page.evaluate(press('2')), true, '2 alone is not a list key');
@@ -1100,10 +1109,10 @@ const hidden = hints => hints.every(([, key, count]) => key === 'hidden' && coun
 
 test('holding Command shows each list\'s key in the sidebar in place of its count, and letting go puts the counts back', { timeout: 60000 }, async t => {
   const page = await openLists(t);
-  const keys = await page.evaluate('[1, 2, 3, 4].map(n => window.Plaintask.shortcut(String(n)))');
+  const keys = await page.evaluate('[1, 2, 3, 4, 5].map(n => window.Plaintask.shortcut(String(n)))');
   assert.deepEqual((await page.evaluate(HINTS)).map(([text]) => text), keys, 'each sidebar item should carry its key');
   assert.ok(hidden(await page.evaluate(HINTS)), 'the keys should be hidden until Command is held');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-nav-kbd")].map(e => e.getAttribute("aria-hidden"))'), ['true', 'true', 'true', 'true'], 'the keys should stay out of the items\' names');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-nav-kbd")].map(e => e.getAttribute("aria-hidden"))'), ['true', 'true', 'true', 'true', 'true'], 'the keys should stay out of the items\' names');
 
   await page.evaluate(keyEvent('keydown', 'Meta', { metaKey: true }));
   assert.ok(await page.poll(HINTS, shown), 'holding Command should show the keys and hide the counts');
@@ -1400,7 +1409,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
   assert.equal(await page.evaluate(press('?')), false, '? should be taken by the app');
   assert.equal(await page.evaluate(KEYS_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 12, 'every shortcut should show before a search');
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 14, 'every shortcut should show before a search');
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
 
   await page.evaluate(search('today'));
@@ -1416,7 +1425,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
 
   await page.evaluate(press('?'));
   assert.equal(await page.evaluate('document.querySelector("[data-keys] input").value'), '', 'the search should be empty when the shortcuts open again');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 12);
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 14);
 });
 
 test('while the keyboard shortcuts are open no other shortcut acts, and ? in the Task field is text', { timeout: 60000 }, async t => {
@@ -1565,4 +1574,109 @@ test('the repeat dialog names days: weekday toggles, "on the" lines for months, 
   await page.evaluate(`(() => { const row = document.querySelector("[data-day-row]"); row.querySelector("[data-which]").value = "25"; row.querySelector("[data-month]").value = "may"; row.querySelector("[data-month]").dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await page.evaluate(REPEAT_OK);
   assert.match(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), /Call the tiler when:\d{4}-05-25 #call repeat:yearly@may-25\n/, 'when moves to 25 May');
+});
+
+const LONG_AGO = dayFromToday(-400);
+const TRASH = `# Trash\n\n- [ ] Old shoes #home from:Tasks.md deleted:${LONG_AGO} ^abc123\n  size 9\n- [x] Old receipt done:${LONG_AGO} from:Inbox.md deleted:${YESTERDAY} ^def456\n- [ ] Old rope when:${TODAY} from:Tasks.md deleted:${YESTERDAY} ^ghi789\n`;
+const TRASH_TITLES = ['Old receipt', 'Old rope', 'Old shoes'];
+const TOASTS = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving)")].map(e => e.innerText.replace(/\\s+/g, " ").trim())';
+
+test('Delete on a row moves its lines to the end of Trash.md with from, deleted and an id, and Undo puts them back where they were', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { trash: TRASH });
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'precondition: the first row did not get the keyboard');
+  assert.equal(await page.evaluate(press('Delete')), false, 'Delete on a row should be taken by the app');
+  assert.deepEqual(await page.evaluate(BADGES), ['2', '3'], 'the Inbox count should drop at once');
+  assert.deepEqual(await page.evaluate(TOASTS), ['Moved to Trash: Buy milk Undo']);
+
+  const [moved] = await page.poll(TRASH_WRITES, w => w.length === 1);
+  const ref = /\^([a-z0-9]{6})\n  - \[ \] oat\n$/.exec(moved)?.[1];
+  assert.equal(moved, TRASH + `- [ ] Buy milk from:Inbox.md deleted:${TODAY} ^${ref}\n  - [ ] oat\n`, 'its line and the line that belongs to it go to the end of Trash.md');
+  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [INBOX.replace('- [ ] Buy milk\n  - [ ] oat\n', '')]);
+  assert.ok(await page.evaluate('window.__disk.calls.indexOf("write_trash") < window.__disk.calls.indexOf("write_inbox")'), 'Trash.md is saved first, so a failure cannot lose the task');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Book flights', 'Typed for today']);
+  assert.equal(await page.poll(FOCUSED_ROW, title => title === 'Book flights'), 'Book flights', 'the keyboard should move to the next row');
+  assert.equal(await page.poll(DOCK, n => n === 5), 5);
+
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES, 'Undo should put the row back in its place');
+  assert.equal(await page.evaluate('window.__disk.inbox'), INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`), 'back on the lines it left, keeping its id');
+  assert.equal(await page.evaluate('window.__disk.trash'), TRASH, 'Trash.md is as it was');
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
+});
+
+test('Backspace and the row\'s Move to Trash button delete a task of Tasks.md, and a deleted task leaves every list', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-trash-btn").length'), 3, 'each row should carry the button');
+  assert.equal(await page.evaluate('document.querySelector("[data-list] .pt-trash-btn").getAttribute("aria-label")'), 'Move to Trash: Call the tiler');
+  await page.evaluate(click('[data-list] .pt-trash-btn'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Pay the invoice', 'Renew passport']);
+  assert.match((await page.poll(TRASH_WRITES, w => w.length === 1))[0], new RegExp('^- \\[ \\] Call the tiler when:' + TODAY + ' #call from:Tasks\\.md deleted:' + TODAY + ' \\^[a-z0-9]{6}\\n$'));
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '2']);
+
+  await page.evaluate(press('j'));
+  await page.evaluate(press('Backspace'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport']);
+  const tasks = (await page.poll(TASK_WRITES, w => w.length === 2)).at(-1);
+  assert.equal(tasks, TASKS.replace(`- [ ] Call the tiler when:${TODAY} #call\n`, '').replace(`- [ ] Pay the invoice due:${YESTERDAY}\n`, ''));
+  assert.deepEqual(await page.evaluate(WRITES), [], 'Inbox.md is not touched');
+
+  await page.evaluate(show('trash'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Call the tiler', 'Pay the invoice'], 'both show in Trash, in the order they were deleted on the same day');
+});
+
+test('Trash shows the deleted tasks under one heading per day, newest first, with Restore and no checkbox, count or New task', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { trash: TRASH });
+  assert.equal(await page.evaluate(TEXT('[data-view="trash"]')), 'Trash', 'the sidebar item should carry no count');
+  await open(page, 'trash', TRASH_TITLES);
+  assert.deepEqual(await page.evaluate(HEADER), ['Trash', null]);
+  assert.equal(await page.evaluate('document.querySelector("[data-head] .pt-btn")'), null, 'Trash has no New task button');
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-check, [data-list] .pt-trash-btn").length'), 0);
+  const groups = await page.evaluate('[...document.querySelectorAll("[data-list] li[data-row]")].map(li => [li.querySelector(".pt-group-h")?.textContent ?? null, li.querySelector(".pt-task__title").textContent, li.querySelector(".pt-restore").getAttribute("aria-label")])');
+  assert.deepEqual(groups.map(([, title, restore]) => [title, restore]), TRASH_TITLES.map(title => [title, 'Restore: ' + title]));
+  assert.match(groups[0][0], /^Yesterday (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} [A-Z][a-z]{2}( \d{4})?$/);
+  assert.equal(groups[1][0], null, 'a day has one heading, over its first row');
+  assert.match(groups[2][0], /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '3'], 'a deleted task planned for today is not counted in Today');
+
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Old receipt', 'j should move to the first row');
+  for (const key of ['n', 'Enter', 't', 'r', 'Delete', 'Backspace']) await page.evaluate(press(key));
+  await page.evaluate('document.querySelector("[data-list] .pt-task__title").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
+  assert.equal(await page.evaluate(COMPOSER_OPEN), false, 'N should not open the form in Trash');
+  assert.equal(await page.evaluate('document.querySelector("[data-repeat]").open || document.querySelector("[data-list] input") !== null'), false, 'a deleted task cannot be renamed or made to repeat');
+  assert.deepEqual(await page.evaluate(ROWS), TRASH_TITLES);
+  assert.deepEqual([await page.evaluate(WRITES), await page.evaluate(TASK_WRITES), await page.evaluate(TRASH_WRITES)], [[], [], []], 'nothing is written');
+});
+
+test('Restore moves a task to the end of the list it was deleted from, without from and deleted', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { trash: TRASH });
+  await open(page, 'trash', TRASH_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Old rope');
+  await page.evaluate('document.activeElement.click()');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Old receipt', 'Old shoes']);
+  assert.deepEqual(await page.poll(TASK_WRITES, w => w.length === 1), [TASKS + `- [ ] Old rope when:${TODAY} ^ghi789\n`]);
+  assert.deepEqual(await page.poll(TRASH_WRITES, w => w.length === 1), [TRASH.replace(`- [ ] Old rope when:${TODAY} from:Tasks.md deleted:${YESTERDAY} ^ghi789\n`, '')]);
+  assert.ok(await page.evaluate('window.__disk.calls.indexOf("write_tasks") < window.__disk.calls.indexOf("write_trash")'), 'the list is saved first, so a failure cannot lose the task');
+  assert.deepEqual(await page.evaluate(TOASTS), ['Restored: Old rope']);
+  assert.equal(await page.poll(FOCUSED_ROW, title => title === 'Old shoes'), 'Old shoes', 'the keyboard should stay in the list');
+  assert.deepEqual(await page.poll(BADGES, b => b[1] === '4'), ['3', '4'], 'it is planned for today, so Today counts it again');
+
+  await page.evaluate(click('[data-list] .pt-restore'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Old shoes']);
+  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [INBOX + `- [x] Old receipt done:${LONG_AGO} ^def456\n`], 'a ticked task goes back ticked');
+  await open(page, 'today', [...TODAY_TITLES, 'Old rope']);
+});
+
+test('a delete that cannot be saved says why, puts the row back and leaves the files as they were', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { inboxWriteError: 'Could not save /Users/test/Tasks/Inbox.md: Permission denied' });
+  await page.evaluate(press('j'));
+  await page.evaluate(press('Delete'));
+  assert.ok((await page.poll(TOASTS, toasts => toasts.length === 2)).includes('Could not save /Users/test/Tasks/Inbox.md: Permission denied'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES);
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
+  assert.deepEqual([await page.evaluate('window.__disk.inbox'), await page.evaluate('window.__disk.trash')], [INBOX, ''], 'Trash.md is put back as it was');
 });

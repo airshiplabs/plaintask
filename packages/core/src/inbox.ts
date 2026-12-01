@@ -33,6 +33,10 @@ export interface Task {
   readonly tags: readonly string[];
   /** The task's `^id` without the `^`, when its line ends with one. */
   readonly ref?: string;
+  /** Trash.md only: the path of the list the task was deleted from. */
+  readonly from?: string;
+  /** Trash.md only: the day the task was deleted, `YYYY-MM-DD`. */
+  readonly deleted?: string;
 }
 
 export const NO_TITLE = 'Give the task a name first.';
@@ -46,13 +50,19 @@ const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;   // the opening fence's chara
 const COMMENT_OPEN = /^ {0,3}<!--/;
 const COMMENT_CLOSE = '-->';
 
-type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled';
+type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled' | 'from' | 'deleted';
 type TokenKind = 'field' | 'tag' | 'id' | 'word';
 interface Token { readonly start: number; readonly end: number; readonly kind: TokenKind; readonly key?: FieldKey; readonly value?: string }
-interface Content { readonly title: string; readonly when?: string; readonly due?: string; readonly repeat?: string; readonly tags: readonly string[]; readonly ref?: string }
+interface Content {
+  readonly title: string; readonly when?: string; readonly due?: string; readonly repeat?: string; readonly tags: readonly string[]; readonly ref?: string;
+  readonly from?: string; readonly deleted?: string;
+}
 
 const FIELD = /^(when|due|repeat|done|cancelled):(.+)$/;
 const QUOTED_FIELD = /(?:when|due|repeat|done|cancelled):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
+// `from` and `deleted` are fields only in Trash.md (docs/file-format.md 5.4): in any other file they are words of the title.
+const TRASH_FIELD = /^(when|due|repeat|done|cancelled|from|deleted):(.+)$/;
+const TRASH_QUOTED_FIELD = /(?:when|due|repeat|done|cancelled|from|deleted):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TAG = /^#[\p{L}\p{N}_\-/]+$/u;
@@ -77,23 +87,25 @@ function isWhen(value: string): boolean {
 function fieldValue(key: FieldKey, raw: string): string | null {
   const value = raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(["\\])/g, '$1') : raw;
   if (raw.startsWith('"') && (raw.length < 2 || !raw.endsWith('"'))) return null;
-  const valid = key === 'when' ? isWhen(value) : key === 'repeat' ? isRepeatRule(value) : isDate(value);
+  const valid = key === 'when' ? isWhen(value) : key === 'repeat' ? isRepeatRule(value) : key === 'from' ? value !== '' : isDate(value);
   return valid ? value : null;
 }
 
-function tokenize(content: string): Token[] {
+/** The tokens of a task line's content. `trashed` reads it as a line of Trash.md. */
+function tokenize(content: string, trashed = false): Token[] {
+  const quotedField = trashed ? TRASH_QUOTED_FIELD : QUOTED_FIELD, plainField = trashed ? TRASH_FIELD : FIELD;
   const tokens: Token[] = [];
   const seen = new Set<FieldKey>();
   const blank = (i: number) => { const c = content.charCodeAt(i); return c === 32 || c === 9; };
   let i = 0;
   while (i < content.length) {
     if (blank(i)) { i++; continue; }
-    QUOTED_FIELD.lastIndex = i;
-    const quoted = QUOTED_FIELD.exec(content);
+    quotedField.lastIndex = i;
+    const quoted = quotedField.exec(content);
     let end = quoted ? i + quoted[0].length : i;
     if (!quoted) while (end < content.length && !blank(end)) end++;
     const raw = content.slice(i, end);
-    const field = FIELD.exec(raw);
+    const field = plainField.exec(raw);
     const key = field?.[1] as FieldKey | undefined;
     const value = key && !seen.has(key) ? fieldValue(key, field![2]!) : null;
     if (key && value !== null) { seen.add(key); tokens.push({ start: i, end, kind: 'field', key, value }); }
@@ -109,12 +121,13 @@ function fieldOf(tokens: readonly Token[], key: FieldKey): Token | undefined {
   return tokens.find(token => token.key === key);
 }
 
-function readContent(content: string): Content {
+function readContent(content: string, trashed = false): Content {
   const plain = content.trim();
   if (!HAS_TOKENS_OR_SPACING.test(plain)) return { title: plain, tags: NO_TAGS };
-  const tokens = tokenize(content);
+  const tokens = tokenize(content, trashed);
   const text = (token: Token) => content.slice(token.start, token.end);
   const when = fieldOf(tokens, 'when')?.value, due = fieldOf(tokens, 'due')?.value, repeat = fieldOf(tokens, 'repeat')?.value;
+  const from = fieldOf(tokens, 'from')?.value, deleted = fieldOf(tokens, 'deleted')?.value;
   const tags = tokens.filter(token => token.kind === 'tag').map(token => text(token).slice(1));
   const id = tokens.at(-1)?.kind === 'id' ? text(tokens.at(-1)!).slice(1) : undefined;
   return {
@@ -124,6 +137,8 @@ function readContent(content: string): Content {
     ...(repeat !== undefined && { repeat }),
     tags: tags.length ? tags : NO_TAGS,
     ...(id !== undefined && { ref: id }),
+    ...(from !== undefined && { from }),
+    ...(deleted !== undefined && { deleted }),
   };
 }
 
@@ -212,8 +227,8 @@ function frontMatterEnd(doc: Doc): number {
 }
 
 /** Calls `visit` with each task line in file order: its line, the position of its mark, whether it is ticked, and what its
-    content reads as. Stops at the first call that returns true. */
-function eachTask(doc: Doc, visit: (line: number, mark: number, done: boolean, content: Content) => boolean): void {
+    content reads as. Stops at the first call that returns true. `trashed` reads the file as Trash.md. */
+function eachTask(doc: Doc, visit: (line: number, mark: number, done: boolean, content: Content) => boolean, trashed = false): void {
   const frontMatter = frontMatterEnd(doc);
   for (let i = 0; i < doc.length; i++) {
     if (i <= frontMatter) continue;
@@ -222,14 +237,14 @@ function eachTask(doc: Doc, visit: (line: number, mark: number, done: boolean, c
     if (end !== -1) { i = end; continue; }
     const match = text.charCodeAt(0) === 45 ? TASK.exec(text) : null;   // "-": every task line starts with it
     if (!match) continue;
-    const content = readContent(match[2]!);
+    const content = readContent(match[2]!, trashed);
     if (!content.title) continue;
     if (visit(i, skip + 3, match[1] !== ' ', content)) return;
   }
 }
 
-/** The file's tasks in file order, done ones included. */
-export function tasks(doc: Doc): Task[] {
+/** The file's tasks in file order, done ones included. `trashed` reads the file as Trash.md. */
+export function tasks(doc: Doc, trashed = false): Task[] {
   const found: Task[] = [];
   const seen = new Map<string, number>();
   eachTask(doc, (_line, _mark, done, content) => {
@@ -237,19 +252,19 @@ export function tasks(doc: Doc): Task[] {
     seen.set(content.title, occurrence + 1);
     found.push({ id: { title: content.title, occurrence }, done, ...content });
     return false;
-  });
+  }, trashed);
   return found;
 }
 
 /** The task with this id and where it sits. Throws, naming the task, if it is not in the file.
     It counts only the tasks with this title, so it keeps no map of every title, and stops at the task. */
-function locate(doc: Doc, id: TaskId): Found {
+function locate(doc: Doc, id: TaskId, trashed = false): Found {
   let before = 0, task: Found | undefined;
   eachTask(doc, (line, mark, done, content) => {
     if (content.title !== id.title || before++ !== id.occurrence) return false;
     task = { id, done, line, mark, content };
     return true;
-  });
+  }, trashed);
   if (!task) throw new Error('"' + id.title + '" is no longer in the file.');
   return task;
 }
@@ -387,9 +402,9 @@ function lastLineOf(doc: Doc, at: number): number {
 export interface Place { readonly before: TaskId; readonly gap: number }
 
 /** Takes a task out of the file with the lines that belong to it. `place` lets put() return the lines to where they
-    were; null when no task followed. Throws if the task is not in the file. */
-export function take(doc: Doc, id: TaskId): { readonly doc: Doc; readonly lines: readonly Line[]; readonly place: Place | null } {
-  const at = locate(doc, id).line, end = lastLineOf(doc, at);
+    were; null when no task followed. `trashed` reads the file as Trash.md. Throws if the task is not in the file. */
+export function take(doc: Doc, id: TaskId, trashed = false): { readonly doc: Doc; readonly lines: readonly Line[]; readonly place: Place | null } {
+  const at = locate(doc, id, trashed).line, end = lastLineOf(doc, at);
   const first = doc[at]!, marked = at === 0 && first.text.startsWith(BOM);
   const lines = [marked ? { text: first.text.slice(1), ending: first.ending } : first, ...doc.slice(at + 1, end + 1)];
   const rest = [...doc.slice(0, at), ...doc.slice(end + 1)];
@@ -402,7 +417,7 @@ export function take(doc: Doc, id: TaskId): { readonly doc: Doc; readonly lines:
     if (line < at) return false;
     place = { before: { title: content.title, occurrence }, gap: line - at };
     return true;
-  });
+  }, trashed);
   return { doc: rest, lines, place };
 }
 
@@ -423,6 +438,33 @@ export function put(doc: Doc, lines: readonly Line[], place: Place | null): Doc 
     return [...added, { text: doc[0]!.text.slice(1), ending: doc[0]!.ending }, ...doc.slice(1)];
   }
   return [...doc.slice(0, at), ...added, ...doc.slice(at)];
+}
+
+const BOX = '- [ ] '.length;
+const withContent = (lines: readonly Line[], change: (content: string) => string): Line[] =>
+  [{ text: lines[0]!.text.slice(0, BOX) + change(lines[0]!.text.slice(BOX)), ending: lines[0]!.ending }, ...lines.slice(1)];
+
+/** A taken task's lines as Trash.md holds them: with `from:<from>` and `deleted:<today>` (docs/file-format.md 7). Each
+    goes after the last token that is not an id, or before a word of the title that Trash.md would read as that field,
+    so the new one is the field and the word stays in the title. */
+export function toTrash(lines: readonly Line[], from: string, today: string): Line[] {
+  const add = (content: string, key: FieldKey, value: string) => {
+    const tokens = tokenize(content, true), clash = fieldOf(tokens, key), written = key + ':' + value;
+    if (clash) return content.slice(0, clash.start) + written + ' ' + content.slice(clash.start);
+    const at = tokens.filter(token => token.kind !== 'id').at(-1)!.end;
+    return content.slice(0, at) + ' ' + written + content.slice(at);
+  };
+  const path = /[ \t"]/.test(from) ? '"' + from.replace(/(["\\])/g, '\\$1') + '"' : from;
+  return withContent(lines, content => add(add(content, 'from', path), 'deleted', today));
+}
+
+/** A task's lines taken from Trash.md, without `from` and `deleted`. */
+export function fromTrash(lines: readonly Line[]): Line[] {
+  const drop = (content: string, key: FieldKey) => {
+    const tokens = tokenize(content, true), field = fieldOf(tokens, key);
+    return field ? dropToken(content, tokens, field) : content;
+  };
+  return withContent(lines, content => drop(drop(content, 'from'), 'deleted'));
 }
 
 /** A title as it will be written: one line, no space around it. Empty when there is nothing to write. */

@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  add, added, complete, completion, doneOf, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, repeatChange, save, Unreadable,
+  add, added, complete, completion, doneOf, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, trash,
+  Unreadable,
   type FileId, type ListId, type Storage, type Texts,
 } from '../packages/core/src/folder.ts';
 
@@ -12,9 +13,9 @@ const TODAY = '2026-12-01';
 const TOMORROW = '2026-12-02';
 
 interface Memory extends Storage { files: Record<FileId, string> | null; log: string[]; failWrite?: (file: FileId, nth: number) => string | null }
-function memory(inbox = '', tasks = ''): Memory {
+function memory(inbox = '', tasks = '', trashed = ''): Memory {
   const store: Memory = {
-    files: { inbox, tasks },
+    files: { inbox, tasks, trash: trashed },
     log: [],
     async read(file) { store.log.push('read ' + file); return store.files ? store.files[file] : null; },
     async write(file, text) {
@@ -28,15 +29,15 @@ function memory(inbox = '', tasks = ''): Memory {
   return store;
 }
 const writes = (store: Memory) => store.log.filter(entry => entry.startsWith('write'));
-const docsOf = (inbox: string, tasks: string) => parseAll({ inbox, tasks });
-const titles = (inbox: string, tasks: string, today = TODAY) => {
-  const lists = listsOf(docsOf(inbox, tasks), today);
+const docsOf = (inbox: string, tasks: string, trashed = '') => parseAll({ inbox, tasks, trash: trashed });
+const titles = (inbox: string, tasks: string, today = TODAY, trashed = '') => {
+  const lists = listsOf(docsOf(inbox, tasks, trashed), today);
   return Object.fromEntries(Object.entries(lists).map(([list, found]) => [list, found.map(task => task.title)]));
 };
 
 test('an open task of Inbox.md is in the Inbox whatever its dates', () => {
   const found = titles('- [ ] Plain\n- [ ] Planned when:2026-12-01\n- [ ] Later when:2027-01-01\n- [ ] Due due:2026-11-01\n- [x] Done\n', '');
-  assert.deepEqual(found, { inbox: ['Plain', 'Planned', 'Later', 'Due'], today: [], upcoming: [], anytime: [] });
+  assert.deepEqual(found, { inbox: ['Plain', 'Planned', 'Later', 'Due'], today: [], upcoming: [], anytime: [], trash: [] });
 });
 
 test('a Tasks.md task is in Today, Upcoming or Anytime by its when and due', () => {
@@ -50,6 +51,7 @@ test('a Tasks.md task is in Today, Upcoming or Anytime by its when and due', () 
     today: ['Planned today', 'Planned earlier', 'At a time', 'Due today', 'Overdue but planned later'],
     upcoming: ['Later'],
     anytime: ['No day', 'Someday', 'Due later'],
+    trash: [],
   });
 });
 
@@ -60,11 +62,11 @@ test('Upcoming is in order of day, the other lists in file order', () => {
 });
 
 test('a task added to a list goes to that list\'s file with that list\'s when', async () => {
-  const wrote: Record<ListId, Texts> = {
-    inbox: { inbox: '- [ ] Call the tiler\n', tasks: '' },
-    today: { inbox: '', tasks: '- [ ] Call the tiler when:2026-12-01\n' },
-    upcoming: { inbox: '', tasks: '- [ ] Call the tiler when:2026-12-02\n' },
-    anytime: { inbox: '', tasks: '- [ ] Call the tiler\n' },
+  const wrote: Record<Exclude<ListId, 'trash'>, Texts> = {
+    inbox: { inbox: '- [ ] Call the tiler\n', tasks: '', trash: '' },
+    today: { inbox: '', tasks: '- [ ] Call the tiler when:2026-12-01\n', trash: '' },
+    upcoming: { inbox: '', tasks: '- [ ] Call the tiler when:2026-12-02\n', trash: '' },
+    anytime: { inbox: '', tasks: '- [ ] Call the tiler\n', trash: '' },
   };
   for (const list of ['inbox', 'today', 'upcoming', 'anytime'] as const) {
     const store = memory();
@@ -102,14 +104,14 @@ test('a save reads the files again, and writes only the file the change alters',
   store.files!.inbox = '- [ ] Zero\n- [ ] One\n';
   const out = await save(store, complete('inbox', one.id, TODAY));
   assert.equal(out.inbox, '- [ ] Zero\n- [x] One done:2026-12-01\n', 'the line another editor added is kept');
-  assert.deepEqual(store.log, ['read inbox', 'read tasks', 'write inbox']);
+  assert.deepEqual(store.log, ['read inbox', 'read tasks', 'read trash', 'write inbox']);
 });
 
 test('a change that alters nothing writes nothing and creates no file', async () => {
   const store = memory('- [x] One done:2026-11-30\n');
   const one = doneOf(parseAll(store.files!))[0]!;
   const out = await save(store, complete(one.file, one.task.id, TODAY));
-  assert.deepEqual(out, { inbox: '- [x] One done:2026-11-30\n', tasks: '' });
+  assert.deepEqual(out, { inbox: '- [x] One done:2026-11-30\n', tasks: '', trash: '' });
   assert.deepEqual(writes(store), []);
 });
 
@@ -209,7 +211,7 @@ test('a move whose second write fails puts the first file back and rejects with 
   store.failWrite = (file, nth) => (file === 'inbox' && nth === 2 ? 'Inbox.md is read-only.' : null);
   const plan = planForToday('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY);
   await assert.rejects(save(store, plan.apply), { message: 'Inbox.md is read-only.' });
-  assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '- [ ] Old\n' });
+  assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '- [ ] Old\n', trash: '' });
   assert.deepEqual(writes(store), ['write tasks', 'write inbox', 'write tasks']);
 });
 
@@ -234,4 +236,88 @@ test('a task planned for tomorrow is in Today once tomorrow comes', () => {
   const tasks = '- [ ] Later when:2026-12-02\n';
   assert.deepEqual(titles('', tasks, TODAY).upcoming, ['Later']);
   assert.deepEqual(titles('', tasks, TOMORROW).today, ['Later']);
+});
+
+test('deleting a task moves its lines to the end of Trash.md with from, deleted and a 6-character id', async () => {
+  const store = memory('- [ ] One\n- [ ] Two #b\n  a note\n- [ ] Three\n', '- [ ] Old\n', '- [ ] Gone from:Tasks.md deleted:2026-11-20 ^aaaaaa\n');
+  const two = listsOf(parseAll(store.files!), TODAY).inbox[1]!;
+  const deleted = trash('inbox', two, TODAY);
+  const out = await save(store, deleted.apply);
+  assert.equal(out.inbox, '- [ ] One\n- [ ] Three\n');
+  assert.equal(out.tasks, '- [ ] Old\n');
+  assert.match(out.trash, /^- \[ \] Gone from:Tasks\.md deleted:2026-11-20 \^aaaaaa\n- \[ \] Two #b from:Inbox\.md deleted:2026-12-01 \^[a-z0-9]{6}\n  a note\n$/);
+  assert.deepEqual(writes(store), ['write trash', 'write inbox'], 'the file that gains the task is written first');
+
+  const back = await save(store, deleted.undo);
+  assert.match(back.inbox, /^- \[ \] One\n- \[ \] Two #b \^[a-z0-9]{6}\n  a note\n- \[ \] Three\n$/, 'back where it was, keeping its id');
+  assert.equal(back.trash, '- [ ] Gone from:Tasks.md deleted:2026-11-20 ^aaaaaa\n');
+});
+
+test('a deleted Tasks.md task keeps its fields and its id, and a repeating one gets no next copy', async () => {
+  const store = memory('', '- [ ] Gym when:2026-11-30 repeat:weekly ^keepme\n');
+  const out = await save(store, trash('tasks', listsOf(parseAll(store.files!), TODAY).today[0]!, TODAY).apply);
+  assert.deepEqual(out, { inbox: '', tasks: '', trash: '- [ ] Gym when:2026-11-30 repeat:weekly from:Tasks.md deleted:2026-12-01 ^keepme\n' });
+});
+
+test('a deleted task is in Trash and in no other list, newest deleted first, and is not a done task', () => {
+  const trashed = '- [ ] Old from:Inbox.md deleted:2026-11-20 ^aaaaaa\n- [x] Ticked done:2026-11-01 from:Tasks.md deleted:2026-12-01 ^bbbbbb\n'
+    + '- [ ] Planned when:2026-12-01 from:Tasks.md deleted:2026-11-25 ^cccccc\n- [ ] No day\n';
+  const docs = docsOf('- [ ] Kept\n', '', trashed);
+  const lists = listsOf(docs, TODAY);
+  assert.deepEqual(lists.trash.map(task => [task.title, task.deleted, task.from]), [
+    ['Ticked', '2026-12-01', 'Tasks.md'], ['Planned', '2026-11-25', 'Tasks.md'], ['Old', '2026-11-20', 'Inbox.md'], ['No day', undefined, undefined],
+  ]);
+  assert.deepEqual([lists.inbox.map(task => task.title), lists.today, lists.upcoming, lists.anytime], [['Kept'], [], [], []]);
+  assert.deepEqual(doneOf(docs), []);
+});
+
+test('from and deleted are fields only in Trash.md: elsewhere they are words of the title', async () => {
+  const before = '- [ ] Refund from:amazon deleted:2026-01-01\n';
+  const store = memory(before);
+  const task = listsOf(parseAll(store.files!), TODAY).inbox[0]!;
+  assert.equal(task.title, 'Refund from:amazon deleted:2026-01-01');
+  const deleted = trash('inbox', task, TODAY);
+  const out = await save(store, deleted.apply);
+  const found = listsOf(parseAll(out), TODAY).trash[0]!;
+  assert.deepEqual([found.title, found.from, found.deleted], ['Refund from:amazon deleted:2026-01-01', 'Inbox.md', '2026-12-01']);
+  const back = await save(store, restore(found));
+  assert.match(back.inbox, /^- \[ \] Refund from:amazon deleted:2026-01-01 \^[a-z0-9]{6}\n$/);
+  assert.equal(back.trash, '');
+});
+
+test('restoring a task moves its lines to the end of the list it was deleted from, without from and deleted', async () => {
+  const trashed = '# Trash\n- [ ] Two #b from:Tasks.md deleted:2026-11-30 ^abc123\n  a note\n- [ ] Other from:Inbox.md deleted:2026-11-30 ^def456\n';
+  const store = memory('- [ ] One\n', '- [ ] Old\n', trashed);
+  const two = listsOf(parseAll(store.files!), TODAY).trash[0]!;
+  const out = await save(store, restore(two));
+  assert.deepEqual(out, {
+    inbox: '- [ ] One\n', tasks: '- [ ] Old\n- [ ] Two #b ^abc123\n  a note\n', trash: '# Trash\n- [ ] Other from:Inbox.md deleted:2026-11-30 ^def456\n',
+  });
+  assert.deepEqual(writes(store), ['write tasks', 'write trash']);
+});
+
+test('a task whose from names no list the app has, or that has no from, is restored to the Inbox', async () => {
+  const store = memory('- [ ] One\n', '', '- [ ] Filed from:"Work/Q1 launch.md" deleted:2026-11-30 ^abc123\n- [ ] Bare\n');
+  const [filed, bare] = listsOf(parseAll(store.files!), TODAY).trash;
+  assert.equal(filed!.from, 'Work/Q1 launch.md');
+  await save(store, restore(filed!));
+  const out = await save(store, restore(bare!));
+  assert.deepEqual(out, { inbox: '- [ ] One\n- [ ] Filed ^abc123\n- [ ] Bare\n', tasks: '', trash: '' });
+});
+
+test('a delete whose second write fails puts Trash.md back and rejects with that write\'s reason', async () => {
+  const store = memory('- [ ] One\n');
+  store.failWrite = (file, nth) => (file === 'inbox' && nth === 2 ? 'Inbox.md is read-only.' : null);
+  await assert.rejects(save(store, trash('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply), { message: 'Inbox.md is read-only.' });
+  assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '', trash: '' });
+});
+
+test('a task no longer where it was is refused by name: deleting a deleted task, restoring a restored one', async () => {
+  const store = memory('- [ ] One\n');
+  const one = listsOf(parseAll(store.files!), TODAY).inbox[0]!;
+  await save(store, trash('inbox', one, TODAY).apply);
+  await assert.rejects(save(store, trash('inbox', one, TODAY).apply), { message: '"One" is no longer in the file.' });
+  const gone = listsOf(parseAll(store.files!), TODAY).trash[0]!;
+  await save(store, restore(gone));
+  await assert.rejects(save(store, restore(gone)), { message: '"One" is no longer in the file.' });
 });

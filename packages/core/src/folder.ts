@@ -1,28 +1,36 @@
-// folder.ts - the task folder: which list each task of Inbox.md and Tasks.md is in, each change a person can make, and
+// folder.ts - the task folder: which list each task of Inbox.md, Tasks.md and Trash.md is in, each change a person can make, and
 // how a change is saved. It reaches the files only through the Storage it is given.
 import { inToday, nextDay, plannedByToday, plannedLater } from './dates.ts';
 import {
-  append, complete as completeTask, parse, put, rename as renameTask, reopen as reopenTask, serialize, setDue, setRef, setRepeat, setWhen, take, tasks, titleOf,
+  append, complete as completeTask, fromTrash, parse, put, rename as renameTask, reopen as reopenTask, serialize, setDue, setRef, setRepeat, setWhen, take,
+  tasks, titleOf, toTrash,
   type Doc, type Place, type Task, type TaskId,
 } from './inbox.ts';
 
-/** 'inbox' is Inbox.md: the Inbox list. 'tasks' is Tasks.md: the tasks in no project that have left the Inbox. */
-export type FileId = 'inbox' | 'tasks';
-const FILES: readonly FileId[] = ['inbox', 'tasks'];
-export const FILE_NAME: Readonly<Record<FileId, string>> = { inbox: 'Inbox.md', tasks: 'Tasks.md' };
+/** 'inbox' is Inbox.md: the Inbox list. 'tasks' is Tasks.md: the tasks in no project that have left the Inbox. 'trash' is
+    Trash.md: the deleted tasks. */
+export type FileId = 'inbox' | 'tasks' | 'trash';
+const FILES: readonly FileId[] = ['inbox', 'tasks', 'trash'];
+/** The files whose tasks are not deleted. */
+type LiveFile = Exclude<FileId, 'trash'>;
+const LIVE: readonly LiveFile[] = ['inbox', 'tasks'];
+export const FILE_NAME: Readonly<Record<FileId, string>> = { inbox: 'Inbox.md', tasks: 'Tasks.md', trash: 'Trash.md' };
 
-export type ListId = 'inbox' | 'today' | 'upcoming' | 'anytime';
-export const LISTS: readonly ListId[] = ['inbox', 'today', 'upcoming', 'anytime'];
-export const TITLE: Readonly<Record<ListId, string>> = { inbox: 'Inbox', today: 'Today', upcoming: 'Upcoming', anytime: 'Anytime' };
-const FILE: Readonly<Record<ListId, FileId>> = { inbox: 'inbox', today: 'tasks', upcoming: 'tasks', anytime: 'tasks' };
+export type ListId = 'inbox' | 'today' | 'upcoming' | 'anytime' | 'trash';
+/** A list a task can be added to: every list but Trash. */
+export type OpenList = Exclude<ListId, 'trash'>;
+export const LISTS: readonly ListId[] = ['inbox', 'today', 'upcoming', 'anytime', 'trash'];
+export const TITLE: Readonly<Record<ListId, string>> = { inbox: 'Inbox', today: 'Today', upcoming: 'Upcoming', anytime: 'Anytime', trash: 'Trash' };
+const FILE: Readonly<Record<ListId, FileId>> = { inbox: 'inbox', today: 'tasks', upcoming: 'tasks', anytime: 'tasks', trash: 'trash' };
 
-/** The file that holds a list's tasks. The Inbox list is Inbox.md, line for line. The other lists are views of Tasks.md. */
+/** The file that holds a list's tasks. The Inbox list is Inbox.md and Trash is Trash.md, line for line. The other lists
+    are views of Tasks.md. */
 export function fileOf(list: ListId): FileId {
   return FILE[list];
 }
 
 export interface Storage {
-  /** The text of Inbox.md or Tasks.md, '' when the folder has none yet, or null when the folder itself is gone (moved,
+  /** The text of Inbox.md, Tasks.md or Trash.md, '' when the folder has none yet, or null when the folder itself is gone (moved,
       renamed, deleted or unmounted). Rejects with an Error whose message is the reason it cannot be read. */
   read(file: FileId): Promise<string | null>;
   /** Replaces the text of that file. Rejects with an Error whose message is the reason it cannot be saved. */
@@ -45,48 +53,52 @@ export class Unreadable extends Error {
 }
 
 export function parseAll(texts: Texts): Docs {
-  return { inbox: parse(texts.inbox), tasks: parse(texts.tasks) };
+  return { inbox: parse(texts.inbox), tasks: parse(texts.tasks), trash: parse(texts.trash) };
 }
 
 export function sameTexts(a: Texts, b: Texts): boolean {
-  return a.inbox === b.inbox && a.tasks === b.tasks;
+  return FILES.every(file => a[file] === b[file]);
 }
 
 const inFile = (file: FileId, change: (doc: Doc) => Doc): Change => docs => ({ ...docs, [file]: change(docs[file]) });
 const openTasks = (doc: Doc) => tasks(doc).filter(task => !task.done);
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function listOf(file: FileId, task: Task, today: string): ListId {
+function listOf(file: LiveFile, task: Task, today: string): OpenList {
   return file === 'inbox' ? 'inbox' : inToday(task, today) ? 'today' : plannedLater(task.when, today) ? 'upcoming' : 'anytime';
 }
 
 /** The open tasks by list, in file order; Upcoming is in order of day. Every open task of Inbox.md is in the Inbox,
     whatever its dates. A task of Tasks.md is in Today when it is planned or due by today, in Upcoming when it is planned
-    for a later day, and in Anytime otherwise. */
+    for a later day, and in Anytime otherwise. Trash is every task of Trash.md, open or done, and in no other list: the
+    day deleted last comes first, and a task with no `deleted` comes after the rest. */
 export function listsOf(docs: Docs, today: string): Record<ListId, Task[]> {
-  const lists: Record<ListId, Task[]> = { inbox: [], today: [], upcoming: [], anytime: [] };
-  for (const file of FILES) for (const task of openTasks(docs[file])) lists[listOf(file, task, today)].push(task);
+  const lists: Record<ListId, Task[]> = { inbox: [], today: [], upcoming: [], anytime: [], trash: tasks(docs.trash, true) };
+  for (const file of LIVE) for (const task of openTasks(docs[file])) lists[listOf(file, task, today)].push(task);
   lists.upcoming.sort((a, b) => (a.when! < b.when! ? -1 : a.when! > b.when! ? 1 : 0));
+  lists.trash.sort((a, b) => ((a.deleted ?? '') > (b.deleted ?? '') ? -1 : (a.deleted ?? '') < (b.deleted ?? '') ? 1 : 0));
   return lists;
 }
 
-/** The done tasks of both files with the file each is in: Inbox.md first, each in file order. */
+/** The done tasks of Inbox.md and Tasks.md with the file each is in: Inbox.md first, each in file order. */
 export function doneOf(docs: Docs): { readonly file: FileId; readonly task: Task }[] {
-  return FILES.flatMap(file => tasks(docs[file]).filter(task => task.done).map(task => ({ file, task })));
+  return LIVE.flatMap(file => tasks(docs[file]).filter(task => task.done).map(task => ({ file, task })));
 }
 
-/** The text of both files, read one after the other, or null when the folder is gone. Rejects with an Unreadable
+/** The text of every file, read one after the other, or null when the folder is gone. Rejects with an Unreadable
     naming the file that cannot be read. */
 export async function readFiles(storage: Storage): Promise<Texts | null> {
-  const read = (file: FileId) => storage.read(file).catch((e: unknown) => { throw new Unreadable(file, reason(e)); });
-  const inbox = await read('inbox');
-  if (inbox === null) return null;
-  const rest = await read('tasks');
-  return rest === null ? null : { inbox, tasks: rest };
+  const texts: Record<FileId, string> = { inbox: '', tasks: '', trash: '' };
+  for (const file of FILES) {
+    const text = await storage.read(file).catch((e: unknown) => { throw new Unreadable(file, reason(e)); });
+    if (text === null) return null;
+    texts[file] = text;
+  }
+  return texts;
 }
 
-/** Saves one change and resolves with the text of both files as they then are. It reads the files again first, so a
-    change made elsewhere since the last read is kept. Only a file the change alters is written. A move alters both: the
+/** Saves one change and resolves with the text of every file as they then are. It reads the files again first, so a
+    change made elsewhere since the last read is kept. Only a file the change alters is written. A move alters two: the
     file that gains the task is written first, so a write that fails part-way leaves the task in both files, never in
     neither, and the first file is then put back as it was.
     Rejects with FolderGone, with Unreadable, with the change's own error, or with the reason a file cannot be saved. */
@@ -94,7 +106,7 @@ export async function save(storage: Storage, change: Change): Promise<Texts> {
   const fresh = await readFiles(storage);
   if (fresh === null) throw new FolderGone();
   const next = change(parseAll(fresh));
-  const out: Texts = { inbox: serialize(next.inbox), tasks: serialize(next.tasks) };
+  const out: Texts = { inbox: serialize(next.inbox), tasks: serialize(next.tasks), trash: serialize(next.trash) };
   const growth = (file: FileId) => out[file].length - fresh[file].length;
   const altered = FILES.filter(file => out[file] !== fresh[file]).sort((a, b) => growth(b) - growth(a));
   const saved: FileId[] = [];
@@ -109,15 +121,15 @@ export async function save(storage: Storage, change: Change): Promise<Texts> {
 
 /** Adds an open task to a list, as the last line of that list's file. A task added to Today is planned for today, and
     one added to Upcoming for tomorrow, unless its title already says when. Throws NO_TITLE for a title with no words. */
-export function add(list: ListId, title: string, today: string): Change {
+export function add(list: OpenList, title: string, today: string): Change {
   const when = list === 'today' ? today : list === 'upcoming' ? nextDay(today) : undefined;
   return inFile(FILE[list], doc => append(doc, title, when));
 }
 
 /** The task add() wrote and the list it shows in, which is another list when its title says when. Null when the line
     is saved but the file's last open task is not it: the file's rules hide the new line. */
-export function added(docs: Docs, list: ListId, title: string, today: string): { readonly list: ListId; readonly task: Task } | null {
-  const file = FILE[list], task = openTasks(docs[file]).at(-1);
+export function added(docs: Docs, list: OpenList, title: string, today: string): { readonly list: ListId; readonly task: Task } | null {
+  const file: LiveFile = list === 'inbox' ? 'inbox' : 'tasks', task = openTasks(docs[file]).at(-1);
   return task?.title === titleOf(title) ? { list: listOf(file, task, today), task } : null;
 }
 
@@ -171,7 +183,7 @@ export function rename(file: FileId, id: TaskId, title: string): Change {
 
 const REF_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 function newRef(docs: Docs): string {
-  const used = new Set(FILES.flatMap(file => tasks(docs[file]).map(task => task.ref)));
+  const used = new Set(FILES.flatMap(file => tasks(docs[file], file === 'trash').map(task => task.ref)));
   for (;;) {
     const ref = Array.from({ length: 6 }, () => REF_CHARS[Math.floor(Math.random() * REF_CHARS.length)]).join('');
     if (!used.has(ref)) return ref;
@@ -200,14 +212,14 @@ export function planForToday(file: FileId, task: Task, today: string): Plan {
     ref ??= newRef(docs);
     const taken = take(setRef(setWhen(docs.inbox, task.id, today), task.id, ref), task.id);
     place = taken.place;
-    return { inbox: taken.doc, tasks: put(docs.tasks, taken.lines, null) };
+    return { ...docs, inbox: taken.doc, tasks: put(docs.tasks, taken.lines, null) };
   };
   const undo: Change = docs => {
     if (file !== 'inbox') return inFile('tasks', doc => setWhen(doc, task.id, task.when ?? null))(docs);
     const moved = tasks(docs.tasks).find(other => other.ref === ref);
     if (!moved) throw new Error('"' + task.title + '" is no longer in ' + FILE_NAME.tasks + '.');
     const taken = take(setWhen(docs.tasks, moved.id, task.when ?? null), moved.id);
-    return { inbox: put(docs.inbox, taken.lines, place), tasks: taken.doc };
+    return { ...docs, inbox: put(docs.inbox, taken.lines, place), tasks: taken.doc };
   };
   const lands = (docs: Docs, day: string): ListId => {
     const changed = file === 'inbox' ? undefined
@@ -215,4 +227,42 @@ export function planForToday(file: FileId, task: Task, today: string): Plan {
     return changed ? listOf('tasks', changed, day) : 'today';
   };
   return { apply, undo, removes, lands };
+}
+
+export interface Deletion {
+  /** The task's lines move to the end of Trash.md with `from`, `deleted:<today>` and an id. */
+  readonly apply: Change;
+  /** The task returns to the lines it left, without `from` and `deleted`. Use it only after `apply` has run. */
+  readonly undo: Change;
+}
+
+/** Deleting a task of Inbox.md or Tasks.md, as the task is now, and taking that back (docs/file-format.md 7). */
+export function trash(file: FileId, task: Task, today: string): Deletion {
+  let ref = task.ref, place: Place | null = null;
+  const apply: Change = docs => {
+    ref ??= newRef(docs);
+    const taken = take(setRef(docs[file], task.id, ref), task.id);
+    place = taken.place;
+    return { ...docs, [file]: taken.doc, trash: put(docs.trash, toTrash(taken.lines, FILE_NAME[file], today), null) };
+  };
+  const undo: Change = docs => {
+    const moved = tasks(docs.trash, true).find(other => other.ref === ref);
+    if (!moved) throw new Error('"' + task.title + '" is no longer in ' + FILE_NAME.trash + '.');
+    const taken = take(docs.trash, moved.id, true);
+    return { ...docs, [file]: put(docs[file], fromTrash(taken.lines), place), trash: taken.doc };
+  };
+  return { apply, undo };
+}
+
+/** The file a restored task goes to: the one its `from` names, or Inbox.md when that is no list the app has. */
+function homeOf(task: Task): LiveFile {
+  return LIVE.find(file => FILE_NAME[file].toLowerCase() === task.from?.toLowerCase()) ?? 'inbox';
+}
+
+/** Restores a task of Trash.md: its lines move to the end of the list it was deleted from, without `from` and `deleted`. */
+export function restore(task: Task): Change {
+  return docs => {
+    const taken = take(docs.trash, task.id, true), home = homeOf(task);
+    return { ...docs, [home]: put(docs[home], fromTrash(taken.lines), null), trash: taken.doc };
+  };
 }

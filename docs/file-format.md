@@ -1,6 +1,6 @@
 # Plaintask task folder format, version 1
 
-This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements `Inbox.md` and `Tasks.md` (section 6): open and done tasks, the fields `when`, `due`, `repeat` and `done`, tags, ids on a move, and the Inbox, Today, Upcoming and Anytime views over those two files. It shows `when:someday` tasks in Anytime, as it has no Someday view yet. The rest is the format the apps grow into.
+This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements `Inbox.md`, `Tasks.md` (section 6) and `Trash.md` (section 7, without emptying it): open and done tasks, the fields `when`, `due`, `repeat`, `done`, `from` and `deleted`, tags, ids on a move, and the Inbox, Today, Upcoming, Anytime and Trash views over those three files. It shows `when:someday` tasks in Anytime, as it has no Someday view yet. The rest is the format the apps grow into.
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. A **reader** is any app that reads the folder. A **writer** is any app that changes it.
 

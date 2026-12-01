@@ -134,6 +134,7 @@ The MCP server is not built yet. The pull request that adds it ships every row a
 | --- | --- | --- | --- |
 | Choose the task folder | Folder panel | `plaintask folder <path>` | Not built |
 | See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | Not built |
+| See the Trash | Sidebar, `⌘5` | `plaintask list trash` | Not built |
 | Add a task to a list | `N` in that list | `plaintask add <title> [--to <list>]` | Not built |
 | Complete a task | Tick its checkbox | `plaintask done <text>` | Not built |
 | Reopen a task | Undo after a tick | `plaintask reopen <text>` | Not built |
@@ -145,5 +146,7 @@ The MCP server is not built yet. The pull request that adds it ships every row a
 | Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | Not built |
 | See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | Not built |
 | Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | Not built |
+| Delete a task | `Delete`, or the row's Move to Trash button | `plaintask delete <text>` | Not built |
+| Restore a deleted task | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | Not built |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.

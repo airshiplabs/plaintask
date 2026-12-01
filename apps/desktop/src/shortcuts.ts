@@ -22,12 +22,14 @@ export const GROUPS: readonly ShortcutGroup[] = [
     { keys: ['Return'], does: 'Rename the task' },
     { keys: ['T'], does: 'Plan for Today, or take that plan away' },
     { keys: ['R'], does: 'Set how the task repeats' },
+    { keys: ['Delete'], does: 'Move the task to Trash' },
   ] },
   { title: 'Lists', shortcuts: [
     { keys: ['⌘1'], does: 'Show Inbox' },
     { keys: ['⌘2'], does: 'Show Today' },
     { keys: ['⌘3'], does: 'Show Upcoming' },
     { keys: ['⌘4'], does: 'Show Anytime' },
+    { keys: ['⌘5'], does: 'Show Trash' },
   ] },
 ];
 

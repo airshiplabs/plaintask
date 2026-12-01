@@ -9,7 +9,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
-import { dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -21,11 +21,11 @@ const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the p
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update'];
 
 const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 
-  launch [--inbox <file> | --no-inbox] [--tasks <file>] [--no-folder] [--panel pick|cancel] [--theme light|dark]
+  launch [--inbox <file> | --no-inbox] [--tasks <file>] [--trash <file>] [--no-folder] [--panel pick|cancel] [--theme light|dark]
   doctor                         read-only health check; exit 0 when the run is worth driving
   cleanup                        stop what this run started, delete its scratch state, keep its evidence
 
@@ -42,9 +42,9 @@ const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, d
 
   snapshot [--save <name>]       state lines and the accessibility tree; --save writes evidence/<name>.snapshot.txt
   screenshot <name>              writes evidence/<name>.png
-  file [--tasks] [--save <name>] [--path]
-                                 prints Inbox.md's bytes, or Tasks.md's with --tasks; --save copies them to evidence/<name>.Inbox.md
-                                 or evidence/<name>.Tasks.md; --path prints its path
+  file [--tasks | --trash] [--save <name>] [--path]
+                                 prints Inbox.md's bytes, Tasks.md's with --tasks or Trash.md's with --trash; --save copies them to
+                                 evidence/<name>.Inbox.md, evidence/<name>.Tasks.md or evidence/<name>.Trash.md; --path prints its path
 
   panel pick|cancel              what the folder panel answers the next time the page opens it
   fail read|write|folder <message>   make that command fail with the message;  fail <what> --off  ends it
@@ -62,7 +62,7 @@ const die = (message, code = 1) => { console.error(message); process.exit(code);
 
 function paths(run) {
   const dir = join(VERIFY, run), scratch = join(dir, 'scratch'), tasks = join(scratch, 'Tasks');
-  return { dir, scratch, tasks, evidence: join(dir, 'evidence'), inbox: join(tasks, 'Inbox.md'), tasksFile: join(tasks, 'Tasks.md'), dist: join(scratch, 'dist'),
+  return { dir, scratch, tasks, evidence: join(dir, 'evidence'), inbox: join(tasks, 'Inbox.md'), tasksFile: join(tasks, 'Tasks.md'), trashFile: join(tasks, 'Trash.md'), dist: join(scratch, 'dist'),
     profile: join(scratch, 'chrome-profile'), launch: join(scratch, 'launch.json'), runFile: join(scratch, 'run.json'),
     moved: join(scratch, 'Tasks.moved'),
     daemonPid: join(scratch, 'daemon.pid'), chromePid: join(scratch, 'chrome.pid'), log: join(scratch, 'daemon.log') };
@@ -89,7 +89,7 @@ function processesOf(scratch) {
 
 const TARGET = { role: 'value', name: 'value', selector: 'value', text: 'value', nth: 'value' };
 const SPEC = {
-  launch: { flags: { inbox: 'value', tasks: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value' } },
+  launch: { flags: { inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value' } },
   doctor: {}, cleanup: {}, refocus: {}, reload: {},
   click: { flags: { ...TARGET, double: 'bool', expect: 'value', screenshot: 'value' } },
   fill: { flags: { ...TARGET, value: 'value' } },
@@ -99,7 +99,7 @@ const SPEC = {
   wait: { flags: { ...TARGET, gone: 'bool', timeout: 'value' } },
   snapshot: { flags: { save: 'value' } },
   screenshot: { args: 1 },
-  file: { flags: { save: 'value', path: 'bool', tasks: 'bool' } },
+  file: { flags: { save: 'value', path: 'bool', tasks: 'bool', trash: 'bool' } },
   panel: { args: 1 },
   fail: { args: 2, optional: 1, flags: { off: 'bool' } },
   external: { flags: { append: 'value', from: 'value', remove: 'bool', 'move-folder': 'bool', 'return-folder': 'bool' } },
@@ -141,6 +141,7 @@ async function launch(run, flags) {
   fs.mkdirSync(p.tasks, { recursive: true });
   if (seed) fs.writeFileSync(p.inbox, seed);
   if (flags.tasks) fs.writeFileSync(p.tasksFile, fs.readFileSync(resolve(flags.tasks)));
+  if (flags.trash) fs.writeFileSync(p.trashFile, fs.readFileSync(resolve(flags.trash)));
 
   // build.mjs empties apps/desktop/dist first, so two launches must not build at once
   const lock = join(VERIFY, '.build.lock');
@@ -180,6 +181,7 @@ async function launch(run, flags) {
     'folder: ' + p.tasks + (flags['no-folder'] ? ' (not chosen yet; the folder panel will ' + (flags.panel ?? 'pick') + ')' : ' (chosen)'),
     'Inbox.md: ' + (seed ? seed.length + ' bytes' : 'absent'),
     'Tasks.md: ' + (flags.tasks ? fs.statSync(p.tasksFile).size + ' bytes' : 'absent'),
+    'Trash.md: ' + (flags.trash ? fs.statSync(p.trashFile).size + ' bytes' : 'absent'),
     'build: ' + build.sha + ' at git ' + build.commit + (build.uncommitted ? ' + ' + build.uncommitted + ' uncommitted source file(s)' : ''),
     'evidence: ' + p.evidence, 'ready: the page drew and called `ready`'].join('\n'));
 }
@@ -280,8 +282,8 @@ async function daemon(launchFile) {
     if (command === 'plugin:event|listen') return args.handler;   // no update events are sent
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
     if (!state.chosen) throw 'No task folder is chosen yet.';
-    const file = command.endsWith('_tasks') ? p.tasksFile : p.inbox, name = file === p.inbox ? 'Inbox.md' : 'Tasks.md';
-    if (command === 'read_inbox' || command === 'read_tasks') {
+    const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
+    if (command.startsWith('read_')) {
       if (state.fail.read) throw state.fail.read;
       let bytes;
       try { bytes = await fsp.readFile(file); } catch (e) {
@@ -301,7 +303,7 @@ async function daemon(launchFile) {
         throw e.code === 'EACCES' || e.code === 'EPERM' ? target + ' is read-only or locked, so Plaintask will not change it.' : 'Could not save ' + target + ': ' + e.message;
       }
     }
-    const temp = join(dirname(target), '.' + name + '.' + process.pid + '.tmp');
+    const temp = join(dirname(target), '.' + basename(file) + '.' + process.pid + '.tmp');
     try {
       await fsp.writeFile(temp, args.text);
       if (existing) await fsp.chmod(temp, existing.mode & 0o7777);
@@ -592,10 +594,12 @@ async function daemon(launchFile) {
       const { lines, focus } = await tree();
       const inbox = fs.existsSync(p.inbox) ? fs.readFileSync(p.inbox) : null;
       const tasksText = fs.existsSync(p.tasksFile) ? fs.readFileSync(p.tasksFile) : null;
+      const trashText = fs.existsSync(p.trashFile) ? fs.readFileSync(p.trashFile) : null;
       const out = ['run: ' + opts.run, 'url: ' + url, 'build: ' + opts.build.sha,
         'folder: ' + (state.chosen ? 'chosen ' + p.tasks + (fs.existsSync(p.tasks) ? '' : ' (gone)') : 'not chosen (the folder panel will ' + state.panel + ')'),
         'Inbox.md: ' + (inbox ? inbox.length + ' bytes, sha256 ' + sha(inbox).slice(0, 12) : 'absent'),
         'Tasks.md: ' + (tasksText ? tasksText.length + ' bytes, sha256 ' + sha(tasksText).slice(0, 12) : 'absent'),
+        'Trash.md: ' + (trashText ? trashText.length + ' bytes, sha256 ' + sha(trashText).slice(0, 12) : 'absent'),
         'sidebar badge: ' + (await sidebar() || 'none'), 'dock badge: ' + (state.dock ?? 'never set'),
         'focus: ' + (focus ?? 'the document, no element'),
         'commands since load: ' + COMMANDS.map(c => c + ' ' + state.calls[c]).join(', '),
@@ -611,7 +615,7 @@ async function daemon(launchFile) {
       return 'saved: ' + file;
     },
     async file(flags) {
-      const source = flags.tasks ? p.tasksFile : p.inbox, name = flags.tasks ? 'Tasks.md' : 'Inbox.md';
+      const source = flags.tasks ? p.tasksFile : flags.trash ? p.trashFile : p.inbox, name = flags.tasks ? 'Tasks.md' : flags.trash ? 'Trash.md' : 'Inbox.md';
       if (flags.path) return source;
       if (!fs.existsSync(source)) throw new Refusal(name + ' is absent from ' + p.tasks, 3);
       if (flags.save === undefined) return '\0raw';   // the caller prints the bytes itself, unchanged
@@ -696,7 +700,7 @@ if (process.argv[2] === '__daemon') {
     if (flags.from) flags.from = fs.readFileSync(resolve(flags.from)).toString('base64');   // read here: the path is relative to this process, and may be a pipe
     const { out, code } = await ask(run, command, flags, args);
     process.stdout.on('error', e => { if (e.code !== 'EPIPE') throw e; });   // `file | head` closes the pipe early
-    if (out === '\0raw') process.stdout.write(fs.readFileSync(flags.tasks ? paths(run).tasksFile : paths(run).inbox));
+    if (out === '\0raw') process.stdout.write(fs.readFileSync(flags.tasks ? paths(run).tasksFile : flags.trash ? paths(run).trashFile : paths(run).inbox));
     else (code ? console.error : console.log)(out);
     process.exitCode = code;
   }

@@ -1,9 +1,9 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
   add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
-  localDate, NO_TITLE, ordinal, parseAll, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
-  repeatRule, sameTexts, save, shortDate, TITLE, titleOf, Unreadable, untilMidnight, whenLabel,
-  type Change, type Docs, type FileId, type ListId, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
+  localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
+  repeatRule, restore, sameTexts, save, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
+  type Change, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
@@ -124,6 +124,7 @@ const EMPTY: Record<ListId, string> = {
   today: P.EmptyState({ title: 'All clear for today', body: 'Nothing left on Today. Enjoy the evening.' }),
   upcoming: P.EmptyState({ title: 'Nothing coming up', body: 'Tasks planned for a later day show here.' }),
   anytime: P.EmptyState({ title: 'Nothing waiting', body: 'Tasks with no day planned show here.' }),
+  trash: P.EmptyState({ title: 'Trash is empty', body: 'Tasks you delete wait here until you empty the Trash.' }),
 };
 
 /** Draws the window and resolves once it shows the folder's Inbox, or the request to choose a folder. */
@@ -132,19 +133,36 @@ export async function mount(backend: Backend): Promise<void> {
   let shown: ListId = 'inbox';
   const picked: Partial<Record<ListId, string>> = {};
   let day = localDate(new Date());   // the day the list and the header are drawn for
-  const rowHTML = (task: Task) => P.TaskRow({
-    id: rowKey(task), title: task.title, tags: [...task.tags],
-    ...(task.repeat !== undefined && { repeat: repeatLabel(task.repeat) }),
-    ...(task.when !== undefined && { when: whenLabel(task.when, day) }),
-    ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
-  }, { showWhen: shown !== 'today' });
+  /** In Trash: the heading over the first row of each day, by that row's key. */
+  let headings = new Map<string, string>();
+  const rowHTML = (task: Task) => {
+    const row = { id: rowKey(task), title: task.title, tags: [...task.tags], ...(task.repeat !== undefined && { repeat: repeatLabel(task.repeat) }) };
+    if (shown === 'trash') return P.TaskRow({ ...row, trashed: true }).replace(/^<li[^>]*>/, li => li + (headings.get(row.id) ?? ''));
+    return P.TaskRow({
+      ...row,
+      ...(task.when !== undefined && { when: whenLabel(task.when, day) }),
+      ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
+    }, { showWhen: shown !== 'today', trashButton: true });
+  };
+  /** One heading per day deleted, over that day's first row: "Yesterday Mon 30 Nov". */
+  function headingsOf(trashed: readonly Task[]): Map<string, string> {
+    const found = new Map<string, string>();
+    let last: string | undefined | null = null;
+    for (const task of trashed) {
+      if (task.deleted === last) continue;
+      last = task.deleted;
+      const short = last === undefined ? '' : shortDate(last, day), label = last === undefined ? 'Unknown day' : pastDayLabel(last, day);
+      found.set(rowKey(task), P.GroupHeader({ label, ...(short && short !== label && { note: short }) }));
+    }
+    return found;
+  }
   const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, () => EMPTY[shown]);
   $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
   const badges = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
   type Counted = keyof typeof badges;   // the lists the sidebar counts
-  const NONE: Record<ListId, number> = { inbox: 0, today: 0, upcoming: 0, anytime: 0 };
+  const NONE: Record<OpenList, number> = { inbox: 0, today: 0, upcoming: 0, anytime: 0 };   // Trash has no count
   let counts = NONE;
 
   const composer = $('[data-composer]');
@@ -273,7 +291,7 @@ export async function mount(backend: Backend): Promise<void> {
   }
   keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
 
-  let text: Texts | null = null;    // the two files as last read or written; null while no list is shown
+  let text: Texts | null = null;    // the files as last read or written; null while no list is shown
   let s = initial;                  // the session: what shows, the form, a rename (session.ts)
   /** Moves the session on by one event, and returns it as it was. */
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
@@ -283,9 +301,10 @@ export async function mount(backend: Backend): Promise<void> {
 
   function showHeader(canAdd: boolean) {
     head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
-      ...(canAdd && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }) });
+      ...(canAdd && shown !== 'trash' && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }) });
   }
-  const check = (li: Element) => $('.pt-check', li);
+  /** The control of a row that takes the keyboard: its checkbox, or its Restore button in Trash. */
+  const check = (li: Element) => $('.pt-check, .pt-restore', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
   function showBadge(list: Counted, count: number, animate: boolean): boolean {
     const badge = badges[list], label = count ? String(count) : '';
@@ -295,7 +314,7 @@ export async function mount(backend: Backend): Promise<void> {
     return true;
   }
   /** The Dock icon counts the Inbox and Today together. */
-  function showCounts(next: Record<ListId, number>, animate: boolean) {
+  function showCounts(next: Record<OpenList, number>, animate: boolean) {
     const total = next.inbox + next.today;
     if (total !== counts.inbox + counts.today) showDockCount(total);
     counts = next;
@@ -306,6 +325,7 @@ export async function mount(backend: Backend): Promise<void> {
   /** Draws the shown list from the files and counts the lists. Returns the tasks it lists. */
   function showTasks(docs: Docs, animate = true): Task[] {
     const lists = listsOf(docs, day), listed = lists[shown];
+    if (shown === 'trash') { headings = headingsOf(listed); rows.clear(''); }   // a heading belongs to its day's first row, so every row is drawn again
     rows.show(listed);
     showCounts({ inbox: lists.inbox.length, today: lists.today.length, upcoming: lists.upcoming.length, anytime: lists.anytime.length }, animate);
     if (s.rename === 'editing' && !renamed?.isConnected) field?.keep();   // drawn again without the row being renamed
@@ -400,7 +420,7 @@ export async function mount(backend: Backend): Promise<void> {
   };
 
   function openComposer() {
-    if (!can(s, 'openComposer')) return;
+    if (shown === 'trash' || !can(s, 'openComposer')) return;
     go('openComposer');
     input.value = '';
     clearError();
@@ -435,8 +455,9 @@ export async function mount(backend: Backend): Promise<void> {
       input.focus();
       return;
     }
-    go('startAdd');
     const to = shown;
+    if (to === 'trash') return;
+    go('startAdd');
     let next: Docs | null;
     try {
       next = await edit(addTask(to, title, localDate(new Date())));
@@ -465,22 +486,27 @@ export async function mount(backend: Backend): Promise<void> {
     performance.measure('plaintask:add', { start: started });
   }
 
-  function complete(li: HTMLElement) {
-    const task = rows.taskOf(li);
-    if (!task) return;
-    const id = task.id, from = shown, file = fileOf(from);
-    const started = performance.now();
+  /** Marks a row as leaving its list and lowers that list's count. Returns what to run once the row has folded away. */
+  function leave(li: HTMLElement, from: OpenList): () => void {
     const hadFocus = li.contains(document.activeElement);
     rows.leave(li);
     showCounts({ ...counts, [from]: counts[from] - 1 }, true);
-    P.complete($('.pt-task', li), () => {
+    return () => {
       const next = hadFocus ? rows.beside(li) : undefined;
       if (!rows.drop(li)) return;   // the list was drawn again while the row was folding (Undo, or the file changed)
       // The fold moved the keyboard to the neighbouring row. If that row is leaving too, or there was none, find one that is staying.
       const at = rowOf(document.activeElement);
       const lost = document.activeElement === document.body || (at && !rows.taskOf(at));
       if (hadFocus && lost && next) check(next).focus({ preventScroll: true });
-    });
+    };
+  }
+
+  function complete(li: HTMLElement) {
+    const task = rows.taskOf(li), from = shown;
+    if (!task || from === 'trash') return;
+    const id = task.id, file = fileOf(from);
+    const started = performance.now();
+    P.complete($('.pt-task', li), leave(li, from));
     const done = completion(file, task, localDate(new Date()));
     P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file, done.undo); });
     // Draws the list from the saved file, which holds what another editor changed since the last read. With no such
@@ -489,7 +515,33 @@ export async function mount(backend: Backend): Promise<void> {
     performance.measure('plaintask:tick', { start: started });
   }
 
-  /** Reopens a completed task with its completion's `undo`, which edits run after the tick's own edit. */
+  /** Delete or Backspace on a row, or its "Move to Trash" button. Moves the task's lines to the end of Trash.md; Undo
+      moves them back to where they were. */
+  function moveToTrash(li: HTMLElement) {
+    const task = rows.taskOf(li), from = shown;
+    if (!task || from === 'trash' || (s.rename !== 'none' && li === renamed)) return;
+    const file = fileOf(from);
+    P.trash($('.pt-task', li), leave(li, from));
+    const deleted = trashTask(file, task, localDate(new Date()));
+    P.toast(toasts, 'Moved to Trash: ' + task.title, 'Undo', () => { void undo(li, task.id, file, deleted.undo); });
+    edit(deleted.apply).then(saved => { if (saved) showTasks(saved); }).catch(failed);
+  }
+
+  /** Restore on a Trash row. Moves the task's lines to the end of the list it was deleted from. */
+  async function restoreTask(li: HTMLElement) {
+    const task = rows.taskOf(li), at = rows.indexOf(li);
+    if (!task) return;
+    try {
+      const saved = await edit(restore(task));
+      if (!saved) return;
+      const listed = showTasks(saved);
+      const next = shown === 'trash' ? rows.reveal(Math.min(at, listed.length - 1)) : undefined;
+      if (next) check(next).focus({ preventScroll: true });
+      toast('Restored: ' + task.title);
+    } catch (e) { await failed(e); }
+  }
+
+  /** Takes a tick or a move to Trash back with its `undo`, which edits run after the change's own edit. */
   async function undo(li: HTMLElement, id: TaskId, file: FileId, undone: Change) {
     try {
       const saved = await edit(undone);
@@ -556,7 +608,7 @@ export async function mount(backend: Backend): Promise<void> {
 
   function startRename(li: HTMLElement) {
     const task = rows.taskOf(li), id = task?.id, file = fileOf(shown);
-    if (!can(s, 'startRename') || !task || !id) return;
+    if (shown === 'trash' || !can(s, 'startRename') || !task || !id) return;
     const opened = [id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
     const at = rows.indexOf(li), label = $('.pt-task__title', li);
     const input = document.createElement('input');
@@ -626,6 +678,8 @@ export async function mount(backend: Backend): Promise<void> {
     if (!(e.target instanceof Element)) return;
     const ticked = rowOf(e.target, '.pt-check');
     if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
+    else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
+    else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
     else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); }
     else if (e.target.closest('[data-choose]')) void choose();
@@ -634,7 +688,7 @@ export async function mount(backend: Backend): Promise<void> {
   });
 
   document.addEventListener('focusin', e => {
-    const li = rowOf(e.target, '.pt-check');
+    const li = rowOf(e.target, '.pt-check, .pt-restore');
     const task = li && rows.taskOf(li);
     if (task) picked[shown] = rowKey(task);
   });
@@ -656,6 +710,7 @@ export async function mount(backend: Backend): Promise<void> {
     if (e.key === 'Enter' && focused) { e.preventDefault(); startRename(focused); return; }
     if ((e.key === 't' || e.key === 'T') && focused) { e.preventDefault(); void planForToday(focused); return; }
     if ((e.key === 'r' || e.key === 'R') && focused) { e.preventDefault(); openRepeat(focused); return; }
+    if ((e.key === 'Backspace' || e.key === 'Delete') && focused) { e.preventDefault(); moveToTrash(focused); return; }
     const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp';
     const count = rows.count();
     if (!(down || up) || !count) return;

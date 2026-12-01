@@ -49,6 +49,12 @@ export function shortDate(date: string, today: string): string {
   return DAYS[at.getUTCDay()] + ' ' + at.getUTCDate() + ' ' + MONTHS[at.getUTCMonth()] + year;
 }
 
+/** How a past day reads as a heading: "Today", "Yesterday", then the short date. */
+export function pastDayLabel(date: string, today: string): string {
+  const days = daysFrom(date, today);
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : shortDate(date, today);
+}
+
 /** "Today", "Tomorrow", the weekday within a week ahead, then the short date. A past day is its short date. */
 function dayLabel(date: string, today: string): string {
   const days = daysFrom(today, date);

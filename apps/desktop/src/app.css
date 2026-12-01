@@ -16,6 +16,8 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__composer .pt-composer { margin: var(--space-2) 0 var(--space-3); }
 .app__scroll { overflow: auto; min-height: 0; }
 .app__list { padding: 0 var(--space-4) var(--space-6); }
+/* In Trash, the first row of each day carries that day's heading above it. */
+.app__list li:has(> .pt-group-h) { grid-template-rows: auto 1fr; }
 
 /* Toasts stack with no cap (each keeps its Undo for 5 s), so a tall stack scrolls inside the window instead of running off its top. */
 .app__toasts { position: fixed; inset: auto var(--space-4) 20px; z-index: 10; pointer-events: none; max-height: calc(100vh - 40px); overflow-y: auto; }

@@ -1,4 +1,4 @@
-//! A task file in the task folder (Inbox.md, Tasks.md): read it whole, replace it whole. What the text means is the page's business (packages/core/src/inbox.ts).
+//! A task file in the task folder (Inbox.md, Tasks.md, Trash.md): read it whole, replace it whole. What the text means is the page's business (packages/core/src/inbox.ts).
 
 use std::ffi::CString;
 use std::fs;
@@ -11,6 +11,8 @@ use std::path::Path;
 pub const FILE_NAME: &str = "Inbox.md";
 /// The tasks that are in no project and no longer in the Inbox.
 pub const TASKS_FILE_NAME: &str = "Tasks.md";
+/// The deleted tasks.
+pub const TRASH_FILE_NAME: &str = "Trash.md";
 
 /// Inbox.md's text, as `read_named` gives it.
 pub fn read(folder: &Path) -> Result<Option<String>, String> {
@@ -160,6 +162,18 @@ mod tests {
         assert_eq!(read(&folder.0).unwrap().as_deref(), Some("- [ ] In the Inbox\n"));
         assert_eq!(read_named(&folder.0, TASKS_FILE_NAME).unwrap().as_deref(), Some("- [ ] Planned when:2026-11-30\n"));
         assert_eq!(folder.names(), [FILE_NAME, TASKS_FILE_NAME], "no temporary file should be left behind");
+    }
+
+    #[test]
+    fn trash_md_is_read_and_written_beside_the_other_files_and_changes_neither() {
+        let folder = Folder::new();
+        assert_eq!(read_named(&folder.0, TRASH_FILE_NAME).unwrap().as_deref(), Some(""), "no Trash.md yet reads as empty");
+        assert!(folder.names().is_empty(), "reading must not create Trash.md");
+        write(&folder.0, "- [ ] In the Inbox\n").unwrap();
+        write_named(&folder.0, TRASH_FILE_NAME, "- [ ] Gone from:Inbox.md deleted:2026-12-01 ^abc123\n").unwrap();
+        assert_eq!(read(&folder.0).unwrap().as_deref(), Some("- [ ] In the Inbox\n"));
+        assert_eq!(read_named(&folder.0, TRASH_FILE_NAME).unwrap().as_deref(), Some("- [ ] Gone from:Inbox.md deleted:2026-12-01 ^abc123\n"));
+        assert_eq!(folder.names(), [FILE_NAME, TRASH_FILE_NAME], "no temporary file should be left behind");
     }
 
     #[test]
