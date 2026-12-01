@@ -57,6 +57,8 @@ await app.close();                 // writes $OUT/evidence/demo.mp4
 
 `OUT` is a folder outside the repo. Call `say()` after the action it describes. Each subtitle states what the viewer sees, in the person's terms.
 
+- The recording needs Playwright's own recorder, not the system `ffmpeg`: `playwright-cli install ffmpeg` downloads it. Without it `openApp` fails with "Executable doesn't exist ... ffmpeg". Ask the user before the download. A video joined from `shot()` stills shows no animation: say so in the PR.
+
 **Real window.** A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) needs the `checking-desktop-app` skill. Screenshot the real window there.
 
 ## 4. Check it
@@ -66,5 +68,8 @@ Open every picture and watch the video once. Drop any claim in the PR body that 
 ## 5. Attach it
 
 Use the `bostonaholic:attaching-pr-screenshots` skill to upload the files into one `## Screenshots` section of the PR body. Name each picture by what it shows ("Before: ...", "After: ..."). Do not add a `- [ ]` box for the evidence.
+
+- The attach step adds `## Screenshots` at the end of the body. Run the `pr-session-footer` skill after it, on the body without its old footer and attribution lines, so the footer is the last line again.
+- The attach step refuses a body that holds a word in angle brackets, a code span included. Write a placeholder in braces in a PR body: `when:{today}`.
 
 If you cannot capture the change (no screen access for the real window, a tool missing), write why as a plain bullet in the PR body and tell the user. Do not leave a UI PR without evidence silently.
