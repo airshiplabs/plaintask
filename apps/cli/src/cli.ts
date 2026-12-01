@@ -108,7 +108,7 @@ async function act(storage: Storage, text: string, action: Action): Promise<Resu
 const SEE_TITLES = 'See the titles with: plaintask list inbox';
 
 function taskLine(task: Task): string {
-  return task.title + (task.when === undefined ? '' : ' when:' + task.when) + (task.due === undefined ? '' : ' due:' + task.due)
+  return '- ' + task.title + (task.when === undefined ? '' : ' when:' + task.when) + (task.due === undefined ? '' : ' due:' + task.due)
     + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + task.tags.map(tag => ' #' + tag).join('');
 }
 function taskData(task: Task) {
