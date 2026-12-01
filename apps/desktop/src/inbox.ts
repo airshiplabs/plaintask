@@ -1,18 +1,31 @@
 // inbox.ts - the rules of a Plaintask task file, as pure functions over its text. No imports, no IO.
 //
 // A file is kept as its lines, each with the exact line ending that followed it, so serialize(parse(text)) === text
-// for any text. The app makes three edits, and each touches as little as it can: ticking a task changes one character,
-// renaming one changes its title, and adding one appends a line. Every line the app does not understand (headings, notes, front matter,
-// indented subtasks) is carried through unchanged and never shown.
+// for any text. Each edit touches as little as it can: completing a task changes its mark and adds its done date, renaming
+// one changes its words, planning one changes its `when` field, and adding one appends a line. Every line the app does not
+// understand (headings, notes, front matter, indented subtasks) is carried through unchanged and never shown.
+//
+// A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
+// The title is the words.
 
 export type Ending = '' | '\n' | '\r\n';
 export interface Line { readonly text: string; readonly ending: Ending }
 export type Doc = readonly Line[];
 
-/** A task has no id in the file, so it is named by its title and how many tasks with that title come before it.
-    That name survives ticking the task and lines being added or removed elsewhere in the file. */
+/** A task is named by its title and how many tasks with that title come before it.
+    That name survives ticking the task, changing its fields, and lines being added or removed elsewhere in the file. */
 export interface TaskId { readonly title: string; readonly occurrence: number }
-export interface Task { readonly id: TaskId; readonly title: string; readonly done: boolean }
+export interface Task {
+  readonly id: TaskId;
+  readonly title: string;
+  readonly done: boolean;
+  /** `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM` or `someday`. */
+  readonly when?: string;
+  /** `YYYY-MM-DD`. */
+  readonly due?: string;
+  /** As written, without the `#`. */
+  readonly tags: readonly string[];
+}
 
 export const NO_TITLE = 'Give the task a name first.';
 
@@ -23,6 +36,108 @@ const CODE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;   // CommonMark: a backtick fen
 const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;   // the opening fence's character, at least as many of it
 const COMMENT_OPEN = /^ {0,3}<!--/;
 const COMMENT_CLOSE = '-->';
+
+type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled';
+type TokenKind = 'field' | 'tag' | 'id' | 'word';
+interface Token { readonly start: number; readonly end: number; readonly kind: TokenKind; readonly key?: FieldKey; readonly value?: string }
+interface Content { readonly title: string; readonly when?: string; readonly due?: string; readonly tags: readonly string[] }
+
+const FIELD = /^(when|due|repeat|done|cancelled):(.+)$/;
+const QUOTED_FIELD = /(?:when|due|repeat|done|cancelled):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const REPEAT = /^(daily|weekly|monthly|yearly|[1-9]\d*[dwmy])$/;
+const TAG = /^#[\p{L}\p{N}_\-/]+$/u;
+const LETTER = /\p{L}/u;
+const ID = /^\^[a-z0-9-]+$/;
+const HAS_TOKENS_OR_SPACING = /[:#^\t]| {2}/;
+const NO_TAGS: readonly string[] = Object.freeze([]);
+
+function isDate(value: string): boolean {
+  const match = DATE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function isWhen(value: string): boolean {
+  if (value === 'someday') return true;
+  if (value.length === 16 && value[10] === 'T') return isDate(value.slice(0, 10)) && TIME.test(value.slice(11));
+  return isDate(value);
+}
+
+function fieldValue(key: FieldKey, raw: string): string | null {
+  const value = raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(["\\])/g, '$1') : raw;
+  if (raw.startsWith('"') && (raw.length < 2 || !raw.endsWith('"'))) return null;
+  const valid = key === 'when' ? isWhen(value) : key === 'repeat' ? REPEAT.test(value) : isDate(value);
+  return valid ? value : null;
+}
+
+function tokenize(content: string): Token[] {
+  const tokens: Token[] = [];
+  const seen = new Set<FieldKey>();
+  const blank = (i: number) => { const c = content.charCodeAt(i); return c === 32 || c === 9; };
+  let i = 0;
+  while (i < content.length) {
+    if (blank(i)) { i++; continue; }
+    QUOTED_FIELD.lastIndex = i;
+    const quoted = QUOTED_FIELD.exec(content);
+    let end = quoted ? i + quoted[0].length : i;
+    if (!quoted) while (end < content.length && !blank(end)) end++;
+    const raw = content.slice(i, end);
+    const field = FIELD.exec(raw);
+    const key = field?.[1] as FieldKey | undefined;
+    const value = key && !seen.has(key) ? fieldValue(key, field![2]!) : null;
+    if (key && value !== null) { seen.add(key); tokens.push({ start: i, end, kind: 'field', key, value }); }
+    else tokens.push({ start: i, end, kind: TAG.test(raw) && LETTER.test(raw) ? 'tag' : 'word' });
+    i = end;
+  }
+  const last = tokens.at(-1);
+  if (last?.kind === 'word' && ID.test(content.slice(last.start, last.end))) tokens[tokens.length - 1] = { ...last, kind: 'id' };
+  return tokens;
+}
+
+function fieldOf(tokens: readonly Token[], key: FieldKey): Token | undefined {
+  return tokens.find(token => token.key === key);
+}
+
+function readContent(content: string): Content {
+  const plain = content.trim();
+  if (!HAS_TOKENS_OR_SPACING.test(plain)) return { title: plain, tags: NO_TAGS };
+  const tokens = tokenize(content);
+  const text = (token: Token) => content.slice(token.start, token.end);
+  const when = fieldOf(tokens, 'when')?.value, due = fieldOf(tokens, 'due')?.value;
+  const tags = tokens.filter(token => token.kind === 'tag').map(token => text(token).slice(1));
+  return {
+    title: tokens.filter(token => token.kind === 'word').map(text).join(' '),
+    ...(when !== undefined && { when }),
+    ...(due !== undefined && { due }),
+    tags: tags.length ? tags : NO_TAGS,
+  };
+}
+
+/** The title a line with this content would have: its words. Empty when it has none, so the line would not be a task. */
+export function titleOf(content: string): string {
+  return readContent(cleanTitle(content)).title;
+}
+
+function setField(content: string, key: FieldKey, value: string): string {
+  const tokens = tokenize(content), field = fieldOf(tokens, key), written = key + ':' + value;
+  if (field) return content.slice(0, field.start) + written + content.slice(field.end);
+  const at = tokens.filter(token => token.kind !== 'id').at(-1)!.end;
+  return content.slice(0, at) + ' ' + written + content.slice(at);
+}
+
+function dropToken(content: string, tokens: readonly Token[], token: Token): string {
+  const i = tokens.indexOf(token), before = tokens[i - 1], after = tokens[i + 1];
+  if (before) return content.slice(0, before.end) + content.slice(token.end);
+  return content.slice(0, token.start) + content.slice(after ? after.start : token.end);
+}
+
+function dropField(content: string, key: FieldKey): string {
+  const tokens = tokenize(content), field = fieldOf(tokens, key);
+  return field ? dropToken(content, tokens, field) : content;
+}
 
 export function parse(text: string): Doc {
   const lines: Line[] = [];
@@ -74,8 +189,9 @@ function textAt(doc: Doc, i: number): string {
   return i === 0 && text.startsWith(BOM) ? text.slice(1) : text;
 }
 
-/** A task and where it sits: its line, and the position in that line of the character between the brackets. */
-interface Found extends Task { readonly line: number; readonly mark: number }
+/** A task and where it sits: its line, and the position in that line of the character between the brackets.
+    The line's content starts three characters after the mark. */
+interface Found { readonly id: TaskId; readonly done: boolean; readonly line: number; readonly mark: number }
 
 /** The line that closes the front matter, or -1 when the file has none. Front matter is a first line of `---` up to the
     next line of `---`. A first `---` that is never closed is a horizontal rule, and the lines after it are read as usual. */
@@ -84,9 +200,9 @@ function frontMatterEnd(doc: Doc): number {
   return doc.findIndex((line, i) => i > 0 && line.text.trimEnd() === FENCE);
 }
 
-/** Calls `visit` with each task line in file order: its line, the position of its mark, whether it is ticked, and its title.
-    Stops at the first call that returns true. */
-function eachTask(doc: Doc, visit: (line: number, mark: number, done: boolean, title: string) => boolean): void {
+/** Calls `visit` with each task line in file order: its line, the position of its mark, whether it is ticked, and what its
+    content reads as. Stops at the first call that returns true. */
+function eachTask(doc: Doc, visit: (line: number, mark: number, done: boolean, content: Content) => boolean): void {
   const frontMatter = frontMatterEnd(doc);
   for (let i = 0; i < doc.length; i++) {
     if (i <= frontMatter) continue;
@@ -94,9 +210,10 @@ function eachTask(doc: Doc, visit: (line: number, mark: number, done: boolean, t
     const end = blockEnd(doc, i, text);
     if (end !== -1) { i = end; continue; }
     const match = text.charCodeAt(0) === 45 ? TASK.exec(text) : null;   // "-": every task line starts with it
-    const title = match?.[2]?.trim();
-    if (!match || !title) continue;
-    if (visit(i, skip + 3, match[1] !== ' ', title)) return;
+    if (!match) continue;
+    const content = readContent(match[2]!);
+    if (!content.title) continue;
+    if (visit(i, skip + 3, match[1] !== ' ', content)) return;
   }
 }
 
@@ -104,10 +221,10 @@ function eachTask(doc: Doc, visit: (line: number, mark: number, done: boolean, t
 export function tasks(doc: Doc): Task[] {
   const found: Task[] = [];
   const seen = new Map<string, number>();
-  eachTask(doc, (_line, _mark, done, title) => {
-    const occurrence = seen.get(title) ?? 0;
-    seen.set(title, occurrence + 1);
-    found.push({ id: { title, occurrence }, title, done });
+  eachTask(doc, (_line, _mark, done, content) => {
+    const occurrence = seen.get(content.title) ?? 0;
+    seen.set(content.title, occurrence + 1);
+    found.push({ id: { title: content.title, occurrence }, done, ...content });
     return false;
   });
   return found;
@@ -117,9 +234,9 @@ export function tasks(doc: Doc): Task[] {
     It counts only the tasks with this title, so it keeps no map of every title, and stops at the task. */
 function locate(doc: Doc, id: TaskId): Found {
   let before = 0, task: Found | undefined;
-  eachTask(doc, (line, mark, done, title) => {
-    if (title !== id.title || before++ !== id.occurrence) return false;
-    task = { id, title, done, line, mark };
+  eachTask(doc, (line, mark, done, content) => {
+    if (content.title !== id.title || before++ !== id.occurrence) return false;
+    task = { id, done, line, mark };
     return true;
   });
   if (!task) throw new Error('"' + id.title + '" is no longer in the file.');
@@ -132,21 +249,45 @@ function withLine(doc: Doc, at: number, text: string): Doc {
   return next;
 }
 
-/** Ticks an open task or unticks a done one: one character of one line changes. Throws if the task is not in the file. */
-export function toggle(doc: Doc, id: TaskId): Doc {
-  const task = locate(doc, id), text = doc[task.line]!.text;
-  return withLine(doc, task.line, text.slice(0, task.mark) + (task.done ? ' ' : 'x') + text.slice(task.mark + 1));
+/** The file with this task's mark and content replaced. `mark` null keeps the mark. */
+function withTask(doc: Doc, task: Found, mark: ' ' | 'x' | null, change: (content: string) => string): Doc {
+  const text = doc[task.line]!.text, start = task.mark + 3;
+  const box = mark === null ? text.slice(0, start) : text.slice(0, task.mark) + mark + text.slice(task.mark + 1, start);
+  return withLine(doc, task.line, box + change(text.slice(start)));
 }
 
-/** Gives a task a new title: only the title's characters change, not its box, its tick or the space around it.
-    The same title returns the file as it was. Throws NO_TITLE for a blank title, or if the task is not in the file. */
+/** Completes an open task: its mark becomes `x` and it gets `done:<today>`. A done task returns the file as it was.
+    Throws if the task is not in the file. */
+export function complete(doc: Doc, id: TaskId, today: string): Doc {
+  const task = locate(doc, id);
+  return task.done ? doc : withTask(doc, task, 'x', content => setField(content, 'done', today));
+}
+
+/** Reopens a done task: its mark becomes a space and it loses `done` and `cancelled`. An open task returns the file as it
+    was. Throws if the task is not in the file. */
+export function reopen(doc: Doc, id: TaskId): Doc {
+  const task = locate(doc, id);
+  return task.done ? withTask(doc, task, ' ', content => dropField(dropField(content, 'done'), 'cancelled')) : doc;
+}
+
+/** Sets a task's `when` field, in place if it has one, or removes it for null. Throws if the task is not in the file. */
+export function setWhen(doc: Doc, id: TaskId, when: string | null): Doc {
+  return withTask(doc, locate(doc, id), null, content => (when === null ? dropField(content, 'when') : setField(content, 'when', when)));
+}
+
+/** Gives a task a new title: only its words change, not its box, its tick, its fields, tags or id, or the space around it.
+    The same title returns the file as it was. Throws NO_TITLE for a title with no words, or if the task is not in the file. */
 export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
   const title = cleanTitle(rawTitle);
-  if (!title) throw new Error(NO_TITLE);
-  const task = locate(doc, id), text = doc[task.line]!.text;
-  if (title === task.title) return doc;
-  const start = text.indexOf(task.title, task.mark + 3);   // past "] ", and past any space before the title
-  return withLine(doc, task.line, text.slice(0, start) + title + text.slice(start + task.title.length));
+  if (!titleOf(title)) throw new Error(NO_TITLE);
+  const task = locate(doc, id);
+  if (title === id.title) return doc;
+  return withTask(doc, task, null, content => {
+    const tokens = tokenize(content);
+    const [first, ...rest] = tokens.filter(token => token.kind === 'word');
+    const others = rest.reduceRight((text, word) => dropToken(text, tokens, word), content);
+    return others.slice(0, first!.start) + title + others.slice(first!.end);
+  });
 }
 
 /** A title as it will be written: one line, no space around it. Empty when there is nothing to write. */
@@ -154,12 +295,14 @@ export function cleanTitle(raw: string): string {
   return raw.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 }
 
-/** Adds an open task as the last line, in the line ending the file already uses. Throws NO_TITLE for a blank title. */
-export function append(doc: Doc, rawTitle: string): Doc {
+/** Adds an open task as the last line, in the line ending the file already uses. `when` is written as its `when` field
+    unless the title already holds one. Throws NO_TITLE for a title with no words. */
+export function append(doc: Doc, rawTitle: string, when?: string): Doc {
   const title = cleanTitle(rawTitle);
-  if (!title) throw new Error(NO_TITLE);
+  if (!titleOf(title)) throw new Error(NO_TITLE);
+  const content = when !== undefined && readContent(title).when === undefined ? setField(title, 'when', when) : title;
   const eol = doc.find(line => line.ending)?.ending || '\n';
   const last = doc.at(-1);
   const head = last && !last.ending ? [...doc.slice(0, -1), { text: last.text, ending: eol }] : doc;
-  return [...head, { text: '- [ ] ' + title, ending: eol }];
+  return [...head, { text: '- [ ] ' + content, ending: eol }];
 }

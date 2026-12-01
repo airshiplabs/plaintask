@@ -1,5 +1,6 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
-import { append, cleanTitle, NO_TITLE, parse, rename, serialize, tasks, toggle, type Doc, type Task, type TaskId } from './inbox.ts';
+import { dueLabel, dueSoon, inToday, localDate, plannedByToday, shortDate, untilMidnight, whenLabel } from './dates.ts';
+import { append, cleanTitle, complete as completeTask, NO_TITLE, parse, rename, reopen, serialize, setWhen, tasks, titleOf, type Doc, type Task, type TaskId } from './inbox.ts';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
 
@@ -37,7 +38,6 @@ const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A row's key: its task's id as one string, so it can sit in a data attribute. */
 const key = (id: TaskId) => id.occurrence + ':' + id.title;
 const rowKey = (task: Task) => key(task.id);
-const rowHTML = (task: Task) => P.TaskRow({ id: rowKey(task), title: task.title });
 /** The task row `target` is in, or null. With `part`, only when `target` is inside that part of the row, such as its checkbox. */
 function rowOf(target: EventTarget | null, part?: string): HTMLElement | null {
   if (!(target instanceof Element) || (part && !target.closest(part))) return null;
@@ -57,15 +57,29 @@ const COMPOSER =
 const FOLDER_GONE = 'Your task folder cannot be found';
 const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
 
-const EMPTY = P.EmptyState({ title: 'Inbox zero', body: 'New tasks you capture land here first.' });
+type ListId = 'inbox' | 'today';
+const TITLE: Record<ListId, string> = { inbox: 'Inbox', today: 'Today' };
+const EMPTY: Record<ListId, string> = {
+  inbox: P.EmptyState({ title: 'Inbox zero', body: 'New tasks you capture land here first.' }),
+  today: P.EmptyState({ title: 'All clear for today', body: 'Nothing left on Today. Enjoy the evening.' }),
+};
 
 /** Draws the window and resolves once it shows the folder's Inbox, or the request to choose a folder. */
 export async function mount(backend: Backend): Promise<void> {
   const list = $('[data-list]'), head = $('[data-head]'), toasts = $('[data-toasts]');
-  const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, EMPTY);
-  $('[data-side]').innerHTML = P.Sidebar({ items: [{ id: 'inbox', label: 'Inbox', icon: 'inbox', current: true }] });
-  P.moveIndicator($('.pt-nav'));
-  const badge = $('[data-badge="inbox"]');
+  let shown: ListId = 'inbox';
+  let day = localDate(new Date());   // the day the list and the header are drawn for
+  const rowHTML = (task: Task) => P.TaskRow({
+    id: rowKey(task), title: task.title, tags: [...task.tags],
+    ...(task.when !== undefined && { when: whenLabel(task.when, day) }),
+    ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
+  }, { showWhen: shown === 'inbox' });
+  const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, () => EMPTY[shown]);
+  $('[data-side]').innerHTML = P.Sidebar({ items: [{ id: 'inbox', label: 'Inbox', icon: 'inbox', current: true }, { id: 'today', label: 'Today', icon: 'today' }] });
+  const nav = $('.pt-nav');
+  P.moveIndicator(nav);
+  const badges: Record<ListId, HTMLElement> = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
+  let counts: Record<ListId, number> = { inbox: 0, today: 0 };
 
   const composer = $('[data-composer]');
   $('div', composer).innerHTML = COMPOSER;
@@ -80,22 +94,42 @@ export async function mount(backend: Backend): Promise<void> {
   let field: { drop(): void; keep(): void } | null = null;
 
   function showHeader(canAdd: boolean) {
-    head.innerHTML = P.ViewHeader({ title: 'Inbox', ...(canAdd && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }) });
+    head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
+      ...(canAdd && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }) });
   }
   const check = (li: Element) => $('.pt-check', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
-  function showCount(count: number, animate: boolean) {
-    const label = count ? String(count) : '';
-    if (badge.textContent === label) return;
+  /** The file's open tasks by list: a task for today is in Today, every other one is in the Inbox. */
+  function listsOf(doc: Doc): Record<ListId, Task[]> {
+    const lists: Record<ListId, Task[]> = { inbox: [], today: [] };
+    for (const task of openTasks(doc)) lists[listOf(task)].push(task);
+    return lists;
+  }
+  const listOf = (task: Task): ListId => (inToday(task, day) ? 'today' : 'inbox');
+
+  function showBadge(list: ListId, count: number, animate: boolean): boolean {
+    const badge = badges[list], label = count ? String(count) : '';
+    if (badge.textContent === label) return false;
     badge.textContent = label;
-    showDockCount(count);
     if (animate) P.bump(badge);
+    return true;
+  }
+  /** A task is in the Inbox or in Today, never both, so the Dock icon counts the two lists together. */
+  function showCounts(next: Record<ListId, number>, animate: boolean) {
+    const total = next.inbox + next.today;
+    if (total !== counts.inbox + counts.today) showDockCount(total);
+    counts = next;
+    showBadge('inbox', next.inbox, animate);
+    showBadge('today', next.today, animate);
   }
 
-  function showTasks(open: Task[], animate = true) {
-    rows.show(open);
-    showCount(open.length, animate);
+  /** Draws the shown list from the file and counts both lists. Returns the tasks it lists. */
+  function showTasks(doc: Doc, animate = true): Task[] {
+    const lists = listsOf(doc), listed = lists[shown];
+    rows.show(listed);
+    showCounts({ inbox: lists.inbox.length, today: lists.today.length }, animate);
     if (s.rename === 'editing' && !renamed?.isConnected) field?.keep();   // drawn again without the row being renamed
+    return listed;
   }
   let noticeShown: string | null = null;
   function showNotice(event: 'folderNone' | 'folderFailed' | 'gone' | 'unreadable', html: string) {
@@ -107,7 +141,7 @@ export async function mount(backend: Backend): Promise<void> {
     if (was.composer === 'open') hideComposer(false);
     showHeader(false);
     rows.clear(html);
-    showCount(0, false);
+    showCounts({ inbox: 0, today: 0 }, false);
   }
   const toast = (message: string) => { P.toast(toasts, message); };
 
@@ -168,11 +202,11 @@ export async function mount(backend: Backend): Promise<void> {
     if (fresh === null) return;
     go('shown');
     if (fresh === text && !redraw) return;
-    const shown = text !== null;
+    const drawn = text !== null;
     text = fresh;
-    if (!shown) showHeader(true);
-    if (!shown || redraw) rows.clear('');
-    showTasks(openTasks(parse(fresh)), shown);
+    if (!drawn) showHeader(true);
+    if (!drawn || redraw) rows.clear('');
+    showTasks(parse(fresh), drawn);
   });
   const failed = (e: unknown) => { toast(reason(e)); return load(true); };
 
@@ -222,7 +256,7 @@ export async function mount(backend: Backend): Promise<void> {
     if (!can(s, 'startAdd')) return;
     const started = performance.now();
     const title = cleanTitle(input.value);
-    if (!title) {
+    if (!titleOf(title)) {
       error.textContent = NO_TITLE;
       input.setAttribute('aria-invalid', 'true');
       P.shake(form);
@@ -230,9 +264,10 @@ export async function mount(backend: Backend): Promise<void> {
       return;
     }
     go('startAdd');
+    const when = shown === 'today' ? localDate(new Date()) : undefined;
     let next: Doc | null;
     try {
-      next = await edit(doc => append(doc, title));
+      next = await edit(doc => append(doc, title, when));
     } catch (e) {
       go('addFailed');
       toast(reason(e));   // the file could not be read or saved: the reason is for the person
@@ -242,25 +277,30 @@ export async function mount(backend: Backend): Promise<void> {
     const was = go('addSaved');
     if (!next) return;   // a reread failed while the add waited: its notice stays
     if (was.composer === 'open') hideComposer(true);
-    const open = openTasks(next);
-    showTasks(open);
-    // Tasks are in file order, so a new line the file's rules do not hide is the last open task.
-    if (open.at(-1)?.title === title) {
-      const added = rows.reveal(open.length - 1);
+    const listed = showTasks(next);
+    // Tasks are in file order, so a new line the file's rules do not hide is the last open task, and the last task
+    // of the list it belongs in.
+    const saved = openTasks(next).at(-1);
+    if (saved?.title !== titleOf(title)) {
+      toast('"' + title + '" is saved at the end of Inbox.md, but a line above it hides it.');
+    } else if (listOf(saved) === shown) {
+      const added = rows.reveal(listed.length - 1);
       if (added) P.enter($('.pt-task', added));
     } else {
-      toast('"' + title + '" is saved at the end of Inbox.md, but a line above it hides it.');
+      const list = listOf(saved);
+      P.toast(toasts, 'Added to ' + TITLE[list] + ': ' + saved.title, 'Show', () => { select(list); });
     }
     performance.measure('plaintask:add', { start: started });
   }
 
   function complete(li: HTMLElement) {
-    const id = rows.taskOf(li)?.id;
-    if (!id) return;
+    const task = rows.taskOf(li);
+    if (!task) return;
+    const id = task.id;
     const started = performance.now();
     const hadFocus = li.contains(document.activeElement);
     rows.leave(li);
-    showCount(rows.count(), true);
+    showCounts({ ...counts, [listOf(task)]: counts[listOf(task)] - 1 }, true);
     P.complete($('.pt-task', li), () => {
       const next = hadFocus ? rows.beside(li) : undefined;
       if (!rows.drop(li)) return;   // the list was drawn again while the row was folding (Undo, or the file changed)
@@ -272,21 +312,69 @@ export async function mount(backend: Backend): Promise<void> {
     P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id); });
     // Draws the list from the saved file, which holds what another editor changed since the last read. With no such
     // change the file's open tasks are the rows on screen less the ticked one, and rows.show() then changes nothing.
-    edit(doc => toggle(doc, id)).then(saved => { if (saved) showTasks(openTasks(saved)); }).catch(failed);
+    edit(doc => completeTask(doc, id, localDate(new Date()))).then(saved => { if (saved) showTasks(saved); }).catch(failed);
     performance.measure('plaintask:tick', { start: started });
   }
 
   async function undo(li: HTMLElement, id: TaskId) {
     try {
-      const saved = await edit(doc => toggle(doc, id));
+      const saved = await edit(doc => reopen(doc, id));
       if (!saved) return;
       rows.drop(li);
-      const open = openTasks(saved);
-      showTasks(open);
-      const back = rows.row(open.findIndex(task => rowKey(task) === key(id)));
+      const listed = showTasks(saved);
+      const back = rows.row(listed.findIndex(task => rowKey(task) === key(id)));
       if (back) P.enter($('.pt-task', back));
     } catch (e) { await failed(e); }
   }
+
+  /** T on a row: plans the task for today, which moves it from the Inbox to Today, or takes away the plan of a task
+      planned for today or earlier, which moves it to the Inbox unless it is due. */
+  async function planForToday(li: HTMLElement) {
+    const task = rows.taskOf(li);
+    if (!task || s.rename !== 'none') return;
+    const today = localDate(new Date()), planned = plannedByToday(task.when, today), at = rows.indexOf(li);
+    const put = async (when: string | null) => {
+      const saved = await edit(doc => setWhen(doc, task.id, when));
+      return saved && showTasks(saved);
+    };
+    try {
+      const listed = await put(planned ? null : today);
+      if (!listed) return;
+      const place = listed.findIndex(other => rowKey(other) === rowKey(task));
+      const next = rows.reveal(place === -1 ? Math.min(at, listed.length - 1) : place);
+      if (next) check(next).focus({ preventScroll: true });
+      const stays = place !== -1;
+      const said = planned ? (stays ? 'Plan removed: ' : 'Moved to Inbox: ') : (stays ? 'Planned for today: ' : 'Moved to Today: ');
+      P.toast(toasts, said + task.title, 'Undo', () => { put(task.when ?? null).catch(failed); });
+    } catch (e) { await failed(e); }
+  }
+
+  function select(next: ListId) {
+    if (next === shown) return;
+    closeComposer(false);
+    if (s.rename === 'editing') field?.keep();
+    shown = next;
+    for (const item of nav.querySelectorAll('[data-view]')) item.setAttribute('aria-current', String(item.getAttribute('data-view') === shown));
+    P.moveIndicator(nav);
+    redraw();
+  }
+
+  /** Draws the header and the list again from the file as last read: after another list is chosen, or the day changes. */
+  function redraw() {
+    showHeader(text !== null);
+    if (text === null) return;
+    rows.clear('');
+    showTasks(parse(text), false);
+  }
+
+  function newDay() {
+    const now = localDate(new Date());
+    if (now === day) return;
+    day = now;
+    redraw();
+  }
+  const atMidnight = () => { newDay(); setTimeout(atMidnight, untilMidnight(new Date()) + 1000); };
+  setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
   function startRename(li: HTMLElement) {
     const id = rows.taskOf(li)?.id;
@@ -320,8 +408,9 @@ export async function mount(backend: Backend): Promise<void> {
     const save = async (byKey: boolean) => {
       if (settled) return;
       const title = cleanTitle(input.value);
-      if (!title && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake($('.pt-task', li)); return; }
-      if (!title || title === id.title) { keep(byKey); return; }
+      const named = titleOf(title) !== '';
+      if (!named && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake($('.pt-task', li)); return; }
+      if (!named || title === id.title) { keep(byKey); return; }
       settled = true;
       field = null;
       go('saveRename');
@@ -329,7 +418,7 @@ export async function mount(backend: Backend): Promise<void> {
         const saved = await edit(doc => rename(doc, id, title));
         go('renameSaved');
         if (!saved) return;
-        showTasks(openTasks(saved));
+        showTasks(saved);
         const renamed = byKey ? rows.reveal(at) : undefined;
         if (renamed) check(renamed).focus({ preventScroll: true });
       } catch (e) {
@@ -358,6 +447,8 @@ export async function mount(backend: Backend): Promise<void> {
     if (!(e.target instanceof Element)) return;
     const ticked = rowOf(e.target, '.pt-check');
     if (ticked) { if (s.rename === 'none' || ticked !== renamed) complete(ticked); }
+    else if (e.target.closest('[data-view="inbox"]')) select('inbox');
+    else if (e.target.closest('[data-view="today"]')) select('today');
     else if (e.target.closest('[data-choose]')) void choose();
     else if (e.target.closest('[data-head] .pt-btn')) openComposer();
     else if (e.target.closest('[data-composer] .pt-btn--ghost')) closeComposer();
@@ -374,6 +465,7 @@ export async function mount(backend: Backend): Promise<void> {
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openComposer(); return; }
     const focused = rowOf(e.target, '.pt-check');
     if (e.key === 'Enter' && focused) { e.preventDefault(); startRename(focused); return; }
+    if ((e.key === 't' || e.key === 'T') && focused) { e.preventDefault(); void planForToday(focused); return; }
     const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp';
     const count = rows.count();
     if (!(down || up) || !count) return;
@@ -386,7 +478,7 @@ export async function mount(backend: Backend): Promise<void> {
 
   document.addEventListener('contextmenu', e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
 
-  window.addEventListener('focus', () => { if (can(s, 'focus')) { go('focus'); void load(); } });
+  window.addEventListener('focus', () => { newDay(); if (can(s, 'focus')) { go('focus'); void load(); } });
 
   let folder: string | null;
   try { folder = await backend.folder(); }

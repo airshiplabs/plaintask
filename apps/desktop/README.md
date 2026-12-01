@@ -1,23 +1,26 @@
 # Plaintask desktop
 
-The desktop app, built with Tauri 2: one list, Inbox, backed by `Inbox.md` in a folder the person picks. A Rust layer owns the folder, the file and updates; a page draws the list with the design system's own `tokens.css`, `bundle.css` and `bundle.js` (`packages/design-system`). macOS first: the sandbox entitlements, the folder bookmark, Sparkle's updates and the window's traffic lights are the macOS-specific parts.
+The desktop app, built with Tauri 2: two lists, Inbox and Today, both read from `Inbox.md` in a folder the person picks. A Rust layer owns the folder, the file and updates; a page draws the list with the design system's own `tokens.css`, `bundle.css` and `bundle.js` (`packages/design-system`). macOS first: the sandbox entitlements, the folder bookmark, Sparkle's updates and the window's traffic lights are the macOS-specific parts.
 
 Open source under the MIT License. Plaintask Sync and the agent log are not started.
 
 ## What it does
 
 - No folder chosen: asks for one. The choice is remembered across launches.
-- Shows the open tasks of `Inbox.md` in file order. A folder with no `Inbox.md` shows "Inbox zero" and is not written to.
+- Inbox shows the open tasks of `Inbox.md` that are not for today, in file order. A folder with no `Inbox.md` shows "Inbox zero" and is not written to.
+- Today shows the open tasks of `Inbox.md` whose `when` is a day on or before today, or whose `due` is today or earlier, in file order, under the date. With none it shows "All clear for today". A task is in the Inbox or in Today, never both. The sidebar switches between the two lists and counts each.
+- A row shows the task's words as its title, with its tags under it and its `when` and `due` on the right: "Today", "Tomorrow", "Tue", "Sat 12 Dec", "Due Fri", "Due soon · Mon" at two days or less, "Overdue · Sat 28 Nov". Today rows leave out the `when`.
 - A folder that is gone (moved, renamed, deleted or on a disk that is not connected) shows "Your task folder cannot be found" and "Choose folder", not "Inbox zero".
-- The Dock icon's badge shows the number of open tasks in `Inbox.md`, the same number as the sidebar. No open tasks, no badge.
-- `N` or "New task" opens the form; Return adds the task as the last line of the file; Escape cancels.
-- Clicking a checkbox, or Space on a focused row, ticks the task: one character of the file changes, the row folds away, and a toast offers Undo for 5 s.
-- Return on a focused row, or a double-click on a title, opens the title in a field in its place. Return or leaving the field saves; Escape keeps the old title. Only the title's characters change in the file.
+- The Dock icon's badge shows the number of open tasks in `Inbox.md`, the sidebar's Inbox count plus its Today count. No open tasks, no badge.
+- `N` or "New task" opens the form; Return adds the task as the last line of the file; Escape cancels. A task added while Today shows is written with `when:<today>`. A title typed with a field, such as `when:2026-12-25`, is written as typed; a task that then belongs in the other list gets the toast "Added to Inbox: <title>" or "Added to Today: <title>" with Show.
+- Clicking a checkbox, or Space on a focused row, completes the task: the line's mark becomes `x` and it gets `done:<today>`, the row folds away, and a toast offers Undo for 5 s. Undo writes the space back and removes `done`.
+- `T` on a focused Inbox row moves the task to Today by writing `when:<today>`, in place of any `when` it has. `T` on a Today task planned for today or earlier removes the `when`, which moves it to the Inbox unless it is also due. A toast says where it went and offers Undo for 5 s.
+- Return on a focused row, or a double-click on a title, opens the title in a field in its place. Return or leaving the field saves; Escape keeps the old title. Only the title's words change in the file; fields, tags and an id stay on the line.
 - `j`/`k` or the arrow keys move between rows.
-- Rereads the file when the window regains focus.
+- Rereads the file when the window regains focus. Draws the lists again when the local date changes: at midnight, and when the window regains focus.
 - Checks for a new version at launch and every 24 hours. A newer one shows the toast "Plaintask <V> is available" with Update, which stays until it is clicked or closed. Update opens Sparkle's update window, which installs the version in place and restarts the app; the restart waits while the new-task form is open. App menu → "About Plaintask" shows the version and Check for Updates; "Check for Updates…" checks at once.
 
-Not built yet: other lists, projects, areas, tags, dates, repeating tasks, Trash, reordering, a view of completed tasks, a live file watcher, sync.
+Not built yet: the other lists (Upcoming, Anytime, Someday), projects, areas, a control for a date other than today, filtering by tag, repeating tasks (a `repeat` field is read and kept, but completing the task does not write its next copy), Trash, reordering, a view of completed tasks, a live file watcher, sync.
 
 ## Commands
 
@@ -39,8 +42,9 @@ Run from the repo root.
 
 | Path | Holds |
 | --- | --- |
-| `src/inbox.ts` | The task file rules as pure functions: parse, list tasks, tick, rename, append, serialize |
-| `src/app.ts` | The window: draws the list, the new-task form, ticking, Undo, renaming, keys. Reaches the outside only through its `Backend` |
+| `src/inbox.ts` | The task file rules as pure functions: parse, list tasks with their fields and tags, complete, reopen, rename, set `when`, append, serialize |
+| `src/dates.ts` | Which tasks are for today, and how `when` and `due` read on a row. Pure: today is an argument |
+| `src/app.ts` | The window: draws the shown list, the sidebar and its counts, the new-task form, ticking, Undo, renaming, planning for today, keys. Reaches the outside only through its `Backend` |
 | `src/session.ts` | The window's session as a state machine: what the list area shows, the form, a rename. `specs/DesktopSession.tla` models it |
 | `src/rows.ts` | The list's rows, drawn only in and one view's height around the scroll view, so a 10,000-task Inbox draws ~50 rows |
 | `src/main.ts` | Mounts `app.ts` on the Rust commands and asks for the window |
@@ -57,14 +61,15 @@ Run from the repo root.
 | `src-tauri/src/inbox_file.rs` | Reads `Inbox.md`; replaces it through a temporary file and a rename that keeps its metadata |
 | `scripts/measure-launch.mjs` | Launch timing |
 
-Tests: `tests/inbox.test.ts` (file rules), `tests/desktop-app.test.mjs` (the built page in headless Chrome, with the Rust commands replaced by a folder held in memory), `tests/spec-desktop-session.test.mjs` (`session.ts` against its TLA+ spec, see `specs/README.md`; needs Java), and the `#[cfg(test)]` modules in `src-tauri/src/`.
+Tests: `tests/inbox.test.ts` (file rules), `tests/dates.test.ts` (Today's rule and date wording), `tests/desktop-app.test.mjs` (the built page in headless Chrome, with the Rust commands replaced by a folder held in memory), `tests/spec-desktop-session.test.mjs` (`session.ts` against its TLA+ spec, see `specs/README.md`; needs Java), and the `#[cfg(test)]` modules in `src-tauri/src/`.
 
 ## File rules
 
 - A task is a line that starts at the left margin with `- [ ] ` or `- [x] `, has a title, and is not inside front matter, a fenced code block (```` ``` ```` or `~~~`) or an HTML comment (`<!--` … `-->`) that starts a line. A block counts only once it closes: an unclosed fence or `<!--` hides nothing. A task line never closes a comment. Every other line is kept as it is and never shown: headings, notes, front matter, code blocks, comments, indented subtasks.
 - Front matter is a first line of `---` up to the next line of `---`. A first `---` with no closing `---` is a horizontal rule, and the tasks after it are shown.
-- Ticking changes one character. Renaming changes the title's characters and nothing else on the line. Adding appends one line, in the file's own line ending.
-- No id is written to the file. A task is named by its title and its order among tasks with that title.
+- A task line's content is read as tokens (`docs/file-format.md` 5.3 to 5.7): the fields `when`, `due`, `repeat`, `done` and `cancelled`, `#tags`, a last `^id`, and words. The title is the words joined by single spaces. A field whose value does not parse, and the second of a repeated key, are words.
+- Completing writes `x` and `done:<today>` after the last token that is not an id; reopening writes a space and removes `done` and `cancelled`. Renaming changes the words and nothing else on the line. Planning changes the `when` field in place, or adds or removes it. Adding appends one line, in the file's own line ending.
+- No id is written to the file. A task is named by its title and its order among tasks with that title, so changing its fields does not rename it.
 - Every change reads the file as it is on disk, applies the change and saves, so lines written by another editor since the last read survive.
 - A save writes a temporary file beside `Inbox.md` and renames it into place, so a reader sees the old text or the new, never half. The new file keeps the old one's permissions. It also keeps the owner, ACL, extended attributes (Finder tags among them) and creation date where the volume supports them; one it cannot keep is logged and does not stop the save. A symlinked `Inbox.md` stays a symlink.
 - A read-only or locked `Inbox.md` is not changed, and neither is one with a hard link: the rename would leave the other name with the old text. The app says which in a toast. A symlink works in place of a hard link.
@@ -104,5 +109,7 @@ About 285 ms of the launch is the web view starting, which this stack cannot avo
 Checked by hand on 2026-11-21 and 2026-11-22 in the sandboxed build: the folder panel, picking an empty folder, the bookmark across a relaunch and across an ad-hoc-signed rebuild, the traffic lights over the sidebar, dragging the window by its top strip with a real mouse, `N` / Return / Escape, the blank-title message, `j` and the arrow keys, Space and a click to tick, Undo, renaming by Return and by a real double-click, the reread when the window regains focus, the light and dark themes, and the file on disk after each step.
 
 Checked by hand on 2026-11-23, sandboxed Developer ID build under `com.airshiplabs.plaintask.dev`, local appcast on `127.0.0.1`: 0.2.1 read the feed by itself at launch and showed "Plaintask 0.2.2 is available"; Update opened Sparkle's window with the release notes; Install Update downloaded the DMG, checked its EdDSA signature, replaced the bundle and relaunched it as 0.2.2, still sandboxed; About read "Version 0.2.2". Not checked in the window: the restart waiting for an open new-task form (page tests only), the close button, and a Developer ID build that is also notarized.
+
+Checked on 2026-11-30, sandboxed ad-hoc build under `com.airshiplabs.plaintask.dev` on a test folder in its container: Today in the sidebar with both counts, the header date, the tags and the overdue date on its rows; a real mouse click on Inbox and on Today, with the sidebar highlight moving to the clicked item; a task added from Today written with `when:<today>`; `T` on a focused Inbox row writing `when:<today>`; a tick in Today writing `x` and `done:<today>`; and the file on disk after each write. Not checked in the window: the Dock badge, `T` taking a plan away, Undo, the "Added to Inbox" toast, the redraw at midnight (page tests and the page tier only), and the dark theme (page tier only). While the window is behind another, WebKit pauses the sidebar highlight's slide, so a capture of the background window shows the highlight on the item it left.
 
 Background input that is not a real mouse does not drag the window or count as a double-click: a synthetic drag left the window in place and a synthetic double-click did not open the rename field.

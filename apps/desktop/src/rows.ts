@@ -1,4 +1,4 @@
-// rows.ts - the Inbox's rows, drawn a window at a time: only the rows in the scroll view and one view's height above and
+// rows.ts - the task list's rows, drawn a window at a time: only the rows in the scroll view and one view's height above and
 // below it are in the page. The browser lays out every row of a list again after any change to one of them, ~1 µs a row,
 // so 10,000 drawn rows cost ~12 ms a change and a window of ~50 rows costs well under 1 ms.
 //
@@ -24,7 +24,8 @@ interface Row {
 
 export interface Rows {
   /** Shows these open tasks in this order. A list that differs by one new task or one changed task keeps the other rows'
-      elements, and the rows folding away; any other difference draws the list again without them. */
+      elements, and the rows folding away; any other difference draws the list again without them. A row whose task
+      kept its title but changed its dates or tags is drawn again in place. */
   show(open: readonly Task[]): void;
   /** Puts this content (a notice, or nothing) in place of the rows, and forgets them. */
   clear(html: string): void;
@@ -53,8 +54,10 @@ function after(tops: Float64Array, y: number): number {
   return lo;
 }
 
-/** Rows drawn into `list`, which scrolls inside `scroller`. `draw` makes a task's <li>; `empty` shows when no row is left. */
-export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: Task) => string, keyOf: (task: Task) => string, empty: string): Rows {
+const drawsAlike = (a: Task, b: Task) => a === b || (a.when === b.when && a.due === b.due && a.tags.join(' ') === b.tags.join(' '));
+
+/** Rows drawn into `list`, which scrolls inside `scroller`. `draw` makes a task's <li>; `empty` makes what shows when no row is left. */
+export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: Task) => string, keyOf: (task: Task) => string, empty: () => string): Rows {
   let rows: Row[] = [];
   let showing = false;              // the list shows rows or the empty state, not a notice
   let ul: HTMLUListElement | null = null;
@@ -81,7 +84,7 @@ export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: T
   function render() {
     if (!showing) return;
     if (!rows.length) {
-      if (ul || !list.firstElementChild) { list.innerHTML = empty; ul = null; }
+      if (ul || !list.firstElementChild) { list.innerHTML = empty(); ul = null; }
       return;
     }
     if (!ul) { list.innerHTML = '<ul></ul>'; ul = list.firstElementChild as HTMLUListElement; }
@@ -152,6 +155,11 @@ export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: T
         rows.forEach(forget);
         rows = open.map(make);
       }
+      staying().forEach((row, i) => {
+        if (drawsAlike(row.task, open[i]!)) return;
+        forget(row);
+        rows[rows.indexOf(row)] = make(open[i]!);
+      });
       showing = true;
       render();
     },

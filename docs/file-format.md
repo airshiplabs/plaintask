@@ -1,6 +1,6 @@
 # Plaintask task folder format, version 1
 
-This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements only `Inbox.md` (section 6) with open and done tasks; the rest is the format the apps grow into.
+This is the specification of how Plaintask stores tasks on disk. Every Plaintask app on every platform reads and writes this format. Today the desktop app implements only `Inbox.md` (section 6): open and done tasks, the fields `when`, `due` and `done`, tags, and the Inbox and Today views over that one file. The rest is the format the apps grow into.
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. A **reader** is any app that reads the folder. A **writer** is any app that changes it.
 
@@ -253,13 +253,15 @@ Views are computed. None has a file of its own except Inbox and Trash.
 
 | View | Shows |
 | --- | --- |
-| Inbox | Open tasks in `Inbox.md` |
-| Today | Open tasks in any list except Trash whose `when` is a date or date-time on or before today |
+| Inbox | Open tasks in `Inbox.md` that Today does not show |
+| Today | Open tasks in any list except Trash whose `when` is a date or date-time on or before today, or whose `due` is on or before today |
 | Upcoming | Open tasks in any list except Trash whose `when` is after today |
 | Anytime | Open tasks in projects with `status: active` that have no `when` |
 | Someday | Open tasks with `when:someday`, and open tasks in projects with `status: someday` that have no `when` |
 | Completed | Closed tasks in any list except Trash, grouped by `done` or `cancelled` date |
 | Trash | Tasks in `Trash.md`, grouped by `deleted` date |
+
+A task is never in both Inbox and Today: moving a task from Inbox to Today sets its `when` to the current date, and a task Today shows leaves the Inbox list. A task that is due or overdue shows in Today whatever its `when` says, so it can show in Today and in Upcoming or Someday at once.
 
 A project with `status: done` or `cancelled` shows its open tasks only in its own list.
 
