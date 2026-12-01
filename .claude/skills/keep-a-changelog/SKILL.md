@@ -34,6 +34,8 @@ node .claude/skills/keep-a-changelog/validate.mjs [<changelog>...]
 5. **Pick the reference.** Use the PR number, `#34`, once the PR exists. A squash merge gives the change a new sha on `main`, so cite a sha only for a commit already on `main`.
 6. **Run `add.mjs`**, then commit the changelog with the change.
 
+- A new PR has no number until it is open. Open the PR first, then run `add.mjs` with its number and push the changelog as its own commit on the PR branch.
+
 ```sh
 node .claude/skills/keep-a-changelog/add.mjs apps/desktop/CHANGELOG.md Fixed '#41' 'Sync no longer drops tasks edited offline'
 ```

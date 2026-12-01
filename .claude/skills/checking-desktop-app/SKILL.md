@@ -32,6 +32,12 @@ The recipe is in `docs/feature-map/check-for-updates.md`, "A real install". It b
 - Each of those needs full-screen control. List every such step first, ask for full-screen control once, and do them all in that grant.
 - In the folder panel, Command-Shift-G takes a typed path.
 - Keys work in the background: N, Return, Escape, j, k, the arrows and Space.
+- A toast and its Undo stay for 5 s. Send the action and the click on Undo in one batch: by the next tool call the toast is gone.
+
+## What a background capture shows
+
+- WebKit pauses painting and animation in a window that is behind another. A capture of it can show an earlier frame: a row that has since gone, or the sidebar highlight on the item it left.
+- Judge the state from the file on disk and the accessibility tree. Bring the window to the front only for a claim about what is drawn.
 
 ## What counts as checked
 
