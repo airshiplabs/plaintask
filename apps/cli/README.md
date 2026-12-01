@@ -21,7 +21,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Set the task folder | `plaintask folder ~/Tasks` | `Task folder: /Users/you/Tasks` |
 | Print the task folder in use | `plaintask folder` | `/Users/you/Tasks` |
 | See a list | `plaintask list today` | One task per line: `Call the tiler when:2026-12-01 #home` |
-| See a list as data | `plaintask list today --json` | An array of `{"title", "when", "due", "tags"}` |
+| See a list as data | `plaintask list today --json` | An array of `{"title", "when", "due", "repeat", "tags"}` |
 | Add a task to the Inbox | `plaintask add "Call the tiler"` | `Added to Inbox: Call the tiler` |
 | Add a task to another list | `plaintask add "Pay rent" --to today` | `Added to Today: Pay rent` |
 | Complete a task | `plaintask done tiler` | `Completed: Call the tiler` |
@@ -29,12 +29,16 @@ node apps/cli/dist/plaintask.mjs --help
 | Rename a task | `plaintask rename tiler "Call the plumber"` | `Renamed: Call the plumber` |
 | Plan a task for today | `plaintask plan tiler` | `Planned for today: Call the tiler` |
 | Remove a task's plan for today | `plaintask unplan tiler` | `Plan removed: Call the tiler` |
+| Make a task repeat | `plaintask repeat tiler weekly` | `Repeats weekly: Call the tiler` |
+| Stop a task repeating | `plaintask repeat tiler never` | `Stopped repeating: Call the tiler` |
 
 The lists are `inbox`, `today`, `upcoming` and `anytime`.
 
 - **Naming a task.** The text is any part of the task's title, case ignored. A task whose whole title is the text wins. When several tasks match, the command lists them and changes nothing; pass one of the listed titles.
 - **A title can hold fields and tags**, as in the file: `plaintask add "Renew passport due:2027-01-15 #admin"`.
-- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan` and `folder <path>` print the same result the second time and write nothing. `add` adds another task.
+- **A rename sets the tags too.** The new title is the task's words and its tags: `plaintask rename tiler "Call the plumber #home"` keeps `#home` and removes every other tag. The dates and the repeat rule stay.
+- **A repeat rule** is written as in the file ([docs/file-format.md](../../docs/file-format.md) 5.4 and 5.9): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it.
+- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy.
 - **A failed command writes nothing.** Exit 0: done. Exit 1: could not do it; stderr says why and what to do. Exit 2: wrong usage.
 - **The task folder** is `--folder <path>`, else `$PLAINTASK_ROOT`, else the path set with `plaintask folder <path>`. That path is kept as one line in `$XDG_CONFIG_HOME/plaintask/folder`, or `~/.config/plaintask/folder`. The CLI cannot read the folder chosen in the desktop app, which the macOS sandbox keeps inside the app.
 
@@ -42,7 +46,8 @@ The lists are `inbox`, `today`, `upcoming` and `anytime`.
 
 - Two tasks with the same title cannot be told apart by text. The command lists both and changes nothing.
 - A save keeps the file's permissions and follows a symlink, but does not keep extended attributes (Finder tags), the ACL, the owner or the creation date. The desktop app keeps them.
-- Completing a task with a `repeat` field does not write its next copy. The desktop app does not either.
+- `reopen` on a completed repeating task reopens that line only. Its next copy stays and the `repeat` rule stays on the copy. Undo in the desktop app removes the copy and puts the rule back.
+- `repeat` shows no dates before it saves. The desktop app's dialog shows the next four.
 - The CLI and the desktop app do not lock the files. If both save within the same few milliseconds, the later save wins.
 - Everything the desktop app lists under "Not built yet": Someday, projects, areas, Trash, due dates and tags as controls, reordering, a view of completed tasks.
 

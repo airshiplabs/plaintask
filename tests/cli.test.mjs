@@ -50,7 +50,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -159,7 +159,7 @@ test('done, reopen and rename change one task and nothing else', () => {
   assert.deepEqual(cli('reopen', 'plants'), ok('Reopened: Water the plants\n'));
   assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Buy milk\n- [x] Call the tiler #home done:' + TODAY + '\n- [ ] Water the plants\n');
   assert.deepEqual(cli('rename', 'taxes', 'File my taxes'), ok('Renamed: File my taxes\n'));
-  assert.equal(bytes().tasks, TASKS.replace('File taxes', 'File my taxes'));
+  assert.equal(bytes().tasks, TASKS.replace('File taxes due:2026-01-01 #admin', 'File my taxes due:2026-01-01'), 'a tag the new title leaves out is removed');
 });
 
 test('plan moves an Inbox task to Today, plans a task of another list, and unplan takes the plan away', () => {
@@ -183,6 +183,9 @@ test('running a command twice is the same as running it once (9)', () => {
     [['plan', 'milk'], 'Planned for today: Buy milk\n'],
     [['plan', 'read'], 'Planned for today: Read a book\n'],
     [['unplan', 'rent'], 'Plan removed: Pay rent\n'],
+    [['repeat', 'rent', 'monthly@1'], 'Repeats monthly on the 1st: Pay rent\n'],
+    [['repeat', 'milk', 'after-10d'], 'Repeats 10 days after done: Buy milk\n'],
+    [['rename', 'taxes', 'File taxes'], 'Renamed: File taxes\n'],
   ];
   for (const [args, said] of twice) {
     const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
@@ -201,7 +204,57 @@ test('a command on a task already as it would leave it writes nothing (9)', () =
   assert.deepEqual(cli('plan', 'rent'), ok('Planned for today: Pay rent\n'));
   assert.deepEqual(cli('unplan', 'read'), ok('Plan removed: Read a book\n'));
   assert.deepEqual(cli('rename', 'milk', 'Buy milk'), ok('Renamed: Buy milk\n'));
+  assert.deepEqual(cli('rename', 'tiler', 'Call the tiler #home'), ok('Renamed: Call the tiler\n'));
+  assert.deepEqual(cli('repeat', 'milk', 'never'), ok('Stopped repeating: Buy milk\n'));
   assert.deepEqual(bytes(), before);
+});
+
+test('repeat writes the rule, list shows it, never removes it, and a rule that is not one is wrong usage (5, 14, 15)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  const before = bytes();
+  assert.deepEqual(cli('repeat', 'flights', 'yearly'), ok('Repeats yearly: Book flights\n'));
+  assert.equal(bytes().tasks, TASKS.replace('when:2999-01-01', 'when:2999-01-01 repeat:yearly'));
+  assert.deepEqual(cli('list', 'upcoming'), ok('Book flights when:2999-01-01 repeat:yearly\n'));
+  assert.deepEqual(JSON.parse(cli('list', 'upcoming', '--json').out), [{ title: 'Book flights', when: '2999-01-01', repeat: 'yearly', tags: [] }]);
+  assert.deepEqual(cli('repeat', 'flights', '2w'), ok('Repeats every 2 weeks: Book flights\n'));
+  assert.equal(bytes().tasks, TASKS.replace('when:2999-01-01', 'when:2999-01-01 repeat:2w'));
+  assert.deepEqual(cli('repeat', 'flights', 'never'), ok('Stopped repeating: Book flights\n'));
+  assert.deepEqual(bytes(), before);
+  const wrong = cli('repeat', 'flights', 'fortnightly');
+  assert.equal(wrong.code, 2);
+  assert.equal(wrong.out, '');
+  assert.match(wrong.err, /^plaintask: "fortnightly" is not a repeat rule\. Use one such as (.+) or after-10d, or never to stop\.\n/);
+  assert.deepEqual(bytes(), before);
+  for (const rule of ['daily', 'weekly', 'monthly', 'yearly', '2w', 'weekly@mon,thu', 'monthly@1,lastfri', 'yearly@may-25', 'after-10d', 'never']) {
+    assert.ok(wrong.err.includes(' ' + rule), rule + ' is in the error');
+    assert.equal(cli('repeat', 'flights', rule).code, 0, rule + ', a rule the error names, is taken');
+  }
+});
+
+test('repeat with named days moves the planned day onto one of them, and a second run moves nothing (9)', () => {
+  const { cli, bytes } = folder({ 'Tasks.md': '- [ ] Go to the gym when:2026-12-01 due:2026-12-02\n' });
+  assert.deepEqual(cli('repeat', 'gym', 'weekly@mon,thu'), ok('Repeats weekly on Mon, Thu: Go to the gym\n'));
+  const after = bytes();
+  assert.equal(after.tasks, '- [ ] Go to the gym when:2026-12-03 due:2026-12-04 repeat:weekly@mon,thu\n');
+  assert.deepEqual(cli('repeat', 'gym', 'weekly@mon,thu'), ok('Repeats weekly on Mon, Thu: Go to the gym\n'));
+  assert.deepEqual(bytes(), after);
+});
+
+test('done on a repeating task closes it and writes its next copy, so a second done completes that copy (9)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Water the plants repeat:after-10d\n' });
+  assert.deepEqual(cli('done', 'plants'), ok('Completed: Water the plants\n'));
+  const lines = bytes().inbox.split('\n');
+  assert.equal(lines[0], '- [x] Water the plants done:' + TODAY);
+  assert.match(lines[1], /^- \[ \] Water the plants repeat:after-10d when:\d{4}-\d{2}-\d{2} \^[a-z0-9]{6}$/);
+  assert.deepEqual(cli('list', 'inbox').out.replace(/when:\S+/, 'when:<day>'), 'Water the plants when:<day> repeat:after-10d\n');
+  assert.deepEqual(cli('done', 'plants'), ok('Completed: Water the plants\n'));
+  assert.equal(bytes().inbox.split('\n').filter(line => line.startsWith('- [x] ')).length, 2);
+});
+
+test('rename removes a tag the new title leaves out and keeps one it holds', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Order floor tiles due:2030-11-28 #call #home\n' });
+  assert.deepEqual(cli('rename', 'floor', 'Order wall tiles #home'), ok('Renamed: Order wall tiles\n'));
+  assert.equal(bytes().inbox, '- [ ] Order wall tiles due:2030-11-28 #home\n');
 });
 
 test('done twice is the same as once when older completed tasks share the title (9)', () => {

@@ -2,8 +2,8 @@
 // docs/cli-principles.md holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  add, added, cleanTitle, complete, doneOf, fileOf, FolderGone, LISTS, listsOf, localDate, NO_TITLE, parseAll, planForToday, readFiles, rename,
-  reopen, save, TITLE, titleOf,
+  add, added, cleanTitle, complete, doneOf, fileOf, FolderGone, isRepeatRule, LISTS, listsOf, localDate, NO_TITLE, parseAll, planForToday, readFiles,
+  rename, reopen, repeatChange, repeatLabel, save, TITLE, titleOf,
   type Change, type Docs, type FileId, type ListId, type Storage, type Task,
 } from '@plaintask/core';
 import { rememberFolder, taskFolder, type Env } from './config.ts';
@@ -19,17 +19,20 @@ Usage:
   plaintask add <title> [--to <list>]    Add a task, to the Inbox unless --to names a list
   plaintask done <text>                  Complete a task
   plaintask reopen <text>                Reopen a completed task
-  plaintask rename <text> <new title>    Give a task a new title
+  plaintask rename <text> <new title>    Give a task a new title; a #tag left out of it is removed
   plaintask plan <text>                  Plan a task for today
   plaintask unplan <text>                Remove a task's plan for today
+  plaintask repeat <text> <rule>         Make a task come back each time it is completed
 
 Lists: inbox, today, upcoming, anytime.
+Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25,
+after-10d (10 days after it is completed), or never to stop.
 
 Naming a task: <text> is any part of its title, case ignored. A task whose whole
 title is <text> wins. If several tasks match, the command names them and changes nothing.
 
 Running a command again is safe: it prints the same result and changes nothing.
-Only add differs: it adds another task.
+Two differ: add adds another task, and done on a repeating task completes its next copy.
 
 Options:
   --folder <path>   Use this task folder for this command
@@ -43,6 +46,7 @@ Examples:
   plaintask add "Renew passport due:2027-01-15 #admin" --to today
   plaintask list today
   plaintask done tiler
+  plaintask repeat rent monthly@1
   plaintask rename passport "Renew my passport"
 
 Exit codes: 0 done, 1 could not do it, 2 wrong usage.
@@ -54,6 +58,7 @@ const misused = (why: string): Result => ({ code: 2, out: '', err: 'plaintask: '
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isList = (name: string | undefined): name is ListId => LISTS.includes(name as ListId);
 const NOT_A_LIST = (name: string) => '"' + name + '" is not a list. The lists are ' + LISTS.join(', ') + '.';
+const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25 or after-10d, or never to stop.';
 
 /** A task a command can act on: the file it is in, and where a person sees it. */
 interface Found { readonly file: FileId; readonly task: Task; readonly where: string }
@@ -104,14 +109,15 @@ const SEE_TITLES = 'See the titles with: plaintask list inbox';
 
 function taskLine(task: Task): string {
   return task.title + (task.when === undefined ? '' : ' when:' + task.when) + (task.due === undefined ? '' : ' due:' + task.due)
-    + task.tags.map(tag => ' #' + tag).join('');
+    + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + task.tags.map(tag => ' #' + tag).join('');
 }
 function taskData(task: Task) {
-  return { title: task.title, ...(task.when !== undefined && { when: task.when }), ...(task.due !== undefined && { due: task.due }), tags: task.tags };
+  return { title: task.title, ...(task.when !== undefined && { when: task.when }), ...(task.due !== undefined && { due: task.due }),
+    ...(task.repeat !== undefined && { repeat: task.repeat }), tags: task.tags };
 }
 
 async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string): Promise<Result> {
-  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1 };
+  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, repeat: 2 };
   if (!(name in arity)) return misused('"' + name + '" is not a command.');
   if (args.length !== arity[name]) return misused(name + ' takes ' + arity[name] + (arity[name] === 1 ? ' argument' : ' arguments') + ', and got ' + args.length + '. Put a title with spaces in quotes.');
   if (flags.to !== undefined && name !== 'add') return misused('--to works only with add.');
@@ -163,6 +169,17 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
       noMatch: 'no open task matches "' + first + '". ' + SEE_TITLES,
     });
     return renamed.code === 0 ? done('Renamed: ' + title) : renamed;
+  }
+  if (name === 'repeat') {
+    const rule = args[1] === 'never' ? null : args[1]!;
+    if (rule !== null && !isRepeatRule(rule)) return misused(NOT_A_RULE(rule));
+    const repeatsSo = (found: Found) => (found.task.repeat ?? null) === rule;
+    return act(storage, first, {
+      pending: named(open.filter(found => !repeatsSo(found)), first), settled: named(open.filter(repeatsSo), first),
+      said: rule === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ',
+      change: found => repeatChange(found.file, found.task, rule).apply,
+      noMatch: 'no open task matches "' + first + '". ' + SEE_TITLES,
+    });
   }
 
   const plans = open.map(found => ({ found, plan: planForToday(found.file, found.task, today) }));

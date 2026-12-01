@@ -68,13 +68,13 @@ A missing `Inbox.md` is an empty Inbox. Extra spaces in a title are cleaned. An 
 A command names a task by text from its title, case ignored. A task whose whole title is the text wins over tasks that only contain it. Every command that acts on a task uses this one rule.
 
 - Why: a person learns the rule once. No ids to copy, no numbers that go stale.
-- Check: one matcher function, called by `done`, `reopen`, `rename`, `plan` and `unplan`.
+- Check: one matcher function, called by `done`, `reopen`, `rename`, `plan`, `unplan` and `repeat`.
 
 ### 9. Running a command twice is the same as running it once
 
-A command states the result the person wants, not a step to take. `done` on a done task, `reopen` on an open task, `plan` on a task already planned for today, `rename` to the title a task already has: each prints the same line as the first run, exits 0 and writes nothing. The same holds for commands added later, such as deleting a deleted task.
+A command states the result the person wants, not a step to take. `done` on a done task, `reopen` on an open task, `plan` on a task already planned for today, `rename` to the title a task already has, `repeat` with the rule a task already has: each prints the same line as the first run, exits 0 and writes nothing. The same holds for commands added later, such as deleting a deleted task.
 
-`add` is the one exception: two tasks may share a title, so `add` twice adds two.
+Two exceptions. Two tasks may share a title, so `add` twice adds two. Completing a repeating task writes its next copy, an open task with the same title, so `done` twice completes that copy too.
 
 One limit: when the text matches several tasks with different titles that are all already in the wanted state, the command cannot tell which one was meant. It reports them, as for any text that matches several, and writes nothing.
 
@@ -140,5 +140,10 @@ The MCP server is not built yet. The pull request that adds it ships every row a
 | Rename a task | `Enter` or double-click | `plaintask rename <text> <new title>` | Not built |
 | Plan a task for today | `T` | `plaintask plan <text>` | Not built |
 | Remove a task's plan for today | `T` on a task planned for today | `plaintask unplan <text>` | Not built |
+| Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | Not built |
+| Make a task repeat | `R`, then `OK` | `plaintask repeat <text> <rule>` | Not built |
+| Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | Not built |
+| See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | Not built |
+| Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | Not built |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.

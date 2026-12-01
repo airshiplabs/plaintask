@@ -1,7 +1,7 @@
 // index.ts - what @plaintask/core gives the desktop app and the CLI.
 export { cleanTitle, NO_TITLE, titleOf, type Task, type TaskId } from './inbox.ts';
 export {
-  dueLabel, dueSoon, localDate, ordinal, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel,
+  dueLabel, dueSoon, isRepeatRule, localDate, ordinal, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel,
   type RepeatMode, type RepeatUnit,
 } from './dates.ts';
 export {
