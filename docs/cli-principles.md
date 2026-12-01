@@ -133,6 +133,7 @@ The MCP server is not built yet. The pull request that adds it ships every row a
 | Feature | Desktop app | CLI | MCP server |
 | --- | --- | --- | --- |
 | Choose the task folder | Folder panel | `plaintask folder <path>` | Not built |
+| Use one task folder in the app and the CLI | App menu, `Link Command Line` | `plaintask link` | Not built |
 | See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | Not built |
 | See the Trash | Sidebar, `⌘5` | `plaintask list trash` | Not built |
 | Add a task to a list | `N` in that list | `plaintask add <title> [--to <list>]` | Not built |

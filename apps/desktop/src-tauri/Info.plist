@@ -16,5 +16,22 @@
   <false/>
   <key>SUAllowsAutomaticUpdates</key>
   <false/>
+  <!-- A folder opened with the app becomes its task folder (src/main.rs, open_folder): `plaintask link` does it with
+       `open`. Rank None: the app never offers itself as the app that opens folders. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Task folder</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>None</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.folder</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>

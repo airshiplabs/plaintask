@@ -6,7 +6,7 @@ import {
   rename, reopen, repeatChange, repeatLabel, restore, save, TITLE, titleOf, trash,
   type Change, type Docs, type FileId, type ListId, type Storage, type Task,
 } from '@plaintask/core';
-import { rememberFolder, taskFolder, type Env } from './config.ts';
+import { appFolder, openInApp, rememberFolder, savedFolder, taskFolder, type Env } from './config.ts';
 import { fsStorage } from './storage.ts';
 
 export interface Result { readonly code: 0 | 1 | 2; readonly out: string; readonly err: string }
@@ -15,6 +15,7 @@ export const USAGE = `plaintask: your tasks, kept as plain Markdown files in a f
 
 Usage:
   plaintask folder [<path>]              Set the task folder, or print the one in use
+  plaintask link                         Make the desktop app and this command use one task folder
   plaintask list <list> [--json]         Print the tasks of a list
   plaintask add <title> [--to <list>]    Add a task, to the Inbox unless --to names a list
   plaintask done <text>                  Complete a task
@@ -45,7 +46,6 @@ The task folder is --folder, else $PLAINTASK_ROOT, else the one set with: plaint
 
 Examples:
   plaintask folder ~/Tasks
-  plaintask add "Call the tiler"
   plaintask add "Renew passport due:2027-01-15 #admin" --to today
   plaintask list today
   plaintask done tiler
@@ -107,6 +107,20 @@ async function act(storage: Storage, text: string, action: Action): Promise<Resu
   if (settled[0]) return done(action.said + settled[0].task.title);
   return failed(action.noMatch);
 }
+
+/** Makes the desktop app and the CLI use one task folder: the CLI's saved one, else the app's. */
+async function link(env: Env): Promise<Result> {
+  const saved = await savedFolder(env);
+  if (saved !== null) {
+    const folder = await rememberFolder(saved, env);
+    await openInApp(folder, env);
+    return done(LINKED + folder);
+  }
+  const fromApp = await appFolder(env);
+  if (fromApp === null) return failed('no task folder is set here or in the desktop app. Set it with: plaintask folder <path>\nThen run: plaintask link');
+  return done(LINKED + await rememberFolder(fromApp, env));
+}
+const LINKED = 'Linked. The desktop app and plaintask use: ';
 
 const SEE_TITLES = 'See the titles with: plaintask list inbox';
 
@@ -236,6 +250,11 @@ export async function run(argv: readonly string[], env: Env, now: Date): Promise
     if (name === 'folder') {
       if (args.length > 1) return misused('folder takes one path, and got ' + args.length + '. Put a path with spaces in quotes.');
       if (args[0] !== undefined) return done('Task folder: ' + await rememberFolder(args[0], env));
+    }
+    if (name === 'link') {
+      if (args.length) return misused('link takes no arguments, and got ' + args.length + '.');
+      if (values.folder !== undefined) return misused('--folder does not work with link, which links the folder set with: plaintask folder <path>');
+      return await link(env);
     }
     const folder = await taskFolder(values.folder, env);
     if (folder === null) return failed('no task folder is set. Set it with: plaintask folder <path>');
