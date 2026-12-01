@@ -58,6 +58,10 @@ await app.close();                 // writes $OUT/evidence/demo.mp4
 `OUT` is a folder outside the repo. Call `say()` after the action it describes. Each subtitle states what the viewer sees, in the person's terms.
 
 - The recording needs Playwright's own recorder, not the system `ffmpeg`: `playwright-cli install ffmpeg` downloads it. Without it `openApp` fails with "Executable doesn't exist ... ffmpeg". Ask the user before the download. A video joined from `shot()` stills shows no animation: say so in the PR. The version must be the one the Playwright that `session.mjs` loads asks for (its error names it, such as `ffmpeg-1013`), so a cached older `ffmpeg-<n>` does not count. Install it with that same Playwright's CLI; the install also removes older cached browsers, and the session then falls back to the installed Chrome.
+- `openApp` writes `Inbox.md` only. Write any other file the demo needs, such as `Tasks.md`, into the folder before you call it.
+- A lookup by role matches part of a name and also finds buttons in the closed new-task form. Pass `exact: true`, and look inside the region that holds the button.
+- After a key pressed with Command, release it with `page.keyboard.up('Meta')`, or the sidebar goes on showing its key hints.
+- Run the script without cutting its output: a failed lookup prints its reason at the top of the error.
 
 **Real window.** A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) needs the `checking-desktop-app` skill. Screenshot the real window there.
 
