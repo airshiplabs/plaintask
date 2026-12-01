@@ -11,15 +11,17 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const WAIT = 15000;   // the bound on every wait below, in ms
+// Chrome's first start on a fresh CI runner took 8 to 17 s (Dec 2026); later starts take under 1 s. Below the 60 s test timeout.
+const CHROME_START_WAIT = 40000;
 
 const freePort = () => new Promise((res, rej) => {
   const s = createServer().once('error', rej).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
 });
 
 // the first output of a child that matches, or an error naming what never came
-const output = (child, stream, re, what) => new Promise((res, rej) => {
+const output = (child, stream, re, what, wait = WAIT) => new Promise((res, rej) => {
   let seen = '';
-  const timer = setTimeout(() => rej(new Error(what + ' did not start within ' + WAIT + ' ms: ' + seen.trim())), WAIT);
+  const timer = setTimeout(() => rej(new Error(what + ' did not start within ' + wait + ' ms: ' + seen.trim())), wait);
   child.once('exit', code => { clearTimeout(timer); rej(new Error(what + ' exited with ' + code + ': ' + seen.trim())); });
   child.once('error', e => { clearTimeout(timer); rej(e); });
   stream.on('data', d => { seen += d; const m = seen.match(re); if (m) { clearTimeout(timer); res(m); } });
@@ -67,7 +69,7 @@ export async function openSite(t, site, width, height, { before, page = '' } = {
   const chrome = spawn(CHROME, ['--headless=new', '--user-data-dir=' + prof, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--hide-scrollbars', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   undo.unshift(() => stop(chrome));
-  const [, debugPort] = await output(chrome, chrome.stderr, /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//, 'Chrome');
+  const [, debugPort] = await output(chrome, chrome.stderr, /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//, 'Chrome', CHROME_START_WAIT);
 
   const targets = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
   const ws = new WebSocket(targets.find(x => x.type === 'page').webSocketDebuggerUrl);
