@@ -5,7 +5,7 @@
 export const TYPES = Object.freeze(['build', 'chore', 'ci', 'docs', 'feat', 'fix', 'perf', 'refactor', 'revert', 'test']);
 
 /** The only scopes a header may use. A scope stays optional. Exact, lowercase match. Add a scope here, in its own commit. */
-export const SCOPES = Object.freeze(['app', 'core', 'deps', 'design', 'desktop', 'mobile', 'sites', 'sync']);
+export const SCOPES = Object.freeze(['app', 'cli', 'core', 'deps', 'design', 'desktop', 'mobile', 'sites', 'sync']);
 
 const RULES = Object.freeze({
   messageEmpty: 'message-empty',
