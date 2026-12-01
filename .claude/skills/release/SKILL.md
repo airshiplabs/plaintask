@@ -25,6 +25,7 @@ The changelog is `apps/desktop/CHANGELOG.md`. Its format, its scripts, and that 
 - Do not pass either stop without the person's own answer in this conversation. Approval of one release, or of stop 1, is not approval of stop 2.
 - Do not create an unsigned commit or tag, pass `--no-verify`, or force-push. When signing fails, stop and report the command, its error, and the fix from `references/setup.md`.
 - Do not move, delete, or re-point a tag, or replace an asset, once the release is published.
+- Do not ship with a known bug. Any open issue labeled `bug` stops `preflight`, `pr`, `stage`, and `publish`. Do not close an issue or remove its label to get past that check.
 
 ## 1. Find where the release stands
 
@@ -53,7 +54,7 @@ node .claude/skills/release/scripts/release.mjs preflight
 | Exit | Do |
 | --- | --- |
 | 0 | Go on. A check with `warn: true` passed; show the person its `id`, `detail`, and `fix` first. `notary-profile` warns when the team has no notary submission yet: point them to "One-time test submission" in `references/setup.md`. |
-| 2 | A setup or checkout check failed, and no quality gate ran. Show each failing check's `id`, `detail`, and `fix`. Fix what is yours to fix: `head-at-main` (`git switch --detach origin/main`) and `git-hooks` (`pnpm run prepare`). `signing-identity`, `signing-probe`, and `notary-profile` are the person's: point them to `references/setup.md` and stop. |
+| 2 | A setup or checkout check failed, and no quality gate ran. Show each failing check's `id`, `detail`, and `fix`. Fix what is yours to fix: `head-at-main` (`git switch --detach origin/main`) and `git-hooks` (`pnpm run prepare`). `signing-identity`, `signing-probe`, and `notary-profile` are the person's: point them to `references/setup.md` and stop. `open-bugs` lists each open issue labeled `bug`: show them with their links and stop. A release does not start until each is fixed and closed. |
 | 1 | A quality gate failed on `origin/main`: the changelog format check, `pnpm test`, the desktop `typecheck`, or `check:rust`. Report it and stop. A release does not start from failing code. |
 
 The gates take about 5 minutes.
@@ -115,6 +116,7 @@ Drafting and review change no phase: `status` stays at `plan` until the release 
 
 - `status` reports `qa-passed`: the verdict is `ready`. Go on to `stage-release`.
 - `status` reports `verified` with a `qa.json records release blockers` problem: stop. Show the person each blocker issue and its link. A blocker is fixed forward with a normal pull request; then `status` names `build-artifact`, and the release runs build, verify and QA again with the same version.
+- `status` lists an `open issues labeled "bug" block a release` problem: stop, whatever the verdict. A `bug` issue QA filed that is not a blocker still holds the release: `stage` refuses it. Show the person each issue and its link, and fix each forward the same way.
 
 ### Stop 1: version and changelog
 
@@ -140,7 +142,7 @@ After `stage-release`, show the person:
 1. The draft release URL, the tag, and the commit.
 2. The asset name, size, and SHA-256. Publishing marks the release latest, so every installed copy offers it within 24 hours.
 3. How many `verify` checks passed, by count, and every notary log issue the verifier reported.
-4. The QA verdict, each checklist row marked `not covered` and why, and each issue QA filed, with its link. These are not blockers; the person decides whether any of them should hold the release.
+4. The QA verdict, each checklist row marked `not covered` and why, and each issue QA filed, with its link. None is labeled `bug`, or `stage` would have refused; the person decides whether any of them should hold the release.
 
 Ask whether to publish. A published release cannot be withdrawn: the tag and the asset stay as they are, and a fix ships as the next version.
 

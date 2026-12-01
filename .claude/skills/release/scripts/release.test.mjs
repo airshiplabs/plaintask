@@ -60,7 +60,8 @@ const FIX = [{ type: 'Fixed', ref: '#4', text: 'The chosen folder is kept after 
 const NO_RELEASE = { status: 1, stderr: 'release not found\n' };
 const GREEN = { stdout: { check_runs: [{ name: 'test', status: 'completed', conclusion: 'success' }] } };
 const RED = { stdout: { check_runs: [{ name: 'test', status: 'completed', conclusion: 'failure' }] } };
-const BASE_FIXTURES = { 'gh pr list': { stdout: [] }, 'gh release view': NO_RELEASE, 'gh api': GREEN, 'cargo update': {} };
+const BASE_FIXTURES = { 'gh pr list': { stdout: [] }, 'gh issue list': { stdout: [] }, 'gh release view': NO_RELEASE, 'gh api': GREEN, 'cargo update': {} };
+const OPEN_BUG = { 'gh issue list': { stdout: [{ number: 21, title: 'Ticking a task drops the next line', url: 'https://example.test/issues/21' }] } };
 
 /** A work clone on main with the four manifests and an empty desktop changelog committed and pushed to a bare origin, plus the stub tools. */
 function makeRepo(t) {
@@ -566,6 +567,44 @@ test('stage and publish refuse a verified build with no qa.json, or a qa.json of
   }
   repo.write(`dist/release/${VERSION}/qa.json`, JSON.stringify({ ok: true, verdict: 'ready', sha256: 'other', blockers: [], issues: [] }));
   assert.match(repo.cli(['stage', '--version', VERSION]).stderr, /has no qa\.json for sha256/);
+});
+
+test('an open issue labeled bug fails preflight, stops pr, stage and publish, and is a status problem', (t) => {
+  const repo = makeRepo(t);
+  const bugCheck = (fixtures) => repo.cli(['preflight'], fixtures).json.checks.find((item) => item.id === 'open-bugs');
+  assert.deepEqual(bugCheck({}), { id: 'open-bugs', ok: true, detail: 'ok' });
+  const failed = bugCheck(OPEN_BUG);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.detail, 'open issues labeled "bug": #21 Ticking a task drops the next line');
+  assert.match(failed.fix, /fix and close each one/);
+  assert.ok(repo.cli(['preflight']).log.includes('gh issue list --repo airshiplabs/plaintask --state open --label bug --limit 100 --json number,title'));
+
+  const refused = (args, fixtures = {}) => {
+    const result = repo.cli(args, { ...OPEN_BUG, ...fixtures });
+    assert.equal(result.status, 1, args[0]);
+    assert.match(result.stderr, /open issues labeled "bug" block a release: #21 Ticking a task drops the next line/, args[0]);
+    return result;
+  };
+  const pr = refused(['pr', '--version', VERSION, '--entries', repo.entries]);
+  assert.ok(!pr.log.some((line) => line.startsWith('gh pr create')));
+  assert.equal(repo.git('branch', '--list', BRANCH), '', 'pr makes no branch');
+
+  const sha = landRelease(repo);
+  const { bytes } = fakeBuild(repo, sha);
+  const stage = refused(['stage', '--version', VERSION]);
+  assert.ok(!stage.log.some((line) => line.startsWith('gh release create')));
+  assert.equal(repo.git('tag', '--list'), '', 'stage makes no tag');
+
+  repo.git('tag', '--annotate', TAG, sha, '--message', 'Plaintask 0.1.0 for macOS');
+  repo.git('push', '--quiet', 'origin', TAG);
+  const publish = refused(['publish', '--version', VERSION], { 'gh release view': release(true, bytes) });
+  assert.ok(!publish.log.some((line) => line.startsWith('gh release edit')));
+
+  const status = repo.cli(['status', '--version', VERSION], { ...OPEN_BUG, 'gh release view': release(true, bytes) });
+  assert.equal(status.status, 0, status.stderr);
+  assert.match(status.json.problems.join('\n'), /open issues labeled "bug" block a release: #21 Ticking a task drops the next line/);
+  const published = repo.cli(['status', '--version', VERSION], { ...OPEN_BUG, 'gh release view': release(false, bytes) });
+  assert.deepEqual(published.json.problems, [], 'a published release lists no bug');
 });
 
 test('plan reads a tag named in moved-tags.json as the release it names', (t) => {
