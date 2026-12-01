@@ -26,6 +26,17 @@ export function plannedByToday(when: string | undefined, today: string): boolean
   return when !== undefined && when !== 'someday' && when.slice(0, 10) <= today;
 }
 
+/** Whether a `when` field is a day after today. */
+export function plannedLater(when: string | undefined, today: string): boolean {
+  return when !== undefined && when !== 'someday' && when.slice(0, 10) > today;
+}
+
+/** The date after this one. */
+export function nextDay(date: string): string {
+  const at = new Date(utc(date) + DAY_MS);
+  return at.getUTCFullYear() + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+}
+
 /** Whether an open task belongs in Today: planned for today or earlier, or due today or earlier. */
 export function inToday(task: { readonly when?: string; readonly due?: string }, today: string): boolean {
   return plannedByToday(task.when, today) || (task.due !== undefined && task.due <= today);

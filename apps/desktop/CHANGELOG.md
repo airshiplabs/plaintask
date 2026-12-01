@@ -11,11 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Today list: tasks planned for today or earlier, or due by today, with a sidebar count ([#13])
 - T moves a task from the Inbox to Today, or back ([#13])
+- Upcoming and Anytime lists ([#14])
 
 ### Changed
 
 - A task's dates and tags show beside its title instead of in it ([#13])
 - Completing a task also writes done:<today> on its line; Undo removes it ([#13])
+- A task planned from the Inbox moves to Tasks.md, so Inbox.md holds only what the Inbox shows ([#14])
 
 ### Fixed
 
@@ -81,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#2]: https://github.com/airshiplabs/plaintask/pull/2
 [#11]: https://github.com/airshiplabs/plaintask/pull/11
 [#13]: https://github.com/airshiplabs/plaintask/pull/13
+[#14]: https://github.com/airshiplabs/plaintask/pull/14
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

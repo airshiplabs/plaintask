@@ -12,11 +12,12 @@ before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/de
 const ESCAPES = { '<': '\\u003C', '>': '\\u003E', '/': '\\u002F', '\u2028': '\\u2028', '\u2029': '\\u2029' };
 const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESCAPES[c]);
 
-/** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file);
+/** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file) and `tasks` that of its Tasks.md;
+    `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
-function openApp(t, { folder = '/Users/test/Tasks', inbox = '', pick = null, folderError = null, readError = null, writeError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, pick, folderError, readError, writeError, gone, writes: [], calls: [], dock: null })};
+function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', pick = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, pick, folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], calls: [], dock: null })};
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     /** What the Rust layer sends the window, such as "update-available". */
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
@@ -28,7 +29,9 @@ function openApp(t, { folder = '/Users/test/Tasks', inbox = '', pick = null, fol
       if (command === 'folder') { if (disk.folderError) throw disk.folderError; return disk.folder; }
       if (command === 'choose_folder') { if (disk.pick) { disk.folder = disk.pick; disk.gone = false; } return disk.pick; }
       if (command === 'read_inbox') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.inbox; }
-      if (command === 'write_inbox') { if (disk.writeError) throw disk.writeError; disk.inbox = args.text; disk.writes.push(args.text); return null; }
+      if (command === 'write_inbox') { if (disk.writeError || disk.inboxWriteError) throw disk.writeError || disk.inboxWriteError; disk.inbox = args.text; disk.writes.push(args.text); return null; }
+      if (command === 'read_tasks') { if (disk.readError || disk.tasksReadError) throw disk.readError || disk.tasksReadError; return disk.gone ? null : disk.tasks; }
+      if (command === 'write_tasks') { if (disk.writeError) throw disk.writeError; disk.tasks = args.text; disk.taskWrites.push(args.text); return null; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
@@ -49,6 +52,7 @@ const COMPOSER_OPEN = '(c => !c.inert && !c.classList.contains("is-leaving"))(do
 const FOCUS = '(e => e.tagName + (e.name ? "[" + e.name + "]" : "") + (e.closest("[data-head]") ? " in header" : ""))(document.activeElement)';
 const WRITES = 'window.__disk.writes';
 const DOCK = 'window.__disk.dock';
+const TASK_WRITES = 'window.__disk.taskWrites';
 /** The page and these tests run on one machine, so they agree on the date. */
 const dayFromToday = days => { const now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const TODAY = dayFromToday(0);
@@ -897,197 +901,246 @@ test('in a 10,000-task Inbox, adding a task and ticking one each take under 16 m
 
 const UPDATE_TOAST = '[data-toasts] .pt-toast[data-update]:not(.is-leaving)';
 const UPDATE_TOASTS = `document.querySelectorAll(${js(UPDATE_TOAST)}).length`;
-const DATED = `# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler when:${TODAY} #call\n- [ ] Pay the invoice due:${YESTERDAY}\n- [ ] Book flights when:${TOMORROW}\n- [ ] Renew passport when:${YESTERDAY}T09:00\n- [x] Water the plants\n`;
-const INBOX_TITLES = ['Buy milk', 'Book flights'];
+const LATER = dayFromToday(5);
+const INBOX = `# Inbox\n\n- [ ] Buy milk\n  - [ ] oat\n- [ ] Book flights when:${TOMORROW}\n- [ ] Typed for today when:${TODAY}\n- [x] Water the plants\n`;
+const TASKS = `# Tasks\n\n- [ ] Call the tiler when:${TODAY} #call\n- [ ] Pay the invoice due:${YESTERDAY}\n- [ ] See the dentist when:${LATER}\n- [ ] Renew passport when:${YESTERDAY}T09:00\n- [ ] Plan the trip when:${TOMORROW}\n- [ ] Learn to sail when:someday\n- [ ] Sort the shed\n- [x] Mow the lawn done:${YESTERDAY}\n`;
+const INBOX_TITLES = ['Buy milk', 'Book flights', 'Typed for today'];
 const TODAY_TITLES = ['Call the tiler', 'Pay the invoice', 'Renew passport'];
+const UPCOMING_TITLES = ['Plan the trip', 'See the dentist'];
+const ANYTIME_TITLES = ['Learn to sail', 'Sort the shed'];
 const HEADER = '[document.querySelector(".pt-view-h h2").textContent, document.querySelector(".pt-view-h p")?.textContent ?? null]';
 const CURRENT = '[...document.querySelectorAll(".pt-nav [aria-current=true]")].map(e => e.dataset.view)';
 const LAST_TOAST_BUTTON = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving) button")].at(-1).click()';
 const SHORT_DATE = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} [A-Z][a-z]{2}$/;
+const show = list => click(`[data-view="${list}"]`);
+/** Opens the app on the two files above and waits for the Inbox. */
+async function openLists(t, options = {}) {
+  const page = await openApp(t, { inbox: INBOX, tasks: TASKS, ...options });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES, 'precondition: the Inbox did not show');
+  return page;
+}
+/** Shows a list and waits for its rows. */
+async function open(page, list, titles) {
+  await page.evaluate(show(list));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === titles.length && rows[0] === titles[0]), titles, 'precondition: ' + list + ' did not show');
+}
 
-test('a task is in the Inbox or in Today, never both, and a row shows its words with its tags and dates beside them', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: DATED });
-  assert.deepEqual(await page.poll(SIDES, r => r.length === 2), [['Buy milk', '', ''], ['Book flights', '', 'Tomorrow']],
-    'the Inbox leaves out the tasks that are for today; fields and tags are not part of a title');
-  assert.deepEqual(await page.evaluate(BADGES), ['2', '3'], 'the sidebar counts both lists while the Inbox shows');
-  assert.equal(await page.poll(DOCK, n => n !== null), 5, 'the Dock icon counts the two lists together');
+test('the Inbox is Inbox.md line for line, and Today, Upcoming and Anytime are the tasks of Tasks.md', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  assert.deepEqual(await page.evaluate(SIDES), [['Buy milk', '', ''], ['Book flights', '', 'Tomorrow'], ['Typed for today', '', 'Today']],
+    'a line of Inbox.md is in the Inbox whatever its dates say');
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '3'], 'the sidebar counts the Inbox and Today');
+  assert.deepEqual(await page.evaluate('["upcoming", "anytime"].map(id => document.querySelector(`[data-badge="${id}"]`).textContent)'), ['', ''], 'Upcoming and Anytime carry no count');
+  assert.equal(await page.poll(DOCK, n => n !== null), 6, 'the Dock icon counts the Inbox and Today together');
 
-  await page.evaluate(click('[data-view="today"]'));
-  const rows = await page.poll(SIDES, r => r.length === 3);
-  assert.deepEqual(rows.map(r => r[0]), TODAY_TITLES, 'Today lists the tasks planned for today or earlier or due by today, in file order');
-  assert.deepEqual(rows[0], ['Call the tiler', '#call', ''], 'a Today row does not repeat that it is for today');
-  assert.match(rows[1][2], /^Overdue · (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} [A-Z][a-z]{2}/, 'a due date that has passed says so');
-  assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-due-soon").length'), 1);
+  await open(page, 'today', TODAY_TITLES);
+  const today = await page.evaluate(SIDES);
+  assert.deepEqual(today[0], ['Call the tiler', '#call', ''], 'a Today row does not repeat that it is for today');
+  assert.match(today[1][2], /^Overdue · /, 'a task due by today is in Today');
   const header = await page.evaluate(HEADER);
   assert.equal(header[0], 'Today');
   assert.match(header[1], SHORT_DATE, 'the header shows the date');
   assert.deepEqual(await page.evaluate(CURRENT), ['today']);
-  assert.deepEqual(await page.evaluate(BADGES), ['2', '3']);
-  assert.equal(await page.evaluate(DOCK), 5);
 
-  await page.evaluate(click('[data-view="inbox"]'));
-  assert.deepEqual(await page.poll(ROWS, r => r.length === 2), INBOX_TITLES);
+  await open(page, 'upcoming', UPCOMING_TITLES);
+  assert.equal((await page.evaluate(SIDES))[0][2], 'Tomorrow', 'Upcoming is in order of day, not of line');
+  assert.deepEqual(await page.evaluate(HEADER), ['Upcoming', null]);
+
+  await open(page, 'anytime', ANYTIME_TITLES);
+  assert.deepEqual(await page.evaluate(SIDES), [['Learn to sail', '', 'Someday'], ['Sort the shed', '', '']], 'a task with no day, or for some day, is in Anytime');
+
+  await open(page, 'inbox', INBOX_TITLES);
   assert.deepEqual(await page.evaluate(HEADER), ['Inbox', null]);
-  assert.deepEqual(await page.evaluate(CURRENT), ['inbox']);
-  assert.deepEqual(await page.evaluate(WRITES), [], 'showing and changing lists writes nothing');
+  assert.deepEqual([await page.evaluate(WRITES), await page.evaluate(TASK_WRITES)], [[], []], 'showing and changing lists writes nothing');
 });
 
-test('an Inbox whose every task is for today shows Inbox zero, and the Dock icon still counts them', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: `- [ ] Call the tiler when:${TODAY}\n` });
-  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'Inbox zero');
-  assert.deepEqual(await page.evaluate(BADGES), ['', '1']);
-  assert.equal(await page.poll(DOCK, n => n !== null), 1);
-});
-
-test('Today with nothing in it shows its own empty state, and choosing a list closes the new-task form', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: `- [ ] Buy milk\n- [ ] Book flights when:${TOMORROW} due:${TOMORROW}\n- [ ] Learn to sail when:someday\n` });
-  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the Inbox did not show');
+test('each list with nothing in it shows its own empty state, and choosing a list closes the new-task form', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk'], 'precondition: the Inbox did not show');
   await page.evaluate(press('n'));
   assert.equal(await page.poll(COMPOSER_OPEN), true, 'precondition: N did not open the form');
-  await page.evaluate(click('[data-view="today"]'));
+  await page.evaluate(show('today'));
   assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'All clear for today');
   assert.equal(await page.evaluate(TEXT('[data-list] .pt-empty span:last-child')), 'Nothing left on Today. Enjoy the evening.');
   assert.equal(await page.evaluate(COMPOSER_OPEN), false);
-  assert.deepEqual(await page.evaluate(BADGES), ['3', '']);
-  await page.evaluate(click('[data-view="inbox"]'));
-  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'the Inbox should come back');
+  await page.evaluate(show('upcoming'));
+  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong'), text => text !== 'All clear for today'), 'Nothing coming up');
+  await page.evaluate(show('anytime'));
+  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong'), text => text !== 'Nothing coming up'), 'Nothing waiting');
+  assert.deepEqual(await page.evaluate(BADGES), ['1', '']);
+  assert.deepEqual(await page.evaluate('window.__disk.taskWrites'), [], 'a folder with no Tasks.md gets none until a task goes into it');
 });
 
-test('a task added from Today is written with when:<today> and shows there; a task that belongs in the other list goes there with a toast', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk'], 'precondition: the Inbox did not show');
-  await page.evaluate(click('[data-view="today"]'));
-  await page.evaluate(press('n'));
-  await page.evaluate(type('Ring the bank'));
-  await page.evaluate(RETURN);
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Ring the bank']);
-  assert.deepEqual(await page.evaluate(WRITES), [`- [ ] Buy milk\n- [ ] Ring the bank when:${TODAY}\n`]);
-  assert.deepEqual(await page.evaluate(BADGES), ['1', '1']);
-  assert.deepEqual(await page.evaluate(TOAST), [], 'a task that shows where it was added needs no toast');
-
-  await page.evaluate(press('n'));
-  await page.evaluate(type(`Plan the trip when:${TOMORROW}`));
-  await page.evaluate(RETURN);
-  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length === 1), ['Added to Inbox: Plan the trip']);
-  assert.deepEqual(await page.evaluate(ROWS), ['Ring the bank'], 'a task for tomorrow is not in Today');
-  assert.equal((await page.evaluate(WRITES)).at(-1), `- [ ] Buy milk\n- [ ] Ring the bank when:${TODAY}\n- [ ] Plan the trip when:${TOMORROW}\n`, 'the when typed in the title is the one written');
-  await page.evaluate(LAST_TOAST_BUTTON);
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Plan the trip'], 'Show should open the Inbox');
-  assert.deepEqual(await page.evaluate(HEADER), ['Inbox', null]);
-
-  await page.evaluate(press('n'));
-  await page.evaluate(type('Feed the cat'));
-  await page.evaluate(RETURN);
-  assert.equal((await page.poll(WRITES, w => w.length === 3)).at(-1).split('\n').at(-2), '- [ ] Feed the cat', 'a task added from the Inbox has no when');
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), ['Buy milk', 'Plan the trip', 'Feed the cat']);
-
-  await page.evaluate(press('n'));
-  await page.evaluate(type(`Pay the rent due:${TODAY}`));
-  await page.evaluate(RETURN);
-  assert.equal((await page.poll(TOAST, toasts => toasts.length === 2)).at(-1), 'Added to Today: Pay the rent', 'a task typed as due today goes to Today');
-  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk', 'Plan the trip', 'Feed the cat']);
-  assert.deepEqual(await page.evaluate(BADGES), ['3', '2']);
-
-  await page.evaluate(press('n'));
-  await page.evaluate(type(`when:${TODAY} #call`));
-  await page.evaluate(RETURN);
-  assert.equal(await page.poll(TEXT('[data-composer] .pt-error')), 'Give the task a name first.', 'fields and tags alone are not a task');
-  assert.equal((await page.evaluate(WRITES)).length, 4);
-});
-
-test('T moves a focused Inbox task to Today by writing when:<today>, and T in Today moves it back, each with Undo', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: DATED });
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), INBOX_TITLES, 'precondition: the Inbox did not show');
+test('T on an Inbox row moves its lines to the end of Tasks.md with when:<today> and an id, and Undo puts them back where they were', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
   await page.evaluate(press('j'));
   assert.equal(await page.evaluate(press('t')), false, 'T on a row should be taken by the app');
-  const planned = DATED.replace('- [ ] Buy milk', `- [ ] Buy milk when:${TODAY}`);
-  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [planned]);
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Book flights'], 'the task should leave the Inbox');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Book flights', 'Typed for today'], 'the task should leave the Inbox');
+  const [moved] = await page.evaluate(TASK_WRITES);
+  const ref = moved.match(/ \^([a-z0-9]{6})\n/)?.[1];
+  assert.ok(ref, 'the moved task should get an id of six characters: ' + moved);
+  assert.equal(moved, TASKS + `- [ ] Buy milk when:${TODAY} ^${ref}\n  - [ ] oat\n`, 'its line and the line that belongs to it go to the end of Tasks.md');
+  assert.deepEqual(await page.evaluate(WRITES), [INBOX.replace('- [ ] Buy milk\n  - [ ] oat\n', '')], 'Inbox.md loses those lines and nothing else');
+  assert.ok(await page.evaluate('window.__disk.calls.indexOf("write_tasks") < window.__disk.calls.indexOf("write_inbox")'), 'Tasks.md is saved first, so a failure cannot lose the task');
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Book flights', 'the keyboard should move to the row that took its place');
-  assert.deepEqual(await page.evaluate(BADGES), ['1', '4']);
-  assert.equal(await page.evaluate(DOCK), 5, 'a move between the lists leaves the Dock count as it was');
+  assert.deepEqual(await page.evaluate(BADGES), ['2', '4']);
+  assert.equal(await page.evaluate(DOCK), 6, 'a move from the Inbox to Today leaves the Dock count as it was');
   assert.deepEqual(await page.evaluate(TOAST), ['Moved to Today: Buy milk']);
-  await page.evaluate(LAST_TOAST_BUTTON);
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), INBOX_TITLES, 'Undo should bring the task back to the Inbox');
-  assert.equal((await page.evaluate(WRITES)).at(-1), DATED);
 
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES, 'Undo should bring the task back to its place in the Inbox');
+  assert.equal(await page.evaluate('window.__disk.inbox'), INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`), 'the lines are back where they were; the id stays');
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'Tasks.md is as it was');
+
+  await page.evaluate(show('inbox'));
   await page.evaluate(press('k'));
   await page.evaluate(press('j'));
-  assert.equal(await page.evaluate(FOCUSED_ROW), 'Book flights', 'precondition: the row planned for tomorrow does not have the keyboard');
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Typed for today', 'precondition: the third row does not have the keyboard');
   await page.evaluate(press('T'));
-  assert.equal((await page.poll(WRITES, w => w.length === 3)).at(-1), DATED.replace(`when:${TOMORROW}`, `when:${TODAY}`), 'T on a task planned for later changes its when in place');
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk']);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Book flights']);
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`\\n- \\[ \\] Typed for today when:${TODAY} \\^[a-z0-9]{6}\\n$`), 'a when already written for today is kept as it is');
+  await open(page, 'today', [...TODAY_TITLES, 'Typed for today']);
+});
 
-  await page.evaluate(`window.__disk.inbox = ${js(DATED)}; window.dispatchEvent(new Event("focus"))`);
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), INBOX_TITLES, 'precondition: the file put back from outside did not show');
-  await page.evaluate(click('[data-view="today"]'));
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), TODAY_TITLES);
+test('a move whose second save fails puts the first file back, says why, and leaves the task in the Inbox', { timeout: 60000 }, async t => {
+  const page = await openLists(t, { inboxWriteError: 'Inbox.md is read-only or locked, so Plaintask will not change it.' });
+  await page.evaluate(press('j'));
+  await page.evaluate(press('t'));
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Inbox.md is read-only or locked, so Plaintask will not change it.']);
+  assert.equal((await page.poll(TASK_WRITES, w => w.length === 2)).at(-1), TASKS, 'Tasks.md should be put back as it was');
+  assert.deepEqual(await page.evaluate(ROWS), INBOX_TITLES);
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
+});
+
+test('T in Today takes a plan away, T in Upcoming and Anytime plans for today, and each move has Undo', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
   for (let i = 0; i < 3; i++) await page.evaluate(press('j'));
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Renew passport', 'precondition: the third Today row does not have the keyboard');
   await page.evaluate(press('t'));
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Call the tiler', 'Pay the invoice'], 'a task whose plan is taken away leaves Today');
-  assert.equal((await page.evaluate(WRITES)).at(-1), DATED.replace(` when:${YESTERDAY}T09:00`, ''));
-  assert.equal(await page.evaluate(FOCUSED_ROW), 'Pay the invoice', 'the keyboard should move to the row that took its place');
+  assert.equal((await page.evaluate(TASK_WRITES)).at(-1), TASKS.replace(` when:${YESTERDAY}T09:00`, ''), 'its when is removed and its line stays in Tasks.md');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Pay the invoice');
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Moved to Anytime: Renew passport');
   assert.deepEqual(await page.evaluate(BADGES), ['3', '2']);
-  assert.equal((await page.evaluate(TOAST)).at(-1), 'Moved to Inbox: Renew passport');
   await page.evaluate(LAST_TOAST_BUTTON);
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), TODAY_TITLES, 'Undo should bring the task back');
-  assert.equal((await page.evaluate(WRITES)).at(-1), DATED, 'Undo should restore the when as it was written, time included');
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'Undo should restore the when as it was written, time included');
 
   await page.evaluate(press('k'));
   await page.evaluate(press('j'));
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Pay the invoice', 'precondition: the overdue row does not have the keyboard');
-  const writes = (await page.evaluate(WRITES)).length;
+  let writes = (await page.evaluate(TASK_WRITES)).length;
   await page.evaluate(press('t'));
-  assert.equal((await page.poll(WRITES, w => w.length === writes + 1)).at(-1), DATED.replace(`due:${YESTERDAY}`, `due:${YESTERDAY} when:${TODAY}`), 'T on a task that is in Today only by its due date plans it');
-  assert.deepEqual(await page.evaluate(ROWS), TODAY_TITLES, 'it stays in Today');
+  assert.equal((await page.poll(TASK_WRITES, w => w.length === writes + 1)).at(-1), TASKS.replace(`due:${YESTERDAY}`, `due:${YESTERDAY} when:${TODAY}`), 'T on a task that is in Today only by its due date plans it');
   assert.equal((await page.evaluate(TOAST)).at(-1), 'Planned for today: Pay the invoice');
   await page.evaluate(press('t'));
-  assert.equal((await page.poll(WRITES, w => w.length === writes + 2)).at(-1), DATED, 'T again removes the plan');
+  assert.equal((await page.poll(TASK_WRITES, w => w.length === writes + 2)).at(-1), TASKS, 'T again removes the plan');
   assert.deepEqual(await page.evaluate(ROWS), TODAY_TITLES, 'a task that is due stays in Today without a plan');
   assert.equal((await page.evaluate(TOAST)).at(-1), 'Plan removed: Pay the invoice');
+
+  await open(page, 'upcoming', UPCOMING_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('t'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['See the dentist']);
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS.replace(`Plan the trip when:${TOMORROW}`, `Plan the trip when:${TODAY}`), 'the when is changed in place');
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Moved to Today: Plan the trip');
+
+  await open(page, 'anytime', ANYTIME_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('j'));
+  await page.evaluate(press('t'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Learn to sail']);
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`- \\[ \\] Sort the shed when:${TODAY}\\n`));
+  assert.deepEqual(await page.evaluate(WRITES), [], 'none of this touches Inbox.md');
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '5']);
 });
 
-test('ticking a task in Today completes it in the file and lowers its count and the Dock count, and Undo brings it back', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: DATED });
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), INBOX_TITLES, 'precondition: the Inbox did not show');
-  await page.evaluate(click('[data-view="today"]'));
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), TODAY_TITLES);
+test('a task is added to the file of the list that shows, with that list\'s day, and one that belongs in another list goes there with a toast', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  const add = async title => { await page.evaluate(press('n')); await page.evaluate(type(title)); await page.evaluate(RETURN); };
+  await add('Feed the cat');
+  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [INBOX + '- [ ] Feed the cat\n'], 'from the Inbox: the end of Inbox.md, with no when');
+  assert.deepEqual(await page.evaluate(TASK_WRITES), []);
+
+  await open(page, 'today', TODAY_TITLES);
+  await add('Ring the bank');
+  assert.deepEqual(await page.poll(TASK_WRITES, w => w.length === 1), [TASKS + `- [ ] Ring the bank when:${TODAY}\n`], 'from Today: the end of Tasks.md, for today');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 4), [...TODAY_TITLES, 'Ring the bank']);
+  assert.deepEqual(await page.evaluate(TOAST), [], 'a task that shows where it was added needs no toast');
+
+  await add(`Order the cake when:${LATER}`);
+  assert.equal((await page.poll(TOAST, toasts => toasts.length === 1)).at(-1), 'Added to Upcoming: Order the cake');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3 && rows[0] === 'Plan the trip'), ['Plan the trip', 'See the dentist', 'Order the cake'], 'Show should open Upcoming');
+
+  await add('Water the garden');
+  assert.match((await page.poll(TASK_WRITES, w => w.length === 3)).at(-1), new RegExp(`- \\[ \\] Water the garden when:${TOMORROW}\\n$`), 'from Upcoming: for tomorrow');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 4), ['Plan the trip', 'Water the garden', 'See the dentist', 'Order the cake'], 'it shows in its place by day');
+
+  await open(page, 'anytime', ANYTIME_TITLES);
+  await add('Read the manual');
+  assert.match((await page.poll(TASK_WRITES, w => w.length === 4)).at(-1), /- \[ \] Read the manual\n$/, 'from Anytime: no when');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), [...ANYTIME_TITLES, 'Read the manual']);
+  assert.equal((await page.evaluate(WRITES)).length, 1, 'only the add from the Inbox wrote Inbox.md');
+
+  await add(`when:${TODAY} #call`);
+  assert.equal(await page.poll(TEXT('[data-composer] .pt-error')), 'Give the task a name first.', 'fields and tags alone are not a task');
+});
+
+test('ticking a task in Today completes it in Tasks.md, lowers the Today and Dock counts, and Undo brings it back', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
   await page.evaluate(click('[data-list] .pt-check'));
-  assert.deepEqual(await page.evaluate(BADGES), ['2', '2'], 'the Today count should drop at once, and the Inbox count stay');
-  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [DATED.replace(`- [ ] Call the tiler when:${TODAY} #call`, `- [x] Call the tiler when:${TODAY} #call done:${TODAY}`)]);
+  assert.deepEqual(await page.evaluate(BADGES), ['3', '2'], 'the Today count should drop at once, and the Inbox count stay');
+  assert.deepEqual(await page.poll(TASK_WRITES, w => w.length === 1), [TASKS.replace(`- [ ] Call the tiler when:${TODAY} #call`, `- [x] Call the tiler when:${TODAY} #call done:${TODAY}`)]);
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Pay the invoice', 'Renew passport']);
-  assert.equal(await page.poll(DOCK, n => n === 4), 4);
+  assert.equal(await page.poll(DOCK, n => n === 5), 5);
   await page.evaluate(LAST_TOAST_BUTTON);
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), TODAY_TITLES);
-  assert.equal((await page.evaluate(WRITES)).at(-1), DATED, 'Undo should restore the file exactly');
-  assert.deepEqual(await page.evaluate(BADGES), ['2', '3']);
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'Undo should restore the file exactly');
+  assert.deepEqual(await page.evaluate(WRITES), [], 'Inbox.md is not touched');
 });
 
-test('renaming a task keeps its dates and tags in the file and on the row', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: DATED });
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), INBOX_TITLES, 'precondition: the Inbox did not show');
+test('renaming a task keeps its dates and tags, in the file its list is read from', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
   await page.evaluate(press('j'));
   await page.evaluate(press('j'));
   await page.evaluate(press('Enter'));
   assert.equal(await page.poll(`document.querySelector(${js(RENAME)})?.value ?? null`), 'Book flights', 'the field should hold the words only');
   await page.evaluate(renameTo('Book trains'));
   await page.evaluate(press('Enter'));
-  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [DATED.replace('Book flights', 'Book trains')]);
+  assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [INBOX.replace('Book flights', 'Book trains')]);
   assert.deepEqual((await page.evaluate(SIDES))[1], ['Book trains', '', 'Tomorrow']);
+
+  await open(page, 'upcoming', UPCOMING_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('Enter'));
+  await page.poll(`document.querySelector(${js(RENAME)}) !== null`);
+  await page.evaluate(renameTo('Plan the holiday'));
+  await page.evaluate(press('Enter'));
+  assert.deepEqual(await page.poll(TASK_WRITES, w => w.length === 1), [TASKS.replace('Plan the trip', 'Plan the holiday')]);
 });
 
-test('when the day changes, Today is drawn for the new day the next time the window is used', { timeout: 60000 }, async t => {
-  const page = await openApp(t, { inbox: `- [ ] Book flights when:${TOMORROW}\n` });
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Book flights'], 'precondition: the Inbox did not show');
-  await page.evaluate(click('[data-view="today"]'));
-  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'All clear for today', 'precondition: a task for tomorrow is in Today');
+test('a Tasks.md that cannot be read says so by name, and nothing is shown or written', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: INBOX, tasksReadError: '/Users/test/Tasks/Tasks.md is not UTF-8 text, so Plaintask will not change it.' });
+  assert.equal(await page.poll(TEXT('[data-list] strong')), 'Could not open Tasks.md');
+  assert.deepEqual(await page.evaluate(ROWS), []);
+  assert.deepEqual(await page.evaluate(BADGES), ['', '']);
+});
+
+test('when the day changes, the lists are drawn for the new day the next time the window is used', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: `- [ ] Book flights when:${TOMORROW}\n` });
+  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'Inbox zero', 'precondition: the Inbox did not show');
+  await page.evaluate(show('today'));
+  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong'), text => text !== 'Inbox zero'), 'All clear for today', 'precondition: a task for tomorrow is in Today');
   const before = (await page.evaluate(HEADER))[1];
   await page.evaluate('(Real => { window.Date = class extends Real { constructor(...args) { if (args.length) super(...args); else super(Real.now() + 36 * 3600 * 1000); } }; })(Date); window.dispatchEvent(new Event("focus"))');
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Book flights']);
-  assert.deepEqual(await page.evaluate(BADGES), ['', '1'], 'the task has left the Inbox for Today');
+  assert.deepEqual(await page.evaluate(BADGES), ['', '1']);
   assert.notEqual((await page.evaluate(HEADER))[1], before, 'the header should show the new date');
-  assert.deepEqual(await page.evaluate(WRITES), [], 'a new day writes nothing');
+  assert.deepEqual([await page.evaluate(WRITES), await page.evaluate(TASK_WRITES)], [[], []], 'a new day writes nothing');
 });
 
 const CALLS = command => `window.__disk.calls.filter(c => c === ${js(command)}).length`;

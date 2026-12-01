@@ -36,10 +36,10 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
   let dock = null;
 
   async function command(name, args) {
-    const file = () => { if (!current) throw 'No task folder is chosen yet.'; return join(current, 'Inbox.md'); };
+    const file = () => { if (!current) throw 'No task folder is chosen yet.'; return join(current, name.endsWith('_tasks') ? 'Tasks.md' : 'Inbox.md'); };
     if (name === 'folder') return current;
     if (name === 'choose_folder') return (current = picked);
-    if (name === 'read_inbox') {
+    if (name === 'read_inbox' || name === 'read_tasks') {
       const path = file();
       let bytes;
       try { bytes = await readFile(path); }
@@ -47,7 +47,7 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
       try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
       catch { throw `${path} is not UTF-8 text, so Plaintask will not change it.`; }
     }
-    if (name === 'write_inbox') {
+    if (name === 'write_inbox' || name === 'write_tasks') {
       const path = file();
       try { await writeFile(path, args.text); } catch (e) { throw `Could not save ${path}: ${e.message}`; }
       return null;

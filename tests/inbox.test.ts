@@ -3,7 +3,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"      (pnpm test:perf runs the speed budget)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { append, complete, parse, rename, reopen, serialize, setWhen, tasks, titleOf } from '../apps/desktop/src/inbox.ts';
+import { append, complete, parse, put, rename, reopen, serialize, setRef, setWhen, take, tasks, titleOf } from '../apps/desktop/src/inbox.ts';
 
 const titles = (text: string) => tasks(parse(text)).map(t => (t.done ? 'x ' : '. ') + t.title);
 /** the positions at which two strings of the same length differ */
@@ -108,7 +108,7 @@ test('a task line reads as fields, tags, an id and words, and the title is the w
     ['an unclosed quote is a word', 'Call when:"2026-12-01', { title: 'Call when:"2026-12-01', tags: [] }],
     ['tags', 'Ring #call #Work/calls #büro_2', { title: 'Ring', tags: ['call', 'Work/calls', 'büro_2'] }],
     ['a tag needs a letter', 'Issue #1 # #', { title: 'Issue #1 # #', tags: [] }],
-    ['an id is the last token', 'Buy milk ^abc123', { title: 'Buy milk', tags: [] }],
+    ['an id is the last token', 'Buy milk ^abc123', { title: 'Buy milk', tags: [], ref: 'abc123' }],
     ['an id elsewhere is a word', 'Buy ^abc123 milk', { title: 'Buy ^abc123 milk', tags: [] }],
     ['an id with a capital is a word', 'Buy milk ^ABC', { title: 'Buy milk ^ABC', tags: [] }],
     ['runs of spaces and tabs join as one space', '  Buy \t oat   milk  ', { title: 'Buy oat milk', tags: [] }],
@@ -160,6 +160,54 @@ test('planning a task writes its when field in place, or after its last token th
   assert.equal(plan('- [ ] Buy milk\n', null), '- [ ] Buy milk\n', 'a task with no when is left as it is');
   assert.equal(plan(plan('- [ ] Buy milk\r\n', TODAY), null), '- [ ] Buy milk\r\n', 'planning then unplanning restores the file');
   assert.equal(plan('- [x] Buy milk done:2026-11-29\n', TODAY), '- [x] Buy milk done:2026-11-29 when:2026-11-30\n', 'a done task keeps its tick');
+});
+
+test('a task gets an id as its last token once, and keeps the one it has', () => {
+  const ref = (text: string) => { const { doc, task } = first(text); return serialize(setRef(doc, task.id, 'k3x9ab')); };
+  assert.equal(ref('- [ ] Buy milk when:2026-11-30 #shop\n'), '- [ ] Buy milk when:2026-11-30 #shop ^k3x9ab\n');
+  assert.equal(ref('- [ ] Buy milk  \n'), '- [ ] Buy milk ^k3x9ab  \n', 'space at the end of the line stays');
+  assert.equal(ref('- [ ] Buy milk ^abc123\n'), '- [ ] Buy milk ^abc123\n');
+  assert.equal(first(ref('- [ ] Buy milk\n')).task.ref, 'k3x9ab');
+});
+
+test('taking a task out of a file takes the lines that belong to it and leaves every other line', () => {
+  const file = '# Inbox\n\n- [ ] Buy milk\n  - [ ] oat\n\n  a note\n\n- [ ] Call mum\nProse.\n- [ ] Buy milk\n';
+  const doc = parse(file), [milk, mum, again] = tasks(doc);
+  const taken = take(doc, milk!.id);
+  assert.equal(serialize(taken.lines), '- [ ] Buy milk\n  - [ ] oat\n\n  a note\n', 'indented lines and the blank line between them belong to the task');
+  assert.equal(serialize(taken.doc), '# Inbox\n\n\n- [ ] Call mum\nProse.\n- [ ] Buy milk\n', 'the blank line before the next task stays');
+  assert.deepEqual(taken.place, { before: { title: 'Call mum', occurrence: 0 }, gap: 1 });
+  assert.equal(serialize(put(taken.doc, taken.lines, taken.place)), file, 'put back where it was, above the blank line and the task that followed it');
+
+  const second = take(doc, again!.id);
+  assert.equal(serialize(second.lines), '- [ ] Buy milk\n');
+  assert.equal(second.place, null, 'the last task has none after it');
+  assert.equal(serialize(put(second.doc, second.lines, second.place)), file, 'the last task goes back to the end');
+
+  const middle = take(doc, mum!.id);
+  assert.equal(serialize(middle.lines), '- [ ] Call mum\n', 'a line at the left margin does not belong to the task above it');
+  assert.deepEqual(middle.place, { before: { title: 'Buy milk', occurrence: 1 }, gap: 1 }, 'the task that followed is named as the file without the taken one names it');
+  assert.equal(serialize(put(middle.doc, middle.lines, middle.place)), file, 'put back above the prose that followed it');
+  assert.throws(() => take(parse('- [ ] Something else\n'), milk!.id), /Buy milk/);
+});
+
+test('putting a task into a file uses that file\'s line endings and never joins two lines', () => {
+  const lines = parse('- [ ] Buy milk\n  a note\n');
+  assert.equal(serialize(put(parse(''), lines, null)), '- [ ] Buy milk\n  a note\n', 'into an empty file');
+  assert.equal(serialize(put(parse('# Tasks\r\n- [ ] One\r\n'), lines, null)), '# Tasks\r\n- [ ] One\r\n- [ ] Buy milk\r\n  a note\r\n');
+  assert.equal(serialize(put(parse('- [ ] One'), lines, null)), '- [ ] One\n- [ ] Buy milk\n  a note\n', 'after a last line that had no newline');
+  assert.equal(serialize(put(parse('- [ ] One\n'), parse('- [ ] Two'), null)), '- [ ] One\n- [ ] Two\n', 'a taken last line with no newline gets one');
+  assert.equal(serialize(put(parse('- [ ] One\n'), lines, { before: { title: 'Gone', occurrence: 0 }, gap: 0 })), '- [ ] One\n- [ ] Buy milk\n  a note\n', 'at the end when the task to go above is gone');
+});
+
+test('a byte order mark stays at the start of the file when its first task is taken or a task is put above it', () => {
+  const doc = parse('\uFEFF- [ ] One\n- [ ] Two\n');
+  const taken = take(doc, tasks(doc)[0]!.id);
+  assert.equal(serialize(taken.lines), '- [ ] One\n');
+  assert.equal(serialize(taken.doc), '\uFEFF- [ ] Two\n');
+  assert.equal(serialize(put(taken.doc, taken.lines, taken.place)), '\uFEFF- [ ] One\n- [ ] Two\n');
+  const only = take(parse('\uFEFF- [ ] One'), { title: 'One', occurrence: 0 });
+  assert.equal(serialize(only.doc), '\uFEFF');
 });
 
 test('two tasks with the same title are told apart by their order in the file', () => {

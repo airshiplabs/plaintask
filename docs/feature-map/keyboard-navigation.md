@@ -1,6 +1,6 @@
 # Keyboard navigation
 
-A person moves between task rows with `j` and `k` or the arrow keys. The keyboard sits on a row's checkbox. From a focused row, Space ticks the task, Return opens its title for renaming and `T` plans it for today or takes that plan away. `N` opens the new-task form from anywhere outside a text field. Keys typed in a text field are text.
+A person moves between task rows with `j` and `k` or the arrow keys. The keyboard sits on a row's checkbox. From a focused row, Space ticks the task, Return opens its title for renaming and `T` plans it for today, which in the Inbox moves it to Today, or takes that plan away. `N` opens the new-task form from anywhere outside a text field. Keys typed in a text field are text.
 
 ## Use cases
 
@@ -31,7 +31,7 @@ The full key list:
 | `k` or Up arrow | Outside a text field | Moves to the previous row | this file |
 | Space | A row's checkbox | Ticks the task | [Complete a task and Undo](./complete-task.md) |
 | Return | A row's checkbox | Opens the rename field | [Rename a task](./rename-task.md) |
-| `T` or `t` | A row's checkbox | In the Inbox, writes `when:<today>` and the task moves to Today. In Today, removes the `when` of a task planned for today or earlier, which moves it to the Inbox unless it is due, or writes `when:<today>` on a task that is only due | [View Today](./view-today.md) |
+| `T` or `t` | A row's checkbox | In the Inbox, moves the task's lines to `Tasks.md` with `when:<today>`, so it is in Today. In Today, removes the `when` of a task planned for today or earlier, which moves it to Anytime unless it is due, or writes `when:<today>` on a task that is only due. In Upcoming and Anytime, writes `when:<today>`, which moves the task to Today | [View Today](./view-today.md), [View Upcoming](./view-upcoming.md), [View Anytime](./view-anytime.md) |
 | Return | Rename field | Saves the title | [Rename a task](./rename-task.md) |
 | Escape | Rename field | Keeps the old title | [Rename a task](./rename-task.md) |
 - `nav-long-list` moves to a row that is not in the page yet: the list scrolls and the row is drawn before it gets the keyboard.
@@ -39,7 +39,7 @@ The full key list:
 
 ## How to get to it (user POV)
 
-- Press `j` or the Down arrow while a list with rows is shown, Inbox or Today, and the keyboard is not in a text field.
+- Press `j` or the Down arrow while a list with rows is shown, Inbox, Today, Upcoming or Anytime, and the keyboard is not in a text field.
 - Press `k` or the Up arrow in the same state.
 - After a row has the keyboard, press Space, Return, `T`, `j`, `k` or an arrow key.
 
@@ -85,5 +85,5 @@ Preconditions:
 - A key pressed with Command, Control or Option held is left alone by the page.
 - Capital `J` and `K` do nothing. `n` and `N` both open the form. `t` and `T` both plan a focused row.
 - `T` needs a row with the keyboard. With the keyboard on the document or a sidebar item it does nothing. Typed in a text field it is a letter, and with Command held it is left alone: `control-desktop press t --mod meta` on a focused row leaves the file byte for byte as it was.
-- The keys work the same in Today. The sidebar items are buttons: Tab reaches them and Return or Space on one shows its list. No letter key changes the list.
+- The keys work the same in Today, Upcoming and Anytime. The sidebar items are buttons: Tab reaches them and Return or Space on one shows its list. No letter key changes the list.
 - A wheel scroll of less than one view's height leaves the focused row in the page, and it keeps the keyboard.

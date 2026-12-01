@@ -9,8 +9,8 @@ const call = <T>(command: string, args?: Record<string, unknown>) =>
 await mount({
   folder: () => call<string | null>('folder'),
   chooseFolder: () => call<string | null>('choose_folder'),
-  read: () => call<string | null>('read_inbox'),
-  write: text => call<void>('write_inbox', { text }),
+  read: file => call<string | null>(file === 'inbox' ? 'read_inbox' : 'read_tasks'),
+  write: (file, text) => call<void>(file === 'inbox' ? 'write_inbox' : 'write_tasks', { text }),
   badge: count => call<void>('set_badge', { count }),
   onUpdate: async ({ offer, restart }) => {
     await listen<string>('update-available', e => offer(e.payload));

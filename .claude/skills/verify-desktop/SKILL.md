@@ -5,7 +5,7 @@ description: Launch the Plaintask desktop app's page (apps/desktop) in headless 
 
 # Verify the desktop app
 
-The desktop app is one page (`apps/desktop/src`) that reaches the outside only through seven Rust commands. This skill drives that page with a scripted helper. Each command of the helper is one shell command, so a proof is a list of commands and their output.
+The desktop app is one page (`apps/desktop/src`) that reaches the outside only through its Rust commands. This skill drives that page with a scripted helper. Each command of the helper is one shell command, so a proof is a list of commands and their output.
 
 There are two tiers. Use the page tier for every check it covers.
 
@@ -50,6 +50,7 @@ The seed `Inbox.md` is these 68 bytes. It shows two rows; the third task is tick
 | Launch flag | Effect |
 | --- | --- |
 | `--inbox <file>` | Use this file's bytes as `Inbox.md` in place of the seed |
+| `--tasks <file>` | Use this file's bytes as `Tasks.md`. Without it the task folder has no `Tasks.md` |
 | `--no-inbox` | The task folder has no `Inbox.md` |
 | `--no-folder` | No folder is chosen yet: the page asks for one. The task folder still exists on disk, and the folder panel returns it |
 | `--panel pick\|cancel` | What the folder panel answers. Default `pick` |
@@ -107,7 +108,8 @@ Roles and names in this app:
 | A notice's bold line | `--text "Your task folder cannot be found"`, `--text "Could not open Inbox.md"` |
 | A toast's message | `--text "Completed: <title>"` |
 | The empty state | `--text "Inbox zero"` |
-| The sidebar count | `--selector '[data-badge="inbox"]'` |
+| A sidebar item | `--role button --name "Inbox <count>"`, `"Today <count>"`, `"Upcoming"`, `"Anytime"`; the count is left out at zero |
+| The sidebar counts | `--selector '[data-badge="inbox"]'`, `--selector '[data-badge="today"]'`. The snapshot line `sidebar badge` is the Inbox count |
 
 Other handles the page keeps stable: `[data-list]`, `[data-head]`, `[data-composer]`, `[data-choose]`, `[data-toasts]`, `li[data-row]`.
 
@@ -183,7 +185,7 @@ Evidence goes to `.verify/<id>/evidence/`. `.verify/` is in `.gitignore`. A name
 
 The daemon also writes `evidence/transcript.log`: one timestamped line for each drive, simulation and evidence command with its result, and one for each command the page called (`read_inbox`, `write_inbox` with its byte count, `set_badge` with its count, and the rest).
 
-A snapshot is eleven state lines, then the accessibility tree:
+A snapshot is twelve state lines, then the accessibility tree:
 
 ```
 run: proof
@@ -191,10 +193,11 @@ url: http://127.0.0.1:57438/
 build: 1ac2cee8fcf2
 folder: chosen /path/to/repo/.verify/proof/scratch/Tasks
 Inbox.md: 68 bytes, sha256 78e04e20c3ad
+Tasks.md: absent
 sidebar badge: 2
 dock badge: 2
 focus: the document, no element
-commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 2, check_for_updates 0, restart_for_update 0
+commands since load: folder 1, choose_folder 0, read_inbox 1, write_inbox 0, read_tasks 1, write_tasks 0, set_badge 1, ready 1, first_frame 1, plugin:event|listen 2, check_for_updates 0, restart_for_update 0
 failing: nothing
 console errors: 0
 --- accessibility tree ---
@@ -203,6 +206,9 @@ RootWebArea "Plaintask" [focused]
     button "Inbox 2"
       text "Inbox"
       text "2"
+    button "Today"
+    button "Upcoming"
+    button "Anytime"
   main
     sectionheader
       heading "Inbox"
@@ -220,7 +226,7 @@ RootWebArea "Plaintask" [focused]
 
 - `folder` ends with ` (gone)` while the chosen folder is moved away.
 - `dock badge` is the last count the page sent with `set_badge`. `never set` means the page has not called it; `0` means the page removed the badge.
-- `commands since load` counts each command the page called since the page last loaded. `write_inbox 0` shows that nothing was saved, but a refused save still counts, so compare the bytes from `file` too; `read_inbox 0` shows that no file was read.
+- `commands since load` counts each command the page called since the page last loaded. `write_inbox 0` and `write_tasks 0` show that nothing was saved, but a refused save still counts, so compare the bytes from `file` too; `read_inbox 0` shows that no file was read.
 - Marks in brackets: `focused`, `checked=true|false`, `value="..."`, `disabled`, `invalid`.
 
 ### Proof standards
@@ -259,7 +265,7 @@ Every command takes `--run <id>`. Exit codes: 0 done; 1 refused or not found (th
 
 | Command | Does | Prints |
 | --- | --- | --- |
-| `launch [--inbox <file> \| --no-inbox] [--no-folder] [--panel pick\|cancel] [--theme light\|dark]` | Builds, seeds the folder, starts the daemon and Chrome, waits for `ready` | `run`, `url`, `folder`, `Inbox.md`, `build`, `evidence`, `ready` lines |
+| `launch [--inbox <file> \| --no-inbox] [--tasks <file>] [--no-folder] [--panel pick\|cancel] [--theme light\|dark]` | Builds, seeds the folder, starts the daemon and Chrome, waits for `ready` | `run`, `url`, `folder`, `Inbox.md`, `build`, `evidence`, `ready` lines |
 | `doctor` | Read-only health check | One `ok` or `FAIL` line per check, the run's facts, then `healthy` or `NOT HEALTHY` |
 | `cleanup` | Stops the run's processes, deletes scratch state, keeps evidence | What it stopped and the evidence files kept |
 | `click <target> [--double] [--expect <css>] [--screenshot <name>]` | Moves the mouse to the element's centre and clicks, or double-clicks. Fails if the element has no size or is covered. `--expect` exits 1 unless a visible element matches the selector within 500 ms of the click. `--screenshot` writes `evidence/<name>.png` 0.35 s after the click, in the same command | `clicked checkbox "Complete: Buy milk" at 259,87`. With `--expect`, also `then found: <css>`. With `--screenshot`, also `saved: <path> (taken within <n> ms of the click)` |
@@ -270,7 +276,7 @@ Every command takes `--run <id>`. Exit codes: 0 done; 1 refused or not found (th
 | `wait <target> [--gone] [--timeout <ms>]` | Waits until the target matches, or with `--gone` until it does not. Default 10000 ms. Exits 1 on the timeout | `found after 3 ms: text "Inbox zero"` |
 | `snapshot [--save <name>]` | Reads the state lines and the accessibility tree | The snapshot; with `--save`, also `saved: <path>` |
 | `screenshot <name>` | Writes a PNG of the 880 x 620 window | `saved: <path>` |
-| `file [--save <name>] [--path]` | Reads `Inbox.md` from disk | The file's bytes, unchanged. With `--save`: `saved: <path> (<n> bytes, sha256 <12 hex>)`. With `--path`: the path |
+| `file [--tasks] [--save <name>] [--path]` | Reads `Inbox.md` from disk, or `Tasks.md` with `--tasks` | The file's bytes, unchanged. With `--save`: `saved: <path> (<n> bytes, sha256 <12 hex>)`. With `--path`: the path |
 | `panel pick\|cancel` | Sets what the folder panel answers from now on | `the folder panel will return <folder>` or `the folder panel will be cancelled` |
 | `fail read\|write\|folder <message>` | That command rejects with the message until turned off | `read now fails with: <message>` |
 | `fail read\|write\|folder --off` | Ends the failure | `read works again` |
@@ -301,6 +307,7 @@ The helper reads and writes only inside `.verify/` and rebuilds `apps/desktop/di
 | `folder` | The folder's path, or `null` when none is chosen. Rejects with the `fail folder` message |
 | `choose_folder` | The folder's path after `panel pick`, `null` after `panel cancel` |
 | `read_inbox` | The file's text. `''` when the folder has no `Inbox.md`. `null` when the folder itself is gone. Rejects with `<path> is not UTF-8 text, so Plaintask will not change it.` for bytes that are not UTF-8, with `No task folder is chosen yet.` before a pick, and with the `fail read` message |
+| `read_tasks`, `write_tasks` | As `read_inbox` and `write_inbox`, on `Tasks.md` |
 | `write_inbox` | `null` after the save. Rejects, and leaves the file as it is, with `<path> is read-only or locked, so Plaintask will not change it.`, with `<path> has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.`, with `Could not save <path>: <reason>` (a folder that is gone among them), and with the `fail write` message |
 | `set_badge` | `null`. The count is kept for the `dock badge` line |
 | `ready`, `first_frame` | `null` |
