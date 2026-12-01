@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 
 - Repeat a task daily, weekly, monthly or yearly, on named days, or N days after it is done ([#39])
@@ -110,7 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Light and dark themes that follow the macOS appearance ([a7f6353])
 - The About window shows the build's git commit as its build number ([6c9119d])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.5.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.6.0...HEAD
+[0.6.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.5.0...desktop-v0.6.0
 [0.5.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.4.0...desktop-v0.5.0
 [0.4.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.3.0...desktop-v0.4.0
 [0.3.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.2.1-moved...desktop-v0.3.0
