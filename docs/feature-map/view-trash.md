@@ -74,3 +74,19 @@ control-desktop launch --inbox .verify/baseline.md --tasks .verify/tasks.md --tr
 - `Delete forever` has no Undo and no toast. A recipe that needs the tasks afterwards launches a new run.
 - The question's buttons replace `Empty Trash`, so `--role button --name "Empty Trash"` matches nothing while the question shows. The group that holds them is also named `Empty Trash`; target it with `--selector '[data-confirm]'`.
 - A headed or indented line that is not a task, such as `# Trash`, stays in `Trash.md` after it is emptied.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `trash-open` | 2026-12-01 |
+| `trash-day-headings` | 2026-12-01 |
+| `trash-row` | 2026-12-01 |
+| `trash-restore` | 2026-12-01 |
+| `trash-restore-last` | 2026-12-01 |
+| `trash-empty-ask` | 2026-12-01 |
+| `trash-empty-cancel` | 2026-12-01 |
+| `trash-empty-forever` | 2026-12-01 |
+| `trash-empty-no-button` | 2026-12-01 |

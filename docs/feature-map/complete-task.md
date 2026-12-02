@@ -104,3 +104,14 @@ Preconditions:
 - A reason that holds a long folder path is cut short with `…` in the toast, so the end of the reason can be off the toast. The snapshot's `text` line holds the whole reason.
 - Each bullet changes the file. Run the reset under Preconditions before the next bullet.
 - `fail write` stays on across `reload`. Run `control-desktop fail write --off` after `complete-write-failure`.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `complete-click` | 2026-12-01 |
+| `complete-space` | 2026-11-22 |
+| `complete-mark-and-date` | 2026-12-01 |
+| `undo-restore` | 2026-11-22 |

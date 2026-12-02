@@ -67,3 +67,13 @@ Preconditions:
 - A title word that Trash would read as its field, such as `from:amazon`, stays in the title: the delete writes its own `from` before that word. `tests/folder.test.ts` covers it.
 - When a delete fails, the toast `Moved to Trash: <title>` with `Undo` still shows next to the failure toast.
 - `fail write` stays on across `reload`. Run `control-desktop fail write --off` after `delete-write-failure`.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `delete-backspace-undo` | 2026-12-01 |
+| `delete-button` | 2026-12-01 |
+| `delete-lines-and-fields` | 2026-12-01 |

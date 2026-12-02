@@ -102,3 +102,15 @@ Preconditions:
 - `T` needs a row with the keyboard. With the keyboard on the document or a sidebar item it does nothing. Typed in a text field it is a letter, and with Command held it is left alone: `control-desktop press t --mod meta` on a focused row leaves the file byte for byte as it was.
 - The keys work the same in Today, Upcoming and Anytime. The sidebar items are buttons: Tab reaches them and Return or Space on one shows its list. Command-`1` to Command-`5` show a list and leave the keyboard where it was; a focused row or text field that the change removes leaves it on the document. Typed in an open rename field they save a changed title first, as a click on a sidebar item does. They also work while a notice is shown, as a click on a sidebar item does. No letter key changes the list. The `⌘1` to `⌘5` labels are hidden from the accessibility tree, so a sidebar item's name stays `Inbox 3` or `Today` while they show.
 - A wheel scroll of less than one view's height leaves the focused row in the page, and it keeps the keyboard.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `nav-first-row` | 2026-11-22 |
+| `nav-down` | 2026-11-22 |
+| `nav-up` | 2026-11-22 |
+| `nav-list-jump` | 2026-12-01 |
+| `nav-list-hints` | 2026-11-30 |

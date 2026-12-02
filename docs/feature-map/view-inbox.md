@@ -114,3 +114,15 @@ Preconditions:
 - `wait ... --gone` waits the full default 10 s before it fails. Add `--timeout 500` to a check that a thing is absent.
 - In the page tier, `dock badge: never set` means the page sent no count since the run started. `dock badge: 0` means it sent zero. Both are "no badge".
 - In a long list, `wait --text "<title>"` and `--role checkbox --name "Complete: <title>"` fail for a task that is not near the view. Bring it near with `control-desktop scroll <pixels>` or with `j`.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `inbox-list` | 2026-12-01 |
+| `inbox-header` | 2026-12-01 |
+| `inbox-sidebar-count` | 2026-12-01 |
+| `inbox-reread-on-focus` | 2026-11-22 |
+| `inbox-window-drag` | 2026-11-22 |

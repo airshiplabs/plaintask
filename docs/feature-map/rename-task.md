@@ -107,3 +107,15 @@ Preconditions:
 - A tag is changed as text in the rename field: delete it there to remove it, type it there to add it. The field opens with the tags after the words, wherever they sit on the line; text equal to what the field opened with writes nothing. The field has no control for a date. Change a date in the file, or use `T` for today ([View Today](./view-today.md)). A rename in Today, Upcoming or Anytime is saved in `Tasks.md` (`upcoming-complete-rename` in [View Upcoming](./view-upcoming.md)).
 - A save that would leave a `^word` as the line's last token, on a line that has no id, is refused: the file reads a last `^word` as the task's id (`docs/file-format.md` 5.7). On `- [ ] Buy ^abc #call`, saving `Buy ^abc` shows a toast that names `^abc`, writes nothing and leaves the row as it was. So does typing `Buy milk ^zzz` on a line with no id. On a line that ends with its own id, such as `- [ ] Buy ^abc #call ^k3x9ab`, the tag is removed. `tests/desktop-app.test.mjs` and `tests/inbox.test.ts` cover this.
 - While a changed title is being saved, no second rename field opens and the reread on window focus is skipped.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `rename-open-return` | 2026-12-01 |
+| `rename-open-double-click` | 2026-11-22 |
+| `rename-save-return` | 2026-12-01 |
+| `rename-keeps-fields` | 2026-12-01 |
+| `rename-removes-tag` | 2026-12-01 |

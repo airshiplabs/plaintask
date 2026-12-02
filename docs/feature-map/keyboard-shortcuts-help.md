@@ -57,3 +57,16 @@ Preconditions:
 - `control-desktop press '?'` needs no `--mod shift`. With it the dialog opens too.
 - The dialog keeps its size whatever the search finds, so the search field does not move.
 - Escape closes the dialog even when the search field holds text. It does not clear the field first.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `keys-open` | 2026-11-30 |
+| `keys-search` | 2026-11-30 |
+| `keys-close` | 2026-11-30 |
+| `keys-close-outside` | 2026-11-30 |
+| `keys-in-field` | 2026-11-30 |
+| `keys-others-wait` | 2026-11-30 |

@@ -99,3 +99,14 @@ Preconditions:
 - After a save that fails, the snapshot counts `write_inbox 1`: the page called the save and it was refused. The proof that nothing was written is the file comparison.
 - Restore the baseline file after each bullet. Several bullets add `Order floor tiles`, and a second add makes a duplicate row.
 - The toast of `add-saved-but-hidden` names a line above the new one. For a title with U+2028 no line above is involved: the new line itself is not read as a task. Reported as a product fault; the bullet records what the app does.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `add-open-key` | 2026-12-01 |
+| `add-save` | 2026-12-01 |
+| `add-blank-title` | 2026-11-22 |
+| `add-cancel-escape` | 2026-11-22 |

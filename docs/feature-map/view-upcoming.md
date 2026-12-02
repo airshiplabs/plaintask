@@ -52,3 +52,11 @@ Preconditions:
 - A task planned for tomorrow moves to Today when the date changes. Write the recipe files again on the day of the run.
 - A task with a later `when` and a `due` by today is in Today, not in Upcoming.
 - `control-desktop reload` shows the Inbox. Click `Upcoming` again after it.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `upcoming-add` | 2026-11-30 |

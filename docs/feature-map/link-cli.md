@@ -53,3 +53,17 @@ Preconditions:
 - A screen recording shows every window on the screen, not only the app's. Crop it to the app's windows, and cut the folder panel, which lists the person's own folders.
 - Another session may run a copy under `com.airshiplabs.plaintask.dev`: a menu click sent by identifier can reach that copy. Build under an identifier of your own, such as `com.airshiplabs.plaintask.linkcheck`, which uses `~/.config/plaintask.linkcheck/`.
 - The app does not read `XDG_CONFIG_HOME`. It writes under `~/.config` only.
+- `inner_size` counts the title bar on this macOS: the Settings window, asked for at 312 points, gives its page 280. Seen in the real window on 2026-12-01.
+
+## Seen in the built app's window
+
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
+
+| Sub-feature | Last seen |
+| --- | --- |
+| `settings-open` | 2026-12-01 |
+| `cli-folder-shown` | 2026-12-01 |
+| `link-button` | 2026-12-01 |
+| `app-folder-published` | 2026-12-01 |
+| `folder-handed-over` | 2026-12-01 |
+| `folder-opened` | 2026-12-01 |

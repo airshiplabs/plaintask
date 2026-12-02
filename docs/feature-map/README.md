@@ -75,13 +75,14 @@ Every edit (add, complete, Undo, rename) reads `Inbox.md` from disk, changes it 
 
 ## Feature entry contract
 
-Each feature file starts with an H1 title and one paragraph that describes the user-visible behaviour. It then uses exactly five H2 sections in this order.
+Each feature file starts with an H1 title and one paragraph that describes the user-visible behaviour. It then uses exactly six H2 sections in this order.
 
 1. `Use cases` gives one to three lines on who uses the feature and why.
 2. `Sub-features` lists short kebab-case IDs with one line for each behaviour and edge case.
 3. `How to get to it (user POV)` lists every user entry point: button, key and mouse gesture.
 4. `Driving it with control-desktop` starts with `Preconditions:` and then has one labelled bullet per sub-feature. Each bullet gives the user action, the observable result, what `Inbox.md` on disk must contain afterwards, and the stable handle to target. Each bullet then ends in one of four ways: the `control-desktop` commands that were run and what each one printed; `Real window only: follow the checking-desktop-app skill.`, with a page-tier check where one exists and what that check does not show; `Not drivable: <reason>`; or `Command: TBD` where no pass has filled in and proved the command yet.
 5. `Gotchas` lists mistakes that waste or invalidate a verification run.
+6. `Seen in the built app's window` lists, as `Sub-feature | Last seen`, each sub-feature seen working in the built app (the `checking-desktop-app` skill) and the date of the newest check. A sub-feature not listed has not been checked there.
 
 Keep implementation details out of the map. Name only user paths, stable handles, required state, commands and observable proof.
 
