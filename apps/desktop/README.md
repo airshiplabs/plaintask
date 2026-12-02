@@ -51,7 +51,7 @@ Run from the repo root.
 | Path | Holds |
 | --- | --- |
 | `../../packages/core` | The task rules the app shares with the CLI: what a task file means, which list a task is in, and how each change is saved. Pure: no window, no file system |
-| `src/app.ts` | The window: draws the shown list, the sidebar and its counts, the new-task form, ticking, Undo, renaming, planning for today, keys. Reaches the outside only through its `Backend` |
+| `src/app.ts` | The window: draws the shown list, the sidebar and its counts, the new-task form, ticking, Undo, renaming, planning for today, keys. Reaches the outside only through its `Backend`. The mobile app (`apps/mobile`) mounts it with a `PhoneShell`: tab bar, Browse, add button and sheet |
 | `src/session.ts` | The window's session as a state machine: what the list area shows, the form, a rename. `specs/DesktopSession.tla` models it |
 | `src/rows.ts` | The list's rows, drawn only in and one view's height around the scroll view, so a 10,000-task Inbox draws ~50 rows |
 | `src/main.ts` | Mounts `app.ts` on the Rust commands and asks for the window |
