@@ -131,7 +131,7 @@ export function readTokens(css) {
   return {
     space: new Set([0, ...all(/--space-\d+: ([\d.]+)px/g)]),
     radius: new Set([0, ...all(/--radius-[a-z]+: ([\d.]+)px/g)]),
-    fontSize: new Set(all(/font-size: ([\d.]+)px/g)),
+    fontSize: new Set([...all(/font-size: ([\d.]+)px/g), ...all(/--text-[a-z-]+: ([\d.]+)rem/g, m => m[1] * 16)]),
     color: new Set(all(/: (#[0-9a-f]{6}(?:[0-9a-f]{2})?);/g, m => hex(m[1]))),
   };
 }

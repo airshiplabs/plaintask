@@ -29,6 +29,24 @@ const CASES = [
   { name: 'Select', html: '<select class="pt-select"><option>Inbox</option></select>', want: { color: 'var(--ink)', 'background-color': 'var(--surface)', 'border-radius': 'var(--radius-md)' } },
   { name: 'Toast button', html: '<div class="pt-toast"><button>Undo</button></div>', target: 'button', want: { color: 'var(--bg)', 'border-radius': 'var(--radius-sm)' } },
   { name: 'Tag', html: '<span class="pt-tag">#home</span>', want: { color: 'var(--accent)', 'background-color': 'var(--accent-soft)', 'border-radius': 'var(--radius-pill)' } },
+  // Type and the phone sizes come from tokens too, so text can follow the reader's text size and a phone layout has names to use.
+  { name: 'Root text', html: '<p>Order floor tiles</p>', want: { 'font-size': 'var(--text-body)' } },
+  { name: 'Input text', html: '<input class="pt-input">', want: { 'font-size': 'var(--text-body)' } },
+  { name: 'Task meta', html: '<div class="pt-task__meta">Due Fri</div>', want: { 'font-size': 'var(--text-callout)' } },
+  { name: 'Toast text', html: '<div class="pt-toast">Completed: Buy milk</div>', want: { 'font-size': 'var(--text-callout)' } },
+  { name: 'Badge text', html: '<span class="pt-badge">3</span>', want: { 'font-size': 'var(--text-caption)' } },
+  { name: 'Tag text', html: '<span class="pt-tag">#home</span>', want: { 'font-size': 'var(--text-tag)' } },
+  { name: 'Key hint text', html: '<kbd class="pt-kbd">N</kbd>', want: { 'font-size': 'var(--text-tag)' } },
+  { name: 'Sheet title', html: '<div class="pt-sheet"><h3>New task</h3></div>', target: 'h3', want: { 'font-size': 'var(--text-headline)' } },
+  { name: 'View title', html: '<header class="pt-view-h"><h2>Today</h2></header>', target: 'h2', want: { 'font-size': 'var(--text-view-title)' } },
+  { name: 'Large view title', html: '<header class="pt-view-h pt-view-h--large"><h2>Today</h2></header>', target: 'h2', want: { 'font-size': 'var(--text-large-title)' } },
+  { name: 'Large view header', html: '<header class="pt-view-h pt-view-h--large"><h2>Today</h2></header>', want: { 'min-height': 'var(--size-header-large)' } },
+  { name: 'Tab label', html: '<button class="pt-tab">Today</button>', want: { 'font-size': 'var(--text-tab-label)' } },
+  { name: 'Tab icon', html: '<button class="pt-tab"><svg class="pt-icon"></svg>Today</button>', target: 'svg', want: { width: 'var(--size-icon-lg)', height: 'var(--size-icon-lg)' } },
+  { name: 'Tab bar', html: '<nav class="pt-tabbar"></nav>', want: { 'padding-bottom': 'max(8px, var(--inset-bottom))' } },
+  { name: 'Fab icon', html: '<button class="pt-fab"><svg class="pt-icon"></svg></button>', target: 'svg', want: { width: 'var(--size-icon-fab)', height: 'var(--size-icon-fab)' } },
+  { name: 'Back label', html: '<button class="pt-back">Browse</button>', want: { 'font-size': 'var(--text-headline)' } },
+  { name: 'Back icon', html: '<button class="pt-back"><svg class="pt-icon"></svg>Browse</button>', target: 'svg', want: { width: 'var(--size-icon-back)', height: 'var(--size-icon-back)' } },
 ];
 
 // Runs in the page: renders each case in .pt-root and reads each property from the component and from a bare probe
@@ -57,6 +75,25 @@ async function measure(cases) {
   }
   return out;
 }
+
+test('the type scale is in rem, at the pixel sizes of the default text size, and the phone tokens hold their values', { timeout: 60000 }, async t => {
+  const page = await openSite(t, 'packages/design-system', 800, 600);
+  const read = await page.evaluate(`(async () => {
+    await new Promise((done, fail) => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/tokens.css', onload: done, onerror: fail })));
+    const raw = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const probe = document.body.appendChild(document.createElement('div'));
+    const px = name => { probe.style.width = 'var(' + name + ')'; return getComputedStyle(probe).width; };
+    const names = ['large-title', 'view-title', 'title', 'headline', 'body', 'callout', 'caption', 'tab-label', 'tag'];
+    return { rem: names.map(n => raw('--text-' + n)), px: names.map(n => px('--text-' + n)),
+      sizes: ['icon-lg', 'icon-fab', 'icon-back', 'header-large', 'grabber'].map(n => raw('--size-' + n)),
+      breakpoint: raw('--breakpoint-compact'), insets: ['top', 'right', 'bottom', 'left'].map(side => px('--inset-' + side)) };
+  })()`);
+  assert.ok(read.rem.every(value => /^[\d.]+rem$/.test(value)), 'every type size is in rem: ' + read.rem.join(', '));
+  assert.deepEqual(read.px, ['32px', '30px', '22px', '17px', '14px', '12.5px', '11px', '10.5px', '11px'], 'at the default text size the scale is what it was in px');
+  assert.deepEqual(read.sizes, ['24px', '26px', '20px', '92px', '36px']);
+  assert.equal(read.breakpoint, '600px');
+  assert.deepEqual(read.insets, ['0px', '0px', '0px', '0px'], 'a screen with no notch or home indicator has no inset');
+});
 
 test('design-system components resolve to the tokens their own rules name', { timeout: 60000 }, async t => {
   // serve.mjs answers / with a 404 page; the test builds its own document on that origin

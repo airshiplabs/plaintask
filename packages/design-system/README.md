@@ -24,6 +24,7 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 
 - Set `data-platform` on `.pt-root` to `macos`, `windows`, `linux`, `ios` or `android`. The app knows its platform; `Plaintask.platform()` guesses from the user agent for web builds and previews.
 - The colors and the cobalt accent stay the same on every platform. Do not take the system accent color.
+- A window narrower than `breakpoint-compact` (600px) is compact and gets the mobile shell, on any platform. A media query cannot read a custom property: write `600px` there and name the token in a comment.
 - Touch screens (phones, and touch laptops on Windows and Linux) get `size-target` (48px) rows, tabs and back buttons through `@media (pointer: coarse)`.
 - Under Windows contrast themes and other forced-colors modes, the checkbox, current list and tags switch to system colors (`Highlight`, `ButtonText`, `CanvasText`), so state stays visible.
 - Dark theme follows the system setting on all five (`prefers-color-scheme`); `data-theme` overrides it.
@@ -55,11 +56,14 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 - Titles: `large-title` (mobile view title), `view-title` (desktop view title), `title`, `headline` (sheet title, empty-state headline).
 - Text: `body` for task titles, nav, inputs and buttons; `callout` for task meta, field labels, toasts and group headers; `caption` for uppercase sidebar area headers; `tab-label` under tab bar icons.
 - Numbers that line up (badges) use tabular figures.
+- Each style's size is also a custom property, `--text-<style>` (`--text-body`, `--text-callout`), written in rem: `tokens.json` gives the size in px at the default text size and `build-tokens.mjs` divides by 16. A component sets `font-size: var(--text-callout)`, never a number, so text grows where the root follows the reader's text size, such as Dynamic Type on iOS.
 
 ## Space, shape, depth
 
 - Spacing steps `space-1` to `space-6` (4 to 32px). Task rows pad 9px × `space-3` with a mouse, 13px on touch screens to reach `size-target`.
 - Radius: `radius-sm` icon buttons and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB.
+- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab` and `size-icon`; on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
+- Safe areas: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` are the space a phone keeps for its status bar, notch and home indicator, and 0 elsewhere. Pad by them; do not write `env(safe-area-inset-…)` in a component.
 - Shadows only on things that float: `shadow-1` resting, `shadow-2` composer and toasts, `shadow-3` sheets and windows. Rows and the sidebar have none.
 
 ## Motion
