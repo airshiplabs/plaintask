@@ -65,3 +65,11 @@ Sub-features seen working in the built, sandboxed app (the `checking-desktop-app
 | Sub-feature | Last seen |
 | --- | --- |
 | `repeat-open` | 2026-12-02 |
+| `repeat-ends` | 2026-12-02 |
+| `repeat-complete` | 2026-12-02 |
+
+What each check saw:
+
+- `repeat-open` (2026-12-02): `R` on a focused row opened the dialog, headed with the task's title, on the task's rule.
+- `repeat-ends` (2026-12-02): the dialog opened on `after` `2` `times` for `repeat:daily/2x` and on `on date` `06/30/2027` for `repeat:weekly/until-2027-06-30`. `3` typed in `Times`, then `OK`, wrote `repeat:daily/3x`. The date field drew, took digit keys in its month, and `OK` wrote the date it showed (`repeat:weekly/until-2027-12-30`). The rows read `Daily, 3 times left`, `Daily, 1 time left` and `Weekly until 30 Dec 2027`. Not checked there: picking an item of the `Ends` menu (a pop-up menu takes no background input), picking a day in the date field's calendar, the two error messages, and the dark theme.
+- `repeat-complete` (2026-12-02): a tick on `repeat:daily/3x` wrote the copy with `repeat:daily/2x` for the next day, and a tick on `repeat:daily/1x` closed the line and wrote no copy. `Undo` was not checked there.
