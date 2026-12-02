@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- plaintask mcp: an MCP server so agent apps can list, add and change tasks with the same commands ([#88])
+
 ## [0.1.0] - 2026-12-01
 
 ### Added
@@ -33,3 +37,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#67]: https://github.com/airshiplabs/plaintask/pull/67
 [#76]: https://github.com/airshiplabs/plaintask/pull/76
 [#79]: https://github.com/airshiplabs/plaintask/pull/79
+[#88]: https://github.com/airshiplabs/plaintask/pull/88
