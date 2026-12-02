@@ -61,7 +61,7 @@
 @keyframes pt-bump { 40% { transform: scale(1.35); color: var(--accent); } }
 
 /* TaskRow */
-.pt-task { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-3); align-items: start; padding: 9px var(--space-3); border-radius: var(--radius-md); transition: background var(--d-2); }
+.pt-task { display: grid; grid-template-columns: auto minmax(min(8em, 50%), 1fr) minmax(min-content, auto); gap: var(--space-3); align-items: start; padding: 9px var(--space-3); border-radius: var(--radius-md); transition: background var(--d-2); }
 .pt-task:hover, .pt-task:focus-within { background: var(--accent-soft); }
 /* The title is an inline box in a block body, so a long title wraps (anywhere, for a run with no space) and the strike,
    drawn as its background, crosses every line it wraps onto, left to right in reading order. */
@@ -71,7 +71,7 @@
 .pt-task__meta { margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--text-callout); color: var(--muted); }
 .pt-task__meta .pt-icon { width: 12px; height: 12px; vertical-align: -1px; }
 .pt-task__meta > * + *:not(.pt-tag)::before { content: "·"; margin-right: 6px; }
-.pt-task__side { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-callout); color: var(--muted); padding-top: 2px; white-space: nowrap; }
+.pt-task__side { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-callout); color: var(--muted); padding-top: 2px; flex-wrap: wrap; justify-content: flex-end; }
 .pt-due-soon { color: var(--warn); font-weight: 500; }
 .pt-trash-btn { opacity: 0; padding: 4px; margin: -4px 0; transition: opacity var(--d-2); }
 .pt-task:hover .pt-trash-btn, .pt-task:focus-within .pt-trash-btn { opacity: 1; }
