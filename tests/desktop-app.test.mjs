@@ -1025,6 +1025,8 @@ const CURRENT = '[...document.querySelectorAll(".pt-nav [aria-current=true]")].m
 const LAST_TOAST_BUTTON = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving) button")].at(-1).click()';
 const SHORT_DATE = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} [A-Z][a-z]{2}$/;
 const show = list => click(`[data-view="${list}"]`);
+const LIST_TOP = 'document.querySelector("[data-list]").getBoundingClientRect().top';
+const TITLE_AND_DATE = '[...document.querySelectorAll(".pt-view-h h2, .pt-view-h p")].map(e => e.getBoundingClientRect().toJSON())';
 /** Opens the app on the two files above and waits for the Inbox. */
 async function openLists(t, options = {}) {
   const page = await openApp(t, { inbox: INBOX, tasks: TASKS, ...options });
@@ -1053,10 +1055,14 @@ test('the Inbox is Inbox.md line for line, and Today, Upcoming and Anytime are t
   assert.equal(header[0], 'Today');
   assert.match(header[1], SHORT_DATE, 'the header shows the date');
   assert.deepEqual(await page.evaluate(CURRENT), ['today']);
+  const [title, date] = await page.evaluate(TITLE_AND_DATE);
+  assert.ok(date.top < title.bottom && date.left >= title.right, 'the date sits on the title line, to its right');
+  const todayListTop = await page.evaluate(LIST_TOP);
 
   await open(page, 'upcoming', UPCOMING_TITLES);
   assert.equal((await page.evaluate(SIDES))[0][2], 'Tomorrow', 'Upcoming is in order of day, not of line');
   assert.deepEqual(await page.evaluate(HEADER), ['Upcoming', null]);
+  assert.equal(await page.evaluate(LIST_TOP), todayListTop, 'the list starts at the same height in Today as in Upcoming');
 
   await open(page, 'anytime', ANYTIME_TITLES);
   assert.deepEqual(await page.evaluate(SIDES), [['Learn to sail', '', 'Someday'], ['Sort the shed', '', '']], 'a task with no day, or for some day, is in Anytime');

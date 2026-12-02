@@ -121,6 +121,8 @@
 .pt-view-h { display: flex; align-items: flex-end; gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-2); }
 .pt-view-h h2 { margin: 0; font-size: var(--text-view-title); line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; }
 .pt-view-h p { margin: 2px 0 0; color: var(--muted); font-size: var(--text-callout); }
+.pt-view-h > div { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.pt-view-h > div > p { margin: 0; }
 .pt-view-h > .pt-btn { margin-left: auto; align-self: flex-start; }
 .pt-view-h--large { display: grid; align-content: end; gap: 0; padding: var(--space-2) var(--space-4); min-height: var(--size-header-large); }
 .pt-view-h--large h2 { font-size: var(--text-large-title); line-height: 1.1; font-weight: 700; }
