@@ -1690,6 +1690,7 @@ test('the repeat dialog ends a rule on a date or after a number of times, and op
   assert.equal(await page.evaluate(FOCUS), 'INPUT[left]', 'the keyboard goes to the times');
   assert.equal(await page.evaluate(REPEAT_OPEN), true);
   await page.evaluate(setEnds('left', '1'));
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')) + '|' + await page.evaluate('document.querySelector("#repeat-left").getAttribute("aria-invalid")'), '|null', 'a number of times that is one again takes the error away');
   assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[1\] time Next: [^,…]+$/, 'one time: the task\'s own day and no more');
   await page.evaluate(setEnds('left', '3'));
   assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[3\] times Next: [^,]+, [^,]+, [^,…]+$/, 'three times, three dates, no "…"');
@@ -1704,6 +1705,8 @@ test('the repeat dialog ends a rule on a date or after a number of times, and op
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter the last day it repeats.');
   assert.equal(await page.evaluate(FOCUS), 'INPUT[until]');
+  await page.evaluate(setEnds('never'));
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), '', 'an error about a field that is no longer shown goes');
   await page.evaluate(setEnds('until', IN_A_WEEK));
   assert.match(await page.evaluate(REPEAT_PANEL), new RegExp(`^Every \\[1\\] week Ends \\[until\\] \\[${IN_A_WEEK}\\] Next: [^,]+, [^,…]+$`), 'the end date is the last date shown');
   await page.evaluate(REPEAT_OK);

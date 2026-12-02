@@ -220,7 +220,8 @@ export async function mount(backend: Backend): Promise<void> {
     });
   }
   /** Shows the panel for the chosen mode: "Every 3 months" on a schedule, "10 days after completion" after it, the field
-      of the chosen end, and the next dates: four at most, with "…" when more follow. */
+      of the chosen end, and the next dates: four at most, with "…" when more follow. A rule that is whole again takes the
+      error message away. */
   function showRepeat() {
     const after = repeatMode.value === 'after', count = Number(repeatCount.value) || 1;
     const fixedUnit = UNIT_OF_MODE[repeatMode.value as RepeatMode];
@@ -238,6 +239,7 @@ export async function mount(backend: Backend): Promise<void> {
     $('[data-repeat-times]', repeatForm).hidden = repeatEnds.value !== 'left';
     $('[data-repeat-times]', repeatForm).textContent = repeatLeft.value.trim() === '1' ? 'time' : 'times';
     const rule = repeatOfDialog(), day = localDate(new Date()), next = $('[data-repeat-next]', repeatForm);
+    if (typeof rule === 'string') { repeatError.textContent = ''; for (const field of [repeatCount, repeatUntil, repeatLeft]) field.removeAttribute('aria-invalid'); }
     if (typeof rule !== 'string' || !repeating) { next.textContent = ''; return; }
     const dates = repeatPreview(repeating.when, rule, day, 5).map(date => shortDate(date, day));
     next.textContent = !dates.length ? 'none: this is the last time' : after ? dates[0] + ', if done today' : dates.slice(0, 4).join(', ') + (dates.length > 4 ? ', …' : '');
