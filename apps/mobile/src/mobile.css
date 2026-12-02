@@ -1,12 +1,12 @@
-.app { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+.app { padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); box-sizing: border-box; }
 
 /* A wide screen (iPad) keeps the desktop's sidebar. */
-@media (min-width: 700px) {
+@media (min-width: 600px) {   /* breakpoint-compact */
   .app__tabs, .app__sheet, .app__browse { display: none; }
 }
 
 /* A narrow screen (iPhone, iPad split view): a tab bar under the list, the add button above it, the form in a bottom sheet. */
-@media (max-width: 699px) {
+@media (max-width: 599px) {   /* breakpoint-compact */
   .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding-bottom: 0; }
   .app__side { display: none; }
   .app__main { grid-template-rows: auto 1fr; }
@@ -15,15 +15,15 @@
   .app__browse { padding: 0 var(--space-3); }
   .app__browse .pt-sidebar { width: auto; padding: 0; background: none; border: 0; }
   .app__browse .pt-nav__ind { display: none; }
-  .app__tabs { position: relative; margin: 0 calc(-1 * env(safe-area-inset-right)) 0 calc(-1 * env(safe-area-inset-left)); }
+  .app__tabs { position: relative; margin: 0 calc(-1 * var(--inset-right)) 0 calc(-1 * var(--inset-left)); }
   .app__tabs .pt-fab { position: absolute; right: 20px; bottom: calc(100% + 20px); z-index: 4; }
   .app__sheet { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
   /* The on-screen keyboard covers the bottom of the screen: main.ts measures it, and the open sheet sits on top of it. */
-  .app__sheet .pt-sheet { pointer-events: auto; bottom: var(--keyboard, 0px); padding-bottom: max(var(--space-4), calc(env(safe-area-inset-bottom) - var(--keyboard, 0px))); }
+  .app__sheet .pt-sheet { pointer-events: auto; bottom: var(--keyboard, 0px); padding-bottom: max(var(--space-4), calc(var(--inset-bottom) - var(--keyboard, 0px))); }
   /* The add button floats over the list's end: the last row can scroll clear of it, and a row brought into view stops above it. */
   .app__list { padding-bottom: calc(var(--size-fab) + 40px); }
   .app__scroll { scroll-padding-bottom: calc(var(--size-fab) + 40px); }
   .app__sheet .pt-composer { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
-  .app__toasts { bottom: calc(env(safe-area-inset-bottom) + 96px); }
+  .app__toasts { bottom: calc(var(--inset-bottom) + 96px); }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
 }
