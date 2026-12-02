@@ -90,6 +90,7 @@ test('readTokens reads the sizes and colours of tokens.css', () => {
   assert.deepEqual([...TOKENS.radius], [0, 10]);
   assert.deepEqual([...TOKENS.fontSize], [14]);
   assert.deepEqual([...TOKENS.color], ['11 12 14 1.00', '11 12 14 0.09']);
+  assert.deepEqual([...readTokens(':root { --text-body: 0.875rem; --text-callout: 0.78125rem; }\n.body { font-size: var(--text-body); }').fontSize], [14, 12.5], 'a type size in rem counts at 16px to the rem');
 });
 
 test('grid: a painted box or an icon off the half-pixel grid is found, text is not', () => {

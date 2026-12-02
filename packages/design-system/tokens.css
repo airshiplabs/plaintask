@@ -74,15 +74,34 @@
   --size-sidebar: 220px;
   --size-fab: 56px;
   --size-icon: 16px;
+  --size-icon-lg: 24px;
+  --size-icon-fab: 26px;
+  --size-icon-back: 20px;
+  --size-header-large: 92px;
+  --size-grabber: 36px;
+  --breakpoint-compact: 600px;
+  --inset-top: env(safe-area-inset-top, 0px);
+  --inset-right: env(safe-area-inset-right, 0px);
+  --inset-bottom: env(safe-area-inset-bottom, 0px);
+  --inset-left: env(safe-area-inset-left, 0px);
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Adwaita Sans", Cantarell, "Noto Sans", sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Consolas, "Roboto Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+  --text-large-title: 2rem;
+  --text-view-title: 1.875rem;
+  --text-title: 1.375rem;
+  --text-headline: 1.0625rem;
+  --text-body: 0.875rem;
+  --text-callout: 0.78125rem;
+  --text-caption: 0.6875rem;
+  --text-tab-label: 0.65625rem;
+  --text-tag: 0.6875rem;
 }
-.large-title { font-family: var(--font-sans); font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
-.view-title { font-family: var(--font-sans); font-size: 30px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; }
-.title { font-family: var(--font-sans); font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
-.headline { font-family: var(--font-sans); font-size: 17px; line-height: 1.3; font-weight: 600; }
-.body { font-family: var(--font-sans); font-size: 14px; line-height: 1.4; font-weight: 400; }
-.callout { font-family: var(--font-sans); font-size: 12.5px; line-height: 1.4; font-weight: 400; }
-.caption { font-family: var(--font-sans); font-size: 11px; line-height: 1.35; font-weight: 600; letter-spacing: 0.08em; }
-.tab-label { font-family: var(--font-sans); font-size: 10.5px; line-height: 1.2; font-weight: 400; }
-.tag { font-family: var(--font-mono); font-size: 11px; line-height: 1.4; font-weight: 500; }
+.large-title { font-family: var(--font-sans); font-size: var(--text-large-title); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.view-title { font-family: var(--font-sans); font-size: var(--text-view-title); line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; }
+.title { font-family: var(--font-sans); font-size: var(--text-title); line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+.headline { font-family: var(--font-sans); font-size: var(--text-headline); line-height: 1.3; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.4; font-weight: 400; }
+.callout { font-family: var(--font-sans); font-size: var(--text-callout); line-height: 1.4; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: var(--text-caption); line-height: 1.35; font-weight: 600; letter-spacing: 0.08em; }
+.tab-label { font-family: var(--font-sans); font-size: var(--text-tab-label); line-height: 1.2; font-weight: 400; }
+.tag { font-family: var(--font-mono); font-size: var(--text-tag); line-height: 1.4; font-weight: 500; }
