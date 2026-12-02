@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - plaintask mcp: an MCP server so agent apps can list, add and change tasks with the same commands ([#88])
@@ -27,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
 - With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.1.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.2.0...HEAD
+[0.2.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.1.0...cli-v0.2.0
 [0.1.0]: https://github.com/airshiplabs/plaintask/releases/tag/cli-v0.1.0
 [#41]: https://github.com/airshiplabs/plaintask/pull/41
 [#55]: https://github.com/airshiplabs/plaintask/pull/55
