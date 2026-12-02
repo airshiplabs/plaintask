@@ -162,6 +162,8 @@ Each feature, and where it is in each of the three. A pull request that changes 
 | Remove a task's plan for today | `T` on a task planned for today | `plaintask unplan <text>` | `change_task`, action `unplan` |
 | Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `change_task`, action `rename`, with the tags to keep in `title` |
 | Make a task repeat | `R`, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
+| End a repeat on a day, or after a number of times | `R`, then `Ends`: `on date` or `after`, then `OK` | `plaintask repeat <text> <rule>/until-<date>` or `<rule>/<n>x` | `change_task`, action `repeat`, with `rule` ending `/until-<date>` or `/<n>x` |
+| Remove a repeat's end | `R`, then `Ends`: `never`, then `OK` | `plaintask repeat <text> <rule>`, the rule with no end | `change_task`, action `repeat`, with the `rule` with no end |
 | Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | `change_task`, action `repeat`, `rule` `never` |
 | See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | `repeat:<rule>` in `list_tasks` |
 | Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |

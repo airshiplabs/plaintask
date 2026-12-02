@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- End a repeating task on a date or after a number of times, with Ends in the Repeat dialog ([#92])
+
 ### Fixed
 
 - Dropdown arrows sit as far from the right edge as their text sits from the left ([#93])
+- The Repeat dialog stays inside a short window, with Cancel and OK in view ([#92])
 
 ## [0.6.0] - 2026-12-01
 
@@ -142,6 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#67]: https://github.com/airshiplabs/plaintask/pull/67
 [#68]: https://github.com/airshiplabs/plaintask/pull/68
 [#72]: https://github.com/airshiplabs/plaintask/pull/72
+[#92]: https://github.com/airshiplabs/plaintask/pull/92
 [#93]: https://github.com/airshiplabs/plaintask/pull/93
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee

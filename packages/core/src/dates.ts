@@ -99,9 +99,28 @@ const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep
 const INTERVAL = /^(daily|weekly|monthly|yearly|(after-)?[1-9]\d*[dwmy])$/;
 const MONTH_DAY = /^(?:([1-9]|[12]\d|3[01])|last|([1-4]|last)(mon|tue|wed|thu|fri|sat|sun))$/;
 const YEAR_DAY = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)-(.+)$/;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const END = /^(?:until-(.+)|([1-9]\d*)x)$/;
+
+/** Whether a value is a `YYYY-MM-DD` date that exists. */
+export function isDate(value: string): boolean {
+  const match = DATE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** A rule's end, after `/` (docs/file-format.md 5.10): the last day a copy may be planned for, or how many times are
+    left, this one included. Neither for a rule that never ends. */
+interface End { readonly until?: string; readonly left?: number }
+const scheduleOf = (rule: string) => rule.split('/')[0]!;
+function endOf(rule: string): End {
+  const match = END.exec(rule.split('/')[1] ?? '');
+  return !match ? {} : match[1] !== undefined ? { until: match[1] } : { left: Number(match[2]) };
+}
 
 function intervalOf(rule: string): Interval {
-  const [base, named] = rule.split('@') as [string, string | undefined];
+  const [base, named] = scheduleOf(rule).split('@') as [string, string | undefined];
   const after = base.startsWith('after-');
   const plain = NAMED[base] ?? (after ? base.slice(6) : base);
   const unit = plain.at(-1) as Interval['unit'], count = Number(plain.slice(0, -1));
@@ -110,9 +129,12 @@ function intervalOf(rule: string): Interval {
   return year ? { after, count, unit, days: [year[2]!], month: year[1]! } : { after, count, unit, days: named.split(',') };
 }
 
-/** Whether a `repeat` value is a rule (docs/file-format.md 5.4, 5.9). */
+/** Whether a `repeat` value is a rule (docs/file-format.md 5.4, 5.9, 5.10). */
 export function isRepeatRule(value: string): boolean {
-  const parts = value.split('@');
+  const [schedule, end, ...more] = value.split('/') as [string, ...string[]];
+  if (more.length) return false;
+  if (end !== undefined) { const match = END.exec(end); if (!match || (match[1] !== undefined && !isDate(match[1]))) return false; }
+  const parts = schedule.split('@');
   if (parts.length > 2 || !INTERVAL.test(parts[0]!)) return false;
   if (parts.length === 1) return true;
   const { after, unit } = intervalOf(parts[0]!), named = parts[1]!;
@@ -203,9 +225,23 @@ export function nextDates(task: { readonly when?: string; readonly due?: string 
   return { when: fromCompleted + time, due };
 }
 
-/** How a repeat rule reads: "Weekly", "Every 2 weeks", "10 days after done". */
+/** The rule a repeating task's next copy carries when that copy is planned for `when`: one time fewer, or the same end
+    date. Null when the rule has ended, so there is no copy (docs/file-format.md 5.10). */
+export function nextRule(rule: string, when: string): string | null {
+  const { until, left } = endOf(rule);
+  if (left !== undefined) return left === 1 ? null : scheduleOf(rule) + '/' + (left - 1) + 'x';
+  return until !== undefined && when.slice(0, 10) > until ? null : rule;
+}
+
+/** How a repeat rule reads: "Weekly", "Every 2 weeks", "10 days after done", "Weekly until 30 Jun 2027", "Daily, 5 times left". */
 export function repeatLabel(rule: string): string {
-  const interval = intervalOf(rule), base = rule.split('@')[0]!;
+  const { until, left } = endOf(rule);
+  if (until !== undefined) return scheduleLabel(rule) + ' until ' + Number(until.slice(8)) + ' ' + MONTHS[Number(until.slice(5, 7)) - 1] + ' ' + until.slice(0, 4);
+  return scheduleLabel(rule) + (left === undefined ? '' : ', ' + left + (left === 1 ? ' time' : ' times') + ' left');
+}
+
+function scheduleLabel(rule: string): string {
+  const interval = intervalOf(rule), base = scheduleOf(rule).split('@')[0]!;
   const { after, count, unit } = interval;
   const span = count + ' ' + UNIT_WORD[unit] + (count === 1 ? '' : 's');
   const every = base in NAMED ? base[0]!.toUpperCase() + base.slice(1) : after ? span + ' after done' : count === 1 ? 'Every ' + UNIT_WORD[unit] : 'Every ' + span;
@@ -241,37 +277,44 @@ export function datesForRule<T extends { readonly when?: string; readonly due?: 
 
 export type RepeatMode = 'after' | 'daily' | 'weekly' | 'monthly' | 'yearly';
 export type RepeatUnit = Interval['unit'];
-/** What the repeat dialog shows: how the task repeats, every how many units, and the unit. A fixed mode fixes the unit. */
-export interface RepeatChoice { readonly mode: RepeatMode; readonly count: number; readonly unit: RepeatUnit; readonly days?: readonly string[]; readonly month?: string }
+/** What the repeat dialog shows: how the task repeats, every how many units, the unit, and its end: the last day
+    (`until`) or the times left, this one included (`left`). A fixed mode fixes the unit. */
+export interface RepeatChoice {
+  readonly mode: RepeatMode; readonly count: number; readonly unit: RepeatUnit; readonly days?: readonly string[]; readonly month?: string;
+  readonly until?: string; readonly left?: number;
+}
 const MODE_OF_UNIT: Readonly<Record<RepeatUnit, Exclude<RepeatMode, 'after'>>> = { d: 'daily', w: 'weekly', m: 'monthly', y: 'yearly' };
 
 /** The dialog's choice for a rule; a task with no rule starts on every week. */
 export function repeatChoice(rule: string | undefined): RepeatChoice {
   if (rule === undefined) return { mode: 'weekly', count: 1, unit: 'w' };
   const { after, count, unit, days, month } = intervalOf(rule);
-  return { mode: after ? 'after' : MODE_OF_UNIT[unit], count, unit, ...(days.length && { days }), ...(month !== undefined && { month }) };
+  return { mode: after ? 'after' : MODE_OF_UNIT[unit], count, unit, ...(days.length && { days }), ...(month !== undefined && { month }), ...endOf(rule) };
 }
 
-/** The rule a choice writes: `weekly` for every 1 week, `3m` for every 3 months, `after-10d`. */
+/** The rule a choice writes: `weekly` for every 1 week, `3m` for every 3 months, `after-10d`, `daily/5x`. */
 export function repeatRule(choice: RepeatChoice): string {
-  if (choice.mode === 'after') return 'after-' + choice.count + choice.unit;
+  const end = choice.until !== undefined ? '/until-' + choice.until : choice.left !== undefined ? '/' + choice.left + 'x' : '';
+  if (choice.mode === 'after') return 'after-' + choice.count + choice.unit + end;
   const unit = (Object.keys(MODE_OF_UNIT) as RepeatUnit[]).find(u => MODE_OF_UNIT[u] === choice.mode)!;
   const base = choice.count === 1 ? choice.mode : choice.count + unit;
-  if (!choice.days?.length || choice.mode === 'daily') return base;
-  return base + '@' + (choice.mode === 'yearly' ? choice.month + '-' + choice.days[0] : choice.days.join(','));
+  if (!choice.days?.length || choice.mode === 'daily') return base + end;
+  return base + '@' + (choice.mode === 'yearly' ? choice.month + '-' + choice.days[0] : choice.days.join(',')) + end;
 }
 
-/** The dates the dialog shows for a rule: the task's `when` day and the three after it, or, with no `when` day, one
-    interval from today and the three after that. An after-completion rule shows one date: when the task comes back if
-    it is done today. */
-export function repeatPreview(when: string | undefined, rule: string, today: string): string[] {
-  if (intervalOf(rule).after) return [addInterval(today, rule, 1)];
-  if (intervalOf(rule).days.length) {
-    const day = when && when !== 'someday' ? when.slice(0, 10) : undefined;
-    const dates = [day ? nextNamed(day, rule, plusDays(day, -1)) : nextNamed(today, rule, today)];
-    while (dates.length < 4) dates.push(nextNamed(dates.at(-1)!, rule, dates.at(-1)!));
-    return dates;
-  }
-  const first = when && when !== 'someday' ? when.slice(0, 10) : addInterval(today, rule, 1);
-  return [first, ...[1, 2, 3].map(times => addInterval(first, rule, times))];
+/** The dates the dialog shows for a rule, `shown` at most: the task's `when` day and the ones after it, or, with no
+    `when` day, one interval from today and the ones after that. An after-completion rule shows one date: when the task
+    comes back if it is done today. A rule with an end shows no date past it: none after its last day, and with n times
+    left n dates, the task itself being one of them when the first date is not its own day. */
+export function repeatPreview(when: string | undefined, rule: string, today: string, shown = 4): string[] {
+  const { after, days } = intervalOf(rule), { until, left } = endOf(rule);
+  const day = when && when !== 'someday' ? when.slice(0, 10) : undefined;
+  const own = day !== undefined && !after;
+  const most = Math.min(after ? 1 : shown, left === undefined ? shown : own ? left : left - 1);
+  const first = after ? addInterval(today, rule, 1)
+    : !days.length ? day ?? addInterval(today, rule, 1)
+    : day ? nextNamed(day, rule, plusDays(day, -1)) : nextNamed(today, rule, today);
+  const dates = [first];
+  while (dates.length < most) dates.push(days.length ? nextNamed(dates.at(-1)!, rule, dates.at(-1)!) : addInterval(first, rule, dates.length));
+  return dates.slice(0, most).filter(date => until === undefined || date <= until);
 }

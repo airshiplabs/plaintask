@@ -75,6 +75,8 @@ const MODES: [RepeatMode, string][] = [['after', 'after completion'], ['daily', 
 const UNITS: [RepeatUnit, string][] = [['d', 'day'], ['w', 'week'], ['m', 'month'], ['y', 'year']];
 const UNIT_OF_MODE: Record<RepeatMode, RepeatUnit | null> = { after: null, daily: 'd', weekly: 'w', monthly: 'm', yearly: 'y' };
 const unitWord = (unit: RepeatUnit, count: number) => UNITS.find(([u]) => u === unit)![1] + (count === 1 ? '' : 's');
+/** How a rule ends: never, after a last day (`until`), or after a number of times, this one included (`left`). */
+const ENDS: [string, string][] = [['never', 'never'], ['until', 'on date'], ['left', 'after']];
 const REPEAT =
   '<form class="app__repeat-body" data-repeat-form novalidate>' +
   '<h2 class="app__repeat-task" data-repeat-task></h2>' +
@@ -86,6 +88,11 @@ const REPEAT =
   '<select class="pt-select app__repeat-unit" id="repeat-unit" name="unit" aria-label="Unit"></select>' +
   '<span data-repeat-after>after completion</span></div>' +
   '<div class="app__repeat-days" data-repeat-days></div>' +
+  '<div class="app__repeat-line"><label class="app__repeat-label" for="repeat-ends">Ends</label>' +
+  '<select class="pt-select app__repeat-ends" id="repeat-ends" name="ends">' + ENDS.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select>' +
+  '<input class="pt-input app__repeat-until" id="repeat-until" name="until" type="date" max="9999-12-31" aria-label="Last day">' +
+  '<input class="pt-input app__repeat-count" id="repeat-left" name="left" inputmode="numeric" autocomplete="off" aria-label="Times">' +
+  '<span data-repeat-times></span></div>' +
   '<div class="app__repeat-line app__repeat-next"><span class="app__repeat-label">Next:</span><span data-repeat-next></span></div></div>' +
   '<p class="pt-error" aria-live="polite"></p>' +
   '<div class="pt-composer__actions app__repeat-actions">' +
@@ -93,6 +100,7 @@ const REPEAT =
   '<span data-repeat-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
   P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
 const NOT_A_COUNT = 'Enter a whole number from 1 to 999.';
+const NOT_A_DAY = 'Enter the last day it repeats.';
 const WEEKDAY_NAMES: [string, string, string][] = [['mon', 'Mon', 'Monday'], ['tue', 'Tue', 'Tuesday'], ['wed', 'Wed', 'Wednesday'],
   ['thu', 'Thu', 'Thursday'], ['fri', 'Fri', 'Friday'], ['sat', 'Sat', 'Saturday'], ['sun', 'Sun', 'Sunday']];
 const MONTH_NAMES: [string, string][] = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -190,6 +198,8 @@ export async function mount(backend: Backend): Promise<void> {
   const repeatForm = $<HTMLFormElement>('[data-repeat-form]', repeatDialog), repeatError = $('.pt-error', repeatForm);
   const repeatMode = $<HTMLSelectElement>('#repeat-mode', repeatForm), repeatCount = $<HTMLInputElement>('#repeat-count', repeatForm);
   const repeatUnit = $<HTMLSelectElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
+  const repeatEnds = $<HTMLSelectElement>('#repeat-ends', repeatForm), repeatUntil = $<HTMLInputElement>('#repeat-until', repeatForm);
+  const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm);
   /** The named days the panel holds now, and a yearly rule's month. */
   function daysOfDialog(): { days: string[]; month: string } {
     const toggles = [...repeatDays.querySelectorAll<HTMLElement>('[data-weekday][aria-pressed="true"]')].map(b => b.dataset.weekday!);
@@ -197,13 +207,21 @@ export async function mount(backend: Backend): Promise<void> {
     return { days: [...toggles, ...lines], month: repeatDays.querySelector<HTMLSelectElement>('[data-month]')?.value ?? 'jan' };
   }
   let repeating: { li: HTMLElement; when?: string } | null = null;   // the row the open repeat dialog is for
-  /** The rule the dialog holds now, or null while the count is not a whole number from 1 to 999. */
-  function repeatOfDialog(): string | null {
-    const count = repeatCount.value.trim();
-    if (!/^[1-9]\d{0,2}$/.test(count)) return null;
-    return repeatRule({ mode: repeatMode.value as RepeatMode, count: Number(count), unit: repeatUnit.value as RepeatUnit, ...daysOfDialog() });
+  /** The rule the dialog holds now, or the field that stops it: a count or a number of times that is not a whole number
+      from 1 to 999, or a last day that is not a date. */
+  function repeatOfDialog(): string | HTMLInputElement {
+    const count = repeatCount.value.trim(), left = repeatLeft.value.trim(), ends = repeatEnds.value;
+    if (!/^[1-9]\d{0,2}$/.test(count)) return repeatCount;
+    if (ends === 'left' && !/^[1-9]\d{0,2}$/.test(left)) return repeatLeft;
+    if (ends === 'until' && !/^\d{4}-\d{2}-\d{2}$/.test(repeatUntil.value)) return repeatUntil;
+    return repeatRule({
+      mode: repeatMode.value as RepeatMode, count: Number(count), unit: repeatUnit.value as RepeatUnit, ...daysOfDialog(),
+      ...(ends === 'until' && { until: repeatUntil.value }), ...(ends === 'left' && { left: Number(left) }),
+    });
   }
-  /** Shows the panel for the chosen mode: "Every 3 months" on a schedule, "10 days after completion" after it, and the next dates. */
+  /** Shows the panel for the chosen mode: "Every 3 months" on a schedule, "10 days after completion" after it, the field
+      of the chosen end, and the next dates: four at most, with "…" when more follow. A rule that is whole again takes the
+      error message away. */
   function showRepeat() {
     const after = repeatMode.value === 'after', count = Number(repeatCount.value) || 1;
     const fixedUnit = UNIT_OF_MODE[repeatMode.value as RepeatMode];
@@ -216,9 +234,15 @@ export async function mount(backend: Backend): Promise<void> {
     $('[data-repeat-unit-word]', repeatForm).textContent = unitWord(repeatUnit.value as RepeatUnit, count);
     repeatUnit.hidden = !after;
     $('[data-repeat-after]', repeatForm).hidden = !after;
-    const rule = repeatOfDialog(), day = localDate(new Date());
-    const dates = rule && repeating ? repeatPreview(repeating.when, rule, day).map(date => shortDate(date, day)) : [];
-    $('[data-repeat-next]', repeatForm).textContent = !dates.length ? '' : after ? dates[0] + ', if done today' : dates.join(', ') + ', …';
+    repeatUntil.hidden = repeatEnds.value !== 'until';
+    repeatLeft.hidden = repeatEnds.value !== 'left';
+    $('[data-repeat-times]', repeatForm).hidden = repeatEnds.value !== 'left';
+    $('[data-repeat-times]', repeatForm).textContent = repeatLeft.value.trim() === '1' ? 'time' : 'times';
+    const rule = repeatOfDialog(), day = localDate(new Date()), next = $('[data-repeat-next]', repeatForm);
+    if (typeof rule === 'string') { repeatError.textContent = ''; for (const field of [repeatCount, repeatUntil, repeatLeft]) field.removeAttribute('aria-invalid'); }
+    if (typeof rule !== 'string' || !repeating) { next.textContent = ''; return; }
+    const dates = repeatPreview(repeating.when, rule, day, 5).map(date => shortDate(date, day));
+    next.textContent = !dates.length ? 'none: this is the last time' : after ? dates[0] + ', if done today' : dates.slice(0, 4).join(', ') + (dates.length > 4 ? ', …' : '');
   }
   function openRepeat(li: HTMLElement) {
     const task = rows.taskOf(li);
@@ -231,10 +255,16 @@ export async function mount(backend: Backend): Promise<void> {
     repeatCount.removeAttribute('aria-invalid');
     repeatUnit.innerHTML = '<option value="' + choice.unit + '" selected></option>';
     repeatDays.innerHTML = daysHTML(choice.mode, choice.days ?? [], choice.month ?? 'jan');
+    repeatEnds.value = choice.until !== undefined ? 'until' : choice.left !== undefined ? 'left' : 'never';
+    repeatUntil.value = choice.until ?? '';
+    repeatLeft.value = choice.left === undefined ? '' : String(choice.left);
+    repeatUntil.removeAttribute('aria-invalid');
+    repeatLeft.removeAttribute('aria-invalid');
     $('[data-repeat-stop]', repeatForm).hidden = task.repeat === undefined;
     repeatError.textContent = '';
     showRepeat();
     repeatDialog.showModal();
+    repeatDialog.scrollTop = 0;   // WKWebView keeps where the last task's dialog was scrolled to
     repeatMode.focus();
   }
   function closeRepeat(rule?: string | null) {
@@ -271,7 +301,7 @@ export async function mount(backend: Backend): Promise<void> {
   repeatForm.addEventListener('submit', e => {
     e.preventDefault();
     const rule = repeatOfDialog();
-    if (rule === null) { repeatError.textContent = NOT_A_COUNT; repeatCount.setAttribute('aria-invalid', 'true'); P.shake(repeatCount); repeatCount.focus(); return; }
+    if (typeof rule !== 'string') { repeatError.textContent = rule === repeatUntil ? NOT_A_DAY : NOT_A_COUNT; rule.setAttribute('aria-invalid', 'true'); P.shake(rule); rule.focus(); return; }
     closeRepeat(rule);
   });
 

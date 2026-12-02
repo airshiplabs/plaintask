@@ -141,6 +141,24 @@ test('completing a repeating task writes its next copy, and its undo reopens it 
   assert.match(store.files!.tasks, /\n- \[ \] Gym when:2026-12-03 repeat:weekly@mon,thu \^[a-z0-9]{6}\n$/, 'complete() writes the copy too');
 });
 
+test('completing a task on its last time writes no copy, and each undo puts the rule back as it was', async () => {
+  for (const [before, after] of [
+    ['- [ ] Pill when:2026-11-30 repeat:daily/1x\n', /^- \[x\] Pill when:2026-11-30 done:2026-12-01\n$/],
+    ['- [ ] Pill when:2026-11-30 repeat:daily/until-2026-12-01\n', /^- \[x\] Pill when:2026-11-30 done:2026-12-01\n$/],
+    ['- [ ] Pill when:2026-11-30 repeat:daily/2x\n', /^- \[x\] Pill when:2026-11-30 done:2026-12-01\n- \[ \] Pill when:2026-12-02 repeat:daily\/1x \^[a-z0-9]{6}\n$/],
+  ] as const) {
+    const store = memory('', before);
+    const pill = listsOf(parseAll(store.files!), TODAY).today[0]!;
+    const done = completion('tasks', pill, TODAY);
+    await save(store, done.apply);
+    assert.match(store.files!.tasks, after, before);
+    await save(store, done.undo);
+    assert.equal(store.files!.tasks, before);
+    await save(store, complete('tasks', pill.id, TODAY));
+    assert.match(store.files!.tasks, after, 'complete() on ' + before);
+  }
+});
+
 test('setting a repeat may move when and due, and its undo puts the rule, when and due back', async () => {
   const before = '- [ ] Gym when:2026-12-01 due:2026-12-02 repeat:daily\n';
   const store = memory('', before);

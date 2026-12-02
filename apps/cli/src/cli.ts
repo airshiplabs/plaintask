@@ -33,8 +33,8 @@ Usage:
   plaintask mcp                          Serve these commands to an agent app over MCP (stdio)
 
 Lists: inbox, today, upcoming, anytime, trash.
-Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25,
-after-10d (10 days after it is completed), or never to stop.
+Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d
+(10 days after it is completed), or never to stop. End a rule with /until-2027-06-30 or /5x (5 times).
 
 Naming a task: <text> is any part of its title, case ignored. A task whose whole
 title is <text> wins. If several tasks match, the command names them and changes nothing.
@@ -62,7 +62,7 @@ const misused = (why: string): Result => ({ code: 2, out: '', err: 'plaintask: '
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isList = (name: string | undefined): name is ListId => LISTS.includes(name as ListId);
 const NOT_A_LIST = (name: string) => '"' + name + '" is not a list. The lists are ' + LISTS.join(', ') + '.';
-const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25 or after-10d, or never to stop.';
+const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, weekly/until-2027-06-30, daily/5x or after-10d, or never to stop.';
 
 function several(matches: readonly Match[], text: string): Result {
   return failed(matches.length + ' tasks match "' + text + '". Give more of the title:\n'

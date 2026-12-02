@@ -57,9 +57,12 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 /* The repeat dialog, opened with R on a row: the task's title, a menu for how it repeats, a panel for that choice and its next dates.
    Every line starts with a label of one width, so the menus and fields share one left edge. Heights are whole pixels and the
    dialog sits at a fixed top, so its edges land on the pixel grid and draw sharp. */
-.app__repeat { --repeat-label: 56px; width: min(560px, calc(100vw - 2 * var(--space-6))); margin: 96px auto auto; padding: 0; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+/* The dialog starts 96px down in a window 620px tall or more and moves up as the window gets shorter, to 16px. It is
+   never taller than the window: its lines scroll, and Cancel and OK stay at its bottom edge. */
+.app__repeat { --repeat-label: 56px; --repeat-top: clamp(var(--space-4), calc(100vh - 524px), 96px); width: min(560px, calc(100vw - 2 * var(--space-6))); max-height: calc(100vh - var(--repeat-top) - var(--space-4)); overflow-y: auto; margin: var(--repeat-top) auto auto; padding: 0; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
 .app__repeat::backdrop { background: var(--scrim); }
-.app__repeat-body { display: grid; gap: var(--space-4); padding: var(--space-5); margin: 0; }
+.app__repeat-body { display: grid; gap: var(--space-4); padding: var(--space-5) var(--space-5) 0; margin: 0; }
+.app__repeat-actions { position: sticky; bottom: 0; margin-top: calc(-1 * var(--space-4)); padding: var(--space-4) 0 var(--space-5); background: var(--surface); }
 .app__repeat h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
 .app__repeat-task { overflow-wrap: anywhere; }
 .app__repeat-head, .app__repeat-line { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; }
@@ -72,6 +75,8 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__repeat-head .pt-select { width: 192px; }
 .app__repeat-count { flex: none; width: 64px; text-align: center; }
 .app__repeat .app__repeat-unit { width: 112px; }
+.app__repeat .app__repeat-ends { width: 112px; }
+.app__repeat-until { flex: none; width: 152px; }
 .app__repeat .app__repeat-which { width: 80px; }
 .app__repeat .app__repeat-kind { width: 120px; }
 .app__repeat .app__repeat-month { width: 112px; }

@@ -16,8 +16,9 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
     `cliFolder` is the folder the `plaintask` command uses;
-    `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
-function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+    `gone` true means the folder itself no longer exists, which read_inbox answers with null;
+    `width` and `height` are the window's size. */
+function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
   const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
     // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
@@ -44,7 +45,7 @@ function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', tras
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/desktop/dist', 880, 620, { before: standIn });
+  return openSite(t, 'apps/desktop/dist', width, height, { before: standIn });
 }
 
 const TEXT = selector => `document.querySelector(${js(selector)})?.innerText ?? null`;
@@ -1634,7 +1635,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   assert.equal(await page.evaluate(REPEAT_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'SELECT[mode]', 'the keyboard starts on the mode menu');
   assert.equal(await page.evaluate(TEXT('[data-repeat] h2')), 'Call the tiler', 'the task\'s title is the heading');
-  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Next: .+, …$/, 'a task that does not repeat starts on every week, with its next dates');
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[never\] Next: .+, …$/, 'a task that does not repeat starts on every week with no end, with its next dates');
   assert.equal(await page.evaluate('document.querySelector("[data-repeat-stop]").hidden'), true, 'a task that does not repeat has no "Don\'t repeat"');
   await page.evaluate(REPEAT_OK);
   const repeating = TASKS.replace('#call', '#call repeat:weekly');
@@ -1648,7 +1649,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
 
   await page.evaluate(press('r'));
   await page.evaluate(setRepeat('monthly', '3'));
-  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[3\] months Next: /);
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[3\] months Ends \[never\] Next: /);
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), TASKS.replace('#call', '#call repeat:3m'));
 
@@ -1659,7 +1660,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter a whole number from 1 to 999.');
   assert.equal(await page.evaluate(REPEAT_OPEN), true, 'a count that is not a number keeps the dialog open');
   await page.evaluate(setRepeat('after', '10', 'd'));
-  assert.match(await page.evaluate(REPEAT_PANEL), /^Wait \[10\] \[d\] after completion Next: .+, if done today$/);
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Wait \[10\] \[d\] after completion Ends \[never\] Next: .+, if done today$/);
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.poll('window.__disk.tasks', text => text.includes('after-')), TASKS.replace('#call', '#call repeat:after-10d'));
   assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats 10 days after done: Call the tiler');
@@ -1673,6 +1674,91 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   await page.evaluate(click('[data-repeat-cancel] button'));
   assert.equal(await page.evaluate(REPEAT_OPEN), false, 'Cancel closes the dialog');
   assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'and writes nothing');
+});
+
+const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
+
+test('the repeat dialog ends a rule on a date or after a number of times, and opens on the end a task has', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('r'));
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#repeat-ends option")].map(o => o.textContent)'), ['never', 'on date', 'after']);
+  await page.evaluate(setEnds('left', '0'));
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[0\] times Next: $/, 'no dates while the times are not a number');
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter a whole number from 1 to 999.');
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[left]', 'the keyboard goes to the times');
+  assert.equal(await page.evaluate(REPEAT_OPEN), true);
+  await page.evaluate(setEnds('left', '1'));
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')) + '|' + await page.evaluate('document.querySelector("#repeat-left").getAttribute("aria-invalid")'), '|null', 'a number of times that is one again takes the error away');
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[1\] time Next: [^,…]+$/, 'one time: the task\'s own day and no more');
+  await page.evaluate(setEnds('left', '3'));
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[3\] times Next: [^,]+, [^,]+, [^,…]+$/, 'three times, three dates, no "…"');
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), TASKS.replace('#call', '#call repeat:weekly/3x'));
+  assert.match((await page.evaluate(SIDES))[0][1], /Weekly, 3 times left/, 'the row shows the times left');
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats weekly, 3 times left: Call the tiler');
+
+  await page.evaluate(press('r'));
+  assert.equal(await page.evaluate('document.querySelector("#repeat-ends").value + " " + document.querySelector("#repeat-left").value'), 'left 3', 'the dialog opens on the task\'s end');
+  await page.evaluate(setEnds('until', ''));
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter the last day it repeats.');
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[until]');
+  await page.evaluate(setEnds('never'));
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), '', 'an error about a field that is no longer shown goes');
+  await page.evaluate(setEnds('until', IN_A_WEEK));
+  assert.match(await page.evaluate(REPEAT_PANEL), new RegExp(`^Every \\[1\\] week Ends \\[until\\] \\[${IN_A_WEEK}\\] Next: [^,]+, [^,…]+$`), 'the end date is the last date shown');
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('until-')), TASKS.replace('#call', '#call repeat:weekly/until-' + IN_A_WEEK));
+  assert.match((await page.evaluate(TOAST)).at(-1), /^Repeats weekly until \d{1,2} [A-Z][a-z]{2} \d{4}: Call the tiler$/);
+
+  await page.evaluate(press('r'));
+  assert.equal(await page.evaluate('document.querySelector("#repeat-ends").value + " " + document.querySelector("#repeat-until").value'), 'until ' + IN_A_WEEK);
+  await page.evaluate(setEnds('never'));
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('/')), TASKS.replace('#call', '#call repeat:weekly'), '"never" removes the end and keeps the rule');
+});
+
+test('in the smallest window the app allows, the repeat dialog stays inside the window and OK can be clicked', { timeout: 60000 }, async t => {
+  const DIALOG = `(() => { const d = document.querySelector("[data-repeat]").getBoundingClientRect(), ok = document.querySelector("[data-repeat-form] .pt-btn--primary"), r = ok.getBoundingClientRect();
+    return { top: Math.round(d.top), bottom: Math.round(d.bottom), window: innerHeight, ok: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], okInReach: ok.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }; })()`;
+  for (const rule of ['after-10d/3x', 'weekly@mon,thu/3x', 'monthly@1,15,lastfri/until-2999-01-01']) {
+    const page = await openLists(t, { tasks: TASKS.replace('#call', '#call repeat:' + rule), width: 640, height: 400 });
+    await open(page, 'today', TODAY_TITLES);
+    await page.evaluate(press('j'));
+    await page.evaluate(press('r'));
+    const at = await page.evaluate(DIALOG);
+    assert.ok(at.top >= 0 && at.bottom <= at.window, rule + ': the dialog spans ' + at.top + ' to ' + at.bottom + ' in a window ' + at.window + ' tall');
+    assert.equal(at.okInReach, true, rule + ': OK is in the window, with nothing over it');
+    await page.mouse.click(...at.ok);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, rule + ': a click on OK closes the dialog');
+  }
+  const page = await openLists(t, { tasks: TASKS.replace('#call', '#call repeat:weekly/3x') });
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('r'));
+  assert.equal((await page.evaluate(DIALOG)).top, 96, 'in the window\'s first size the dialog starts where it did');
+});
+
+test('ticking a repeating task on its last time closes it with no copy, and Undo puts its rule back', { timeout: 60000 }, async t => {
+  const tasks = TASKS.replace('#call', '#call repeat:weekly/2x');
+  const page = await openLists(t, { tasks });
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(tick(0));
+  const counted = await page.poll('window.__disk.tasks', text => text !== tasks);
+  assert.match(counted, new RegExp(`\\n- \\[x\\] Call the tiler when:${TODAY} #call done:${TODAY}\\n- \\[ \\] Call the tiler when:${IN_A_WEEK} #call repeat:weekly/1x \\^[a-z0-9]{6}\\n`), 'the copy has one time fewer');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('^')), tasks);
+
+  const last = TASKS.replace('#call', '#call repeat:weekly/1x');
+  const lastPage = await openLists(t, { tasks: last });
+  await open(lastPage, 'today', TODAY_TITLES);
+  await lastPage.evaluate(tick(0));
+  assert.equal(await lastPage.poll('window.__disk.tasks', text => text !== last), last.replace('- [ ] Call the tiler', '- [x] Call the tiler').replace('#call repeat:weekly/1x', '#call done:' + TODAY), 'the last time: closed, no copy');
+  await lastPage.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await lastPage.poll('window.__disk.tasks', text => text.includes('repeat:')), last, 'Undo reopens it with its rule');
 });
 
 test('ticking a repeating task writes its next copy under it, which shows in its list, and Undo removes the copy', { timeout: 60000 }, async t => {

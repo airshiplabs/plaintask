@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- repeat takes a rule with an end, weekly/until-2027-06-30 or daily/5x, in the CLI and over MCP ([#92])
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
@@ -41,3 +45,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#76]: https://github.com/airshiplabs/plaintask/pull/76
 [#79]: https://github.com/airshiplabs/plaintask/pull/79
 [#88]: https://github.com/airshiplabs/plaintask/pull/88
+[#92]: https://github.com/airshiplabs/plaintask/pull/92

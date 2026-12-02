@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addInterval, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
+import { addInterval, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, nextRule, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
 
 const TODAY = '2026-11-30';   // a Monday
 
@@ -181,4 +181,65 @@ test('a rule with named days reads in words, and the dialog previews its days', 
   assert.deepEqual(repeatPreview('2026-12-03', 'weekly@mon,thu', TODAY), ['2026-12-03', '2026-12-07', '2026-12-10', '2026-12-14']);
   assert.deepEqual(repeatPreview('2026-12-02', 'weekly@mon', TODAY), ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'], 'from the day setting the rule moves it to');
   assert.deepEqual(repeatPreview(undefined, 'monthly@1', TODAY), ['2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01'], 'no when: from the first named day after today');
+});
+
+test('a rule may end on a date or after a number of times, written after /', () => {
+  const valid = ['weekly/until-2027-06-30', 'weekly@mon,thu/until-2027-06-30', 'daily/5x', 'after-10d/3x', '2w/1x', 'yearly@may-25/until-2030-05-25', 'monthly@1,lastfri/12x'];
+  const invalid = ['weekly/', 'weekly/5', 'weekly/0x', 'weekly/05x', 'weekly/x', 'weekly/5X', 'weekly/-1x', 'weekly/until-', 'weekly/until-someday',
+    'weekly/until-2027-02-30', 'weekly/until-2027-6-30', 'weekly/5x/until-2027-06-30', 'weekly/5x@mon', '/5x', 'hourly/5x'];
+  for (const rule of valid) assert.equal(isRepeatRule(rule), true, rule);
+  for (const rule of invalid) assert.equal(isRepeatRule(rule), false, rule);
+});
+
+test('an end changes no date of the next copy', () => {
+  assert.deepEqual(nextDates({ when: '2026-11-30' }, 'weekly/5x', TODAY), { when: '2026-12-07' });
+  assert.deepEqual(nextDates({ when: '2026-11-30', due: '2026-12-01' }, 'weekly@mon,thu/until-2027-06-30', TODAY), { when: '2026-12-03', due: '2026-12-04' });
+  assert.deepEqual(nextDates({}, 'after-10d/until-2027-06-30', TODAY), { when: '2026-12-10' });
+  assert.deepEqual(datesForRule({ when: '2026-12-03' }, 'weekly@mon/3x'), { when: '2026-12-07' });
+});
+
+test('the next copy carries one time fewer or the same end date, and none once the rule has ended', () => {
+  const cases: [string, string, string | null][] = [
+    ['weekly', '2026-12-07', 'weekly'],
+    ['daily/5x', '2026-12-01', 'daily/4x'],
+    ['weekly@mon,thu/2x', '2026-12-03', 'weekly@mon,thu/1x'],
+    ['daily/1x', '2026-12-01', null],
+    ['weekly/until-2026-12-07', '2026-12-07', 'weekly/until-2026-12-07'],
+    ['weekly/until-2026-12-07', '2026-12-07T09:00', 'weekly/until-2026-12-07'],
+    ['weekly/until-2026-12-07', '2026-12-08', null],
+    ['after-10d/until-2026-12-09', '2026-12-10T08:30', null],
+  ];
+  for (const [rule, when, next] of cases) assert.equal(nextRule(rule, when), next, rule + ' with the copy on ' + when);
+});
+
+test('a rule with an end reads in words, opens the dialog on its end and is written back as it was', () => {
+  const labels: [string, string][] = [
+    ['weekly/until-2027-06-30', 'Weekly until 30 Jun 2027'], ['weekly@mon,thu/until-2027-06-30', 'Weekly on Mon, Thu until 30 Jun 2027'],
+    ['daily/5x', 'Daily, 5 times left'], ['after-10d/1x', '10 days after done, 1 time left'], ['2w/until-2026-12-01', 'Every 2 weeks until 1 Dec 2026'],
+  ];
+  for (const [rule, label] of labels) assert.equal(repeatLabel(rule), label, rule);
+  const choices: [string, object][] = [
+    ['daily/5x', { mode: 'daily', count: 1, unit: 'd', left: 5 }],
+    ['2w@mon/until-2027-06-30', { mode: 'weekly', count: 2, unit: 'w', days: ['mon'], until: '2027-06-30' }],
+    ['after-10d/3x', { mode: 'after', count: 10, unit: 'd', left: 3 }],
+    ['yearly@may-25/until-2030-05-25', { mode: 'yearly', count: 1, unit: 'y', days: ['25'], month: 'may', until: '2030-05-25' }],
+  ];
+  for (const [rule, choice] of choices) {
+    assert.deepEqual(repeatChoice(rule), choice, rule);
+    assert.equal(repeatRule(repeatChoice(rule)), rule, rule + ' written back');
+  }
+});
+
+test('the dialog previews no date past a rule\'s end, and as many dates as it is asked for', () => {
+  assert.deepEqual(repeatPreview('2026-12-04', 'weekly', TODAY, 5), ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25', '2027-01-01']);
+  assert.deepEqual(repeatPreview('2026-12-04', 'weekly/2x', TODAY), ['2026-12-04', '2026-12-11'], 'the task\'s own day is one of the times');
+  assert.deepEqual(repeatPreview(undefined, 'weekly/2x', TODAY), ['2026-12-07'], 'no when: the task is one of the times, so one copy');
+  assert.deepEqual(repeatPreview('2026-12-03', 'weekly@mon,thu/3x', TODAY), ['2026-12-03', '2026-12-07', '2026-12-10']);
+  assert.deepEqual(repeatPreview(undefined, 'monthly@1/2x', TODAY), ['2026-12-01']);
+  assert.deepEqual(repeatPreview('2026-12-04', 'weekly/until-2026-12-18', TODAY), ['2026-12-04', '2026-12-11', '2026-12-18'], 'the end date is in');
+  assert.deepEqual(repeatPreview('2026-12-03', 'weekly@mon,thu/until-2026-12-08', TODAY), ['2026-12-03', '2026-12-07']);
+  assert.deepEqual(repeatPreview('2026-12-04', 'weekly/until-2026-12-01', TODAY), [], 'an end before the first date');
+  assert.deepEqual(repeatPreview('2026-12-04', 'after-10d/2x', TODAY), ['2026-12-10']);
+  assert.deepEqual(repeatPreview('2026-12-04', 'after-10d/1x', TODAY), [], 'the last time: it does not come back');
+  assert.deepEqual(repeatPreview('2026-12-04', 'after-10d/until-2026-12-09', TODAY), []);
 });

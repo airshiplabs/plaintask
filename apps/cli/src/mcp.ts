@@ -54,7 +54,8 @@ const TOOLS = [
         task: string('Any part of the task\'s title.'),
         action: { type: 'string', enum: ACTIONS },
         title: string('rename only: the new title. A #tag left out of it is removed.'),
-        rule: string('repeat only: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d (10 days after completion), or never to stop.'),
+        rule: string('repeat only: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d (10 days after completion), or never to stop. '
+          + 'A rule may end: weekly/until-2027-06-30 (last day), daily/5x (5 times, this one included).'),
       },
       required: ['task', 'action'], additionalProperties: false,
     },
@@ -85,7 +86,7 @@ const NO_MATCH: Readonly<Record<Among, (text: string) => string>> = {
 };
 
 const NO_FOLDER = 'No task folder is set. Set one with task_folder, action "set", or choose one in the Plaintask app.';
-const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, 2w, weekly@mon,thu, monthly@1,lastfri or after-10d, or never to stop.';
+const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, 2w, weekly@mon,thu, monthly@1,lastfri, weekly/until-2027-06-30, daily/5x or after-10d, or never to stop.';
 
 interface ToolResult { readonly content: readonly { type: 'text'; text: string }[]; readonly isError?: true }
 const said = (text: string): ToolResult => ({ content: [{ type: 'text', text }] });

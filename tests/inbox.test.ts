@@ -167,6 +167,20 @@ test('completing a repeating task closes it without its repeat and writes the ne
   assert.throws(() => complete(doc, task.id, TODAY), /id/, 'a repeating task needs an id for its next copy');
 });
 
+test('completing a repeating task with an end counts its times down, and the last one closes with no copy', () => {
+  const done = (text: string) => { const { doc, task } = first(text); return serialize(complete(doc, task.id, TODAY, 'next01')); };
+  assert.equal(done('- [ ] Pill when:2026-11-30 repeat:daily/3x #med\n'), '- [x] Pill when:2026-11-30 #med done:2026-11-30\n- [ ] Pill when:2026-12-01 repeat:daily/2x #med ^next01\n');
+  assert.equal(done('- [ ] Pill when:2026-11-30 repeat:daily/1x #med\n- [ ] Other\n'), '- [x] Pill when:2026-11-30 #med done:2026-11-30\n- [ ] Other\n', 'the last time');
+  assert.equal(done('- [ ] Physio when:2026-11-30 repeat:weekly/until-2026-12-07\n'),
+    '- [x] Physio when:2026-11-30 done:2026-11-30\n- [ ] Physio when:2026-12-07 repeat:weekly/until-2026-12-07 ^next01\n', 'a copy on the end date is written');
+  assert.equal(done('- [ ] Physio when:2026-11-30 repeat:weekly/until-2026-12-06\n  - [x] Stretch\n'), '- [x] Physio when:2026-11-30 done:2026-11-30\n  - [x] Stretch\n', 'a copy past the end date is not');
+  assert.equal(done('- [ ] Cast repeat:after-10d/until-2026-12-09'), '- [x] Cast done:2026-11-30', 'an end with no newline after the line');
+  const { doc, task } = first('- [ ] Pill repeat:daily/1x\n');
+  assert.equal(serialize(complete(doc, task.id, TODAY)), '- [x] Pill done:2026-11-30\n', 'the last time needs no id');
+  assert.deepEqual(tasks(parse('- [ ] Pill repeat:daily/5x\n'))[0]!.repeat, 'daily/5x');
+  assert.equal(titleOf('Pill repeat:daily/0x'), 'Pill repeat:daily/0x', 'an end outside the grammar makes the rule a word');
+});
+
 test('reopening a task writes a space and removes done and cancelled, so completing then reopening restores the file', () => {
   for (const text of [PROJECT_FILE, PROJECT_FILE.replaceAll('\n', '\r\n'), '﻿- [ ] Order floor tiles due:2026-11-28 #call ^abc123', BOM_FRONT_MATTER, '- [ ] Buy milk  \n']) {
     const { doc, task } = first(text);

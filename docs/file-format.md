@@ -166,7 +166,7 @@ Value types:
 | Date | `YYYY-MM-DD` | `2026-12-01` |
 | Date-time | `YYYY-MM-DDTHH:MM`, 24-hour, no time zone | `2026-11-24T18:00` |
 | Path | A path (section 2) | `"Work/Q1 launch.md"` |
-| Repeat rule | `daily`, `weekly`, `monthly`, `yearly`, or `<n>d`, `<n>w`, `<n>m`, `<n>y` for every n days, weeks, months or years, on a fixed schedule; or `after-<n>d`, `after-<n>w`, `after-<n>m`, `after-<n>y` for n days, weeks, months or years after the task is completed. A fixed-schedule rule on weeks, months or years may name the days it lands on after `@` (section 5.9) | `2w`, `after-10d`, `weekly@mon,thu` |
+| Repeat rule | `daily`, `weekly`, `monthly`, `yearly`, or `<n>d`, `<n>w`, `<n>m`, `<n>y` for every n days, weeks, months or years, on a fixed schedule; or `after-<n>d`, `after-<n>w`, `after-<n>m`, `after-<n>y` for n days, weeks, months or years after the task is completed. A fixed-schedule rule on weeks, months or years may name the days it lands on after `@` (section 5.9). Any rule may end on a date or after a number of times, after `/` (section 5.10) | `2w`, `after-10d`, `weekly@mon,thu`, `daily/5x` |
 
 Dates and date-times are local to the person wherever they are: `when:2026-11-24T18:00` is 6pm in the device's current time zone. A writer writes the current date in the device's time zone.
 
@@ -232,7 +232,7 @@ A task with no id is named by its title and the number of tasks with the same ti
 A writer that completes a task with `repeat`:
 
 1. removes `repeat` from that line and completes it;
-2. writes a new open task directly after that task's lines, with the same title, tags, checklist items (all open) and notes, and the same `repeat`;
+2. writes a new open task directly after that task's lines, with the same title, tags, checklist items (all open) and notes, and the same `repeat`. A rule with an end (section 5.10) may change the new task's `repeat`, or leave steps 2 and 3 out;
 3. gives the new task an id (section 5.7) and sets its `when` and `due`. Below, the old `when` counts only when it is a date or date-time, not `someday`, and "the next date" of a date on a fixed schedule is that date plus the fewest whole intervals, at least one, that put it after the completion date.
    - Fixed-schedule rule (`weekly`, `2w`) with no `@`: the new `when` is the next date of the old `when`, or the completion date plus one interval if there is no old `when`. The new `due` is the next date of the old `due`.
    - `after-` rule: the new `when` is the completion date plus one interval. The new `due` is the old `due` moved by as many days as `when` moved, or the new `when` if there is no old `when`.
@@ -292,6 +292,51 @@ Ticked on Tue 1 Dec 2026:
 | none | `yearly@may-lastmon` | Mon 31 May 2027 |
 
 A reader that predates this section reads a rule with `@` as title words and keeps it (section 5.4). It does not write a next copy.
+
+### 5.10 Repeat rules with an end
+
+Any repeat rule may end, after `/`:
+
+| Rule | Meaning |
+| --- | --- |
+| `weekly/until-2027-06-30` | Every week, with no copy planned after 30 June 2027 |
+| `weekly@mon,thu/until-2027-06-30` | Every week, on Monday and Thursday, with no copy planned after 30 June 2027 |
+| `daily/5x` | Every day, 5 times: this task and 4 more |
+| `after-10d/3x` | 10 days after it is completed, 3 times: this task and 2 more |
+
+```
+ended-rule = rule "/" end       ; rule is any rule of sections 5.4 and 5.9
+end        = "until-" date      ; date is a Date (section 5.4)
+           | times "x"
+times      = a whole number, 1 or more, with no leading zero
+```
+
+A rule has at most one end. `until` and `x` are lowercase. A rule with no `/` never ends.
+
+**Times.** `<n>x` is how many times the task is still to be done, the task that carries the rule included. Only the open copy carries the rule (section 5.8), so each new copy carries one fewer: `5x`, `4x`, `3x`, `2x`, `1x`.
+
+**Completing.** In section 5.8, a writer that completes a task whose rule has an end works out the new `when` as for the same rule with no end. Then:
+
+- `until-<date>`: if the day of the new `when` is after the date, the rule has ended. Otherwise the new task carries the same rule.
+- `<n>x`: if n is 1, the rule has ended. Otherwise the new task carries the rule with n − 1 in place of n.
+
+When the rule has ended, the writer does step 1 only: it completes the task, removes `repeat`, and writes no new task and no id.
+
+The end date is compared with the new `when` only, not with `due` or the completion date. The end date itself is in: a copy planned for that day is written. A task whose own `when` is after the end date is the last one.
+
+**Setting.** An end moves no date. A rule with `@` and an end moves `when` and `due` as section 5.9 says.
+
+Ticked on Tue 1 Dec 2026:
+
+| Old `when` | Rule | Written |
+| --- | --- | --- |
+| Tue 1 Dec | `daily/3x` | A copy with `when` Wed 2 Dec and `repeat:daily/2x` |
+| Tue 1 Dec | `daily/1x` | No copy |
+| Mon 30 Nov | `weekly/until-2026-12-07` | A copy with `when` Mon 7 Dec and the same `repeat` |
+| Mon 30 Nov | `weekly/until-2026-12-06` | No copy |
+| none | `after-10d/until-2026-12-10` | No copy: it would be planned for Fri 11 Dec |
+
+A reader that predates this section reads a rule with `/` as title words and keeps it (section 5.4). It does not write a next copy.
 
 ## 6. Inbox
 

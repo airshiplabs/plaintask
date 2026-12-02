@@ -10,7 +10,7 @@
 // A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
 // The title is the words.
 
-import { datesForRule, isRepeatRule, nextDates } from './dates.ts';
+import { datesForRule, isDate, isRepeatRule, nextDates, nextRule } from './dates.ts';
 
 export type Ending = '' | '\n' | '\r\n';
 export interface Line { readonly text: string; readonly ending: Ending }
@@ -63,20 +63,12 @@ const QUOTED_FIELD = /(?:when|due|repeat|done|cancelled):"(?:[^"\\]|\\"|\\\\)*"(
 // `from` and `deleted` are fields only in Trash.md (docs/file-format.md 5.4): in any other file they are words of the title.
 const TRASH_FIELD = /^(when|due|repeat|done|cancelled|from|deleted):(.+)$/;
 const TRASH_QUOTED_FIELD = /(?:when|due|repeat|done|cancelled|from|deleted):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TAG = /^#[\p{L}\p{N}_\-/]+$/u;
 const LETTER = /\p{L}/u;
 const ID = /^\^[a-z0-9-]+$/;
 const HAS_TOKENS_OR_SPACING = /[:#^\t]| {2}/;
 const NO_TAGS: readonly string[] = Object.freeze([]);
-
-function isDate(value: string): boolean {
-  const match = DATE.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
 
 function isWhen(value: string): boolean {
   if (value === 'someday') return true;
@@ -284,26 +276,29 @@ function withTask(doc: Doc, task: Found, mark: ' ' | 'x' | null, change: (conten
 
 /** Completes an open task: its mark becomes `x` and it gets `done:<today>`. A done task returns the file as it was.
     A task with `repeat` loses it, and its next open copy, with id `^nextRef`, goes directly under its lines
-    (docs/file-format.md 5.8). Throws if the task is not in the file, or repeats and `nextRef` is missing. */
+    (docs/file-format.md 5.8), unless its rule has ended (5.10). Throws if the task is not in the file, or gets a copy
+    and `nextRef` is missing. */
 export function complete(doc: Doc, id: TaskId, today: string, nextRef?: string): Doc {
   const task = locate(doc, id);
   if (task.done) return doc;
   const rule = task.content.repeat;
   if (rule === undefined) return withTask(doc, task, 'x', content => setField(content, 'done', today));
+  const next = nextDates(task.content, rule, today), carried = nextRule(rule, next.when);
+  const closed = withTask(doc, task, 'x', content => setField(dropField(content, 'repeat'), 'done', today));
+  if (carried === null) return closed;
   if (!nextRef) throw new Error('"' + id.title + '" repeats, so its next copy needs an id.');
   const end = lastLineOf(doc, task.line);
-  const copy = nextCopy(doc.slice(task.line, end + 1), task, rule, today, nextRef);
-  const closed = withTask(doc, task, 'x', content => setField(dropField(content, 'repeat'), 'done', today));
+  const copy = nextCopy(doc.slice(task.line, end + 1), task, { ...next, repeat: carried }, nextRef);
   return put(closed.slice(0, end + 1), copy, null).concat(closed.slice(end + 1));
 }
 
-/** The lines of a repeating task's next copy: open, without `done`, `cancelled` or its old id, with its next `when` and
-    `due` and the id `^ref`, and its checklist items opened. */
-function nextCopy(lines: readonly Line[], task: Found, rule: string, today: string, ref: string): Line[] {
-  const next = nextDates(task.content, rule, today);
+/** The lines of a repeating task's next copy: open, without `done`, `cancelled` or its old id, with its next `when`,
+    `due` and `repeat` and the id `^ref`, and its checklist items opened. */
+function nextCopy(lines: readonly Line[], task: Found, next: { readonly when: string; readonly due?: string; readonly repeat: string }, ref: string): Line[] {
   let content = dropField(dropField(lines[0]!.text.slice(task.mark + 3), 'done'), 'cancelled');
   content = setField(content, 'when', next.when);
   if (next.due !== undefined) content = setField(content, 'due', next.due);
+  if (next.repeat !== task.content.repeat) content = setField(content, 'repeat', next.repeat);
   const tokens = tokenize(content), last = tokens.at(-1)!;
   if (last.kind === 'id') content = dropToken(content, tokens, last);
   const at = tokenize(content).at(-1)!.end;
