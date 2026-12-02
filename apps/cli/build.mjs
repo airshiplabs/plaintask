@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // build.mjs - the CLI as one file with no dependencies: src/main.ts and @plaintask/core bundled into dist/plaintask.mjs.
 // The version in package.json is written into the file: it is what `plaintask --version` prints.
-//   node apps/cli/build.mjs
+// An <outfile> builds there instead and leaves dist/ alone, so test files that run at once each build their own.
+//   node apps/cli/build.mjs [<outfile>]
 import { build } from 'esbuild';
 import { chmod, readFile, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
-const outfile = path('dist/plaintask.mjs');
+const outfile = process.argv[2] ? resolve(process.argv[2]) : path('dist/plaintask.mjs');
 const { version } = JSON.parse(await readFile(path('package.json'), 'utf8'));
 
-await rm(path('dist/'), { recursive: true, force: true });
+if (!process.argv[2]) await rm(path('dist/'), { recursive: true, force: true });
 await build({
   entryPoints: [path('src/main.ts')],
   outfile,
