@@ -59,7 +59,8 @@ const COMPOSER =
   P.Button({ label: 'Add task', variant: 'primary', type: 'submit' }) + '</div></form>';
 
 const KEYS =
-  '<div class="app__keys-body"><h2>Keyboard shortcuts</h2>' + P.Field({ id: 'keys-search', name: 'search', label: 'Search shortcuts', placeholder: 'e.g. today' }) +
+  '<div class="app__keys-body"><div class="app__keys-head"><h2>Keyboard shortcuts</h2>' +
+  P.Button({ label: 'Close', variant: 'ghost', icon: 'close', iconOnly: true }) + '</div>' + P.Field({ id: 'keys-search', name: 'search', label: 'Search shortcuts', placeholder: 'e.g. today' }) +
   '<div class="app__keys-found" aria-live="polite" data-keys-found></div></div>';
 const shortcutHTML = (shortcut: Shortcut) =>
   '<li><span class="app__keys-key">' + shortcut.keys.map(k => '<kbd class="pt-kbd">' + esc(k) + '</kbd>').join(' ') + '</span>' +
@@ -190,8 +191,10 @@ export async function mount(backend: Backend): Promise<void> {
     search.value = '';
     showShortcuts();
     keys.showModal();
+    search.focus();
   }
   search.addEventListener('input', showShortcuts);
+  $('.app__keys-head button', keys).addEventListener('click', () => keys.close());
 
   const repeatDialog = $<HTMLDialogElement>('[data-repeat]');
   repeatDialog.innerHTML = REPEAT;

@@ -1619,6 +1619,20 @@ test('while the keyboard shortcuts are open no other shortcut acts, and ? in the
   assert.equal(await page.evaluate(KEYS_OPEN), false);
 });
 
+test('the Close button closes the keyboard shortcuts, so a touch screen with no Escape can close them', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: THREE });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+  await page.evaluate(press('j'));
+  await page.evaluate(press('?'));
+  assert.equal(await page.evaluate(KEYS_OPEN), true, 'precondition: the shortcuts did not open');
+
+  const close = await page.evaluate('(b => b && (r => [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)])(b.getBoundingClientRect()))(document.querySelector(\'[data-keys] button[aria-label="Close"]\'))');
+  assert.ok(close, 'the shortcuts should have a Close button');
+  await page.mouse.click(close[0], close[1]);
+  assert.equal(await page.evaluate(KEYS_OPEN), false, 'a click on Close should close the shortcuts');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'the keyboard should go back to the row it was on');
+});
+
 test('? opens the keyboard shortcuts while no folder is chosen', { timeout: 60000 }, async t => {
   const page = await openApp(t, { folder: null });
   assert.ok(await page.poll(DRAWN), 'precondition: the page never asked for its window');
