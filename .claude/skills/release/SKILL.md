@@ -90,7 +90,7 @@ Start at the row `status` named in `next`. One subagent per row, one at a time. 
 | --- | --- | --- | --- |
 | `draft-changelog` | `draft-changelog.md` | none | Review, then stop 1 |
 | | `review-changelog.md` | `version`, `entriesFile` | See "Draft and review" |
-| `land-release-pr` | `land-release-pr.md` | `version`, `entriesFile` | Only after stop 1 |
+| `land-release-pr` | `land-release-pr.md` | `version`, `entriesFile`, and `date` when the person chose one | Only after stop 1 |
 | `build-artifact` | `build-artifact.md` | `version`, `sha` = `releaseSha` | About 10 to 25 minutes |
 | `verify-artifact` | `verify-artifact.md` | `version` | |
 | `qa-release` | `qa-release.md` | `version`, `sha` = `releaseSha` | About 30 minutes. The subagent asks the person once for screen control. See "QA verdict" |
@@ -169,6 +169,7 @@ Ask whether to open the release pull request. This is the last point where nothi
 | Approve | Dispatch `land-release-pr.md`. |
 | Change the entries | Dispatch `draft-changelog.md` with `notes: <their words, verbatim>`, review, and return to this stop. |
 | A different version | Dispatch `review-changelog.md` with `version: <theirs>` and the same `entriesFile`, then return to this stop. It must be above the last release. |
+| A different date | Pass it as `date: <YYYY-MM-DD>` to `land-release-pr.md`. The section is dated today in UTC otherwise. |
 
 ### Stop 2: publish
 
