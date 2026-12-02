@@ -121,7 +121,19 @@ This copies `.githooks/commit-msg` and `.githooks/pre-commit` into the shared `.
 
 ## `tools` and `host`
 
-Xcode supplies `codesign`, `notarytool`, `stapler`, `hdiutil`, `spctl`, and `syspolicy_check` (macOS 14 or later). The build needs `node` 22 or later, `pnpm`, `cargo`, and `gh`. `rustc -vV` must report `host: aarch64-apple-darwin`: a release is built on an Apple Silicon Mac, for Apple Silicon Macs.
+Xcode supplies `codesign`, `notarytool`, `stapler`, `hdiutil`, `spctl`, and `syspolicy_check` (macOS 14 or later). The build needs `node` 22 or later, `pnpm`, `cargo`, and `gh`. A CLI release needs only `git`, `gh`, `pnpm`, `npm`, `tar` and `node` 22 or later, on any machine: its `host` check does not run. `rustc -vV` must report `host: aarch64-apple-darwin`: a release is built on an Apple Silicon Mac, for Apple Silicon Macs.
+
+## `npm-auth`: publishing the CLI
+
+Only a CLI release (`--component cli`) runs this check. The CLI ships as `plaintask` on npm.
+
+Once, the person creates the `plaintask` organization on npmjs.com, which holds the `@plaintask` scope so no one else can publish under it, and then signs in on this Mac:
+
+```sh
+npm login
+```
+
+`npm whoami` must print the user. The first publish makes that user the owner of `plaintask`. After it, give the organization's developers team the package with `npm access grant read-write plaintask:developers plaintask`; from then on, a member of that team can publish. An agent never types the npm password or a one-time password: when the account asks for one at publish time, `publish` stops and prints the `npm publish` command for the person to run.
 
 ## `github`
 

@@ -15,7 +15,7 @@ import { validateBranchName } from '../../branch-naming/branch-name.mjs';
 const cliPath = fileURLToPath(new URL('./release.mjs', import.meta.url));
 const VERSION = '0.1.0';
 const DMG = `Plaintask_${VERSION}_aarch64.dmg`;
-const STUBBED = ['gh', 'cargo', 'security', 'xcrun', 'pnpm', 'sign_update', 'generate_keys'];
+const STUBBED = ['gh', 'cargo', 'security', 'xcrun', 'pnpm', 'npm', 'sign_update', 'generate_keys'];
 
 // Replays the fixture whose key is the longest prefix of "<tool> <args>". A list fixture replays one reply per call, then repeats its last.
 const STUB = `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -618,4 +618,197 @@ test('plan reads a tag named in moved-tags.json as the release it names', (t) =>
   const plan = repo.cli(['plan', '--entries', fixes]);
   assert.equal(plan.status, 0, plan.stderr);
   assert.deepEqual({ last: plan.json.last, next: plan.json.next, subjects: plan.json.commits.map((c) => c.subject) }, { last: '0.1.0', next: '0.1.1', subjects: ['fix(desktop): keep the folder (#4)'] });
+});
+
+// ---- the CLI component ----
+
+const CLI_CHANGELOG = 'apps/cli/CHANGELOG.md';
+const CLI_MANIFEST = 'apps/cli/package.json';
+const CLI_TAG = `cli-v${VERSION}`;
+const CLI_TARBALL = `plaintask-${VERSION}.tgz`;
+const CLI_OUT = `dist/release/cli-v${VERSION}`;
+const CLI = ['--component', 'cli'];
+
+/** Adds the CLI to the repo: its manifest, an empty changelog, and one source file. */
+function addCli(repo) {
+  return repo.commit({
+    [CLI_MANIFEST]: '{\n  "name": "plaintask",\n  "version": "0.0.0"\n}\n',
+    [CLI_CHANGELOG]: EMPTY_CHANGELOG.replace('commits/HEAD/apps/desktop', 'commits/HEAD/apps/cli'),
+    'apps/cli/src/cli.ts': 'x',
+  }, 'feat(cli): add the command (#5)');
+}
+
+function landCliRelease(repo) {
+  assert.equal(repo.cli(['cut', ...CLI, '--version', VERSION, '--entries', repo.entries, '--date', '2026-12-01']).status, 0);
+  repo.git('add', '--all');
+  repo.git('commit', '--quiet', '--message', `chore(cli): release ${VERSION} (#6)`);
+  repo.git('push', '--quiet', 'origin', 'HEAD:main');
+  repo.git('fetch', '--quiet', 'origin');
+  return repo.git('rev-parse', 'HEAD');
+}
+
+const TARBALL_BYTES = 'not a real tarball';
+const FILE_BYTES = '#!/usr/bin/env node\n';
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const INTEGRITY = `sha512-${createHash('sha512').update(TARBALL_BYTES).digest('base64')}`;
+
+/** Writes dist/release/cli-v<V>/ as a finished, verified CLI build of `sha` would leave it. */
+function fakeCliBuild(repo, sha, { verified = true } = {}) {
+  repo.write(`${CLI_OUT}/${CLI_TARBALL}`, TARBALL_BYTES);
+  repo.write(`${CLI_OUT}/plaintask.mjs`, FILE_BYTES);
+  repo.write(`${CLI_OUT}/SHA256SUMS.txt`, `${sha256(FILE_BYTES)}  plaintask.mjs\n${sha256(TARBALL_BYTES)}  ${CLI_TARBALL}\n`);
+  repo.write(`${CLI_OUT}/build.json`, JSON.stringify({
+    version: VERSION, sha, dirty: false, tarball: CLI_TARBALL, file: 'plaintask.mjs', bytes: TARBALL_BYTES.length,
+    sha256: sha256(TARBALL_BYTES), integrity: INTEGRITY, fileSha256: sha256(FILE_BYTES),
+  }));
+  if (verified) repo.write(`${CLI_OUT}/verify.json`, JSON.stringify({ version: VERSION, ok: true, sha256: sha256(TARBALL_BYTES), checks: [{ id: 'version', ok: true, detail: VERSION }] }));
+}
+
+const cliRelease = (isDraft) => ({
+  stdout: { isDraft, url: `https://github.com/airshiplabs/plaintask/releases/tag/${CLI_TAG}`, tagName: CLI_TAG, publishedAt: '2026-12-01T10:00:00Z',
+    assets: [{ name: CLI_TARBALL, size: TARBALL_BYTES.length }, { name: 'plaintask.mjs', size: FILE_BYTES.length }, { name: 'SHA256SUMS.txt', size: 180 }] },
+});
+
+test('survey says which components need a release, from the commits on their paths and their changelogs', (t) => {
+  const repo = makeRepo(t);
+  const need = (fixtures) => {
+    const result = repo.cli(['survey'], fixtures);
+    assert.equal(result.status, 0, result.stderr);
+    return Object.fromEntries(result.json.map((row) => [row.component, [row.needed, row.version, row.commits]]));
+  };
+  assert.deepEqual(need(), { desktop: ['undecided', null, 1], cli: ['no', null, 0] }, 'a commit with no entry is for the drafter');
+
+  // Both released: neither needs another.
+  addCli(repo);
+  const released = repo.git('rev-parse', 'HEAD');
+  repo.git('tag', TAG, released);
+  repo.git('tag', CLI_TAG, released);
+  repo.git('push', '--quiet', 'origin', TAG, CLI_TAG);
+  assert.deepEqual(need(), { desktop: ['no', null, 0], cli: ['no', null, 0] });
+
+  repo.commit({ 'apps/desktop/src/app.ts': 'x' }, 'fix(desktop): keep the folder (#7)');
+  assert.deepEqual(need(), { desktop: ['undecided', null, 1], cli: ['no', null, 0] }, 'a desktop commit asks nothing of the CLI');
+  repo.commit({ 'apps/cli/src/cli.ts': 'y' }, 'fix(cli): print the folder (#8)');
+  assert.deepEqual(need().cli, ['undecided', null, 1], 'a CLI commit asks for a CLI release');
+  repo.commit({ 'packages/core/src/inbox.ts': 'x' }, 'fix(core): keep the order (#9)');
+  assert.deepEqual(need(), { desktop: ['undecided', null, 2], cli: ['undecided', null, 2] }, 'a core commit asks both');
+  repo.commit({ 'sites/index.html': 'x', 'pnpm-lock.yaml': 'x' }, 'chore(deps): bump (#10)');
+  assert.deepEqual(need(), { desktop: ['undecided', null, 2], cli: ['undecided', null, 2] }, 'a commit outside the paths asks neither');
+
+  const withEntry = repo.git('show', `HEAD:${CLI_CHANGELOG}`).replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- `plaintask folder` prints the folder in use ([#8])\n')
+    .replace('[Unreleased]:', '[Unreleased]:') + '[#8]: https://github.com/airshiplabs/plaintask/pull/8\n';
+  repo.commit({ [CLI_CHANGELOG]: withEntry }, 'docs(cli): add the changelog entry (#11)');
+  assert.deepEqual(need().cli, ['yes', '0.1.1', 3], 'an [Unreleased] entry is a yes, and names the version');
+
+  const open = { stdout: [{ headRefName: 'chore--release-cli-v0-2-0' }] };
+  assert.deepEqual(need({ 'gh pr list': open }).cli.slice(0, 2), ['yes', '0.2.0'], 'an open release pull request is a release in flight');
+  assert.equal(need({ 'gh pr list': open }).desktop[0], 'undecided', 'and it is not the desktop app\'s');
+  assert.equal(repo.cli(['survey', ...CLI]).status, 2, 'survey takes no component');
+});
+
+test('a CLI release has its own changelog, manifest, tag, branch and first version, and leaves the desktop files alone', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const planned = repo.cli(['plan', ...CLI, '--entries', repo.entries]);
+  assert.deepEqual({ last: planned.json.last, next: planned.json.next, changelog: planned.json.changelog, paths: planned.json.paths },
+    { last: null, next: '0.1.0', changelog: CLI_CHANGELOG, paths: ['apps/cli', 'packages/core'] });
+  assert.deepEqual(planned.json.commits.map((c) => c.subject), ['feat(cli): add the command (#5)']);
+
+  const dry = repo.cli(['pr', ...CLI, '--version', VERSION, '--entries', repo.entries, '--dry-run']);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stderr, /would run: git switch --force-create chore--release-cli-v0-1-0 origin\/main/);
+  assert.match(dry.stderr, /would write: apps\/cli\/CHANGELOG\.md and apps\/cli\/package\.json\n/);
+  assert.match(dry.stderr, /would run: git commit --message chore\(cli\): release 0\.1\.0/);
+  assert.deepEqual(validateBranchName('chore--release-cli-v0-1-0'), []);
+
+  const cut = repo.cli(['cut', ...CLI, '--version', VERSION, '--entries', repo.entries, '--date', '2026-12-01']);
+  assert.equal(cut.status, 0, cut.stderr);
+  assert.ok(!cut.log.some((line) => line.startsWith('cargo')), 'no cargo for the CLI');
+  assert.match(readFileSync(join(repo.work, CLI_MANIFEST), 'utf8'), /"version": "0\.1\.0"/);
+  assert.match(readFileSync(join(repo.work, CLI_CHANGELOG), 'utf8'), /\[Unreleased\]: https:\/\/github\.com\/airshiplabs\/plaintask\/compare\/cli-v0\.1\.0\.\.\.HEAD/);
+  assert.equal(repo.git('status', '--porcelain'), ` M ${CLI_CHANGELOG}\n M ${CLI_MANIFEST}`.trim());
+  assert.equal(repo.cli(['check', ...CLI, '--version', VERSION]).status, 0);
+  assert.equal(repo.cli(['check', '--version', VERSION]).status, 1, 'the desktop app is not at 0.1.0');
+});
+
+test('a CLI release goes from verify to stage with no QA, and status reads dist/release/cli-v<V>', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const phase = (fixtures) => {
+    const result = repo.cli(['status', ...CLI], fixtures);
+    assert.equal(result.status, 0, result.stderr);
+    return [result.json.version, result.json.phase, result.json.next];
+  };
+  assert.deepEqual(phase(), [null, 'plan', 'draft-changelog']);
+  const sha = landCliRelease(repo);
+  assert.deepEqual(phase(), [VERSION, 'pr-merged', 'build-artifact']);
+  fakeCliBuild(repo, sha, { verified: false });
+  assert.deepEqual(phase(), [VERSION, 'built', 'verify-artifact']);
+  fakeCliBuild(repo, sha);
+  assert.deepEqual(phase(), [VERSION, 'verified', 'stage-release']);
+  assert.deepEqual(phase({ 'gh release view': cliRelease(true) }), [VERSION, 'staged', 'publish-release']);
+  assert.deepEqual(phase({ 'gh release view': cliRelease(false) }), [VERSION, 'published', 'done']);
+  assert.deepEqual(repo.cli(['status']).json.next, 'draft-changelog', 'the desktop app is still unreleased');
+
+  for (const args of [['qa', ...CLI, '--version', VERSION, '--verdict', 'ready', '--report', 'x'], ['build', ...CLI, '--version', VERSION], ['build', ...CLI, '--version', VERSION, '--adhoc'],
+    ['verify', ...CLI, '--version', VERSION, '--adhoc'], ['status', '--component', 'mobile']]) {
+    assert.equal(repo.cli(args).status, 2, args.join(' '));
+  }
+});
+
+test('CLI stage and publish never mark the release latest, and publish puts the tarball on npm first', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const sha = landCliRelease(repo);
+  assert.equal(repo.cli(['stage', ...CLI, '--version', VERSION]).status, 2, 'no build yet');
+  fakeCliBuild(repo, sha, { verified: false });
+  assert.match(repo.cli(['stage', ...CLI, '--version', VERSION]).stderr, /no passing verify\.json/);
+  fakeCliBuild(repo, sha);
+
+  const staged = repo.cli(['stage', ...CLI, '--version', VERSION, '--dry-run']);
+  assert.equal(staged.status, 0, staged.stderr);
+  const would = staged.stderr.split('\n').filter((line) => line.startsWith('would run: '));
+  assert.equal(would[0], `would run: git tag --sign cli-v0.1.0 ${sha} --message Plaintask CLI 0.1.0`);
+  assert.equal(would[1], 'would run: git push origin refs/tags/cli-v0.1.0');
+  assert.match(would[2], /^would run: gh release create cli-v0\.1\.0 .*plaintask-0\.1\.0\.tgz .*plaintask\.mjs .*SHA256SUMS\.txt --draft --latest=false --verify-tag --title Plaintask CLI 0\.1\.0 --notes-file /);
+  assert.ok(!staged.log.some((line) => line.startsWith('sign_update')), 'no Sparkle signature for the CLI');
+  assert.equal(repo.cli(['stage', ...CLI, '--version', VERSION], OPEN_BUG).status, 1, 'an open bug stops a CLI release too');
+
+  repo.git('tag', '--annotate', CLI_TAG, sha, '--message', 'Plaintask CLI 0.1.0');
+  repo.git('push', '--quiet', 'origin', CLI_TAG);
+  const notOnNpm = { status: 1, stderr: 'npm error code E404\n' };
+  const dry = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': notOnNpm });
+  assert.equal(dry.status, 0, dry.stderr);
+  const publishes = dry.stderr.split('\n').filter((line) => line.startsWith('would run: '));
+  assert.match(publishes[0], /^would run: npm publish .*plaintask-0\.1\.0\.tgz --access public$/);
+  assert.equal(publishes[1], 'would run: gh release edit cli-v0.1.0 --draft=false --latest=false');
+  assert.ok(!dry.stderr.includes('--latest\n') && !/--latest(?!=false)/.test(dry.stderr), 'never --latest');
+
+  const already = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: `${INTEGRITY}\n` } });
+  assert.ok(!already.stderr.includes('npm publish'), 'npm already holds these bytes: publish only the GitHub release');
+  const other = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: 'sha512-other\n' } });
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /A version on npm cannot be replaced/);
+
+  const otp = repo.cli(['publish', ...CLI, '--version', VERSION], { 'gh release view': cliRelease(true), 'npm view': notOnNpm, 'npm publish': { status: 1, stderr: 'npm error code EOTP\n' } });
+  assert.equal(otp.status, 2);
+  assert.match(otp.stderr, /npm publish .*plaintask-0\.1\.0\.tgz --access public --otp <code>/);
+  assert.ok(!otp.log.some((line) => line.startsWith('gh release edit')), 'the GitHub release stays a draft until npm has the version');
+
+  const latest = repo.cli(['publish', ...CLI, '--version', VERSION], {
+    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }], 'npm view': { stdout: `${INTEGRITY}\n` }, 'gh release edit': {},
+  });
+  assert.equal(latest.status, 1);
+  assert.match(latest.stderr, /GitHub marks cli-v0\.1\.0 as the latest release/);
+});
+
+test('CLI preflight runs no signing, notary or Sparkle check, and needs npm signed in', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const result = repo.cli(['preflight', ...CLI], { 'npm whoami': { status: 1, stderr: 'ENEEDAUTH' } });
+  assert.equal(result.status, 2);
+  const ids = result.json.checks.map((item) => item.id);
+  for (const id of ['host', 'signing-identity', 'signing-probe', 'notary-profile', 'sparkle-key', 'sparkle-pubkey', 'gate-rust']) assert.ok(!ids.includes(id), id);
+  assert.equal(result.json.checks.find((item) => item.id === 'npm-auth').ok, false);
+  assert.ok(!repo.cli(['preflight'], {}).json.checks.some((item) => item.id === 'npm-auth'), 'the desktop preflight does not ask for npm');
 });
