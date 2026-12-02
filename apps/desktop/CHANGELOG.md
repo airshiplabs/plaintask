@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Dropdown arrows sit as far from the right edge as their text sits from the left ([#93])
+- The Repeat dialog stays inside a short window, with Cancel and OK in view ([#92])
 
 ## [0.6.0] - 2026-12-01
 
