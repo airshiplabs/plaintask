@@ -390,7 +390,7 @@ test('pr commits the release on its branch and pushes nothing when the commit is
   assert.ok(!result.log.some((line) => line.startsWith('gh pr create')));
 
   const body = readFileSync(join(repo.work, `dist/release/${VERSION}/release-pr-body.md`), 'utf8');
-  assert.match(body, /^Release Plaintask 0\.1\.0 for macOS\.\n/);
+  assert.match(body, /^Release Plaintask macOS 0\.1\.0\.\n/);
   assert.match(body, /## Changelog\n\n### Added\n\n- Inbox list backed by Inbox\.md \(#1\)\n/);
   assert.match(body, /tags the commit `desktop-v0\.1\.0`/);
   assert.ok(!body.includes('- [ ]'), 'an unchecked box would block the merge');
@@ -488,9 +488,9 @@ test('stage waits for CI, and --dry-run prints the tag, push and draft release w
   const dry = repo.cli(['stage', '--version', VERSION, '--dry-run'], { sign_update: signUpdate(DMG_BYTES) });
   assert.equal(dry.status, 0, dry.stderr);
   const would = dry.stderr.split('\n').filter((line) => line.startsWith('would run: '));
-  assert.equal(would[0], `would run: git tag --sign desktop-v0.1.0 ${sha} --message Plaintask 0.1.0 for macOS`);
+  assert.equal(would[0], `would run: git tag --sign desktop-v0.1.0 ${sha} --message Plaintask macOS 0.1.0`);
   assert.equal(would[1], 'would run: git push origin refs/tags/desktop-v0.1.0');
-  assert.match(would[2], /^would run: gh release create desktop-v0\.1\.0 .*Plaintask_0\.1\.0_aarch64\.dmg .*SHA256SUMS\.txt .*appcast\.xml --draft --verify-tag --title Plaintask 0\.1\.0 for macOS --notes-file /);
+  assert.match(would[2], /^would run: gh release create desktop-v0\.1\.0 .*Plaintask_0\.1\.0_aarch64\.dmg .*SHA256SUMS\.txt .*appcast\.xml --draft --verify-tag --title Plaintask macOS 0\.1\.0 --notes-file /);
   assert.equal(repo.git('tag', '--list'), '');
   assert.equal(existsSync(join(repo.work, `dist/release/${VERSION}/release-notes.md`)), false);
 
@@ -509,7 +509,7 @@ test('publish needs a staged release whose tag and assets match the verified bui
   assert.match(none.stderr, /no GitHub release for desktop-v0\.1\.0: run stage first/);
   assert.match(repo.cli(['publish', '--version', VERSION], { 'gh release view': release(true, bytes) }).stderr, /tag desktop-v0\.1\.0 on origin does not point at the built commit/);
 
-  repo.git('tag', '--annotate', TAG, sha, '--message', 'Plaintask 0.1.0 for macOS');
+  repo.git('tag', '--annotate', TAG, sha, '--message', 'Plaintask macOS 0.1.0');
   repo.git('push', '--quiet', 'origin', TAG);
   assert.match(repo.cli(['publish', '--version', VERSION], { 'gh release view': release(true, bytes + 1) }).stderr, /the verified build is \d+ bytes/);
 
@@ -601,7 +601,7 @@ test('an open issue labeled bug fails preflight, stops pr, stage and publish, an
   assert.ok(!stage.log.some((line) => line.startsWith('gh release create')));
   assert.equal(repo.git('tag', '--list'), '', 'stage makes no tag');
 
-  repo.git('tag', '--annotate', TAG, sha, '--message', 'Plaintask 0.1.0 for macOS');
+  repo.git('tag', '--annotate', TAG, sha, '--message', 'Plaintask macOS 0.1.0');
   repo.git('push', '--quiet', 'origin', TAG);
   const publish = refused(['publish', '--version', VERSION], { 'gh release view': release(true, bytes) });
   assert.ok(!publish.log.some((line) => line.startsWith('gh release edit')));

@@ -28,7 +28,7 @@ export const COMPONENTS = Object.freeze({
     manifests: MANIFESTS,
     // build.mjs bundles the core and copies from the design system.
     paths: Object.freeze(['apps/desktop', 'packages/core', 'packages/design-system']),
-    title: (version) => `Plaintask ${version} for macOS`,
+    title: (version) => `Plaintask macOS ${version}`,
     tasks: NEXT_TASK,
     latest: true,
     outPrefix: '',

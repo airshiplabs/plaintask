@@ -1,4 +1,4 @@
-# Plaintask {{version}} release report
+# Plaintask macOS {{version}} release report
 
 | Field | Value |
 | --- | --- |
