@@ -224,7 +224,7 @@ Both tiers:
 - [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields a rename keeps, removing a tag, cancelling, a blank title and failed saves.
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
-- [Repeat a task](./repeat-task.md) covers the `R` dialog, its mode menu, every N days, weeks, months or years, named days (weekdays, days of the month, a day of a year), N units after completion, the next dates it shows, removing a repeat, the row's repeat label, and the next copy a tick writes and its Undo.
+- [Repeat a task](./repeat-task.md) covers the `R` dialog, its mode menu, every N days, weeks, months or years, named days (weekdays, days of the month, a day of a year), N units after completion, an end on a date or after a number of times, the next dates it shows, removing a repeat, the row's repeat label, and the next copy a tick writes and its Undo.
 - [Link the command line](./link-cli.md) covers the Settings window's `Command line` row, whose `Link` button gives the task folder to the `plaintask` command, and a folder opened with the app.
 - [Check for updates](./check-for-updates.md) covers the daily check, the update toast, the restart that waits for the form, the About window and a real install.
 

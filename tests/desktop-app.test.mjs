@@ -1634,7 +1634,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   assert.equal(await page.evaluate(REPEAT_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'SELECT[mode]', 'the keyboard starts on the mode menu');
   assert.equal(await page.evaluate(TEXT('[data-repeat] h2')), 'Call the tiler', 'the task\'s title is the heading');
-  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Next: .+, …$/, 'a task that does not repeat starts on every week, with its next dates');
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[never\] Next: .+, …$/, 'a task that does not repeat starts on every week with no end, with its next dates');
   assert.equal(await page.evaluate('document.querySelector("[data-repeat-stop]").hidden'), true, 'a task that does not repeat has no "Don\'t repeat"');
   await page.evaluate(REPEAT_OK);
   const repeating = TASKS.replace('#call', '#call repeat:weekly');
@@ -1648,7 +1648,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
 
   await page.evaluate(press('r'));
   await page.evaluate(setRepeat('monthly', '3'));
-  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[3\] months Next: /);
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[3\] months Ends \[never\] Next: /);
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), TASKS.replace('#call', '#call repeat:3m'));
 
@@ -1659,7 +1659,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter a whole number from 1 to 999.');
   assert.equal(await page.evaluate(REPEAT_OPEN), true, 'a count that is not a number keeps the dialog open');
   await page.evaluate(setRepeat('after', '10', 'd'));
-  assert.match(await page.evaluate(REPEAT_PANEL), /^Wait \[10\] \[d\] after completion Next: .+, if done today$/);
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Wait \[10\] \[d\] after completion Ends \[never\] Next: .+, if done today$/);
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.poll('window.__disk.tasks', text => text.includes('after-')), TASKS.replace('#call', '#call repeat:after-10d'));
   assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats 10 days after done: Call the tiler');
@@ -1673,6 +1673,67 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   await page.evaluate(click('[data-repeat-cancel] button'));
   assert.equal(await page.evaluate(REPEAT_OPEN), false, 'Cancel closes the dialog');
   assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'and writes nothing');
+});
+
+const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
+
+test('the repeat dialog ends a rule on a date or after a number of times, and opens on the end a task has', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('r'));
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#repeat-ends option")].map(o => o.textContent)'), ['never', 'on date', 'after']);
+  await page.evaluate(setEnds('left', '0'));
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[0\] times Next: $/, 'no dates while the times are not a number');
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter a whole number from 1 to 999.');
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[left]', 'the keyboard goes to the times');
+  assert.equal(await page.evaluate(REPEAT_OPEN), true);
+  await page.evaluate(setEnds('left', '1'));
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[1\] time Next: [^,…]+$/, 'one time: the task\'s own day and no more');
+  await page.evaluate(setEnds('left', '3'));
+  assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[3\] times Next: [^,]+, [^,]+, [^,…]+$/, 'three times, three dates, no "…"');
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), TASKS.replace('#call', '#call repeat:weekly/3x'));
+  assert.match((await page.evaluate(SIDES))[0][1], /Weekly, 3 times left/, 'the row shows the times left');
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats weekly, 3 times left: Call the tiler');
+
+  await page.evaluate(press('r'));
+  assert.equal(await page.evaluate('document.querySelector("#repeat-ends").value + " " + document.querySelector("#repeat-left").value'), 'left 3', 'the dialog opens on the task\'s end');
+  await page.evaluate(setEnds('until', ''));
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter the last day it repeats.');
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[until]');
+  await page.evaluate(setEnds('until', IN_A_WEEK));
+  assert.match(await page.evaluate(REPEAT_PANEL), new RegExp(`^Every \\[1\\] week Ends \\[until\\] \\[${IN_A_WEEK}\\] Next: [^,]+, [^,…]+$`), 'the end date is the last date shown');
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('until-')), TASKS.replace('#call', '#call repeat:weekly/until-' + IN_A_WEEK));
+  assert.match((await page.evaluate(TOAST)).at(-1), /^Repeats weekly until \d{1,2} [A-Z][a-z]{2} \d{4}: Call the tiler$/);
+
+  await page.evaluate(press('r'));
+  assert.equal(await page.evaluate('document.querySelector("#repeat-ends").value + " " + document.querySelector("#repeat-until").value'), 'until ' + IN_A_WEEK);
+  await page.evaluate(setEnds('never'));
+  await page.evaluate(REPEAT_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('/')), TASKS.replace('#call', '#call repeat:weekly'), '"never" removes the end and keeps the rule');
+});
+
+test('ticking a repeating task on its last time closes it with no copy, and Undo puts its rule back', { timeout: 60000 }, async t => {
+  const tasks = TASKS.replace('#call', '#call repeat:weekly/2x');
+  const page = await openLists(t, { tasks });
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(tick(0));
+  const counted = await page.poll('window.__disk.tasks', text => text !== tasks);
+  assert.match(counted, new RegExp(`\\n- \\[x\\] Call the tiler when:${TODAY} #call done:${TODAY}\\n- \\[ \\] Call the tiler when:${IN_A_WEEK} #call repeat:weekly/1x \\^[a-z0-9]{6}\\n`), 'the copy has one time fewer');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('^')), tasks);
+
+  const last = TASKS.replace('#call', '#call repeat:weekly/1x');
+  const lastPage = await openLists(t, { tasks: last });
+  await open(lastPage, 'today', TODAY_TITLES);
+  await lastPage.evaluate(tick(0));
+  assert.equal(await lastPage.poll('window.__disk.tasks', text => text !== last), last.replace('- [ ] Call the tiler', '- [x] Call the tiler').replace('#call repeat:weekly/1x', '#call done:' + TODAY), 'the last time: closed, no copy');
+  await lastPage.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await lastPage.poll('window.__disk.tasks', text => text.includes('repeat:')), last, 'Undo reopens it with its rule');
 });
 
 test('ticking a repeating task writes its next copy under it, which shows in its list, and Undo removes the copy', { timeout: 60000 }, async t => {

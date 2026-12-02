@@ -72,6 +72,8 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__repeat-head .pt-select { width: 192px; }
 .app__repeat-count { flex: none; width: 64px; text-align: center; }
 .app__repeat .app__repeat-unit { width: 112px; }
+.app__repeat .app__repeat-ends { width: 112px; }
+.app__repeat-until { flex: none; width: 152px; }
 .app__repeat .app__repeat-which { width: 80px; }
 .app__repeat .app__repeat-kind { width: 120px; }
 .app__repeat .app__repeat-month { width: 112px; }

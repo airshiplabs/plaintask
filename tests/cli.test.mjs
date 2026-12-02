@@ -321,7 +321,7 @@ test('repeat writes the rule, list shows it, never removes it, and a rule that i
   assert.equal(wrong.out, '');
   assert.match(wrong.err, /^plaintask: "fortnightly" is not a repeat rule\. Use one such as (.+) or after-10d, or never to stop\.\n/);
   assert.deepEqual(bytes(), before);
-  for (const rule of ['daily', 'weekly', 'monthly', 'yearly', '2w', 'weekly@mon,thu', 'monthly@1,lastfri', 'yearly@may-25', 'after-10d', 'never']) {
+  for (const rule of ['daily', 'weekly', 'monthly', 'yearly', '2w', 'weekly@mon,thu', 'monthly@1,lastfri', 'yearly@may-25', 'weekly/until-2027-06-30', 'daily/5x', 'after-10d', 'never']) {
     assert.ok(wrong.err.includes(' ' + rule), rule + ' is in the error');
     assert.equal(cli('repeat', 'flights', rule).code, 0, rule + ', a rule the error names, is taken');
   }
@@ -345,6 +345,21 @@ test('done on a repeating task closes it and writes its next copy, so a second d
   assert.deepEqual(cli('list', 'inbox').out.replace(/when:\S+/, 'when:<day>'), '- Water the plants when:<day> repeat:after-10d\n');
   assert.deepEqual(cli('done', 'plants'), ok('Completed: Water the plants\n'));
   assert.equal(bytes().inbox.split('\n').filter(line => line.startsWith('- [x] ')).length, 2);
+});
+
+test('repeat takes an end, done counts its times down, and done on the last time writes no copy (9)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Take the pills\n- [ ] Go to physio\n' });
+  assert.deepEqual(cli('repeat', 'pills', 'daily/2x'), ok('Repeats daily, 2 times left: Take the pills\n'));
+  assert.deepEqual(cli('repeat', 'physio', 'weekly@mon,thu/until-2027-06-30'), ok('Repeats weekly on Mon, Thu until 30 Jun 2027: Go to physio\n'));
+  assert.equal(bytes().inbox, '- [ ] Take the pills repeat:daily/2x\n- [ ] Go to physio repeat:weekly@mon,thu/until-2027-06-30\n');
+  assert.deepEqual(cli('list', 'inbox'), ok('- Take the pills repeat:daily/2x\n- Go to physio repeat:weekly@mon,thu/until-2027-06-30\n'));
+  assert.deepEqual(cli('done', 'pills'), ok('Completed: Take the pills\n'));
+  const lines = bytes().inbox.split('\n');
+  assert.equal(lines[0], '- [x] Take the pills done:' + TODAY);
+  assert.match(lines[1], /^- \[ \] Take the pills repeat:daily\/1x when:\d{4}-\d{2}-\d{2} \^[a-z0-9]{6}$/, 'the copy has one time fewer');
+  assert.deepEqual(cli('done', 'pills'), ok('Completed: Take the pills\n'));
+  assert.deepEqual(bytes().inbox.split('\n').filter(line => line.includes('pills')).map(line => line.slice(0, 5)), ['- [x]', '- [x]'], 'the last time writes no copy');
+  for (const rule of ['daily/0x', 'daily/5', 'weekly/until-2027-02-30', 'weekly/5x/until-2027-06-30']) assert.equal(cli('repeat', 'physio', rule).code, 2, rule);
 });
 
 test('rename removes a tag the new title leaves out and keeps one it holds', () => {

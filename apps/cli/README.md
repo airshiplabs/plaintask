@@ -42,6 +42,8 @@ node apps/cli/dist/plaintask.mjs --help
 | Plan a task for today | `plaintask plan tiler` | `Planned for today: Call the tiler` |
 | Remove a task's plan for today | `plaintask unplan tiler` | `Plan removed: Call the tiler` |
 | Make a task repeat | `plaintask repeat tiler weekly` | `Repeats weekly: Call the tiler` |
+| End a repeat on a day | `plaintask repeat tiler weekly/until-2027-06-30` | `Repeats weekly until 30 Jun 2027: Call the tiler` |
+| End a repeat after a number of times | `plaintask repeat tiler weekly/5x` | `Repeats weekly, 5 times left: Call the tiler` |
 | Stop a task repeating | `plaintask repeat tiler never` | `Stopped repeating: Call the tiler` |
 | Delete a task | `plaintask delete tiler` | `Moved to Trash: Call the tiler` |
 | Restore a deleted task | `plaintask restore tiler` | `Restored: Call the tiler` |
@@ -52,7 +54,7 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 - **Naming a task.** The text is any part of the task's title, case ignored. A task whose whole title is the text wins. When several tasks match, the command lists them and changes nothing; pass one of the listed titles.
 - **A title can hold fields and tags**, as in the file: `plaintask add "Renew passport due:2027-01-15 #admin"`.
 - **A rename sets the tags too.** The new title is the task's words and its tags: `plaintask rename tiler "Call the plumber #home"` keeps `#home` and removes every other tag. The dates and the repeat rule stay.
-- **A repeat rule** is written as in the file ([docs/file-format.md](https://github.com/airshiplabs/plaintask/blob/main/docs/file-format.md) 5.4 and 5.9): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it.
+- **A repeat rule** is written as in the file ([docs/file-format.md](https://github.com/airshiplabs/plaintask/blob/main/docs/file-format.md) 5.4, 5.9 and 5.10): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it. Any rule may end after `/`: `weekly/until-2027-06-30` writes no copy planned after that day, and `daily/5x` is 5 times, this task included, so each copy has one fewer (`daily/4x`) and completing the `1x` task writes no copy. To remove an end, set the rule without it.
 - **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore`, `empty-trash`, `link` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy.
 - **A failed command writes nothing.** Exit 0: done. Exit 1: could not do it; stderr says why and what to do. Exit 2: wrong usage.
 - **The task folder** is `--folder <path>`, else `$PLAINTASK_ROOT`, else the path set with `plaintask folder <path>`, else the desktop app's folder. The set path is kept as one line in `$XDG_CONFIG_HOME/plaintask/folder`, or `~/.config/plaintask/folder`.
