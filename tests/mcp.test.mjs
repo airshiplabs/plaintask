@@ -242,10 +242,32 @@ test('a folder that is gone is named with what to do, and the server keeps answe
   const { call, close } = await server(env, ['--folder', join(root, 'Gone')]);
   const gone = await call('change_task', { task: 'milk', action: 'done' });
   assert.equal(gone.isError, true);
-  assert.equal(gone.text, 'The task folder cannot be found: ' + join(root, 'Gone') + '. Set it again with task_folder, action "set".');
-  assert.equal((await call('task_folder', { action: 'link' })).isError, true, 'a server started with --folder cannot link');
-  assert.deepEqual(await call('task_folder', { action: 'set', path: tasks }), said('Task folder: ' + tasks));
+  assert.equal(gone.text, 'The task folder cannot be found: ' + join(root, 'Gone') + '. Change --folder in this server\'s config.');
   await close();
+  const unfixed = await server({ ...env, XDG_CONFIG_HOME: join(root, 'config') });
+  mkdirSync(join(root, 'config', 'plaintask'), { recursive: true });
+  writeFileSync(join(root, 'config', 'plaintask', 'folder'), join(root, 'Gone') + '\n');
+  assert.equal((await unfixed.call('list_tasks', { list: 'inbox' })).text, 'The task folder cannot be found: ' + join(root, 'Gone') + '. Set it again with task_folder, action "set".');
+  assert.deepEqual(await unfixed.call('task_folder', { action: 'set', path: tasks }), said('Task folder: ' + tasks));
+  await unfixed.close();
+});
+
+test('a server whose folder --folder or PLAINTASK_ROOT fixes refuses to set or link another, and saves nothing', async () => {
+  const { env, tasks, root, opened } = folder();
+  const saved = join(env.XDG_CONFIG_HOME, 'plaintask', 'folder');
+  for (const [extra, args, fixed] of [[{}, ['--folder', tasks], '--folder'], [{ PLAINTASK_ROOT: tasks }, [], '$PLAINTASK_ROOT']]) {
+    const { call, close } = await server({ ...env, ...extra }, args);
+    for (const action of ['set', 'link']) {
+      const result = await call('task_folder', { action, path: root });
+      assert.equal(result.isError, true, fixed + ' ' + action);
+      assert.equal(result.text, 'This server was started with ' + fixed + ', so it uses that folder whatever is saved, and cannot ' + action
+        + ' one. Change ' + fixed + ' in its config, or use the plaintask command.');
+    }
+    assert.deepEqual(await call('task_folder', { action: 'show' }), said(tasks));
+    await close();
+  }
+  assert.equal(existsSync(saved), false, 'no folder was saved');
+  assert.equal(opened(), '', 'the desktop app was not opened');
 });
 
 test('stdout holds only JSON-RPC; a line that is not JSON gets a parse error and the next request is answered (12)', async () => {

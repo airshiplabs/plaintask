@@ -103,25 +103,31 @@ const field = (args: Args, key: string): string | undefined => (typeof args[key]
 const oneOf = <T extends string>(value: string | undefined, allowed: readonly T[]): value is T => allowed.includes(value as T);
 const named = (key: string, allowed: readonly string[]) => key + ' must be one of: ' + allowed.join(', ') + '.';
 
+/** What fixes this server's folder whatever is saved: `--folder` in its config, else $PLAINTASK_ROOT, else null. */
+const fixedBy = (flag: string | undefined, env: Env): string | null => (flag !== undefined ? '--folder' : env.PLAINTASK_ROOT ? '$PLAINTASK_ROOT' : null);
+
 async function withFolder(flag: string | undefined, env: Env, job: (storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
   const folder = await taskFolder(flag, env);
   if (folder === null) return refused(NO_FOLDER);
   try {
     return await job(fsStorage(folder), localDate(new Date()));
   } catch (e) {
-    if (e instanceof FolderGone) return refused('The task folder cannot be found: ' + folder + '. Set it again with task_folder, action "set".');
-    throw e;
+    if (!(e instanceof FolderGone)) throw e;
+    const fixed = fixedBy(flag, env);
+    return refused('The task folder cannot be found: ' + folder + '. '
+      + (fixed ? 'Change ' + fixed + ' in this server\'s config.' : 'Set it again with task_folder, action "set".'));
   }
 }
 
 async function folderTool(args: Args, flag: string | undefined, env: Env): Promise<ToolResult> {
-  const action = field(args, 'action'), path = field(args, 'path');
-  if (action === 'set') {
-    if (!path) return refused('set needs path: the task folder to use.');
-    return said('Task folder: ' + await chooseFolder(path, env));
+  const action = field(args, 'action'), path = field(args, 'path'), fixed = fixedBy(flag, env);
+  if (action === 'set' && !path) return refused('set needs path: the task folder to use.');
+  if ((action === 'set' || action === 'link') && fixed) {
+    return refused('This server was started with ' + fixed + ', so it uses that folder whatever is saved, and cannot ' + action
+      + ' one. Change ' + fixed + ' in its config, or use the plaintask command.');
   }
+  if (action === 'set') return said('Task folder: ' + await chooseFolder(path!, env));
   if (action === 'link') {
-    if (flag !== undefined) return refused('This server was started with --folder, so it cannot link. Remove --folder from its config, or link with the plaintask command.');
     const folder = await linkFolders(env).catch(() => { throw new Error('The Plaintask app could not be opened. Install it, then call task_folder, action "link".'); });
     return folder === null ? refused(NO_FOLDER) : said('Linked. The desktop app and plaintask use: ' + folder);
   }
