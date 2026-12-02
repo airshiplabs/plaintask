@@ -30,6 +30,12 @@ export interface Backend extends Storage {
   onFolderChanged(changed: () => void): Promise<void>;
 }
 
+/** The phone layout, which only the mobile app mounts with. While `narrow` matches, a tab bar takes the sidebar's place,
+    Browse opens Anytime and Trash, and the add button opens the new-task form in a bottom sheet. */
+export interface PhoneShell {
+  readonly narrow: MediaQueryList;
+}
+
 const P = window.Plaintask;
 
 const $ = <E extends HTMLElement = HTMLElement>(selector: string, within: ParentNode = document): E => {
@@ -141,10 +147,35 @@ const EMPTY: Record<ListId, string> = {
   trash: P.EmptyState({ title: 'Trash is empty', body: 'Tasks you delete wait here until you empty the Trash.' }),
 };
 
+const TABS = [{ id: 'inbox', label: 'Inbox', icon: 'inbox' }, { id: 'today', label: 'Today', icon: 'today' },
+  { id: 'upcoming', label: 'Upcoming', icon: 'upcoming' }, { id: 'browse', label: 'Browse', icon: 'folder' }] as const;
+/** The lists Browse opens. Each shows a "‹ Browse" back button over its title. */
+const BROWSED: readonly ListId[] = ['anytime', 'trash'];
+
 /** Draws the window and resolves once it shows the folder's Inbox, or the request to choose a folder. */
-export async function mount(backend: Backend): Promise<void> {
-  const list = $('[data-list]'), head = $('[data-head]'), toasts = $('[data-toasts]');
+export async function mount(backend: Backend, phone?: PhoneShell): Promise<void> {
+  const list = $('[data-list]'), head = $('[data-head]'), toasts = $('[data-toasts]'), scroll = $('[data-scroll]');
   let shown: ListId = 'inbox';
+  /** On a phone: the Browse screen shows in place of the list. */
+  let browsing = false;
+  const narrow = () => phone?.narrow.matches ?? false;
+  const shell = phone && (() => {
+    const app = $('.app');
+    app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab })) }) + '</div>' +
+      '<div class="pt-sheet-host app__sheet" data-sheet>' + P.Sheet({ title: 'New task', body: '' }) + '</div>');
+    $('main', app).insertAdjacentHTML('beforeend', '<div class="app__browse" data-browse hidden>' +
+      P.Sidebar({ items: BROWSED.map(id => ({ id, label: TITLE[id], icon: id })) }) + '</div>');
+    return { tabs: $('[data-tabs] .pt-tabbar', app), fab: $('[data-tabs] .pt-fab', app), sheet: $('[data-sheet]', app), browse: $('[data-browse]', app) };
+  })();
+  /** Shows which tab is current, Browse or the list, and the add button where something can be added. */
+  function showShell() {
+    if (!shell) return;
+    const tab = browsing || BROWSED.includes(shown) ? 'browse' : shown;
+    for (const item of shell.tabs.querySelectorAll<HTMLElement>('[data-view]')) item.setAttribute('aria-current', String(item.dataset.view === tab));
+    shell.browse.hidden = !browsing;
+    scroll.hidden = browsing;
+    shell.fab.hidden = browsing || shown === 'trash' || text === null;
+  }
   const picked: Partial<Record<ListId, string>> = {};
   let day = localDate(new Date());   // the day the list and the header are drawn for
   /** In Trash: the heading over the first row of each day, by that row's key. */
@@ -340,13 +371,22 @@ export async function mount(backend: Backend): Promise<void> {
   let trashed = 0;            // the number of tasks in Trash, as last drawn
   let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
   function showHeader(canAdd: boolean) {
+    showShell();
     const inTrash = shown === 'trash', asks = inTrash && canAdd && trashed > 0;
     confirming &&= asks;
-    head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
-      ...(canAdd && !inTrash && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }),
-      ...(asks && !confirming && { action: { label: 'Empty Trash', variant: 'ghost' } }) });
-    const action = head.querySelector<HTMLElement>('.pt-view-h > .pt-btn'), width = action?.getBoundingClientRect().width;
-    if (action && width) action.style.width = Math.ceil(width) + 'px';
+    if (narrow()) {
+      // A phone's large title has no action: the add button adds, and Empty Trash sits under the title.
+      head.innerHTML = browsing ? P.ViewHeader({ title: 'Browse', large: true })
+        : P.ViewHeader({ title: TITLE[shown], large: true, ...(shown === 'today' && { subtitle: shortDate(day, day) }), ...(BROWSED.includes(shown) && { back: 'Browse' }) });
+      if (browsing || !asks) return;
+      if (!confirming) { $('header', head).insertAdjacentHTML('beforeend', P.Button({ label: 'Empty Trash', variant: 'ghost' })); return; }
+    } else {
+      head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
+        ...(canAdd && !inTrash && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }),
+        ...(asks && !confirming && { action: { label: 'Empty Trash', variant: 'ghost' } }) });
+      const action = head.querySelector<HTMLElement>('.pt-view-h > .pt-btn'), width = action?.getBoundingClientRect().width;
+      if (action && width) action.style.width = Math.ceil(width) + 'px';
+    }
     if (!confirming) return;
     $('header', head).insertAdjacentHTML('beforeend', '<div class="app__confirm" role="group" aria-label="Empty Trash" data-confirm>' +
       '<span>Delete ' + trashed + (trashed === 1 ? ' task' : ' tasks') + ' forever?</span>' +
@@ -491,6 +531,13 @@ export async function mount(backend: Backend): Promise<void> {
     go('openComposer');
     input.value = '';
     clearError();
+    if (shell && narrow()) {
+      $('.pt-sheet', shell.sheet).append(form);
+      shell.fab.setAttribute('aria-expanded', 'true');
+      P.openSheet(shell.sheet);
+      return;
+    }
+    $('div', composer).append(form);
     composer.classList.remove('is-leaving');
     composer.inert = false;
     input.focus({ preventScroll: true });
@@ -503,7 +550,11 @@ export async function mount(backend: Backend): Promise<void> {
   function hideComposer(returnFocus: boolean) {
     composer.classList.add('is-leaving');
     composer.inert = true;
-    if (returnFocus) head.querySelector<HTMLElement>('.pt-btn')?.focus({ preventScroll: true });
+    if (shell?.sheet.classList.contains('is-open')) {
+      P.closeSheet(shell.sheet);
+      shell.fab.setAttribute('aria-expanded', 'false');
+      if (returnFocus) shell.fab.focus({ preventScroll: true });
+    } else if (returnFocus) head.querySelector<HTMLElement>('.pt-btn')?.focus({ preventScroll: true });
     if (restartWaits) restartForUpdate();
   }
   function clearError() {
@@ -643,8 +694,19 @@ export async function mount(backend: Backend): Promise<void> {
     } catch (e) { await failed(e); }
   }
 
+  /** A phone's Browse tab, or the back button over a list Browse opened. */
+  function openBrowse() {
+    closeComposer(false);
+    if (s.rename === 'editing') field?.keep();
+    confirming = false;
+    browsing = true;
+    showHeader(text !== null);
+  }
+
   function select(next: ListId) {
-    if (next === shown) return;
+    const fromBrowse = browsing;
+    browsing = false;
+    if (next === shown && !fromBrowse) return;
     closeComposer(false);
     if (s.rename === 'editing') field?.keep();
     confirming = false;
@@ -754,13 +816,22 @@ export async function mount(backend: Backend): Promise<void> {
     else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
     else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
     else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
-    else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); }
+    else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
+    else if (e.target.closest('[data-head] .pt-back')) openBrowse();
+    else if (e.target.closest('[data-tabs] .pt-fab')) { if (s.composer === 'open') closeComposer(); else openComposer(); }
+    else if (e.target.closest('[data-sheet-close]')) closeComposer();
     else if (e.target.closest('[data-choose]')) void choose();
     // Delete forever sits where Empty Trash was, so the second click of a double-click on Empty Trash lands on it: that click deletes nothing.
     else if (e.target.closest('[data-confirm] .pt-btn--danger')) { if (e.detail < 2) void emptyTheTrash(); }
     else if (shown === 'trash' && e.target.closest('[data-head] .pt-btn')) confirmEmpty(!confirming);
     else if (e.target.closest('[data-head] .pt-btn')) openComposer();
-    else if (e.target.closest('[data-composer] .pt-btn--ghost')) closeComposer();
+    else if (e.target.closest('.pt-btn--ghost')?.closest('form') === form) closeComposer();
+  });
+
+  phone?.narrow.addEventListener('change', () => {
+    closeComposer(false);
+    browsing &&= narrow();
+    showHeader(text !== null);
   });
 
   document.addEventListener('focusin', e => {
