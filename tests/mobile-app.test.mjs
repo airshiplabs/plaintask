@@ -107,6 +107,28 @@ test('the add button opens the form in a bottom sheet, and Add task writes the t
   assert.equal(await page.evaluate('window.__disk.inbox.split("\\n").length'), 3, 'closing should add nothing');
 });
 
+const CONTROLS = new Set(['button', 'link', 'textbox', 'checkbox', 'tab', 'combobox', 'menuitem', 'switch']);
+
+/** each control a screen reader can reach, as "role: name" */
+async function controls(page) {
+  const nodes = await page.axTree();
+  return nodes.filter(n => !n.ignored && CONTROLS.has(n.role?.value)).map(n => n.role.value + ': ' + (n.name?.value ?? '').trim());
+}
+
+test('a screen reader finds a name on every control a phone shows, and only the sheet while it is open', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk #errand\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  const inbox = await controls(page);
+  assert.deepEqual(inbox.filter(c => c.endsWith(': ')), [], 'unnamed controls: ' + inbox.join(', '));
+  for (const tab of ['Inbox', 'Today', 'Upcoming', 'Browse']) assert.ok(inbox.some(c => c.endsWith(': ' + tab)), 'no control named ' + tab + ' in ' + inbox.join(', '));
+
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: the sheet did not open');
+  const sheet = await controls(page);
+  assert.deepEqual(sheet.filter(c => c.endsWith(': ')), [], 'unnamed controls in the sheet: ' + sheet.join(', '));
+  assert.equal(sheet.some(c => c.endsWith(': Buy milk')), false, 'the list behind the sheet should be out of reach: ' + sheet.join(', '));
+});
+
 test('an iPad keeps the sidebar and the desktop header, with no tab bar', { timeout: 60000 }, async t => {
   const page = await openApp(t, TABLET, { inbox: '- [ ] Buy milk\n' });
   assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);

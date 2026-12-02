@@ -165,7 +165,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       '<div class="pt-sheet-host app__sheet" data-sheet>' + P.Sheet({ title: 'New task', body: '' }) + '</div>');
     $('main', app).insertAdjacentHTML('beforeend', '<div class="app__browse" data-browse hidden>' +
       P.Sidebar({ items: BROWSED.map(id => ({ id, label: TITLE[id], icon: id })) }) + '</div>');
-    return { tabs: $('[data-tabs] .pt-tabbar', app), fab: $('[data-tabs] .pt-fab', app), sheet: $('[data-sheet]', app), browse: $('[data-browse]', app) };
+    return { tabs: $('[data-tabs] .pt-tabbar', app), fab: $('[data-tabs] .pt-fab', app), sheet: $('[data-sheet]', app), browse: $('[data-browse]', app),
+      behindSheet: [$('main', app), $('[data-tabs]', app)] };
   })();
   /** Shows which tab is current, Browse or the list, and the add button where something can be added. */
   function showShell() {
@@ -534,6 +535,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (shell && narrow()) {
       $('.pt-sheet', shell.sheet).append(form);
       shell.fab.setAttribute('aria-expanded', 'true');
+      for (const el of shell.behindSheet) el.inert = true;
       P.openSheet(shell.sheet);
       return;
     }
@@ -552,6 +554,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     composer.inert = true;
     if (shell?.sheet.classList.contains('is-open')) {
       P.closeSheet(shell.sheet);
+      for (const el of shell.behindSheet) el.inert = false;
       shell.fab.setAttribute('aria-expanded', 'false');
       if (returnFocus) shell.fab.focus({ preventScroll: true });
     } else if (returnFocus) head.querySelector<HTMLElement>('.pt-btn')?.focus({ preventScroll: true });
