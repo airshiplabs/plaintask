@@ -22,8 +22,8 @@ description: Check a change to the desktop app (apps/desktop) in its real macOS 
    Any `com.airshiplabs.plaintask.<suffix>` works. Use a suffix of your own when another session may run a copy under `.dev`.
 2. Write the test files, such as `Inbox.md`, somewhere outside the repo, then start the copy:
    `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs start <file>...`
-   It refuses a build under `com.airshiplabs.plaintask`, and refuses to start while an app under the test identifier already runs. It copies the build to `~/Library/Caches/plaintask-test-copies/<identifier>/`, since the next build overwrites the one under `target/`. It opens the copy once and waits up to 30 s for macOS to create `~/Library/Containers/<identifier>`, quits it, writes the files into `Data/tmp/tasks/` there, and starts the copy's binary with `PLAINTASK_ROOT` set to that folder. The sandboxed copy reads its own container with no folder panel.
-   An `open` of a copy right after it quits can fail with error -600. Run it again.
+   It refuses a build under `com.airshiplabs.plaintask`, and refuses to start while an app under the test identifier already runs. It copies the build to `~/Library/Caches/plaintask-test-copies/<identifier>/`, since the next build overwrites the one under `target/`. It opens the copy once and waits up to 30 s for macOS to create `~/Library/Containers/<identifier>`, quits it, writes the files into `Data/tmp/tasks/` there, and opens the copy with `open -n --env PLAINTASK_ROOT=<that folder>`. The sandboxed copy reads its own container with no folder panel. A copy whose binary is run directly shows a blank window.
+   An `open` of a copy right after it quits can fail with error -600. `start` tries it again; run your own `open` again.
    It prints the folder's path on stdout. Compare the files there with `cmp`. The copy's output goes to `plaintask.log` beside it. `--app <path>` starts a build other than the one under `target/`.
 
 ## Check an update

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // test-copy.mjs - a copy of a built Plaintask.app under a test identifier, running on test files inside its own sandbox container.
 //   node test-copy.mjs start [--app PATH] FILE...   copies the build out of the repo, opens it once so macOS makes its container,
-//                                                   quits it, writes each FILE into <container>/Data/tmp/tasks/, and starts the copy
-//                                                   with PLAINTASK_ROOT set to that folder. Prints the folder's path on stdout.
+//                                                   quits it, writes each FILE into <container>/Data/tmp/tasks/, and opens the copy
+//                                                   through Launch Services with PLAINTASK_ROOT set to that folder. Prints the folder's path on stdout.
 //                                                   PATH defaults to apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app.
 //   node test-copy.mjs stop IDENTIFIER              quits the copy, deletes it and deletes ~/Library/Containers/IDENTIFIER.
 // The build's identifier must be com.airshiplabs.plaintask.<suffix>; the installed app's com.airshiplabs.plaintask is refused.
 // Exit 0: done. Exit 1: refused or failed. Exit 2: usage error.
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,6 +20,8 @@ const TEST_IDENTIFIER = new RegExp(`^${BUNDLE_ID.replaceAll('.', '\\.')}\\.[A-Za
 const CONTAINER_TIMEOUT_MS = 30_000;
 const QUIT_TIMEOUT_MS = 10_000;
 const STARTUP_GRACE_MS = 1_500;
+const OPEN_ATTEMPTS = 5;
+const OPEN_RETRY_MS = 1_000;
 const POLL_MS = 200;
 
 /** Why `identifier` is not a test identifier, or null when it is one. */
@@ -79,6 +81,25 @@ async function waitFor(check, timeoutMs) {
 const runsBinary = (pid, binary) => spawnSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8' }).stdout.trim() === binary;
 
 const runningUnder =(identifier) => run('lsappinfo', ['find', `bundleid=${identifier}`]).trim() !== '';
+
+/** The pid of the app running under `identifier`, or null. */
+function pidUnder(identifier) {
+  const match = /"pid"=(\d+)/.exec(run('lsappinfo', ['info', '-only', 'pid', '-app', identifier]));
+  return match ? Number(match[1]) : null;
+}
+
+// A binary run directly opens a window whose page never draws, ad-hoc signed or not; Launch Services' "open" draws it.
+// An "open" right after the first launch quits can fail with error -600, so it is tried again.
+async function openCopy(paths) {
+  const args = ['-n', '--env', `PLAINTASK_ROOT=${paths.folder}`, '--stdout', paths.log, '--stderr', paths.log, paths.app];
+  let result;
+  for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt += 1) {
+    result = spawnSync('open', args, { encoding: 'utf8' });
+    if (result.status === 0) return;
+    await sleep(OPEN_RETRY_MS);
+  }
+  throw new Refusal(`open ${args.join(' ')} exited ${result.status} ${OPEN_ATTEMPTS} times: ${result.stderr.trim()}`);
+}
 
 async function quit(pid) {
   if (!isAlive(pid)) return;
@@ -143,15 +164,16 @@ async function start(args) {
   mkdirSync(paths.folder, { recursive: true });
   for (const file of files) copyFileSync(file, join(paths.folder, basename(file)));
 
-  const log = openSync(paths.log, 'w');
-  const copy = spawn(paths.binary, [], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, PLAINTASK_ROOT: paths.folder } });
-  closeSync(log);
-  copy.unref();
-  writeFileSync(paths.state, `${JSON.stringify({ pid: copy.pid, identifier, folder: paths.folder })}\n`);
+  writeFileSync(paths.log, '');
+  await openCopy(paths);
+  let pid = null;
+  await waitFor(() => (pid = pidUnder(identifier)) !== null, CONTAINER_TIMEOUT_MS);
+  if (pid === null) throw new Refusal(`open started no app under ${identifier}; its output is in ${paths.log}`);
+  writeFileSync(paths.state, `${JSON.stringify({ pid, identifier, folder: paths.folder })}\n`);
   await sleep(STARTUP_GRACE_MS);
-  if (!isAlive(copy.pid)) throw new Refusal(`the copy quit at startup; its output is in ${paths.log}`);
+  if (!isAlive(pid)) throw new Refusal(`the copy quit at startup; its output is in ${paths.log}`);
 
-  say(`started ${paths.app} (pid ${copy.pid}) on ${paths.folder}`);
+  say(`started ${paths.app} (pid ${pid}) on ${paths.folder}`);
   say(`stop it with: node ${fileURLToPath(import.meta.url)} stop ${identifier}`);
   process.stdout.write(`${paths.folder}\n`);
 }
