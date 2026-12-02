@@ -1,0 +1,17 @@
+{
+  "name": "@plaintask/mobile",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Plaintask mobile app (Tauri 2). iOS first.",
+  "scripts": {
+    "build": "node build.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@plaintask/core": "workspace:*",
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/cli": "^2.12.6",
+    "typescript": "^7.0.2"
+  }
+}

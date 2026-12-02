@@ -1,0 +1,19 @@
+[package]
+name = "plaintask-mobile"
+version = "0.0.0"
+description = "Plaintask mobile app"
+edition = "2021"
+publish = false
+
+[lib]
+name = "plaintask_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-plugin-folder = { path = "plugins/folder" }
