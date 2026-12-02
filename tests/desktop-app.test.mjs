@@ -136,6 +136,7 @@ test('a folder with no Inbox.md shows the empty state and nothing is written to 
   assert.equal(await page.evaluate(TEXT('[data-badge="inbox"]')), '', 'an empty Inbox shows no count');
   assert.ok(!(await page.evaluate(DOCK)), 'an empty Inbox puts no count on the Dock icon');
   assert.deepEqual(await page.evaluate('window.__disk.writes'), [], 'opening a folder must not create or change Inbox.md');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] .pt-empty__mark")).animationName'), 'none', 'the empty-state tick must hold still');
 });
 
 test('the list is the file\'s open tasks, in file order, and the sidebar and the Dock icon count them', { timeout: 60000 }, async t => {

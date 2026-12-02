@@ -90,10 +90,9 @@
 
 /* EmptyState */
 .pt-empty { display: grid; place-items: center; text-align: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); color: var(--muted); }
-.pt-empty__mark { width: 56px; height: 56px; border-radius: var(--radius-pill); background: var(--accent-soft); display: grid; place-items: center; color: var(--accent); animation: pt-float 3.2s ease-in-out infinite; }
+.pt-empty__mark { width: 56px; height: 56px; border-radius: var(--radius-pill); background: var(--accent-soft); display: grid; place-items: center; color: var(--accent); }
 .pt-empty__mark svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pt-empty strong { color: var(--ink); font-weight: 600; font-size: var(--text-headline); }
-@keyframes pt-float { 50% { transform: translateY(-4px); } }
 
 /* Sidebar (desktop: macOS, Windows, Linux) */
 .pt-sidebar { width: var(--size-sidebar); background: color-mix(in srgb, var(--surface-2) 45%, var(--surface)); border-right: 1px solid var(--line); padding: var(--space-3) var(--space-2); }
