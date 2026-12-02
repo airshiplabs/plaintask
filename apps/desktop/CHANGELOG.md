@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dropdown arrows sit as far from the right edge as their text sits from the left ([#93])
 - The Repeat dialog stays inside a short window, with Cancel and OK in view ([#92])
+- The tick on an empty list holds still instead of bobbing up and down ([#103])
 
 ## [0.6.0] - 2026-12-01
 
@@ -149,6 +150,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#72]: https://github.com/airshiplabs/plaintask/pull/72
 [#92]: https://github.com/airshiplabs/plaintask/pull/92
 [#93]: https://github.com/airshiplabs/plaintask/pull/93
+[#103]: https://github.com/airshiplabs/plaintask/pull/103
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
