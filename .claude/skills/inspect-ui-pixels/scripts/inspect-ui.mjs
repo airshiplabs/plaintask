@@ -85,8 +85,10 @@ async function capture(name, run) {
   const answer = await send('Runtime.evaluate', { expression: '(' + measure + ')()', returnByValue: true });
   if (answer.exceptionDetails) die('the page could not be measured: ' + (answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text), 2);
   const layout = { run, name, scale: SCALE, ...answer.result.value };
+  // A clip is in page coordinates and the boxes are in viewport coordinates, so the clip starts where the page is scrolled to.
+  const scrolled = (await send('Runtime.evaluate', { expression: '({ x: scrollX, y: scrollY })', returnByValue: true })).result.value;
   // The first picture a Chrome takes at this scale differs by a few dozen pixels from every later one of the same page, so one is taken and dropped.
-  const picture = () => send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, ...layout.viewport, scale: SCALE } });
+  const picture = () => send('Page.captureScreenshot', { format: 'png', clip: { ...scrolled, ...layout.viewport, scale: SCALE } });
   await picture();
   const shot = await picture();
   ws.close();
