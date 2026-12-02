@@ -1,0 +1,157 @@
+// commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles.md 8).
+// Each returns what happened, in the app's words; the caller says it, and says what to do when nothing could be done.
+import { repeatLabel } from './dates.ts';
+import {
+  add as addChange, added, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, listsOf, LISTS, parseAll, planForToday, readFiles,
+  rename, reopen, repeatChange, restore, save, TITLE, trash,
+  type Change, type Docs, type FileId, type ListId, type OpenList, type Storage,
+} from './folder.ts';
+import { cleanTitle, titleOf, type Task } from './inbox.ts';
+
+export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'repeat' | 'delete' | 'restore';
+export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore'];
+/** Where an action looks for the task it takes: open tasks, completed ones, the Trash, or the tasks planned for today. */
+export type Among = 'open' | 'completed' | 'trash' | 'planned';
+
+/** A task the text named, and where a person sees it: a list's title, or `Completed`. */
+export interface Match { readonly where: string; readonly title: string }
+
+/** `done`: the line to say, such as `Completed: Call the tiler`, the same when nothing needed to change.
+    `several`: the text names tasks with different titles, and nothing was written.
+    `none`: no task the action could take matches; `among` is where it looked. */
+export type Outcome =
+  | { readonly kind: 'done'; readonly line: string }
+  | { readonly kind: 'several'; readonly matches: readonly Match[] }
+  | { readonly kind: 'none'; readonly among: Among };
+
+interface Found extends Match { readonly file: FileId; readonly task: Task }
+
+const found = (file: FileId, task: Task, where: string): Found => ({ file, task, where, title: task.title });
+
+function openIn(docs: Docs, today: string): Found[] {
+  const lists = listsOf(docs, today);
+  return LISTS.filter(list => list !== 'trash').flatMap(list => lists[list].map(task => found(fileOf(list), task, TITLE[list])));
+}
+const trashedIn = (docs: Docs, today: string): Found[] => listsOf(docs, today).trash.map(task => found('trash', task, TITLE.trash));
+const completedIn = (docs: Docs): Found[] => doneOf(docs).map(done => found(done.file, done.task, 'Completed'));
+
+/** The tasks `text` names: those whose whole title is the text, else those whose title contains it. Case is ignored. */
+function named(tasks: readonly Found[], text: string): Found[] {
+  const wanted = text.trim().toLowerCase();
+  const whole = tasks.filter(one => one.task.title.toLowerCase() === wanted);
+  return whole.length ? whole : tasks.filter(one => one.task.title.toLowerCase().includes(wanted));
+}
+
+const matches = (several: readonly Found[]): Outcome => ({ kind: 'several', matches: several.map(({ where, title }) => ({ where, title })) });
+
+interface Step {
+  readonly pending: readonly Found[];
+  readonly settled: readonly Found[];
+  readonly change: (one: Found) => Change;
+  readonly said: string;
+  readonly among: Among;
+}
+
+/** Changes the one pending task. With none pending, a settled task gets the same line and nothing is written, so doing
+    a job twice is the same as doing it once (docs/cli-principles.md 9). */
+async function act(storage: Storage, step: Step): Promise<Outcome> {
+  const { pending, settled } = step;
+  if (pending.length > 1) return matches(pending);
+  if (pending[0]) {
+    await save(storage, step.change(pending[0]));
+    return { kind: 'done', line: step.said + pending[0].task.title };
+  }
+  if (new Set(settled.map(one => one.task.title)).size > 1) return matches(settled);
+  if (settled[0]) return { kind: 'done', line: step.said + settled[0].task.title };
+  return { kind: 'none', among: step.among };
+}
+
+async function docsOf(storage: Storage): Promise<Docs> {
+  const texts = await readFiles(storage);
+  if (texts === null) throw new FolderGone();
+  return parseAll(texts);
+}
+
+/** The tasks of a list, as listsOf() orders them. Rejects with FolderGone when the folder is gone. */
+export async function listTasks(storage: Storage, list: ListId, today: string): Promise<Task[]> {
+  return listsOf(await docsOf(storage), today)[list];
+}
+
+/** A task as one line, its fields and tags written as in the file: `- Call the tiler when:2026-12-01 #home`. */
+export function taskLine(task: Task): string {
+  return '- ' + task.title + (task.when === undefined ? '' : ' when:' + task.when) + (task.due === undefined ? '' : ' due:' + task.due)
+    + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + (task.deleted === undefined ? '' : ' deleted:' + task.deleted)
+    + task.tags.map(tag => ' #' + tag).join('');
+}
+
+/** Adds a task and resolves with the line to say, such as `Added to Today: Pay rent`, naming the list the task shows in.
+    Rejects with NO_TITLE for a title with no words, and when the line would be saved but not read as a task. */
+export async function addTask(storage: Storage, list: OpenList, title: string, today: string): Promise<string> {
+  const write = addChange(list, title, today);
+  let landed: ReturnType<typeof added> = null;
+  await save(storage, docs => {
+    const next = write(docs);
+    landed = added(next, list, title, today);
+    if (!landed) throw new Error('"' + cleanTitle(title) + '" would be saved but not read as a task. Use a title of plain words on one line.');
+    return next;
+  });
+  return 'Added to ' + TITLE[landed!.list] + ': ' + landed!.task.title;
+}
+
+/** Empties the Trash. Nothing brings its tasks back. */
+export async function emptyTrashIn(storage: Storage): Promise<string> {
+  await save(storage, emptyTrashChange());
+  return 'Trash is empty';
+}
+
+/** Does `action` to the task `text` names. `value` is the new title for rename, which must have words (titleOf), and the
+    rule for repeat, which must pass isRepeatRule, or null to stop it repeating. Rejects with FolderGone when the folder
+    is gone. */
+export async function changeTask(storage: Storage, action: Action, text: string, today: string, value: string | null = null): Promise<Outcome> {
+  const docs = await docsOf(storage);
+  const open = openIn(docs, today);
+  if (action === 'delete') return act(storage, {
+    pending: named(open, text), settled: named(trashedIn(docs, today), text), said: 'Moved to Trash: ',
+    change: one => trash(one.file, one.task, today).apply, among: 'open',
+  });
+  if (action === 'restore') return act(storage, {
+    pending: named(trashedIn(docs, today), text), settled: named(open, text), said: 'Restored: ',
+    change: one => restore(one.task), among: 'trash',
+  });
+  if (action === 'done') return act(storage, {
+    pending: named(open, text), settled: named(completedIn(docs), text), said: 'Completed: ',
+    change: one => complete(one.file, one.task.id, today), among: 'open',
+  });
+  if (action === 'reopen') return act(storage, {
+    pending: named(completedIn(docs), text), settled: named(open, text), said: 'Reopened: ',
+    change: one => reopen(one.file, one.task.id), among: 'completed',
+  });
+  if (action === 'rename') {
+    const title = titleOf(value ?? '');
+    const outcome = await act(storage, {
+      pending: named(open, text), settled: open.filter(one => one.task.title === title), said: 'Renamed: ',
+      change: one => rename(one.file, one.task.id, value ?? ''), among: 'open',
+    });
+    return outcome.kind === 'done' ? { kind: 'done', line: 'Renamed: ' + title } : outcome;
+  }
+  if (action === 'repeat') {
+    const repeatsSo = (one: Found) => (one.task.repeat ?? null) === value;
+    return act(storage, {
+      pending: named(open.filter(one => !repeatsSo(one)), text), settled: named(open.filter(repeatsSo), text),
+      said: value === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(value).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ',
+      change: one => repeatChange(one.file, one.task, value).apply, among: 'open',
+    });
+  }
+  const plans = open.map(one => ({ one, plan: planForToday(one.file, one.task, today) }));
+  const changeOf = (one: Found) => plans.find(entry => entry.one === one)!.plan.apply;
+  const plannedToday = plans.filter(entry => entry.plan.removes).map(entry => entry.one);
+  if (action === 'plan') return act(storage, {
+    pending: named(plans.filter(entry => !entry.plan.removes).map(entry => entry.one), text), settled: named(plannedToday, text),
+    said: 'Planned for today: ', change: changeOf, among: 'open',
+  });
+  return act(storage, {
+    pending: named(plannedToday, text),
+    settled: named(plans.filter(entry => !entry.plan.removes && entry.one.file === 'tasks').map(entry => entry.one), text),
+    said: 'Plan removed: ', change: changeOf, among: 'planned',
+  });
+}

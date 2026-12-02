@@ -49,3 +49,24 @@ export async function rememberFolder(path: string, env: Env): Promise<string> {
   await writeFile(file, folder + '\n');
   return folder;
 }
+
+/** Saves `path` as the task folder and resolves with it as an absolute path. A desktop app with no folder of its own
+    takes it too; with no app installed there is nothing to do. */
+export async function chooseFolder(path: string, env: Env): Promise<string> {
+  const folder = await rememberFolder(path, env);
+  if (await appFolder(env) === null) await openInApp(folder, env, true).catch(() => undefined);
+  return folder;
+}
+
+/** Makes the desktop app and the CLI use one task folder: the CLI's saved one, which the app is opened on, else the
+    app's, which the CLI saves. Resolves with that folder, or null when neither has one. */
+export async function linkFolders(env: Env): Promise<string | null> {
+  const saved = await savedFolder(env);
+  if (saved !== null) {
+    const folder = await rememberFolder(saved, env);
+    await openInApp(folder, env);
+    return folder;
+  }
+  const fromApp = await appFolder(env);
+  return fromApp === null ? null : rememberFolder(fromApp, env);
+}

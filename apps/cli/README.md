@@ -59,6 +59,30 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 - **No setup beside the desktop app.** With no folder set, every command works on the folder the desktop app uses, and saves nothing. `plaintask folder <path>` gives the folder to a desktop app that has none: it opens the app on it, behind the other windows. An app with a folder of its own is left alone, and no app installed is no error. An app first run after the CLI offers the CLI's folder: one button, then Open in the folder panel.
 - **One folder when the two differ.** `plaintask link` gives the folder set with `plaintask folder <path>` to the desktop app: it opens the app on that folder, and the app uses it from then on. With no folder set, it takes the app's folder as its own. It ignores `$PLAINTASK_ROOT` and refuses `--folder`. In the app, `Link` in Settings (`⌘,`) does the same from the other side: it makes the app's folder the CLI's saved one. The app writes the folder it uses to `~/.config/plaintask/app-folder`, and `Link` writes `~/.config/plaintask/folder`. The app does not read `$XDG_CONFIG_HOME`: with it set, link from the CLI.
 
+## Use with an agent (MCP)
+
+`plaintask mcp` is the same commands as tools for an agent app, over the Model Context Protocol. The agent app starts it in the background and stops it on quit; you never run it yourself. Add it once to your agent app's MCP servers, in the shape most of them use:
+
+```json
+{
+  "mcpServers": {
+    "plaintask": { "command": "npx", "args": ["-y", "plaintask", "mcp"] }
+  }
+}
+```
+
+With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup.
+
+| Tool | Does | Command |
+| --- | --- | --- |
+| `list_tasks` | The tasks of one list, one per line | `list` |
+| `add_task` | Add a task to a list, the Inbox by default | `add` |
+| `change_task` | `done`, `reopen`, `rename` (with `title`), `plan`, `unplan`, `repeat` (with `rule`), `delete` or `restore` one task | each of those |
+| `empty_trash` | Delete every task in the Trash forever; the only tool marked destructive | `empty-trash` |
+| `task_folder` | `show`, `set` (with `path`) or `link` the task folder | `folder`, `link` |
+
+Each answer is the line the command prints. A call that cannot be done changes nothing and says what to call instead. [docs/cli-principles.md](https://github.com/airshiplabs/plaintask/blob/main/docs/cli-principles.md#the-mcp-server) has the rules.
+
 ## What it does not do yet
 
 - Two tasks with the same title cannot be told apart by text. The command lists both and changes nothing.
@@ -75,7 +99,8 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 | Path | Holds |
 | --- | --- |
 | `src/main.ts` | The only file that touches `process` |
-| `src/cli.ts` | Every command: `run(argv, env, now)` returns the exit code and what to print |
+| `src/cli.ts` | Every command: `run(argv, env, now, stdio)` returns the exit code and what to print |
+| `src/mcp.ts` | `plaintask mcp`: the tools, and JSON-RPC on stdin and stdout |
 | `src/storage.ts` | The task folder on disk: read a file, replace a file through a temporary file and a rename |
 | `src/config.ts` | Which folder to use, where the choice is saved, the desktop app's folder, and opening the app on a folder |
 | `build.mjs` | Bundles `src/main.ts` and `packages/core` into `dist/plaintask.mjs` |

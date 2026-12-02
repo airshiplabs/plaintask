@@ -68,7 +68,7 @@ A missing `Inbox.md` is an empty Inbox. Extra spaces in a title are cleaned. An 
 A command names a task by text from its title, case ignored. A task whose whole title is the text wins over tasks that only contain it. Every command that acts on a task uses this one rule.
 
 - Why: a person learns the rule once. No ids to copy, no numbers that go stale.
-- Check: one matcher function, called by `done`, `reopen`, `rename`, `plan`, `unplan` and `repeat`.
+- Check: one matcher function, `named` in `packages/core/src/commands.ts`, used by every CLI command and MCP tool that acts on a task.
 
 ### 9. Running a command twice is the same as running it once
 
@@ -144,31 +144,41 @@ The wording of an error, and of `--help`, may change in any release.
 
 Each feature, and where it is in each of the three. A pull request that changes a feature updates its row.
 
-The MCP server is not built yet. The pull request that adds it ships every row at once.
-
 | Feature | Desktop app | CLI | MCP server |
 | --- | --- | --- | --- |
-| Choose the task folder | Folder panel, from `Choose folder` on a notice or `Change…` in Settings (`⌘,`) | `plaintask folder <path>` | Not built |
-| See the task folder in use | Settings (`⌘,`), `Task folder` | `plaintask folder` | Not built |
-| Use the other one's task folder with no setup | First launch offers the CLI's folder: `Use this folder`, then Open | Automatic: the app's folder is used when none is set | Not built |
-| Make the two use one folder when they differ | Settings (`⌘,`), `Link` | `plaintask link` | Not built |
-| See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | Not built |
-| See the Trash | Sidebar, `⌘5` | `plaintask list trash` | Not built |
-| Add a task to a list | `N` in that list | `plaintask add <title> [--to <list>]` | Not built |
-| Complete a task | Tick its checkbox | `plaintask done <text>` | Not built |
-| Reopen a task | Undo after a tick | `plaintask reopen <text>` | Not built |
-| Rename a task | `Enter` or double-click | `plaintask rename <text> <new title>` | Not built |
-| Plan a task for today | `T` | `plaintask plan <text>` | Not built |
-| Remove a task's plan for today | `T` on a task planned for today | `plaintask unplan <text>` | Not built |
-| Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | Not built |
-| Make a task repeat | `R`, then `OK` | `plaintask repeat <text> <rule>` | Not built |
-| Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | Not built |
-| See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | Not built |
-| Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | Not built |
-| Delete a task | `Delete`, or the row's Move to Trash button | `plaintask delete <text>` | Not built |
-| Restore a deleted task | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | Not built |
-| Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | Not built |
+| Choose the task folder | Folder panel, from `Choose folder` on a notice or `Change…` in Settings (`⌘,`) | `plaintask folder <path>` | `task_folder`, action `set` |
+| See the task folder in use | Settings (`⌘,`), `Task folder` | `plaintask folder` | `task_folder`, action `show` |
+| Use the other one's task folder with no setup | First launch offers the CLI's folder: `Use this folder`, then Open | Automatic: the app's folder is used when none is set | Automatic, as in the CLI |
+| Make the two use one folder when they differ | Settings (`⌘,`), `Link` | `plaintask link` | `task_folder`, action `link` |
+| See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | `list_tasks`, `list` |
+| See the Trash | Sidebar, `⌘5` | `plaintask list trash` | `list_tasks`, `list` `trash` |
+| Add a task to a list | `N` in that list | `plaintask add <title> [--to <list>]` | `add_task`, `title` and `list` |
+| Complete a task | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
+| Reopen a task | Undo after a tick | `plaintask reopen <text>` | `change_task`, action `reopen` |
+| Rename a task | `Enter` or double-click | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
+| Plan a task for today | `T` | `plaintask plan <text>` | `change_task`, action `plan` |
+| Remove a task's plan for today | `T` on a task planned for today | `plaintask unplan <text>` | `change_task`, action `unplan` |
+| Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `change_task`, action `rename`, with the tags to keep in `title` |
+| Make a task repeat | `R`, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
+| Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | `change_task`, action `repeat`, `rule` `never` |
+| See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | `repeat:<rule>` in `list_tasks` |
+| Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
+| Delete a task | `Delete`, or the row's Move to Trash button | `plaintask delete <text>` | `change_task`, action `delete` |
+| Restore a deleted task | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
+| Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | `empty_trash` |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.
 
-Only in the CLI: `plaintask --version`. The desktop app shows its own version in `About Plaintask`.
+Only in the CLI: `plaintask --version`. The desktop app shows its own version in `About Plaintask`, and the MCP server gives it as `serverInfo.version` when an agent app connects.
+
+## The MCP server
+
+`plaintask mcp` serves the CLI's jobs to an agent app over MCP, on stdin and stdout. The agent app starts it; a person never runs it. Every principle above holds for its tools, with a tool for a command:
+
+- Five tools, so an agent app sends few definitions with each turn: `list_tasks`, `add_task`, `change_task` (one `action` for each command that acts on a task), `empty_trash` and `task_folder`. `tests/mcp.test.mjs` holds their size to a budget.
+- A tool that worked says the line the CLI prints, and leaves the same bytes. An empty list says the app's empty state, such as `Inbox zero`.
+- A tool that cannot do the job writes nothing and answers `isError` with the next call to make (15), never a protocol error, so the agent reads why.
+- Only a tool whose change cannot be undone is marked destructive: `empty_trash`. Each action of `change_task` has an action that takes it back.
+- The task folder is found on each call, as each CLI command finds it, so a folder set in the CLI or the app while the server runs is used.
+- Calls run one at a time, in the order they came, so two changes an agent sends at once do not save over each other.
+- Its text answers carry no structured copy: the same data twice would cost the agent twice the tokens.
