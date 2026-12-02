@@ -3,7 +3,7 @@
 // Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles.md holds the rules.
 import { createInterface } from 'node:readline';
 import {
-  ACTIONS, addTask, changeTask, emptyTrashIn, FolderGone, isRepeatRule, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf,
+  ACTIONS, addTask, changeTask, FolderGone, isRepeatRule, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf,
   type Action, type Among, type ListId, type OpenList, type Storage,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
@@ -59,13 +59,6 @@ const TOOLS = [
       required: ['task', 'action'], additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  },
-  {
-    name: 'empty_trash',
-    title: 'Empty the Trash',
-    description: 'Delete every task in the Trash forever. This cannot be undone.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'task_folder',
@@ -175,7 +168,6 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     return withFolder(flag, env, async (storage, today) => said(await addTask(storage, list, title, today)));
   }
   if (name === 'change_task') return withFolder(flag, env, (storage, today) => changeTool(args, storage, today));
-  if (name === 'empty_trash') return withFolder(flag, env, async storage => said(await emptyTrashIn(storage)));
   return refused('There is no tool "' + String(name) + '". The tools are ' + TOOLS.map(tool => tool.name).join(', ') + '.');
 }
 

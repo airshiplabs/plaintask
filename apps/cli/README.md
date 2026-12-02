@@ -78,8 +78,9 @@ With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same 
 | `list_tasks` | The tasks of one list, one per line | `list` |
 | `add_task` | Add a task to a list, the Inbox by default | `add` |
 | `change_task` | `done`, `reopen`, `rename` (with `title`), `plan`, `unplan`, `repeat` (with `rule`), `delete` or `restore` one task | each of those |
-| `empty_trash` | Delete every task in the Trash forever; the only tool marked destructive | `empty-trash` |
 | `task_folder` | `show`, `set` (with `path`) or `link` the task folder | `folder`, `link` |
+
+There is no tool to empty the Trash. It deletes tasks for good, so only a person does it, in the app or with `plaintask empty-trash`. An agent can move a task to the Trash and restore it.
 
 Each answer is the line the command prints. A call that cannot be done changes nothing and says what to call instead. [docs/cli-principles.md](https://github.com/airshiplabs/plaintask/blob/main/docs/cli-principles.md#the-mcp-server) has the rules.
 

@@ -95,20 +95,27 @@ test('initialize answers the version the client asked for, the tools capability 
   assert.equal((await close()).code, 0);
 });
 
-test('five tools; only empty_trash, which cannot be undone, is destructive; the definitions stay small', async () => {
+test('four tools; none is destructive, since each change can be undone; the definitions stay small', async () => {
   const { env } = folder();
   const { init, request, close } = await server(env);
   const { tools } = (await request('tools/list')).result;
-  assert.deepEqual(tools.map(tool => tool.name), ['list_tasks', 'add_task', 'change_task', 'empty_trash', 'task_folder']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_tasks', 'add_task', 'change_task', 'task_folder']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', tool.name);
     assert.equal(tool.annotations.openWorldHint, false, tool.name);
-    assert.equal(tool.annotations.destructiveHint === true, tool.name === 'empty_trash', tool.name);
+    assert.notEqual(tool.annotations.destructiveHint, true, tool.name);
   }
   assert.equal(tools.find(tool => tool.name === 'list_tasks').annotations.readOnlyHint, true);
   const size = JSON.stringify(tools).length + init.result.instructions.length;
   assert.ok(size <= 3600, 'tools/list and the instructions are ' + size + ' bytes, sent to the model every turn: keep them at most 3600');
   await close();
+});
+
+test('no tool deletes a task for good: emptying the Trash is left to a person (docs/cli-principles.md, The MCP server)', () => {
+  const source = readFileSync(path('../apps/cli/src/mcp.ts'), 'utf8');
+  for (const name of ['emptyTrashIn', 'emptyTrash', 'empty_trash', 'destructiveHint: true']) {
+    assert.equal(source.includes(name), false, 'apps/cli/src/mcp.ts names ' + name + ': an agent must not be able to delete tasks for good');
+  }
 });
 
 /** The files with each id a change made up in place of its random letters. */
@@ -130,7 +137,6 @@ const PARITY = [
   [['repeat', 'taxes', 'never'], 'change_task', { task: 'taxes', action: 'repeat', rule: 'never' }],
   [['delete', 'flights'], 'change_task', { task: 'flights', action: 'delete' }],
   [['restore', 'shoes'], 'change_task', { task: 'shoes', action: 'restore' }],
-  [['empty-trash'], 'empty_trash', {}],
 ];
 
 test('each tool says the line its CLI command prints and leaves the same bytes', async () => {
@@ -155,7 +161,7 @@ test('an empty list says the app\'s empty state, not nothing', async () => {
 });
 
 test('each change twice is the same as once: same line, no write (9)', async () => {
-  const twice = PARITY.filter(([, tool]) => tool === 'change_task' || tool === 'empty_trash').filter(([args]) => args[0] !== 'reopen');
+  const twice = PARITY.filter(([, tool]) => tool === 'change_task').filter(([args]) => args[0] !== 'reopen');
   for (const [args, tool, input] of twice) {
     const { env, tasks, bytes } = folder();
     const { call, close } = await server(env, ['--folder', tasks]);
@@ -196,6 +202,7 @@ test('a call that cannot be done is a tool error that says what to do, and write
     [['add_task', { title: '   ' }], /^title: /],
     [['task_folder', { action: 'set' }], /^set needs path/],
     [['no_such_tool', {}], /^There is no tool "no_such_tool"\. The tools are list_tasks, add_task/],
+    [['empty_trash', {}], /^There is no tool "empty_trash"\. The tools are list_tasks, add_task, change_task, task_folder\.$/],
   ];
   for (const [[tool, input], wanted] of refusals) {
     const result = await call(tool, input);

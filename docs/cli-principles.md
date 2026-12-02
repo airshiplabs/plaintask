@@ -10,6 +10,8 @@ The method is from John Ousterhout's *A Philosophy of Software Design*: an inter
 
 **The app, the CLI and the MCP server have the same features in every commit to `main`.** A pull request that adds, changes or removes a feature in one does the same in the others, in that pull request, and updates the [parity table](#parity). `packages/core` holds each rule once, so each of the three is: take input, call the core, show the result.
 
+**One exception: the MCP server cannot empty the Trash.** Emptying it deletes tasks for good, so a person does it, in the app or with `plaintask empty-trash`. An agent can move a task to the Trash and restore it, which can be undone. `tests/mcp.test.mjs` fails if `apps/cli/src/mcp.ts` names `emptyTrashIn`, `empty_trash` or a destructive tool.
+
 ## A. The interface is small and says only what the person means
 
 ### 1. A command is a whole job
@@ -165,7 +167,7 @@ Each feature, and where it is in each of the three. A pull request that changes 
 | Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
 | Delete a task | `Delete`, or the row's Move to Trash button | `plaintask delete <text>` | `change_task`, action `delete` |
 | Restore a deleted task | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
-| Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | `empty_trash` |
+| Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.
 
@@ -175,10 +177,10 @@ Only in the CLI: `plaintask --version`. The desktop app shows its own version in
 
 `plaintask mcp` serves the CLI's jobs to an agent app over MCP, on stdin and stdout. The agent app starts it; a person never runs it. Every principle above holds for its tools, with a tool for a command:
 
-- Five tools, so an agent app sends few definitions with each turn: `list_tasks`, `add_task`, `change_task` (one `action` for each command that acts on a task), `empty_trash` and `task_folder`. `tests/mcp.test.mjs` holds their size to a budget.
+- Four tools, so an agent app sends few definitions with each turn: `list_tasks`, `add_task`, `change_task` (one `action` for each command that acts on a task) and `task_folder`. `tests/mcp.test.mjs` holds their size to a budget.
 - A tool that worked says the line the CLI prints, and leaves the same bytes. An empty list says the app's empty state, such as `Inbox zero`.
 - A tool that cannot do the job writes nothing and answers `isError` with the next call to make (15), never a protocol error, so the agent reads why.
-- Only a tool whose change cannot be undone is marked destructive: `empty_trash`. Each action of `change_task` has an action that takes it back.
+- No tool is destructive: each action of `change_task` has an action that takes it back. There is no tool to empty the Trash, which cannot be undone (see the exception at the top).
 - The task folder is found on each call, as each CLI command finds it, so a folder set in the CLI or the app while the server runs is used.
 - Calls run one at a time, in the order they came, so two changes an agent sends at once do not save over each other.
 - Its text answers carry no structured copy: the same data twice would cost the agent twice the tokens.
