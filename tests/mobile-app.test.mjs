@@ -2,6 +2,7 @@
 // commands apps/mobile/src-tauri/src/lib.rs does.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openSite } from './browser.mjs';
@@ -127,6 +128,12 @@ test('a screen reader finds a name on every control a phone shows, and only the 
   const sheet = await controls(page);
   assert.deepEqual(sheet.filter(c => c.endsWith(': ')), [], 'unnamed controls in the sheet: ' + sheet.join(', '));
   assert.equal(sheet.some(c => c.endsWith(': Buy milk')), false, 'the list behind the sheet should be out of reach: ' + sheet.join(', '));
+});
+
+test('the app\'s content security policy lets the page draw the data: images the design system uses, such as the select arrow', () => {
+  const config = JSON.parse(readFileSync(new URL('../apps/mobile/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  const imgSrc = config.app.security.csp.split(';').map(d => d.trim().split(/\s+/)).find(([name]) => name === 'img-src');
+  assert.ok(imgSrc?.includes('data:'), 'img-src should allow data: in ' + config.app.security.csp);
 });
 
 test('an iPad keeps the sidebar and the desktop header, with no tab bar', { timeout: 60000 }, async t => {
