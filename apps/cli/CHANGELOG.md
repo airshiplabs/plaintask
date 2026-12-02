@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 ### Added
 
 - The plaintask command: add, list, complete, reopen, rename, plan and repeat tasks from a terminal ([#41])
@@ -14,13 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plaintask empty-trash` deletes every task in the Trash forever ([#58])
 - `plaintask link` makes the desktop app and the command use one task folder ([#57])
 - `plaintask --version` prints the version of the command ([#76])
+- Install the command from npm with `npm install --global plaintask` ([#79])
 
 ### Changed
 
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
 - With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/cli
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.1.0...HEAD
+[0.1.0]: https://github.com/airshiplabs/plaintask/releases/tag/cli-v0.1.0
 [#41]: https://github.com/airshiplabs/plaintask/pull/41
 [#55]: https://github.com/airshiplabs/plaintask/pull/55
 [#56]: https://github.com/airshiplabs/plaintask/pull/56
@@ -28,3 +32,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#58]: https://github.com/airshiplabs/plaintask/pull/58
 [#67]: https://github.com/airshiplabs/plaintask/pull/67
 [#76]: https://github.com/airshiplabs/plaintask/pull/76
+[#79]: https://github.com/airshiplabs/plaintask/pull/79
