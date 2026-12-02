@@ -12,11 +12,12 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
-const BIN = process.env.PLAINTASK_BIN ?? path('../apps/cli/dist/plaintask.mjs');
+const built = mkdtempSync(join(tmpdir(), 'plaintask-mcp-build-'));
+const BIN = process.env.PLAINTASK_BIN ?? join(built, 'plaintask.mjs');
 const command = BIN.endsWith('.mjs') ? [process.execPath, BIN] : [BIN];
 
-const made = [], servers = [];
-before(() => { if (!process.env.PLAINTASK_BIN) execFileSync(process.execPath, [path('../apps/cli/build.mjs')]); });
+const made = [built], servers = [];
+before(() => { if (!process.env.PLAINTASK_BIN) execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]); });
 after(() => {
   for (const server of servers) server.kill();
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
