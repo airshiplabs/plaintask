@@ -28,7 +28,7 @@ The changelogs are `apps/desktop/CHANGELOG.md` and `apps/cli/CHANGELOG.md`. Thei
 - Do not create an unsigned commit or tag, pass `--no-verify`, or force-push. When signing fails, stop and report the command, its error, and the fix from `references/setup.md`.
 - Do not move, delete, or re-point a tag, or replace an asset, once the release is published.
 - Do not mark a CLI release latest, and do not run `npm publish`, `npm unpublish` or `npm deprecate` yourself. Do not type an npm password or one-time password.
-- Do not ship with a known bug. Any open issue labeled `bug` stops `preflight`, `pr`, `stage`, and `publish`. Do not close an issue or remove its label to get past that check.
+- Do not ship with a known bug. Any open issue of type Bug stops `preflight`, `pr`, `stage`, and `publish`. Do not close an issue or change its type to get past that check.
 
 ## 1. Find what needs a release
 
@@ -77,7 +77,7 @@ node .claude/skills/release/scripts/release.mjs preflight --component <component
 | Exit | Do |
 | --- | --- |
 | 0 | Go on. A check with `warn: true` passed; show the person its `id`, `detail`, and `fix` first. `notary-profile` warns when the team has no notary submission yet: point them to "One-time test submission" in `references/setup.md`. |
-| 2 | A setup or checkout check failed, and no quality gate ran. Show each failing check's `id`, `detail`, and `fix`. Fix what is yours to fix: `head-at-main` (`git switch --detach origin/main`) and `git-hooks` (`pnpm run prepare`). `signing-identity`, `signing-probe`, `notary-profile`, and the CLI's `npm-auth` are the person's: point them to `references/setup.md` and stop. `open-bugs` lists each open issue labeled `bug`: show them with their links and stop. A release does not start until each is fixed and closed. |
+| 2 | A setup or checkout check failed, and no quality gate ran. Show each failing check's `id`, `detail`, and `fix`. Fix what is yours to fix: `head-at-main` (`git switch --detach origin/main`) and `git-hooks` (`pnpm run prepare`). `signing-identity`, `signing-probe`, `notary-profile`, and the CLI's `npm-auth` are the person's: point them to `references/setup.md` and stop. `open-bugs` lists each open issue of type Bug: show them with their links and stop. A release does not start until each is fixed and closed. |
 | 1 | A quality gate failed on `origin/main`: the changelog format check, `pnpm test`, the component's `typecheck`, or the desktop `check:rust`. Report it and stop. A release does not start from failing code. |
 
 The gates take about 5 minutes. A CLI preflight runs no signing, notary or Sparkle check.
@@ -151,7 +151,7 @@ Desktop only.
 
 - `status` reports `qa-passed`: the verdict is `ready`. Go on to `stage-release`.
 - `status` reports `verified` with a `qa.json records release blockers` problem: stop. Show the person each blocker issue and its link. A blocker is fixed forward with a normal pull request; then `status` names `build-artifact`, and the release runs build, verify and QA again with the same version.
-- `status` lists an `open issues labeled "bug" block a release` problem: stop, whatever the verdict. A `bug` issue QA filed that is not a blocker still holds the release: `stage` refuses it. Show the person each issue and its link, and fix each forward the same way.
+- `status` lists an `open issues of type Bug block a release` problem: stop, whatever the verdict. A Bug issue QA filed that is not a blocker still holds the release: `stage` refuses it. Show the person each issue and its link, and fix each forward the same way.
 
 ### Stop 1: version and changelog
 
@@ -178,7 +178,7 @@ After `stage-release`, show the person:
 1. The draft release URL, the tag, and the commit.
 2. The asset name, size, and SHA-256. Publishing marks the release latest, so every installed copy offers it within 24 hours.
 3. How many `verify` checks passed, by count, and every notary log issue the verifier reported.
-4. The QA verdict, each checklist row marked `not covered` and why, and each issue QA filed, with its link. None is labeled `bug`, or `stage` would have refused; the person decides whether any of them should hold the release.
+4. The QA verdict, each checklist row marked `not covered` and why, and each issue QA filed, with its link. None is of type Bug, or `stage` would have refused; the person decides whether any of them should hold the release.
 
 For `cli`, show instead: the draft release URL, the tag and the commit; each asset's name and SHA-256; how many `verify` checks passed; and that publishing puts `plaintask@<version>` on npm, where a version can never be replaced or used again, and that the GitHub release will not be marked latest.
 

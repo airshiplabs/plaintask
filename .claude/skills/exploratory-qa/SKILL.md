@@ -111,7 +111,7 @@ await app.close();                // writes 2-double-click-undo.mp4
 3. Create each issue. `gh` uploads the files, rewrites the `./name.png` references, and appends each video as a player:
 
    ```sh
-   cd "$OUT/evidence" && gh issue create --label bug \
+   cd "$OUT/evidence" && gh issue create --type Bug \
      --title "desktop: <what goes wrong, in the person's terms>" \
      --body-file 2.md --attach ./2-double-click-undo.png --attach ./2-double-click-undo.mp4
    ```
