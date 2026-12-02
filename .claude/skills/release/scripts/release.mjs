@@ -249,13 +249,13 @@ function findPr(version) {
   return pr ?? null;
 }
 
-const BUG_LABEL = 'bug';
+const BUG_TYPE = 'Bug';
 
-/** The open issues labeled "bug". A release ships with none. */
-const openBugs = () => ghJson(['issue', 'list', '--repo', REPO, '--state', 'open', '--label', BUG_LABEL, '--limit', '100', '--json', 'number,title']);
+/** The open issues of type Bug. A release ships with none. */
+const openBugs = () => ghJson(['issue', 'list', '--repo', REPO, '--state', 'open', '--type', BUG_TYPE, '--limit', '100', '--json', 'number,title']);
 const listBugs = (bugs) => bugs.map(({ number, title }) => `#${number} ${title}`).join(', ');
 const BUG_FIX = 'fix and close each one, then run again';
-const bugsBlock = (bugs) => `open issues labeled "${BUG_LABEL}" block a release: ${listBugs(bugs)}: ${BUG_FIX}`;
+const bugsBlock = (bugs) => `open issues of type ${BUG_TYPE} block a release: ${listBugs(bugs)}: ${BUG_FIX}`;
 
 function requireNoOpenBugs() {
   const bugs = openBugs();
@@ -617,7 +617,7 @@ function setupChecks() {
     }],
     ['open-bugs', BUG_FIX, () => {
       const bugs = openBugs();
-      return bugs.length === 0 ? null : `open issues labeled "${BUG_LABEL}": ${listBugs(bugs)}`;
+      return bugs.length === 0 ? null : `open issues of type ${BUG_TYPE}: ${listBugs(bugs)}`;
     }],
     ['npm-auth', `sign in with "npm login" as a user who can publish ${CLI_PACKAGE}: ${SEE.setup}`, () => {
       const who = run('npm', ['whoami']);

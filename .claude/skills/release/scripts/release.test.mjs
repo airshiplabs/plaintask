@@ -575,20 +575,20 @@ test('stage and publish refuse a verified build with no qa.json, or a qa.json of
   assert.match(repo.cli(['stage', '--version', VERSION]).stderr, /has no qa\.json for sha256/);
 });
 
-test('an open issue labeled bug fails preflight, stops pr, stage and publish, and is a status problem', (t) => {
+test('an open issue of type Bug fails preflight, stops pr, stage and publish, and is a status problem', (t) => {
   const repo = makeRepo(t);
   const bugCheck = (fixtures) => repo.cli(['preflight'], fixtures).json.checks.find((item) => item.id === 'open-bugs');
   assert.deepEqual(bugCheck({}), { id: 'open-bugs', ok: true, detail: 'ok' });
   const failed = bugCheck(OPEN_BUG);
   assert.equal(failed.ok, false);
-  assert.equal(failed.detail, 'open issues labeled "bug": #21 Ticking a task drops the next line');
+  assert.equal(failed.detail, 'open issues of type Bug: #21 Ticking a task drops the next line');
   assert.match(failed.fix, /fix and close each one/);
-  assert.ok(repo.cli(['preflight']).log.includes('gh issue list --repo airshiplabs/plaintask --state open --label bug --limit 100 --json number,title'));
+  assert.ok(repo.cli(['preflight']).log.includes('gh issue list --repo airshiplabs/plaintask --state open --type Bug --limit 100 --json number,title'));
 
   const refused = (args, fixtures = {}) => {
     const result = repo.cli(args, { ...OPEN_BUG, ...fixtures });
     assert.equal(result.status, 1, args[0]);
-    assert.match(result.stderr, /open issues labeled "bug" block a release: #21 Ticking a task drops the next line/, args[0]);
+    assert.match(result.stderr, /open issues of type Bug block a release: #21 Ticking a task drops the next line/, args[0]);
     return result;
   };
   const pr = refused(['pr', '--version', VERSION, '--entries', repo.entries]);
@@ -608,7 +608,7 @@ test('an open issue labeled bug fails preflight, stops pr, stage and publish, an
 
   const status = repo.cli(['status', '--version', VERSION], { ...OPEN_BUG, 'gh release view': release(true, bytes) });
   assert.equal(status.status, 0, status.stderr);
-  assert.match(status.json.problems.join('\n'), /open issues labeled "bug" block a release: #21 Ticking a task drops the next line/);
+  assert.match(status.json.problems.join('\n'), /open issues of type Bug block a release: #21 Ticking a task drops the next line/);
   const published = repo.cli(['status', '--version', VERSION], { ...OPEN_BUG, 'gh release view': release(false, bytes) });
   assert.deepEqual(published.json.problems, [], 'a published release lists no bug');
 });
