@@ -29,7 +29,7 @@ Run from the repo root.
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Installs the Tauri CLI and the page's packages |
 | `pnpm --filter @plaintask/mobile build` | Builds the page into `dist/` |
-| `pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug` | Builds `src-tauri/gen/apple/build/arm64-sim/Plaintask.app` for the simulator. |
+| `pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug` | Builds `src-tauri/gen/apple/build/arm64-sim/Plaintask.app` for the simulator. CI runs it on macOS when the app or the page it mounts changes (`.github/workflows/mobile-ios.yml`) |
 
 The `tauri` crate must stay on the same minor version as `@tauri-apps/api`, or the build stops. `src-tauri/Cargo.lock` pins it to the desktop app's version.
 
