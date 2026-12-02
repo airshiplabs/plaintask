@@ -18,5 +18,6 @@ Tier `page` is `control-desktop` from the `verify-desktop` skill, on the baselin
 | 10 | `j` and `k` move between rows | `keyboard-navigation.md` | `nav-first-row`, `nav-down`, `nav-up` | page |
 | 11 | Another editor changes the file; the window regains focus and shows it | `view-inbox.md` | `inbox-reread-on-focus` | page |
 | 12 | Add, tick and rename in the built app save to the sandboxed folder | `add-task.md`, `complete-task.md`, `rename-task.md` | `add-save`, `complete-click`, `rename-save-return` | window |
+| 13 | The built app's `plaintask-cli` lists the Inbox and passes the MCP tests with no Node.js on `PATH` | `link-cli.md` | `cli-in-app` | window |
 
 Rows 1, 3 and 12 need one full-screen control grant from the person. A run takes about 30 minutes: 10 on the page tier, 20 for the window build and its rows.

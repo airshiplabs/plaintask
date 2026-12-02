@@ -15,6 +15,8 @@ apps/desktop/src-tauri/gen/
 # Sparkle 2, downloaded by apps/desktop/scripts/sparkle.mjs
 apps/desktop/src-tauri/Sparkle.framework/
 apps/desktop/src-tauri/sparkle-bin/
+# Node.js for the plaintask-cli executable, downloaded by apps/desktop/scripts/cli-binary.mjs
+apps/desktop/src-tauri/node-runtime/
 
 # verify-desktop skill: per-run scratch state and proof artifacts
 .verify/

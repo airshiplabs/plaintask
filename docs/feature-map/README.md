@@ -225,7 +225,7 @@ Both tiers:
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
 - [Repeat a task](./repeat-task.md) covers the `R` dialog, its mode menu, every N days, weeks, months or years, named days (weekdays, days of the month, a day of a year), N units after completion, the next dates it shows, removing a repeat, the row's repeat label, and the next copy a tick writes and its Undo.
-- [Link the command line](./link-cli.md) covers the Settings window's `Command line` row, whose `Link` button gives the task folder to the `plaintask` command, and a folder opened with the app.
+- [Link the command line](./link-cli.md) covers the Settings window's `Command line` row, whose `Link` button gives the task folder to the `plaintask` command, a folder opened with the app, and the `plaintask-cli` command inside the app that agent apps start.
 - [Check for updates](./check-for-updates.md) covers the daily check, the update toast, the restart that waits for the form, the About window and a real install.
 
 ## Not mapped

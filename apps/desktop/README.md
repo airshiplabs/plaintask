@@ -67,7 +67,9 @@ Run from the repo root.
 | `src-tauri/src/settings.rs` | The Settings window |
 | `src-tauri/Info.plist` | The folder document type that lets a folder be opened with the app. Sparkle's feed URL, the updates' public EdDSA key, and its switches: install through Installer.xpc, no checks or installs of its own |
 | `scripts/sparkle.mjs` | Downloads Sparkle 2.9.6 (pinned SHA-256) into `src-tauri/Sparkle.framework` and `src-tauri/sparkle-bin/`, both git-ignored. The build, `tauri dev` and `check:rust` run it |
-| `scripts/build-app.mjs` | `tauri build`, then Sparkle's XPC services, Autoupdate and Updater.app signed again without the app's entitlements, then the framework and the app |
+| `scripts/build-app.mjs` | `tauri build`, then Sparkle's XPC services, Autoupdate and Updater.app signed again without the app's entitlements, then the framework, `plaintask-cli` and the app |
+| `scripts/cli-binary.mjs` | The `plaintask` command as one executable with Node.js built in: downloads Node 26 (pinned SHA-256) into `src-tauri/node-runtime/`, git-ignored, and builds `src-tauri/target/plaintask-cli` with `node --build-sea`. `build-app.mjs` puts it in the app as `Contents/MacOS/plaintask-cli` |
+| `src-tauri/CliEntitlements.plist` | `plaintask-cli`'s entitlements: JIT for Node's V8 under the hardened runtime, and no sandbox |
 | `src-tauri/src/inbox_file.rs` | Reads `Inbox.md`, `Tasks.md` and `Trash.md`; replaces any of them through a temporary file and a rename that keeps its metadata |
 | `scripts/measure-launch.mjs` | Launch timing |
 
@@ -88,6 +90,8 @@ Tests: `tests/inbox.test.ts` (file rules), `tests/dates.test.ts` (Today's rule a
 ## Sandbox
 
 The app runs in the macOS App Sandbox (`src-tauri/Entitlements.plist`). `com.apple.security.network.client` is there because WKWebView loads no page without it inside the sandbox, the app's own bundled page included; Sparkle also reads the feed and downloads updates through it. The app makes no other network requests. Two `mach-lookup` exceptions, `<bundle id>-spks` and `<bundle id>-spki`, let it reach Sparkle's Installer.xpc, which installs an update from outside the sandbox (https://sparkle-project.org/documentation/sandboxing/). One `home-relative-path.read-write` exception, `/.config/plaintask/`, lets it write the two files that link it to the `plaintask` command (`src-tauri/src/link.rs`); the Mac App Store does not accept this exception. A build under another identifier gets its own folder, such as `~/.config/plaintask.dev/` for `com.airshiplabs.plaintask.dev`: `scripts/build-app.mjs` writes it into the entitlement, so a check of that build leaves the person's own link alone.
+
+`Contents/MacOS/plaintask-cli`, the `plaintask` command inside the app, is not sandboxed. An agent app starts it, not the app, and it reads the task folder and `~/.config/plaintask/` as the `plaintask` command does. Its one entitlement, `com.apple.security.cs.allow-jit`, lets Node's V8 compile JavaScript under the hardened runtime. It adds about 146 MB to the app.
 
 Launch a build through Launch Services: `open -W -n --env PLAINTASK_MEASURE_LAUNCH=1 --stdout <file> Plaintask.app`. Executing `Contents/MacOS/plaintask` directly starts the process, but the window stays blank. A Developer ID signed build never prints "ready". An ad-hoc-signed build runs its page, so its accessibility tree and its files change, but nothing is drawn in the window (seen 2026-12-01 with the window in the background). `scripts/measure-launch.mjs` and the `checking-desktop-app` skill's `test-copy.mjs` launch through `open`.
 

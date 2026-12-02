@@ -71,7 +71,7 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 }
 ```
 
-With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup. A server whose folder `--folder` or `$PLAINTASK_ROOT` fixes refuses `task_folder` `set` and `link`: what they save would not change the folder it uses.
+With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. With only the desktop app and no Node.js, use the copy inside it: `"command": "/Applications/Plaintask.app/Contents/MacOS/plaintask-cli", "args": ["mcp"]`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup. A server whose folder `--folder` or `$PLAINTASK_ROOT` fixes refuses `task_folder` `set` and `link`: what they save would not change the folder it uses.
 
 | Tool | Does | Command |
 | --- | --- | --- |
