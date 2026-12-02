@@ -102,28 +102,11 @@ Preconditions:
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `add-open-key` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `add-open-button` | never | | |
-| `add-save` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `add-save-button` | never | | |
-| `add-title-trimmed` | never | | |
-| `add-first-task` | never | | |
-| `add-line-ending` | never | | |
-| `add-keeps-other-lines` | never | | |
-| `add-duplicate-title` | never | | |
-| `add-blank-title` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `add-no-words` | never | | |
-| `add-typed-fields` | never | | |
-| `add-cancel-escape` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `add-cancel-button` | never | | |
-| `add-opens-empty` | never | | |
-| `add-key-in-field` | never | | |
-| `add-write-failure` | never | | |
-| `add-folder-gone` | never | | |
-| `add-needs-inbox` | never | | |
-| `add-long-list` | never | | |
-| `add-saved-but-hidden` | never | | |
+| Sub-feature | Last seen |
+| --- | --- |
+| `add-open-key` | 2026-12-01 |
+| `add-save` | 2026-12-01 |
+| `add-blank-title` | 2026-11-22 |
+| `add-cancel-escape` | 2026-11-22 |

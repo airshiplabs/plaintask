@@ -110,28 +110,12 @@ Preconditions:
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `rename-open-return` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `rename-open-double-click` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `rename-save-return` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `rename-save-blur` | never | | |
-| `rename-title-trimmed` | never | | |
-| `rename-title-only` | never | | |
-| `rename-keeps-fields` | 2026-12-01 | ad-hoc, commit not recorded | a tag kept or added in the field, a rename in Today, Upcoming or Anytime, the window in front |
-| `rename-removes-tag` | 2026-12-01 | ad-hoc, commit not recorded | a rename in Today, Upcoming or Anytime, the window in front |
-| `rename-no-words` | never | | |
-| `rename-cancel-escape` | never | | |
-| `rename-unchanged` | never | | |
-| `rename-blank-return` | never | | |
-| `rename-blank-blur` | never | | |
-| `rename-keys-are-text` | never | | |
-| `rename-duplicate-source` | never | | |
-| `rename-to-existing-title` | never | | |
-| `rename-keeps-other-lines` | never | | |
-| `rename-task-gone` | never | | |
-| `rename-write-failure` | never | | |
-| `rename-blocks-tick` | never | | |
-| `rename-save-on-scroll-away` | never | | |
+| Sub-feature | Last seen |
+| --- | --- |
+| `rename-open-return` | 2026-12-01 |
+| `rename-open-double-click` | 2026-11-22 |
+| `rename-save-return` | 2026-12-01 |
+| `rename-keeps-fields` | 2026-12-01 |
+| `rename-removes-tag` | 2026-12-01 |

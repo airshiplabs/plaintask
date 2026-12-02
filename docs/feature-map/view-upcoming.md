@@ -55,14 +55,8 @@ Preconditions:
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `upcoming-list` | never | | |
-| `upcoming-header` | never | | |
-| `upcoming-row-dates` | never | | |
-| `upcoming-empty-state` | never | | |
-| `upcoming-add` | 2026-11-30 | ad-hoc, commit not recorded | Upcoming's order with several days, the dark theme, the window in front |
-| `upcoming-plan-key` | never | | |
-| `upcoming-complete-rename` | never | | |
+| Sub-feature | Last seen |
+| --- | --- |
+| `upcoming-add` | 2026-11-30 |

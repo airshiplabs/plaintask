@@ -107,27 +107,11 @@ Preconditions:
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `complete-click` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `complete-space` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `complete-mark-and-date` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `complete-row-leaves` | never | | |
-| `complete-last-task` | never | | |
-| `complete-focus-next` | never | | |
-| `complete-second-click-ignored` | never | | |
-| `complete-two-in-a-row` | never | | |
-| `complete-duplicate-title` | never | | |
-| `complete-keeps-other-lines` | never | | |
-| `complete-task-gone` | never | | |
-| `complete-write-failure` | never | | |
-| `complete-long-title` | never | | |
-| `complete-read-only-file` | never | | |
-| `complete-hard-linked-file` | never | | |
-| `undo-restore` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `undo-once` | never | | |
-| `undo-expires` | never | | |
-| `undo-toasts-stack` | never | | |
-| `undo-failure` | never | | |
+| Sub-feature | Last seen |
+| --- | --- |
+| `complete-click` | 2026-12-01 |
+| `complete-space` | 2026-11-22 |
+| `complete-mark-and-date` | 2026-12-01 |
+| `undo-restore` | 2026-11-22 |

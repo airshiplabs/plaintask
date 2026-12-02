@@ -77,23 +77,16 @@ control-desktop launch --inbox .verify/baseline.md --tasks .verify/tasks.md --tr
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `trash-open` | 2026-12-01 | ad-hoc, commit not recorded | a click on the sidebar item, the window in front |
-| `trash-day-headings` | 2026-12-01 | ad-hoc, commit not recorded | several days deleted, the window in front |
-| `trash-row` | 2026-12-01 | ad-hoc, commit not recorded | the window in front |
-| `trash-empty` | never | | |
-| `trash-not-counted` | never | | |
-| `trash-keys-ignored` | never | | |
-| `trash-restore` | 2026-12-01 | ad-hoc, commit not recorded | Return and Space on a Restore button, the window in front |
-| `trash-restore-inbox-fallback` | never | | |
-| `trash-restore-last` | 2026-12-01 | ad-hoc, commit not recorded | the window in front |
-| `trash-empty-ask` | 2026-12-01 | ad-hoc, commit not recorded | the window in front |
-| `trash-empty-cancel` | 2026-12-01 | ad-hoc, commit not recorded | Escape on the question, the window in front |
-| `trash-empty-forever` | 2026-12-01 | ad-hoc, commit not recorded | the window in front |
-| `trash-empty-double-click` | never | | |
-| `trash-empty-no-button` | 2026-12-01 | ad-hoc, commit not recorded | the window in front |
-| `trash-empty-count` | never | | |
-| `trash-empty-write-failure` | never | | |
+| Sub-feature | Last seen |
+| --- | --- |
+| `trash-open` | 2026-12-01 |
+| `trash-day-headings` | 2026-12-01 |
+| `trash-row` | 2026-12-01 |
+| `trash-restore` | 2026-12-01 |
+| `trash-restore-last` | 2026-12-01 |
+| `trash-empty-ask` | 2026-12-01 |
+| `trash-empty-cancel` | 2026-12-01 |
+| `trash-empty-forever` | 2026-12-01 |
+| `trash-empty-no-button` | 2026-12-01 |

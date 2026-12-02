@@ -54,4 +54,4 @@ The recipe is in `docs/feature-map/check-for-updates.md`, "A real install". It b
 
 - Quit the copy and delete it and its container: `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs stop <identifier>`. It refuses an identifier that `start` made no copy under, and keeps the container when another app under that identifier still runs.
 - Build again without `--config`, so the bundle under `target/` carries the real identifier.
-- Update the rows of the sub-features the check covered, in their feature files under `docs/feature-map/`, section "Seen in the built app's window": `Last seen` is the check's date, `Build` how the copy was signed and which commit or tag, and `Not seen` what the check did not cover, such as the window in front, a theme or a Developer ID build. A row only moves to a newer date. Leave a sub-feature the check did not cover as it is.
+- In each feature file under `docs/feature-map/`, section "Seen in the built app's window", set `Last seen` to the check's date for every sub-feature the check covered, adding a row for one not yet listed.

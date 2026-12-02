@@ -54,16 +54,6 @@ The page tests `R on a row opens the repeat choices, a choice writes repeat to t
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `repeat-open` | never | | |
-| `repeat-schedule` | never | | |
-| `repeat-days` | never | | |
-| `repeat-after` | never | | |
-| `repeat-saved` | never | | |
-| `repeat-remove` | never | | |
-| `repeat-cancel` | never | | |
-| `repeat-row` | never | | |
-| `repeat-complete` | never | | |
+None yet.

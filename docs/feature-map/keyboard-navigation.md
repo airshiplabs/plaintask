@@ -105,21 +105,12 @@ Preconditions:
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `nav-first-row` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `nav-down` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `nav-up` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `nav-stop-at-ends` | never | | |
-| `nav-skip-leaving` | never | | |
-| `nav-keys-in-field` | never | | |
-| `nav-modifiers-ignored` | never | | |
-| `nav-list-jump` | 2026-12-01 | ad-hoc, commit not recorded | ⌘1 to ⌘4 (seen 2026-11-30 with the window in front), a Command-number from a rename field, the window in front |
-| `nav-form-open` | never | | |
-| `nav-list-hints` | 2026-11-30 | ad-hoc, commit not recorded | the hints hiding when the window loses focus, ⌘5 |
-| `nav-needs-inbox` | never | | |
-| `nav-empty-list` | never | | |
-| `nav-long-list` | never | | |
-| `nav-focus-lost-on-scroll` | never | | |
+| Sub-feature | Last seen |
+| --- | --- |
+| `nav-first-row` | 2026-11-22 |
+| `nav-down` | 2026-11-22 |
+| `nav-up` | 2026-11-22 |
+| `nav-list-jump` | 2026-12-01 |
+| `nav-list-hints` | 2026-11-30 |

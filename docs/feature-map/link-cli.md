@@ -57,15 +57,13 @@ Preconditions:
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `settings-open` | 2026-12-01 | ad-hoc, commit not recorded | the dark theme, a Developer ID build |
-| `cli-folder-shown` | 2026-12-01 | ad-hoc, commit not recorded | the dark theme, a Developer ID build |
-| `link-button` | 2026-12-01 | ad-hoc, commit not recorded | the dark theme, a Developer ID build |
-| `link-no-folder` | never | | |
-| `link-failed` | never | | |
-| `app-folder-published` | 2026-12-01 | ad-hoc, commit not recorded | a launch that finds the remembered folder, a Developer ID build |
-| `folder-handed-over` | 2026-12-01 | ad-hoc, commit not recorded | the built command against the installed app, a Developer ID build, the window in front |
-| `folder-opened` | 2026-12-01 | ad-hoc, commit not recorded | a file opened with the app, a folder dropped on the Dock icon, a Developer ID build |
+| Sub-feature | Last seen |
+| --- | --- |
+| `settings-open` | 2026-12-01 |
+| `cli-folder-shown` | 2026-12-01 |
+| `link-button` | 2026-12-01 |
+| `app-folder-published` | 2026-12-01 |
+| `folder-handed-over` | 2026-12-01 |
+| `folder-opened` | 2026-12-01 |

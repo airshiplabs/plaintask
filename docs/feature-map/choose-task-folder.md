@@ -93,7 +93,7 @@ Preconditions:
 - `PLAINTASK_ROOT` takes precedence over a stored choice on every launch. A run that sets it cannot prove `folder-ask`, `folder-remembered` or `folder-forgotten`.
 - While an Inbox is shown, the main window has no control that changes the folder: its buttons exist only on the four notices. `Change…` in the Settings window changes it, and so does a folder opened with the app.
 - A folder deleted while the app is closed leads to `folder-ask` at the next launch. A folder that goes while the app is open leads to `Your task folder cannot be found`. Neither shows `Could not open your task folder`.
-- An ad-hoc-signed rebuild kept the remembered folder in a hand check: see the `folder-remembered` row under "Seen in the built app's window". A changed signature can make macOS refuse the stored choice, which leads to `folder-ask`.
+- An ad-hoc-signed rebuild kept the remembered folder in the hand check of 2026-11-22 (`folder-remembered` under "Seen in the built app's window"). A changed signature can make macOS refuse the stored choice, which leads to `folder-ask`.
 - While a notice is shown, `N`, `j`, `k` and the arrow keys do nothing. A window focus change rereads the folder under `Could not open Inbox.md` and `Your task folder cannot be found`. It reads nothing under `Choose a folder for your tasks` and `Could not open your task folder`.
 - A folder with no `Inbox.md` shows `Inbox zero`. A folder that is not there shows `Your task folder cannot be found`. `control-desktop external --remove` makes the first and `control-desktop external --move-folder` makes the second.
 - While the folder is moved away, `control-desktop external --append`, `--from` and `--remove` are refused. Run `control-desktop external --return-folder` first.
@@ -103,23 +103,14 @@ Preconditions:
 
 ## Seen in the built app's window
 
-One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-| Sub-feature | Last seen | Build | Not seen |
-| --- | --- | --- | --- |
-| `folder-ask` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `folder-offer-command` | 2026-12-01 | Developer ID, `42626fc` | a notarized build, the DMG, the notice drawn with the window in front |
-| `folder-pick` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
-| `folder-pick-empty` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
-| `folder-cancel` | never | | |
-| `folder-remembered` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front, a rebuild with a new signature (seen 2026-11-22 after an ad-hoc-signed rebuild) |
-| `folder-forgotten` | never | | |
-| `folder-recall-error` | never | | |
-| `folder-choose-another` | never | | |
-| `folder-gone` | never | | |
-| `folder-gone-at-launch` | never | | |
-| `folder-gone-pick` | never | | |
-| `folder-gone-returns` | never | | |
-| `folder-from-environment` | never | | |
-| `folder-shown` | 2026-12-01 | ad-hoc, commit not recorded | a path long enough to wrap or scroll, the dark theme, a Developer ID build |
-| `folder-change` | 2026-12-01 | ad-hoc, commit not recorded | a cancelled panel, the dark theme, a Developer ID build |
+| Sub-feature | Last seen |
+| --- | --- |
+| `folder-ask` | 2026-12-01 |
+| `folder-offer-command` | 2026-12-01 |
+| `folder-pick` | 2026-12-01 |
+| `folder-pick-empty` | 2026-11-22 |
+| `folder-remembered` | 2026-12-01 |
+| `folder-shown` | 2026-12-01 |
+| `folder-change` | 2026-12-01 |

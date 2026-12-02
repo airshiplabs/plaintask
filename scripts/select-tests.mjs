@@ -40,7 +40,6 @@ export const READS = {
   'apps/desktop/build.mjs': ['apps/desktop/src/index.html', 'apps/desktop/src/app.css', 'apps/desktop/src/about.html', 'apps/desktop/src/about.css', 'apps/desktop/src-tauri/icons/icon.png', 'packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'],
   'specs/tlc.mjs': ['specs/'],
   '.claude/skills/release/scripts/qa-checklist.test.mjs': ['.claude/skills/release/assets/qa-checklist.md', 'docs/feature-map/'],
-  'tests/feature-map-window-checks.test.mjs': ['docs/feature-map/'],
 };
 
 export const SPECS_CHECK = 'specs/check.mjs';
