@@ -56,4 +56,6 @@ The page tests `R on a row opens the repeat choices, a choice writes repeat to t
 
 Sub-features seen working in the built, sandboxed app (the `checking-desktop-app` skill), with the date of the newest check. A sub-feature not listed has not been checked there.
 
-None yet.
+| Sub-feature | Last seen |
+| --- | --- |
+| `repeat-open` | 2026-12-02 |
