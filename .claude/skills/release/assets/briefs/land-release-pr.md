@@ -7,12 +7,13 @@ Run one command. It creates the release branch from `origin/main`, adds the appr
 - `component`: `desktop` or `cli`.
 - `version`: the version being released.
 - `entriesFile`: the approved entries.
+- `date`, optional: the release date, `YYYY-MM-DD`, when the person chose one. With none, the release is dated today in UTC.
 
 ## Steps
 
 Run from the repo root. Allow 25 minutes: the command waits for CI.
 
-1. Run `node .claude/skills/release/scripts/release.mjs pr --component <component> --version <version> --entries <entriesFile>`.
+1. Run `node .claude/skills/release/scripts/release.mjs pr --component <component> --version <version> --entries <entriesFile>`, with `--date <date>` added when `date` was given.
 2. Act on the exit code:
 
 | Exit | Do |

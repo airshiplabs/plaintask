@@ -8,7 +8,7 @@
 //   node release.mjs cut       --version V --entries FILE [--date YYYY-MM-DD] [--dry-run]
 //                                                                adds the entries, cuts apps/desktop/CHANGELOG.md, writes the four version manifests
 //   node release.mjs check     --version V                       the changelog must pass its format and hold V; the manifests must equal V
-//   node release.mjs pr        --version V --entries FILE [--dry-run]
+//   node release.mjs pr        --version V --entries FILE [--date YYYY-MM-DD] [--dry-run]
 //                                                                release branch, signed commit, pull request, CI, squash merge
 //   node release.mjs build     --version V --sha SHA [--identity NAME|HASH]
 //                                                                builds at SHA; signs, packages, notarizes, staples the DMG
@@ -670,14 +670,14 @@ function releasePrBody(version) {
   return body;
 }
 
-function openReleasePr(version, entriesPath) {
+function openReleasePr(version, entriesPath, date) {
   readEntries(resolve(entriesPath));
   const branch = branchFor(version);
   const title = `chore(${component.id}): release ${version}`;
   requireCleanTree();
   change('git', ['switch', '--force-create', branch, BASE]);
   if (dryRun) console.error(`would write: ${CHANGELOG} and ${MANIFESTS.map(({ path }) => path).join(', ')}`);
-  else cut({ version, entries: entriesPath });
+  else cut({ version, entries: entriesPath, date });
   const bodyFile = join(outDir(version), 'release-pr-body.md');
   if (!dryRun) {
     requireRelease(version, readWorktree, 'the release branch');
@@ -690,13 +690,13 @@ function openReleasePr(version, entriesPath) {
   change('gh', ['pr', 'create', '--base', 'main', '--head', branch, '--title', title, '--body-file', bodyFile]);
 }
 
-function pr({ version, entries }) {
+function pr({ version, entries, date }) {
   fetchMain();
   if (!dryRun) mkdirSync(outDir(version), { recursive: true });
   let found = findPr(version);
   if (found?.state !== 'MERGED') requireNoOpenBugs();
   if (found?.state !== 'MERGED' && found?.state !== 'OPEN') {
-    openReleasePr(version, entries);
+    openReleasePr(version, entries, date);
     if (dryRun) {
       console.error(`would run: gh pr merge <number> --squash --match-head-commit <head> (after the "${REQUIRED_CHECK}" check passes)`);
       return;
@@ -1372,7 +1372,7 @@ const COMMANDS = Object.freeze({
   plan: { run: plan, allowed: ['version', 'entries'] },
   cut: { run: cut, required: ['version', 'entries'], allowed: ['date', 'dryRun'] },
   check: { run: check, required: ['version'], allowed: [] },
-  pr: { run: pr, required: ['version', 'entries'], allowed: ['dryRun'] },
+  pr: { run: pr, required: ['version', 'entries'], allowed: ['date', 'dryRun'] },
   build: { run: forComponent(build, buildCli), required: ['version'], allowed: ['sha', 'adhoc', 'identity'] },
   verify: { run: forComponent(verify, verifyCli), required: ['version'], allowed: ['adhoc'] },
   qa: { run: forComponent(qa, noCliQa), required: ['version', 'verdict', 'report'], allowed: ['blockers', 'issues'] },

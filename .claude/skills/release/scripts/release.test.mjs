@@ -397,6 +397,12 @@ test('pr commits the release on its branch and pushes nothing when the commit is
   assert.ok(body.endsWith('\n\nClaude Code session: test-session\n'), 'the body ends with the agent session footer');
 });
 
+test('pr dates the release with --date', (t) => {
+  const repo = makeRepo(t);
+  repo.cli(['pr', '--version', VERSION, '--entries', repo.entries, '--date', '2020-02-29']);
+  assert.match(repo.git('show', `${BRANCH}:${CHANGELOG}`), /^## \[0\.1\.0\] - 2020-02-29$/m);
+});
+
 test('pr merges an open pull request once the required check passes, and never when it fails', (t) => {
   const repo = makeRepo(t);
   const main = repo.git('rev-parse', 'origin/main');
