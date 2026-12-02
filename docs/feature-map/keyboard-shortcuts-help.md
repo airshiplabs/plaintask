@@ -57,3 +57,20 @@ Preconditions:
 - `control-desktop press '?'` needs no `--mod shift`. With it the dialog opens too.
 - The dialog keeps its size whatever the search finds, so the search field does not move.
 - Escape closes the dialog even when the search field holds text. It does not clear the field first.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `keys-open` | 2026-11-30 | ad-hoc, commit not recorded | the light theme |
+| `keys-search` | 2026-11-30 | ad-hoc, commit not recorded | the light theme |
+| `keys-no-match` | never | | |
+| `keys-close` | 2026-11-30 | ad-hoc, commit not recorded | the light theme |
+| `keys-close-outside` | 2026-11-30 | ad-hoc, commit not recorded | the light theme |
+| `keys-search-cleared` | never | | |
+| `keys-in-field` | 2026-11-30 | ad-hoc, commit not recorded | a rename field, the search field, the light theme |
+| `keys-modifiers-ignored` | never | | |
+| `keys-others-wait` | 2026-11-30 | ad-hoc, commit not recorded | `N` and `j` with the dialog open, the light theme |
+| `keys-on-notice` | never | | |

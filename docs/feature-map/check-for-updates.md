@@ -57,3 +57,17 @@ Outside the repo, never on `/Applications/Plaintask.app`. The `checking-desktop-
 - A plain `tauri build` signs Sparkle's Installer.xpc with the app's sandbox entitlements. The download and the signature check then pass, and the install fails with "An error occurred while launching the installer". `pnpm --filter @plaintask/desktop app` signs it again without them; `release.mjs verify` checks it (`app-sparkle-installer`).
 - `tauri dev` runs no bundle, so Sparkle does not start and no check runs.
 - Versions up to 0.2.1 have no updater: the first version with one is installed by hand.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `check-scheduled` | 2026-11-23 | Developer ID, commit not recorded | a notarized build |
+| `offer-toast` | 2026-11-23 | Developer ID, commit not recorded | a notarized build |
+| `offer-closed` | never | | |
+| `offer-update` | 2026-11-23 | Developer ID, commit not recorded | a notarized build |
+| `restart-waits` | never | | |
+| `about-open` | 2026-11-23 | Developer ID, commit not recorded | a notarized build |
+| `check-now` | never | | |

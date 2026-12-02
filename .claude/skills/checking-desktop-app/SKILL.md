@@ -23,6 +23,7 @@ description: Check a change to the desktop app (apps/desktop) in its real macOS 
 2. Write the test files, such as `Inbox.md`, somewhere outside the repo, then start the copy:
    `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs start <file>...`
    It refuses a build under `com.airshiplabs.plaintask`, and refuses to start while an app under the test identifier already runs. It copies the build to `~/Library/Caches/plaintask-test-copies/<identifier>/`, since the next build overwrites the one under `target/`. It opens the copy once and waits up to 30 s for macOS to create `~/Library/Containers/<identifier>`, quits it, writes the files into `Data/tmp/tasks/` there, and starts the copy's binary with `PLAINTASK_ROOT` set to that folder. The sandboxed copy reads its own container with no folder panel.
+   An `open` of a copy right after it quits can fail with error -600. Run it again.
    It prints the folder's path on stdout. Compare the files there with `cmp`. The copy's output goes to `plaintask.log` beside it. `--app <path>` starts a build other than the one under `target/`.
 
 ## Check an update
@@ -34,7 +35,8 @@ The recipe is in `docs/feature-map/check-for-updates.md`, "A real install". It b
 - Input sent to a window that is not frontmost is not a real event for three things: the system folder panel, a drag of the window by its top strip, and a double-click.
 - Each of those needs full-screen control. List every such step first, ask for full-screen control once, and do them all in that grant.
 - In the folder panel, Command-Shift-G takes a typed path.
-- Keys work in the background: N, Return, Escape, j, k, the arrows and Space.
+- Keys work in the background: N, Return, Escape, j, k, the arrows and Space. `?` does not: a check of the keyboard shortcuts dialog needs the window in front.
+- A window that has never been at the front takes no key presses sent to it in the background. Bring it to the front once first.
 - The first key reaches the page only after a real click inside the page. Setting focus through accessibility is accepted and moves nothing: click a row's title, not its checkbox, which ticks the task.
 - A text field in the page takes no text written through accessibility. Send key presses to the focused element: with the field's text selected, as the rename field opens, one Backspace clears it, and typed text then goes in at the caret.
 - A toast and its Undo stay for 5 s. Send the action and the click on Undo in one batch: by the next tool call the toast is gone.
@@ -52,4 +54,4 @@ The recipe is in `docs/feature-map/check-for-updates.md`, "A real install". It b
 
 - Quit the copy and delete it and its container: `node .claude/skills/checking-desktop-app/scripts/test-copy.mjs stop <identifier>`. It refuses an identifier that `start` made no copy under, and keeps the container when another app under that identifier still runs.
 - Build again without `--config`, so the bundle under `target/` carries the real identifier.
-- Record what was checked, and what was not, in `apps/desktop/README.md` under "Checked in the built app's window".
+- Update the rows of the sub-features the check covered, in their feature files under `docs/feature-map/`, section "Seen in the built app's window": `Last seen` is the check's date, `Build` how the copy was signed and which commit or tag, and `Not seen` what the check did not cover, such as the window in front, a theme or a Developer ID build. A row only moves to a newer date. Leave a sub-feature the check did not cover as it is.

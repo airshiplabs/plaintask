@@ -50,3 +50,16 @@ Preconditions:
 - A task with no `when` and a `due` by today is in Today, not here.
 - No control moves a task from here back to the Inbox.
 - `control-desktop reload` shows the Inbox. Click `Anytime` again after it.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `anytime-list` | 2026-11-30 | ad-hoc, commit not recorded | the dark theme, the window in front |
+| `anytime-header` | never | | |
+| `anytime-row-dates` | never | | |
+| `anytime-empty-state` | never | | |
+| `anytime-add` | never | | |
+| `anytime-plan-key` | never | | |

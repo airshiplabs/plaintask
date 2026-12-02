@@ -67,3 +67,19 @@ Preconditions:
 - A title word that Trash would read as its field, such as `from:amazon`, stays in the title: the delete writes its own `from` before that word. `tests/folder.test.ts` covers it.
 - When a delete fails, the toast `Moved to Trash: <title>` with `Undo` still shows next to the failure toast.
 - `fail write` stays on across `reload`. Run `control-desktop fail write --off` after `delete-write-failure`.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `delete-key` | never | | |
+| `delete-backspace-undo` | 2026-12-01 | ad-hoc, commit not recorded | the forward Delete key, the window in front |
+| `delete-button` | 2026-12-01 | ad-hoc, commit not recorded | the button shown on hover with a real mouse, the window in front |
+| `delete-lines-and-fields` | 2026-12-01 | ad-hoc, commit not recorded | a task of `Tasks.md`, the window in front |
+| `delete-focus-next` | never | | |
+| `delete-tasks-file` | never | | |
+| `delete-repeating` | never | | |
+| `delete-write-failure` | never | | |
+| `delete-not-in-trash` | never | | |

@@ -107,3 +107,31 @@ Preconditions:
 - A tag is changed as text in the rename field: delete it there to remove it, type it there to add it. The field opens with the tags after the words, wherever they sit on the line; text equal to what the field opened with writes nothing. The field has no control for a date. Change a date in the file, or use `T` for today ([View Today](./view-today.md)). A rename in Today, Upcoming or Anytime is saved in `Tasks.md` (`upcoming-complete-rename` in [View Upcoming](./view-upcoming.md)).
 - A save that would leave a `^word` as the line's last token, on a line that has no id, is refused: the file reads a last `^word` as the task's id (`docs/file-format.md` 5.7). On `- [ ] Buy ^abc #call`, saving `Buy ^abc` shows a toast that names `^abc`, writes nothing and leaves the row as it was. So does typing `Buy milk ^zzz` on a line with no id. On a line that ends with its own id, such as `- [ ] Buy ^abc #call ^k3x9ab`, the tag is removed. `tests/desktop-app.test.mjs` and `tests/inbox.test.ts` cover this.
 - While a changed title is being saved, no second rename field opens and the reread on window focus is skipped.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `rename-open-return` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `rename-open-double-click` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `rename-save-return` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `rename-save-blur` | never | | |
+| `rename-title-trimmed` | never | | |
+| `rename-title-only` | never | | |
+| `rename-keeps-fields` | 2026-12-01 | ad-hoc, commit not recorded | a tag kept or added in the field, a rename in Today, Upcoming or Anytime, the window in front |
+| `rename-removes-tag` | 2026-12-01 | ad-hoc, commit not recorded | a rename in Today, Upcoming or Anytime, the window in front |
+| `rename-no-words` | never | | |
+| `rename-cancel-escape` | never | | |
+| `rename-unchanged` | never | | |
+| `rename-blank-return` | never | | |
+| `rename-blank-blur` | never | | |
+| `rename-keys-are-text` | never | | |
+| `rename-duplicate-source` | never | | |
+| `rename-to-existing-title` | never | | |
+| `rename-keeps-other-lines` | never | | |
+| `rename-task-gone` | never | | |
+| `rename-write-failure` | never | | |
+| `rename-blocks-tick` | never | | |
+| `rename-save-on-scroll-away` | never | | |

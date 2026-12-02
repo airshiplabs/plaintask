@@ -53,3 +53,19 @@ Preconditions:
 - A screen recording shows every window on the screen, not only the app's. Crop it to the app's windows, and cut the folder panel, which lists the person's own folders.
 - Another session may run a copy under `com.airshiplabs.plaintask.dev`: a menu click sent by identifier can reach that copy. Build under an identifier of your own, such as `com.airshiplabs.plaintask.linkcheck`, which uses `~/.config/plaintask.linkcheck/`.
 - The app does not read `XDG_CONFIG_HOME`. It writes under `~/.config` only.
+- `inner_size` counts the title bar on this macOS: the Settings window, asked for at 312 points, gives its page 280. Seen in the real window on 2026-12-01.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `settings-open` | 2026-12-01 | ad-hoc, commit not recorded | the dark theme, a Developer ID build |
+| `cli-folder-shown` | 2026-12-01 | ad-hoc, commit not recorded | the dark theme, a Developer ID build |
+| `link-button` | 2026-12-01 | ad-hoc, commit not recorded | the dark theme, a Developer ID build |
+| `link-no-folder` | never | | |
+| `link-failed` | never | | |
+| `app-folder-published` | 2026-12-01 | ad-hoc, commit not recorded | a launch that finds the remembered folder, a Developer ID build |
+| `folder-handed-over` | 2026-12-01 | ad-hoc, commit not recorded | the built command against the installed app, a Developer ID build, the window in front |
+| `folder-opened` | 2026-12-01 | ad-hoc, commit not recorded | a file opened with the app, a folder dropped on the Dock icon, a Developer ID build |

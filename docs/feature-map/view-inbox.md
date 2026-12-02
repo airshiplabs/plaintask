@@ -114,3 +114,33 @@ Preconditions:
 - `wait ... --gone` waits the full default 10 s before it fails. Add `--timeout 500` to a check that a thing is absent.
 - In the page tier, `dock badge: never set` means the page sent no count since the run started. `dock badge: 0` means it sent zero. Both are "no badge".
 - In a long list, `wait --text "<title>"` and `--role checkbox --name "Complete: <title>"` fail for a task that is not near the view. Bring it near with `control-desktop scroll <pixels>` or with `j`.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `inbox-list` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `inbox-done-hidden` | never | | |
+| `inbox-not-tasks` | never | | |
+| `inbox-front-matter` | never | | |
+| `inbox-code-block` | never | | |
+| `inbox-html-comment` | never | | |
+| `inbox-unclosed-block` | never | | |
+| `inbox-title-is-words` | never | | |
+| `inbox-row-dates` | never | | |
+| `inbox-long-title` | never | | |
+| `inbox-duplicate-titles` | never | | |
+| `inbox-header` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `inbox-empty-state` | never | | |
+| `inbox-sidebar-count` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `inbox-dock-badge` | never | | |
+| `inbox-reread-on-focus` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `inbox-read-error` | never | | |
+| `inbox-read-error-on-focus` | never | | |
+| `inbox-read-recovers` | never | | |
+| `inbox-read-error-stays` | never | | |
+| `inbox-no-page-menu` | never | | |
+| `inbox-window-drag` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `inbox-long-list` | never | | |

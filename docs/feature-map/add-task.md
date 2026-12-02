@@ -99,3 +99,31 @@ Preconditions:
 - After a save that fails, the snapshot counts `write_inbox 1`: the page called the save and it was refused. The proof that nothing was written is the file comparison.
 - Restore the baseline file after each bullet. Several bullets add `Order floor tiles`, and a second add makes a duplicate row.
 - The toast of `add-saved-but-hidden` names a line above the new one. For a title with U+2028 no line above is involved: the new line itself is not read as a task. Reported as a product fault; the bullet records what the app does.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `add-open-key` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `add-open-button` | never | | |
+| `add-save` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `add-save-button` | never | | |
+| `add-title-trimmed` | never | | |
+| `add-first-task` | never | | |
+| `add-line-ending` | never | | |
+| `add-keeps-other-lines` | never | | |
+| `add-duplicate-title` | never | | |
+| `add-blank-title` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `add-no-words` | never | | |
+| `add-typed-fields` | never | | |
+| `add-cancel-escape` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `add-cancel-button` | never | | |
+| `add-opens-empty` | never | | |
+| `add-key-in-field` | never | | |
+| `add-write-failure` | never | | |
+| `add-folder-gone` | never | | |
+| `add-needs-inbox` | never | | |
+| `add-long-list` | never | | |
+| `add-saved-but-hidden` | never | | |

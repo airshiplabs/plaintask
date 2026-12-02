@@ -51,3 +51,19 @@ The page tests `R on a row opens the repeat choices, a choice writes repeat to t
 - Ticking a task late on a fixed schedule skips the missed dates: the copy's `when` is the first date on the schedule after today.
 - Only the open copy carries `repeat`. Editing the closed line's fields changes nothing about the series.
 - `Undo` within 5 s of `Repeats …` matches two buttons. Click the newer one with `--nth 2`, or wait for the first toast to leave.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `repeat-open` | never | | |
+| `repeat-schedule` | never | | |
+| `repeat-days` | never | | |
+| `repeat-after` | never | | |
+| `repeat-saved` | never | | |
+| `repeat-remove` | never | | |
+| `repeat-cancel` | never | | |
+| `repeat-row` | never | | |
+| `repeat-complete` | never | | |

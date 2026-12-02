@@ -104,3 +104,30 @@ Preconditions:
 - A reason that holds a long folder path is cut short with `…` in the toast, so the end of the reason can be off the toast. The snapshot's `text` line holds the whole reason.
 - Each bullet changes the file. Run the reset under Preconditions before the next bullet.
 - `fail write` stays on across `reload`. Run `control-desktop fail write --off` after `complete-write-failure`.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `complete-click` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `complete-space` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `complete-mark-and-date` | 2026-12-01 | ad-hoc, `desktop-v0.6.0` | the published DMG, the window in front |
+| `complete-row-leaves` | never | | |
+| `complete-last-task` | never | | |
+| `complete-focus-next` | never | | |
+| `complete-second-click-ignored` | never | | |
+| `complete-two-in-a-row` | never | | |
+| `complete-duplicate-title` | never | | |
+| `complete-keeps-other-lines` | never | | |
+| `complete-task-gone` | never | | |
+| `complete-write-failure` | never | | |
+| `complete-long-title` | never | | |
+| `complete-read-only-file` | never | | |
+| `complete-hard-linked-file` | never | | |
+| `undo-restore` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `undo-once` | never | | |
+| `undo-expires` | never | | |
+| `undo-toasts-stack` | never | | |
+| `undo-failure` | never | | |

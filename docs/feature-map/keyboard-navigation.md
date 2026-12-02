@@ -102,3 +102,24 @@ Preconditions:
 - `T` needs a row with the keyboard. With the keyboard on the document or a sidebar item it does nothing. Typed in a text field it is a letter, and with Command held it is left alone: `control-desktop press t --mod meta` on a focused row leaves the file byte for byte as it was.
 - The keys work the same in Today, Upcoming and Anytime. The sidebar items are buttons: Tab reaches them and Return or Space on one shows its list. Command-`1` to Command-`5` show a list and leave the keyboard where it was; a focused row or text field that the change removes leaves it on the document. Typed in an open rename field they save a changed title first, as a click on a sidebar item does. They also work while a notice is shown, as a click on a sidebar item does. No letter key changes the list. The `⌘1` to `⌘5` labels are hidden from the accessibility tree, so a sidebar item's name stays `Inbox 3` or `Today` while they show.
 - A wheel scroll of less than one view's height leaves the focused row in the page, and it keeps the keyboard.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `nav-first-row` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `nav-down` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `nav-up` | 2026-11-22 | ad-hoc, commit not recorded | not recorded |
+| `nav-stop-at-ends` | never | | |
+| `nav-skip-leaving` | never | | |
+| `nav-keys-in-field` | never | | |
+| `nav-modifiers-ignored` | never | | |
+| `nav-list-jump` | 2026-12-01 | ad-hoc, commit not recorded | ⌘1 to ⌘4 (seen 2026-11-30 with the window in front), a Command-number from a rename field, the window in front |
+| `nav-form-open` | never | | |
+| `nav-list-hints` | 2026-11-30 | ad-hoc, commit not recorded | the hints hiding when the window loses focus, ⌘5 |
+| `nav-needs-inbox` | never | | |
+| `nav-empty-list` | never | | |
+| `nav-long-list` | never | | |
+| `nav-focus-lost-on-scroll` | never | | |

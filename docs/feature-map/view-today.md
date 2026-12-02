@@ -90,3 +90,21 @@ Preconditions:
 - With a notice in place of the list, such as `Your task folder cannot be found`, a click on `Today` changes the heading and the notice stays. Both sidebar counts are blank.
 - A task with `when` at a time later today, such as `when:<today>T23:00`, is in Today all day. The time is not shown on a Today row.
 - A real click on a sidebar item takes the keyboard out of an open rename field first. A changed title is saved, as on any click elsewhere, and then the list changes.
+
+## Seen in the built app's window
+
+One row per sub-feature: the newest check of it in the built, sandboxed app, done with the `checking-desktop-app` skill. `never` means no such check is recorded; the page tier may still cover it.
+
+| Sub-feature | Last seen | Build | Not seen |
+| --- | --- | --- | --- |
+| `today-list` | 2026-11-30 | ad-hoc, commit not recorded | the dark theme, the window in front |
+| `today-header` | 2026-11-30 | ad-hoc, commit not recorded | the dark theme |
+| `today-empty-state` | 2026-11-30 | ad-hoc, commit not recorded | the dark theme, the window in front |
+| `today-sidebar-count` | 2026-11-30 | ad-hoc, commit not recorded | the Dock badge, the dark theme, the window in front |
+| `today-select` | 2026-11-30 | ad-hoc, commit not recorded | an open new-task form closing, the dark theme |
+| `today-move-from-inbox` | 2026-11-30 | ad-hoc, commit not recorded | a failed second save of a move, the Dock badge, the dark theme, the window in front |
+| `today-add` | 2026-11-30 | ad-hoc, commit not recorded | the toast `Added to Upcoming` or `Added to Anytime`, the dark theme |
+| `today-plan-key` | 2026-11-30 | ad-hoc, commit not recorded | `Plan removed` and `Planned for today`, Undo, the dark theme, the window in front |
+| `today-complete` | 2026-11-30 | ad-hoc, commit not recorded | Undo, the Dock badge, the dark theme |
+| `today-row-dates` | 2026-11-30 | ad-hoc, commit not recorded | the dark theme |
+| `today-new-day` | never | | |
