@@ -1,4 +1,4 @@
-Release Plaintask {{version}} for macOS.
+Release Plaintask macOS {{version}}.
 
 ## Changelog
 
