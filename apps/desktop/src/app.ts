@@ -264,6 +264,7 @@ export async function mount(backend: Backend): Promise<void> {
     repeatError.textContent = '';
     showRepeat();
     repeatDialog.showModal();
+    repeatDialog.scrollTop = 0;   // WKWebView keeps where the last task's dialog was scrolled to
     repeatMode.focus();
   }
   function closeRepeat(rule?: string | null) {

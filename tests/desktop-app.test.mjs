@@ -16,8 +16,9 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
     `cliFolder` is the folder the `plaintask` command uses;
-    `gone` true means the folder itself no longer exists, which read_inbox answers with null. */
-function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+    `gone` true means the folder itself no longer exists, which read_inbox answers with null;
+    `width` and `height` are the window's size. */
+function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
   const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
     // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
@@ -44,7 +45,7 @@ function openApp(t, { folder = '/Users/test/Tasks', inbox = '', tasks = '', tras
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/desktop/dist', 880, 620, { before: standIn });
+  return openSite(t, 'apps/desktop/dist', width, height, { before: standIn });
 }
 
 const TEXT = selector => `document.querySelector(${js(selector)})?.innerText ?? null`;
@@ -1718,6 +1719,27 @@ test('the repeat dialog ends a rule on a date or after a number of times, and op
   await page.evaluate(setEnds('never'));
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('/')), TASKS.replace('#call', '#call repeat:weekly'), '"never" removes the end and keeps the rule');
+});
+
+test('in the smallest window the app allows, the repeat dialog stays inside the window and OK can be clicked', { timeout: 60000 }, async t => {
+  const DIALOG = `(() => { const d = document.querySelector("[data-repeat]").getBoundingClientRect(), ok = document.querySelector("[data-repeat-form] .pt-btn--primary"), r = ok.getBoundingClientRect();
+    return { top: Math.round(d.top), bottom: Math.round(d.bottom), window: innerHeight, ok: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], okInReach: ok.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }; })()`;
+  for (const rule of ['after-10d/3x', 'weekly@mon,thu/3x', 'monthly@1,15,lastfri/until-2999-01-01']) {
+    const page = await openLists(t, { tasks: TASKS.replace('#call', '#call repeat:' + rule), width: 640, height: 400 });
+    await open(page, 'today', TODAY_TITLES);
+    await page.evaluate(press('j'));
+    await page.evaluate(press('r'));
+    const at = await page.evaluate(DIALOG);
+    assert.ok(at.top >= 0 && at.bottom <= at.window, rule + ': the dialog spans ' + at.top + ' to ' + at.bottom + ' in a window ' + at.window + ' tall');
+    assert.equal(at.okInReach, true, rule + ': OK is in the window, with nothing over it');
+    await page.mouse.click(...at.ok);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, rule + ': a click on OK closes the dialog');
+  }
+  const page = await openLists(t, { tasks: TASKS.replace('#call', '#call repeat:weekly/3x') });
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('r'));
+  assert.equal((await page.evaluate(DIALOG)).top, 96, 'in the window\'s first size the dialog starts where it did');
 });
 
 test('ticking a repeating task on its last time closes it with no copy, and Undo puts its rule back', { timeout: 60000 }, async t => {
