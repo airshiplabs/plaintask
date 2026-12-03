@@ -2,7 +2,10 @@
 // own color, background or radius resolves to the token it names, so no other rule in the file outranks it.
 //   node --test tests/design-system.test.mjs     (CHROME=/path/to/chrome for a Chrome somewhere else)
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { GENERATED, renderKotlin, renderSwift } from '../packages/design-system/build-tokens.mjs';
 import { openSite } from './browser.mjs';
@@ -118,6 +121,26 @@ test('each generated token file is what build-tokens.mjs writes for tokens.json'
   }
 });
 
+test('the generator run by a path through a symlinked directory writes its three files', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'plaintask-tokens-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const real = join(dir, 'real'), linked = join(dir, 'linked');
+  mkdirSync(real);
+  for (const file of ['build-tokens.mjs', 'tokens.json']) copyFileSync(new URL('../packages/design-system/' + file, import.meta.url), join(real, file));
+  symlinkSync(real, linked, 'dir');
+  execFileSync(process.execPath, [join(linked, 'build-tokens.mjs')]);
+  for (const [file, render] of Object.entries(GENERATED)) {
+    assert.ok(existsSync(join(real, file)), file + ' was not written');
+    assert.ok(readFileSync(join(real, file), 'utf8') === render(tokens), file + ' differs from the generator\'s output');
+  }
+});
+
+test('the generator imported by a program with no script path writes nothing and does not stop', () => {
+  const generator = new URL('../packages/design-system/build-tokens.mjs', import.meta.url).href;
+  const printed = execFileSync(process.execPath, ['--input-type=module', '-e', 'await import(' + JSON.stringify(generator) + ')'], { encoding: 'utf8' });
+  assert.equal(printed, '');
+});
+
 test('the Swift and Kotlin files hold every colour in light and dark and every spacing, radius, size and type size, and name the rest as CSS only', () => {
   const swift = readDesignSystem('PlaintaskTokens.swift'), kotlin = readDesignSystem('PlaintaskTokens.kt');
   const swiftColours = declared(swift, /^  public static let (\w+) = PlaintaskColor\(light: 0x(\w{8}), dark: 0x(\w{8})\)$/gm);
@@ -181,6 +204,7 @@ test('a token the Swift and Kotlin files cannot hold stops the generator and nam
     'space-7': { ...tokens, spacing: { tokens: [...tokens.spacing.tokens, { name: 'space-7', value: '3rem' }] } },
     'glow': { ...tokens, color: { ...tokens.color, tokens: [...tokens.color.tokens, { name: 'glow', value: { light: 'rgb(0 0 0)', dark: '#000000' } }] } },
     'space1': { ...tokens, spacing: { tokens: [...tokens.spacing.tokens, { name: 'space1', value: '4px' }] } },
+    'sepia': { ...tokens, color: { ...tokens.color, themes: [...tokens.color.themes, { id: 'sepia' }] } },
   };
   for (const [name, changed] of Object.entries(unheld)) {
     for (const render of [renderSwift, renderKotlin]) assert.throws(() => render(changed), new RegExp(name));

@@ -2,7 +2,7 @@
 // build-tokens.mjs - writes tokens.css, PlaintaskTokens.swift and PlaintaskTokens.kt from tokens.json. tokens.json is
 // the only place a token value lives.
 // Run after editing tokens.json: node packages/design-system/build-tokens.mjs
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const NATIVE_NUMBER_FAMILIES = ['spacing', 'radius', 'size'];
@@ -192,7 +192,7 @@ ${lines.map(line => `    ${line}`).join('\n')}
 
 export const GENERATED = { 'tokens.css': renderCss, 'PlaintaskTokens.swift': renderSwift, 'PlaintaskTokens.kt': renderKotlin };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = new URL('.', import.meta.url);
   const tokens = JSON.parse(readFileSync(new URL('tokens.json', here), 'utf8'));
   const rendered = Object.entries(GENERATED).map(([file, render]) => [file, render(tokens)]);
