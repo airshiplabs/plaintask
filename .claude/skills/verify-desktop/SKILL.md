@@ -261,6 +261,35 @@ RootWebArea "Plaintask" [focused]
 
 Run it after every run, including a failed one. It is safe to run twice. The evidence folder is yours to delete when the proof has been reported.
 
+## The mobile app's page
+
+The mobile app (`apps/mobile`) mounts this same page with a phone shell. `launch --app mobile` serves its built page (`apps/mobile/dist`) the same way, on a touch screen. It is the page tier of the `verify-mobile` skill; that skill's simulator tier covers WKWebView, the on-screen keyboard and the Rust file layer.
+
+```sh
+.claude/skills/verify-desktop/scripts/control-desktop.mjs launch --app mobile --insets 62,0,34,0 --run <id>
+```
+
+| Launch flag | Effect |
+| --- | --- |
+| `--app mobile` | Builds and serves `apps/mobile/dist` in place of the desktop page |
+| `--viewport <width>x<height>` | The screen in px. Default `402x874`, an iPhone 18 Pro. Under 600 wide the page shows the phone shell; `1032x1376`, an iPad Pro 13-inch, shows the sidebar |
+| `--insets <top>,<right>,<bottom>,<left>` | The safe-area insets in px, which `env(safe-area-inset-*)` then returns. Default `0,0,0,0`. An iPhone 18 Pro upright has `62,0,34,0`, an iPad Pro 13-inch `32,0,20,0` |
+| `--text-size <size>` | The iOS text size (Dynamic Type): `extra-small`, `small`, `medium`, `large`, `extra-large`, `extra-extra-large`, `extra-extra-extra-large`, `accessibility-medium`, `accessibility-large`, `accessibility-extra-large`, `accessibility-extra-extra-large`, `accessibility-extra-extra-extra-large`. Default `large`, the iOS default, which gives a 16px root |
+| `--theme`, `--inbox`, `--tasks`, `--trash`, `--no-inbox`, `--no-folder`, `--panel` | As for the desktop page |
+
+The three flags above `--theme` need `--app mobile`: without it `launch` refuses them.
+
+What differs from a desktop run:
+
+- The screen has touch (`pointer: coarse`, five touch points). `click` sends a touch at the element's centre and prints `tapped`; `--double` sends two touches. Keys, `type`, `fill`, `scroll` and `wait` are the same.
+- `launch` and `reload` wait until the page has called `folder` and drawn its list, and print `ready: the page called \`folder\` and drew its list`. The mobile page has no `ready` command. `doctor` checks `folder` in its place.
+- `launch` prints, and `snapshot` and `doctor` hold, the line `page: mobile, 402 x 874 px, touch, insets 62,0,34,0, text size large (root 16px)`. They have no `dock badge` line.
+- The stand-in answers the eight commands `apps/mobile/src-tauri/src/lib.rs` registers, with its values: `folder`, `choose_folder`, `read_inbox`, `write_inbox`, `read_tasks`, `write_tasks`, `read_trash` and `write_trash`. Any other command is rejected. A file that cannot be read rejects with `Could not open <name>: <reason>`, a failed save with `Could not save <name>: <reason>`; a save writes `.<name>.plaintask-tmp` and renames it. `tests/stand-in-commands.test.mjs` fails when the page calls a command this list lacks.
+- Chrome does not know the font `-apple-system-body`, which the page reads the iOS text size from. The served `index.html` gets a second added `<script>` that makes that font report the body size of `--text-size` (17px at `large`), so the page sets the same root size as on a device. Only `large` (16px root) and `accessibility-extra-extra-extra-large` (49.88px root) were measured on a device; the rest use iOS's published body sizes.
+- The on-screen keyboard is not there, so the new-task sheet sits at the bottom of the screen.
+
+`inspect-ui-pixels` captures and audits a mobile run with the inset, size and breakpoint tokens: see its section "The mobile app's page".
+
 ## Helpers
 
 One helper: `.claude/skills/verify-desktop/scripts/control-desktop.mjs`. It is executable, has no dependencies beyond Node and Chrome, and prints its usage with `help`.
@@ -269,7 +298,7 @@ Every command takes `--run <id>`. Exit codes: 0 done; 1 refused or not found (th
 
 | Command | Does | Prints |
 | --- | --- | --- |
-| `launch [--inbox <file> \| --no-inbox] [--tasks <file>] [--no-folder] [--panel pick\|cancel] [--theme light\|dark]` | Builds, seeds the folder, starts the daemon and Chrome, waits for `ready` | `run`, `url`, `folder`, `Inbox.md`, `build`, `evidence`, `ready` lines |
+| `launch [--inbox <file> \| --no-inbox] [--tasks <file>] [--no-folder] [--panel pick\|cancel] [--theme light\|dark] [--app mobile [--viewport <w>x<h>] [--insets <t>,<r>,<b>,<l>] [--text-size <size>]]` | Builds, seeds the folder, starts the daemon and Chrome, waits for `ready` | `run`, `url`, `folder`, `Inbox.md`, `build`, `evidence`, `ready` lines |
 | `doctor` | Read-only health check | One `ok` or `FAIL` line per check, the run's facts, then `healthy` or `NOT HEALTHY` |
 | `cleanup` | Stops the run's processes, deletes scratch state, keeps evidence | What it stopped and the evidence files kept |
 | `click <target> [--double] [--expect <css>] [--screenshot <name>]` | Moves the mouse to the element's centre and clicks, or double-clicks. Fails if the element has no size or is covered. `--expect` exits 1 unless a visible element matches the selector within 500 ms of the click. `--screenshot` writes `evidence/<name>.png` 0.35 s after the click, in the same command | `clicked checkbox "Complete: Buy milk" at 259,87`. With `--expect`, also `then found: <css>`. With `--screenshot`, also `saved: <path> (taken within <n> ms of the click)` |
