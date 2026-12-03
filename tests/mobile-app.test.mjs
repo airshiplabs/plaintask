@@ -11,11 +11,13 @@ before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mo
 
 const PHONE = [402, 874], TABLET = [1032, 1376];
 
-function openApp(t, [width, height], { inbox = '', tasks = '', trash = '' } = {}) {
-  const standIn = `window.__disk = ${JSON.stringify({ inbox, tasks, trash })};
+function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null } = {}) {
+  const standIn = `window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, calls: [] })};
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
       const disk = window.__disk;
-      if (command === 'folder') return '/private/var/mobile/Tasks';
+      disk.calls.push(command);
+      if (command === 'folder') { if (disk.folderError) throw disk.folderError; return '/private/var/mobile/Containers/Shared/AppGroup/0000/Tasks'; }
+      if (command.startsWith('read_') && disk.readError) throw disk.readError;
       if (command === 'read_inbox') return disk.inbox;
       if (command === 'read_tasks') return disk.tasks;
       if (command === 'read_trash') return disk.trash;
@@ -106,6 +108,73 @@ test('the add button opens the form in a bottom sheet, and Add task writes the t
   await tap(page, '.pt-scrim');
   assert.equal(await page.poll(SHEET_OPEN, open => !open), false, 'a tap on the scrim should close the sheet');
   assert.equal(await page.evaluate('window.__disk.inbox.split("\\n").length'), 3, 'closing should add nothing');
+});
+
+const NOTICE = '[...document.querySelectorAll("[data-list] .pt-empty > strong, [data-list] .pt-empty > span:not(.pt-empty__mark)")].map(e => e.textContent)';
+const NOTICE_BUTTONS = 'document.querySelectorAll("[data-list] button, [data-choose]").length';
+const WRITES = 'window.__disk.calls.filter(c => c.startsWith("write_")).length';
+
+for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
+  test(`a first launch on ${device} opens the Inbox with its empty state and asks for no folder`, { timeout: 60000 }, async t => {
+    const page = await openApp(t, size);
+    assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), ['Inbox zero', 'New tasks you capture land here first.']);
+    assert.equal(await page.evaluate(NOTICE_BUTTONS), 0, 'the empty Inbox should offer no folder to choose');
+    assert.equal(await page.evaluate(WRITES), 0, 'opening the app should write nothing');
+  });
+
+  test(`${device} says why when the place for its files cannot be opened, offers no folder and writes nothing`, { timeout: 60000 }, async t => {
+    const page = await openApp(t, size, { inbox: '- [ ] Buy milk\n', folderError: 'This device gave Plaintask no place for its files.' });
+    assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), ['Could not open your task folder', 'This device gave Plaintask no place for its files.']);
+    assert.equal(await page.evaluate(NOTICE_BUTTONS), 0, 'the app has no folder to choose');
+    await page.evaluate('window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange"))');
+    await page.evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true }))');
+    assert.deepEqual(await page.evaluate('window.__disk.calls'), ['folder'], 'nothing should be read or written');
+    assert.deepEqual(await page.evaluate(ROWS), []);
+  });
+}
+
+test('a file that cannot be read shows the reason with no folder to choose, and the list once it reads again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n', readError: 'Could not open Inbox.md: stream did not contain valid UTF-8' });
+  assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), ['Could not open Inbox.md', 'Could not open Inbox.md: stream did not contain valid UTF-8']);
+  assert.equal(await page.evaluate(NOTICE_BUTTONS), 0, 'the app has no other folder to choose');
+  await page.evaluate('window.__disk.readError = null; document.dispatchEvent(new Event("visibilitychange"))');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);
+  assert.equal(await page.evaluate(WRITES), 0);
+});
+
+test('coming back to the app shows what the files hold now', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);
+  await page.evaluate('window.__disk.inbox = "- [ ] Buy milk\\n- [ ] Added by a widget\\n"; window.__disk.tasks = "- [ ] Planned elsewhere when:2020-01-01\\n"');
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk'], 'precondition: the list changed before the app came back');
+  await page.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Added by a widget']);
+  await tap(page, '.pt-tab[data-view="today"]');
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Planned elsewhere'), ['Planned elsewhere']);
+  assert.equal(await page.evaluate(WRITES), 0, 'reading again should write nothing');
+});
+
+test('the app is given its place on the device and no way to pick a folder', () => {
+  const read = path => readFileSync(new URL('../apps/mobile/' + path, import.meta.url), 'utf8');
+  const config = JSON.parse(read('src-tauri/tauri.conf.json'));
+  const group = 'group.$(PRODUCT_BUNDLE_IDENTIFIER)';
+  assert.match(read('src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements'), new RegExp('<key>com\\.apple\\.security\\.application-groups</key>\\s*<array>\\s*<string>' + group.replace(/[$()]/g, '\\$&') + '</string>\\s*</array>'));
+  const project = read('src-tauri/gen/apple/project.yml');
+  assert.match(project, /entitlements:\n\s+path: plaintask-mobile_iOS\/plaintask-mobile_iOS\.entitlements\n\s+properties:\n\s+com\.apple\.security\.application-groups: \[group\.\$\(PRODUCT_BUNDLE_IDENTIFIER\)\]/);
+  assert.ok(project.includes('PRODUCT_BUNDLE_IDENTIFIER: ' + config.identifier + '\n'), 'project.yml and tauri.conf.json should name one bundle identifier');
+  assert.ok(read('src-tauri/gen/apple/plaintask-mobile.xcodeproj/project.pbxproj').includes('PRODUCT_BUNDLE_IDENTIFIER = ' + config.identifier + ';'), 'project.pbxproj and tauri.conf.json should name one bundle identifier');
+  assert.match(read('src-tauri/src/lib.rs'), /format!\("group\.\{identifier\}"\)/, 'lib.rs should make the group id from the bundle identifier');
+  for (const file of ['src-tauri/Cargo.toml', 'src-tauri/capabilities/default.json', 'src-tauri/src/lib.rs', 'src/main.ts']) assert.doesNotMatch(read(file), /choose_folder|chooseFolder|plugin-folder|tauri_plugin_folder/, file);
+});
+
+test('the app can reach nothing over the network', () => {
+  const read = path => readFileSync(new URL('../apps/mobile/' + path, import.meta.url), 'utf8');
+  const csp = Object.fromEntries(JSON.parse(read('src-tauri/tauri.conf.json')).app.security.csp.split(';').map(d => d.trim().split(/\s+/)).map(([name, ...sources]) => [name, sources]));
+  assert.deepEqual(csp['default-src'], ["'self'"]);
+  assert.deepEqual(csp['connect-src'], ['ipc:', 'http://ipc.localhost'], 'the page may call only the app itself');
+  assert.deepEqual(Object.keys(csp).sort(), ['connect-src', 'default-src', 'img-src']);
+  assert.deepEqual(csp['img-src'], ["'self'", 'data:']);
+  for (const file of ['src/main.ts', 'src/index.html', 'src/mobile.css', 'src-tauri/src/lib.rs', 'src-tauri/Cargo.toml']) assert.doesNotMatch(read(file), /https?:\/\/|\bfetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|reqwest|\bureq\b|hyper|TcpStream|UdpSocket/, file + ' should name no network call or address');
 });
 
 const CONTROLS = new Set(['button', 'link', 'textbox', 'checkbox', 'tab', 'combobox', 'menuitem', 'switch']);

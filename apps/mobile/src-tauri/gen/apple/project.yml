@@ -60,6 +60,8 @@ targets:
         CFBundleVersion: "0.0.0"
     entitlements:
       path: plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(PRODUCT_BUNDLE_IDENTIFIER)]
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

@@ -6,6 +6,7 @@
   "description": "Plaintask mobile app (Tauri 2). iOS first.",
   "scripts": {
     "build": "node build.mjs",
+    "check:rust": "node build.mjs && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml --locked",
     "tauri": "tauri"
   },
   "devDependencies": {
