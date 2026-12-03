@@ -1,0 +1,40 @@
+<!-- @dsCard group="Tasks" height=300 subtitle="Tap a title to open its card; tap another, or outside, to close it" -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>TaskCard</title>
+<style>body { margin: 0; background: var(--surface); }</style>
+</head>
+<body class="pt-root">
+<ul id="s" style="padding:8px"></ul>
+<script>
+var P = window.Plaintask;
+var tasks = [
+  { id: 't1', title: 'Order floor tiles', tags: ['home'], due: 'Due Fri', field: 'Order floor tiles #home' },
+  { id: 't6', title: '5 km easy', repeat: 'Tue, Thu', when: 'Today', today: true },
+  { id: 't4', title: 'Book a check-up', tags: ['call'], due: 'Due soon · Mon', dueSoon: true, field: 'Book a check-up #call' }
+];
+var s = document.getElementById('s'), open = 't6';
+var html = function (t) { return t.id === open ? P.TaskCard(t, { showWhen: true, today: t.today }) : P.TaskRow(t, { showWhen: true, expands: true }); };
+var draw = function () { s.innerHTML = tasks.map(html).join(''); };
+var swap = function (id) { var li = s.querySelector('[data-row="' + id + '"]'), t = tasks.filter(function (x) { return x.id === id; })[0]; li.outerHTML = html(t); return s.querySelector('[data-row="' + id + '"]'); };
+var close = function () {
+  var was = open, card = s.querySelector('.pt-card');
+  open = null;
+  if (card) P.closeCard(card, function () { if (open !== was) swap(was); });
+};
+draw();
+document.addEventListener('click', function (e) {
+  var opener = e.target.closest('.pt-task__open'), card = e.target.closest('.pt-card');
+  if (card) {
+    var today = e.target.closest('.pt-card__today');
+    if (today) today.setAttribute('aria-pressed', today.getAttribute('aria-pressed') !== 'true');
+    return;
+  }
+  close();
+  if (!opener) return;
+  open = opener.closest('[data-row]').dataset.row;
+  P.openCard(swap(open).querySelector('.pt-card'));
+});
+</script>
+</body>
+</html>

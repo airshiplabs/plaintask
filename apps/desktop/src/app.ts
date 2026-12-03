@@ -161,7 +161,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const narrow = () => phone?.narrow.matches ?? false;
   const shell = phone && (() => {
     const app = $('.app');
-    app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab })) }) + '</div>' +
+    app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab, ...((tab.id === 'inbox' || tab.id === 'today') && { count: 0 }) })) }) + '</div>' +
       '<div class="pt-sheet-host app__sheet" data-sheet>' + P.Sheet({ title: 'New task', body: '' }) + '</div>');
     $('main', app).insertAdjacentHTML('beforeend', '<div class="app__browse" data-browse hidden>' +
       P.Sidebar({ items: BROWSED.map(id => ({ id, label: TITLE[id], icon: id })) }) + '</div>');
@@ -181,14 +181,23 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   let day = localDate(new Date());   // the day the list and the header are drawn for
   /** In Trash: the heading over the first row of each day, by that row's key. */
   let headings = new Map<string, string>();
+  type Card = { key: string };
+  let expanded: Card | null = null;
+  const folding = new Set<Card>();
+  const cards = () => (expanded ? [expanded, ...folding] : [...folding]);
+  const titleText = (task: Task) => [task.id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
   const rowHTML = (task: Task) => {
     const row = { id: rowKey(task), title: task.title, tags: [...task.tags], ...(task.repeat !== undefined && { repeat: repeatLabel(task.repeat) }) };
     if (shown === 'trash') return P.TaskRow({ ...row, trashed: true }).replace(/^<li[^>]*>/, li => li + (headings.get(row.id) ?? ''));
-    return P.TaskRow({
+    const dated = {
       ...row,
       ...(task.when !== undefined && { when: whenLabel(task.when, day) }),
       ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
-    }, { showWhen: shown !== 'today', trashButton: true });
+    };
+    const showWhen = shown !== 'today';
+    if (!phone) return P.TaskRow(dated, { showWhen, trashButton: true });
+    if (!cards().some(card => card.key === row.id)) return P.TaskRow(dated, { showWhen, expands: true });
+    return P.TaskCard({ ...dated, field: titleText(task) }, { showWhen, today: planTask(fileOf(shown), task, day).removes });
   };
   /** One heading per day deleted, over that day's first row: "Yesterday Mon 30 Nov". */
   function headingsOf(trashed: readonly Task[]): Map<string, string> {
@@ -206,7 +215,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
-  const badges = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
+  const badgesOf = (counted: string) => [...document.querySelectorAll<HTMLElement>('[data-badge="' + counted + '"]')];
+  const badges = { inbox: badgesOf('inbox'), today: badgesOf('today') };
   type Counted = keyof typeof badges;   // the lists the sidebar counts
   const NONE: Record<OpenList, number> = { inbox: 0, today: 0, upcoming: 0, anytime: 0 };   // Trash has no count
   let counts = NONE;
@@ -367,7 +377,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
   let renamed: HTMLElement | null = null;   // the row whose title is a field or is saving, while s.rename is not 'none'
   /** The title field open now: drop() takes it away with no save, keep() puts the old title back. */
-  let field: { drop(): void; keep(): void } | null = null;
+  let field: { drop(): void; keep(): void; save(byKey: boolean): Promise<void>; named(): boolean } | null = null;
+  let titleSaving: Promise<void> | null = null;
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
   let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
@@ -412,11 +423,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const check = (li: Element) => $('.pt-check, .pt-restore', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
   function showBadge(list: Counted, count: number, animate: boolean): boolean {
-    const badge = badges[list], label = count ? String(count) : '';
-    if (badge.textContent === label) return false;
-    badge.textContent = label;
-    if (animate) P.bump(badge);
-    return true;
+    const label = count ? String(count) : '', stale = badges[list].filter(badge => badge.textContent !== label);
+    for (const badge of stale) {
+      badge.textContent = label;
+      if (animate) P.bump(badge);
+    }
+    return stale.length > 0;
   }
   /** The Dock icon counts the Inbox and Today together. */
   function showCounts(next: Record<OpenList, number>, animate: boolean) {
@@ -433,6 +445,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (shown === 'trash') { headings = headingsOf(listed); rows.clear(''); }   // a heading belongs to its day's first row, so every row is drawn again
     const count = lists.trash.length, changed = count !== trashed;
     trashed = count;
+    for (const card of cards()) if (!listed.some(task => rowKey(task) === card.key)) forgetCard(card);
     if (shown === 'trash' && changed) showHeader(true);   // Empty Trash shows only while Trash holds a task, and its question names how many
     rows.show(listed);
     showCounts({ inbox: lists.inbox.length, today: lists.today.length, upcoming: lists.upcoming.length, anytime: lists.anytime.length }, animate);
@@ -610,6 +623,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** Marks a row as leaving its list and lowers that list's count. Returns what to run once the row has folded away. */
   function leave(li: HTMLElement, from: OpenList): () => void {
     const hadFocus = li.contains(document.activeElement);
+    if (expanded && cardRow(expanded.key) === li) expanded = null;
     rows.leave(li);
     showCounts({ ...counts, [from]: counts[from] - 1 }, true);
     return () => {
@@ -701,6 +715,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function openBrowse() {
     closeComposer(false);
     if (s.rename === 'editing') field?.keep();
+    cards().forEach(forgetCard);
     confirming = false;
     browsing = true;
     showHeader(text !== null);
@@ -712,6 +727,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (next === shown && !fromBrowse) return;
     closeComposer(false);
     if (s.rename === 'editing') field?.keep();
+    cards().forEach(forgetCard);
     confirming = false;
     shown = next;
     for (const item of nav.querySelectorAll('[data-view]')) item.setAttribute('aria-current', String(item.getAttribute('data-view') === shown));
@@ -739,27 +755,34 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const atMidnight = () => { newDay(); setTimeout(atMidnight, untilMidnight(new Date()) + 1000); };
   setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
-  function startRename(li: HTMLElement) {
+  function startRename(li: HTMLElement, cardTitle?: HTMLInputElement) {
     const task = rows.taskOf(li), id = task?.id, file = fileOf(shown);
     if (shown === 'trash' || !can(s, 'startRename') || !task || !id) return;
-    const opened = [id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
-    const at = rows.indexOf(li), label = $('.pt-task__title', li);
-    const input = document.createElement('input');
-    input.className = 'app__rename';
-    input.value = opened;
-    input.autocomplete = 'off';
-    input.setAttribute('aria-label', 'Rename: ' + id.title);
-    label.hidden = true;
-    label.after(input);
+    const opened = titleText(task);
+    const at = rows.indexOf(li), label = cardTitle ? null : $('.pt-task__title', li);
+    const input = cardTitle ?? document.createElement('input');
+    const typing = new AbortController();
+    if (label) {
+      input.className = 'app__rename';
+      input.value = opened;
+      input.autocomplete = 'off';
+      input.setAttribute('aria-label', 'Rename: ' + id.title);
+      label.hidden = true;
+      label.after(input);
+    }
     renamed = li;
     go('startRename');
-    input.focus({ preventScroll: true });
-    input.select();
+    if (label) {
+      input.focus({ preventScroll: true });
+      input.select();
+    }
 
     let settled = false;
     const drop = () => {
       settled = true;   // before the field leaves the page, so the blur that may cause does not save it
       field = null;
+      typing.abort();
+      if (!label) { input.value = opened; input.removeAttribute('aria-invalid'); return; }
       input.remove();
       label.hidden = false;
     };
@@ -768,20 +791,22 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       go('keepRename');
       if (returnFocus) check(li).focus({ preventScroll: true });
     };
-    field = { drop, keep: () => keep(false) };
+    const named = () => titleOf(cleanTitle(input.value)) !== '';
     const save = async (byKey: boolean) => {
       if (settled) return;
       const title = cleanTitle(input.value);
-      const named = titleOf(title) !== '';
-      if (!named && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake($('.pt-task', li)); return; }
-      if (!named || title === opened) { keep(byKey); return; }
+      if (!named() && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake($('.pt-task', li)); return; }
+      if (!named() || title === opened) { keep(byKey); return; }
       settled = true;
       field = null;
+      typing.abort();
       go('saveRename');
       try {
         const saved = await edit(rename(file, id, title));
         go('renameSaved');
         if (!saved) return;
+        const now = listsOf(saved, day)[shown][at];
+        if (now) for (const card of cards()) if (card.key === key(id)) card.key = rowKey(now);
         showTasks(saved);
         const renamed = byKey ? rows.reveal(at) : undefined;
         if (renamed) check(renamed).focus({ preventScroll: true });
@@ -790,12 +815,84 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         await failed(e);
       }
     };
+    const saveOnce = (byKey: boolean): Promise<void> => {
+      if (settled) return titleSaving ?? Promise.resolve();
+      const saving = save(byKey);
+      if (s.rename !== 'saving') return saving;
+      const tracked = saving.finally(() => { if (titleSaving === tracked) titleSaving = null; });
+      titleSaving = tracked;
+      return tracked;
+    };
+    field = { drop, keep: () => keep(false), save: saveOnce, named };
     input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); void save(true); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keep(true); }
-    });
-    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
-    input.addEventListener('blur', () => { void save(false); });
+      if (e.key === 'Enter') { e.preventDefault(); if (label) void saveOnce(true); else closeCard(true, true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (label) keep(true); else closeCard(false); }
+    }, { signal: typing.signal });
+    input.addEventListener('input', () => input.removeAttribute('aria-invalid'), { signal: typing.signal });
+    input.addEventListener('blur', () => { void saveOnce(false); }, { signal: typing.signal });
+  }
+
+  const cardRow = (cardKey: string) =>
+    [...list.querySelectorAll<HTMLElement>('li[data-row]')].find(li => li.dataset.row === cardKey && rows.taskOf(li) !== undefined);
+  function forgetCard(card: Card) {
+    if (expanded === card) expanded = null;
+    folding.delete(card);
+  }
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  function openCard(li: HTMLElement, typing = false) {
+    const task = rows.taskOf(li);
+    if (!phone || !task || shown === 'trash') return;
+    closeCard(true);
+    const card: Card = { key: rowKey(task) };
+    for (const other of folding) if (other.key === card.key) folding.delete(other);
+    expanded = card;
+    const drawn = rows.redraw(li);
+    if (!drawn) { expanded = null; return; }
+    const title = $<HTMLInputElement>('.pt-card__title', drawn);
+    if (typing) { title.focus({ preventScroll: true }); title.select(); }
+    else check(drawn).focus({ preventScroll: true });
+    const behavior = calm.matches ? 'auto' : 'smooth';
+    const under = drawn.getBoundingClientRect().bottom - scroll.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(scroll).scrollPaddingBottom) || 0);
+    if (under > 0) scroll.scrollBy({ top: under, behavior });
+    P.openCard($('.pt-card', drawn), () => { if (drawn.isConnected) drawn.scrollIntoView({ block: 'nearest', behavior }); });
+  }
+  function closeCard(save: boolean, byKey = false) {
+    const card = expanded, li = card && cardRow(card.key);
+    if (!card) return;
+    const typed = li && li === renamed && s.rename === 'editing' ? field : null;
+    if (typed && save && byKey && !typed.named()) { void typed.save(true); return; }
+    expanded = null;
+    folding.add(card);
+    const fold = () => {
+      const open = folding.has(card) && cardRow(card.key);
+      if (!open) { folding.delete(card); return; }
+      P.closeCard($('.pt-card', open), () => {
+        const folded = folding.delete(card) && cardRow(card.key);
+        if (!folded) return;
+        if (s.rename === 'editing' && renamed === folded) field?.keep();
+        const hadFocus = folded.contains(document.activeElement);
+        const row = rows.redraw(folded);
+        if (hadFocus && row) check(row).focus({ preventScroll: true });
+      });
+    };
+    if (typed && !save) typed.keep();
+    const pending = typed && save ? typed.save(byKey) : titleSaving;
+    if (li?.contains(document.activeElement)) check(li).focus({ preventScroll: true });
+    if (pending) void pending.then(fold); else fold();
+  }
+  function typeInCard(li: HTMLElement) {
+    if (!expanded || cardRow(expanded.key) !== li) { openCard(li, true); return; }
+    const title = $<HTMLInputElement>('.pt-card__title', li);
+    title.focus({ preventScroll: true });
+    title.select();
+  }
+  async function fromCard(act: (li: HTMLElement) => unknown) {
+    const card = expanded, row = card && cardRow(card.key);
+    if (!card || !row) return;
+    if (row === renamed && s.rename === 'editing') void field?.save(false);
+    await titleSaving;
+    const li = expanded === card ? cardRow(card.key) : undefined;
+    if (li) act(li);
   }
 
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
@@ -814,10 +911,16 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element)) return;
-    const ticked = rowOf(e.target, '.pt-check');
-    if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
+    const ticked = rowOf(e.target, '.pt-check'), inCard = expanded ? cardRow(expanded.key) : undefined;
+    if (expanded && !inCard?.contains(e.target) && !e.target.closest('[data-toasts], dialog')) closeCard(true);
+    if (ticked && ticked === inCard) void fromCard(li => { check(li).focus({ preventScroll: true }); complete(li); });
+    else if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
     else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
     else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
+    else if (rowOf(e.target, '.pt-task__open')) openCard(rowOf(e.target)!);
+    else if (rowOf(e.target, '.pt-card__today')) void fromCard(planForToday);
+    else if (rowOf(e.target, '.pt-card__repeat')) void fromCard(openRepeat);
+    else if (rowOf(e.target, '.pt-card__trash')) void fromCard(moveToTrash);
     else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
@@ -841,11 +944,13 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const li = rowOf(e.target, '.pt-check, .pt-restore');
     const task = li && rows.taskOf(li);
     if (task) picked[shown] = rowKey(task);
+    const title = e.target instanceof HTMLInputElement && e.target.matches('.pt-card__title') ? e.target : null, titled = rowOf(title);
+    if (title && titled && !(s.rename === 'editing' && titled === renamed)) startRename(titled, title);
   });
 
   document.addEventListener('dblclick', e => {
     const li = rowOf(e.target, '.pt-task__title');
-    if (li) startRename(li);
+    if (li && !phone) startRename(li);
   });
 
   document.addEventListener('keydown', e => {
@@ -854,11 +959,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
+    if (e.key === 'Escape' && expanded) { e.preventDefault(); closeCard(false); return; }
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || s.view !== 'inbox' || s.composer === 'open') return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openComposer(); return; }
     const focused = rowOf(e.target, '.pt-check');
-    if (e.key === 'Enter' && focused) { e.preventDefault(); startRename(focused); return; }
+    if (e.key === 'Enter' && focused) { e.preventDefault(); if (phone) typeInCard(focused); else startRename(focused); return; }
     if ((e.key === 't' || e.key === 'T') && focused) { e.preventDefault(); void planForToday(focused); return; }
     if ((e.key === 'r' || e.key === 'R') && focused) { e.preventDefault(); openRepeat(focused); return; }
     if ((e.key === 'Backspace' || e.key === 'Delete') && focused) { e.preventDefault(); moveToTrash(focused); return; }
