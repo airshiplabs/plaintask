@@ -85,12 +85,12 @@ test('the type scale is in rem, at the pixel sizes of the default text size, and
     const px = name => { probe.style.width = 'var(' + name + ')'; return getComputedStyle(probe).width; };
     const names = ['large-title', 'view-title', 'title', 'headline', 'body', 'callout', 'caption', 'tab-label', 'tag'];
     return { rem: names.map(n => raw('--text-' + n)), px: names.map(n => px('--text-' + n)),
-      sizes: ['icon-lg', 'icon-fab', 'icon-back', 'header-large', 'grabber'].map(n => raw('--size-' + n)),
+      sizes: ['icon-lg', 'icon-fab', 'icon-back', 'header-large', 'grabber', 'fab-gap', 'toast-gap'].map(n => raw('--size-' + n)),
       breakpoint: raw('--breakpoint-compact'), insets: ['top', 'right', 'bottom', 'left'].map(side => px('--inset-' + side)) };
   })()`);
   assert.ok(read.rem.every(value => /^[\d.]+rem$/.test(value)), 'every type size is in rem: ' + read.rem.join(', '));
   assert.deepEqual(read.px, ['32px', '30px', '22px', '17px', '14px', '12.5px', '11px', '10.5px', '11px'], 'at the default text size the scale is what it was in px');
-  assert.deepEqual(read.sizes, ['24px', '26px', '20px', '92px', '36px']);
+  assert.deepEqual(read.sizes, ['24px', '26px', '20px', '92px', '36px', '20px', '20px']);
   assert.equal(read.breakpoint, '600px');
   assert.deepEqual(read.insets, ['0px', '0px', '0px', '0px'], 'a screen with no notch or home indicator has no inset');
 });

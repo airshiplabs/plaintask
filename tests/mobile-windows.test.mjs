@@ -1,0 +1,380 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { openSite } from './browser.mjs';
+
+before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mobile/build.mjs', import.meta.url))], { stdio: 'inherit' }); });
+
+const INBOX = readFileSync(new URL('../.claude/skills/inspect-ui-pixels/seeds/Inbox.md', import.meta.url), 'utf8');
+const LONG_TITLE = INBOX.split('\n').find(line => line.includes('Call the tiler')).slice('- [ ] '.length);
+const TRASH = ['Rake the leaves', 'Sweep the path', 'Oil the gate'].map((title, i) => '- [ ] ' + title + ' from:Inbox.md deleted:2026-11-30 ^k3x9a' + i + '\n').join('');
+const DISK = { inbox: INBOX, tasks: '- [ ] Paint the fence\n', trash: TRASH };
+
+const WIDTHS = [375, 402, 511, 599, 600, 639, 744, 1032, 1366];
+const SHORTEST = 320, TALLEST = 1024, SMALLEST_IPAD_WINDOW = 486;
+const SIZES = WIDTHS.flatMap((width, i) => (i % 2 ? [TALLEST, SHORTEST] : [SHORTEST, TALLEST]).map(height => [width, height]))
+  .concat([375, 599, 600].map(width => [width, SMALLEST_IPAD_WINDOW]));
+
+const TOAST_NEVER_LEAVES = `{ const TOAST_LIFETIME = 5000, setTimer = window.setTimeout;
+  window.setTimeout = (callback, ms, ...args) => ms === TOAST_LIFETIME ? 0 : setTimer(callback, ms, ...args); }`;
+const BODY_TEXT_AT_THE_IOS_DEFAULT = `{ const computed = window.getComputedStyle;
+  window.getComputedStyle = (el, ...rest) => el.localName === 'span' && el.parentElement === document.body && !el.childNodes.length ? { fontSize: '17px' } : computed.call(window, el, ...rest); }`;
+
+async function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', insets } = {}) {
+  const standIn = `window.__disk = ${JSON.stringify({ inbox, tasks, trash })};
+    window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
+      const disk = window.__disk;
+      if (command === 'folder') return '/private/var/mobile/Tasks';
+      if (command === 'read_inbox') return disk.inbox;
+      if (command === 'read_tasks') return disk.tasks;
+      if (command === 'read_trash') return disk.trash;
+      if (command === 'write_inbox') { disk.inbox = args.text; return null; }
+      if (command === 'write_tasks') { disk.tasks = args.text; return null; }
+      if (command === 'write_trash') { disk.trash = args.text; return null; }
+      throw new Error('the page asked for a command the app does not have: ' + command);
+    } };` + TOAST_NEVER_LEAVES + BODY_TEXT_AT_THE_IOS_DEFAULT;
+  const page = await openSite(t, 'apps/mobile/dist', width, height, { before: standIn });
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  if (insets) await page.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  await page.poll('document.querySelector("[data-head] h2") !== null && getComputedStyle(document.documentElement).fontSize === "16px" && matchMedia("(pointer: coarse)").matches');
+  return page;
+}
+
+async function patiently(page, expression, ok = Boolean) {
+  let value;
+  for (let polls = 0; polls < 6; polls++) { value = await page.poll(expression, ok); if (ok(value)) break; }
+  return value;
+}
+
+const AT_REST = 'document.getAnimations().every(a => !Number.isFinite(a.effect?.getComputedTiming().endTime))';
+
+async function resize(page, [width, height]) {
+  const [wasWide, wasTall] = await page.evaluate('[innerWidth, innerHeight]');
+  if (wasWide === width && wasTall === height) return;
+  const heard = await page.evaluate('window.__resizes ??= (addEventListener("resize", () => window.__resizes++), 0)');
+  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const size = await patiently(page, '[innerWidth, innerHeight, document.querySelector(".app").offsetWidth, document.querySelector(".app").offsetHeight, window.__resizes]',
+    ([w, h, drawnWide, drawnTall, resizes]) => w === width && h === height && drawnWide === width && drawnTall === height && resizes > heard);
+  assert.deepEqual(size.slice(0, 4), [width, height, width, height], 'precondition: the window did not take its new size');
+  assert.ok(size[4] > heard, 'precondition: the page did not hear of its new size');
+}
+
+const TEXT = selector => `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`;
+const ROWS = '[...document.querySelectorAll("[data-list] .pt-task__title")].map(e => e.textContent)';
+const BOX = selector => `(r => r && { left: r.left, top: r.top, right: r.right, bottom: r.bottom })(document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect())`;
+const SHEET_OPEN = 'document.querySelector("[data-sheet]").classList.contains("is-open")';
+const KEYS_OPEN = 'document.querySelector("[data-keys]").open';
+const REPEAT_OPEN = 'document.querySelector("[data-repeat]").open';
+const FOCUSED_ROW = 'document.activeElement.closest("li[data-row]")?.querySelector(".pt-task__title").textContent ?? null';
+const press = (key, modifiers = {}) => `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(modifiers)} }))`;
+const command = key => press(key, { metaKey: true });
+const focusRow = title => `[...document.querySelectorAll("[data-list] li[data-row]")].find(li => li.querySelector(".pt-task__title").textContent === ${JSON.stringify(title)}).querySelector(".pt-check").focus()`;
+const QUESTION_BUTTON_HEIGHTS = '[...document.querySelectorAll("[data-confirm] .pt-btn")].map(button => Math.round(button.getBoundingClientRect().height))';
+const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+
+async function toastAtRest(page) {
+  assert.ok(await patiently(page, BOX('.pt-toast')), 'precondition: no toast showed');
+  assert.equal(await patiently(page, AT_REST), true, 'precondition: an animation did not end');
+  return page.evaluate(BOX('.pt-toast'));
+}
+
+async function tap(page, selector) {
+  const at = await page.evaluate(`(r => r && [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect())`);
+  assert.ok(at, 'precondition: the page has no ' + selector);
+  await page.mouse.click(at[0], at[1]);
+}
+
+function layoutFaults() {
+  const vw = innerWidth, vh = innerHeight, round = n => Math.round(n * 10) / 10;
+  const name = el => { const steps = []; for (let n = el; n && n !== document.body && steps.length < 3; n = n.parentElement) steps.unshift(n.localName + (n.classList[0] ? '.' + n.classList[0] : '')); return steps.join(' > '); };
+  const layer = el => el.closest('dialog[open], .pt-toast, .pt-sheet, .pt-fab, .pt-tabbar') ?? document.body;
+  const modal = document.querySelector('dialog[open]');
+  const sheetOpen = document.querySelector('[data-sheet]')?.classList.contains('is-open');
+  const reachable = el => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest('[inert]') && (!modal || modal.contains(el));
+  const ownText = el => {
+    const nodes = [...el.childNodes].filter(n => n.nodeType === 3 && n.data.trim());
+    if (!nodes.length) return null;
+    const range = document.createRange();
+    range.setStartBefore(nodes[0]); range.setEndAfter(nodes.at(-1));
+    return range.getBoundingClientRect();
+  };
+  const shown = (el, box) => {
+    let { left, top, right, bottom } = box;
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const style = getComputedStyle(n), r = n.getBoundingClientRect();
+      if (style.overflowX !== 'visible') { left = Math.max(left, r.left); right = Math.min(right, r.right); }
+      if (style.overflowY !== 'visible') { top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); }
+    }
+    return right > left && bottom > top ? { left, top, right, bottom } : null;
+  };
+  const faults = [], texts = [];
+  if (document.documentElement.scrollWidth > vw) faults.push('the page scrolls sideways: ' + document.documentElement.scrollWidth + ' in ' + vw);
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!reachable(el) || el.matches('.pt-scrim, .pt-sheet-host, .pt-burst, .pt-burst *')) continue;
+    if (el.closest('.pt-sheet') && !sheetOpen) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (r.left < -0.5 || r.right > vw + 0.5) faults.push(name(el) + ' runs off the side: ' + round(r.left) + ' to ' + round(r.right) + ' in ' + vw);
+    const style = getComputedStyle(el);
+    if (/auto|scroll/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1) faults.push(name(el) + ' scrolls sideways: ' + el.scrollWidth + ' in ' + el.clientWidth);
+    if (el.matches('dialog[open], .pt-toast, .pt-sheet, .pt-fab, .pt-tabbar') && (r.top < -0.5 || r.bottom > vh + 0.5)) faults.push(name(el) + ' runs off the top or bottom: ' + round(r.top) + ' to ' + round(r.bottom) + ' in ' + vh);
+    const control = el.matches('button, input, select') ? shown(el.parentElement, r) : null;
+    if (control && (control.left > r.left + 0.5 || control.right < r.right - 0.5)) faults.push(name(el) + ' is cut off at the side: ' + round(control.left) + ' to ' + round(control.right) + ' of ' + round(r.left) + ' to ' + round(r.right));
+    const text = ownText(el);
+    if (!text || text.width <= 0) continue;
+    const seen = shown(el, text);
+    if (seen) texts.push({ el, text: seen });
+    if ((text.left < r.left - 1 || text.right > r.right + 1) && style.overflowX === 'visible') faults.push(name(el) + ' text runs out of its box: ' + round(text.left) + ' to ' + round(text.right) + ' in ' + round(r.left) + ' to ' + round(r.right));
+  }
+  for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+    const a = texts[i], b = texts[j];
+    if (a.el.contains(b.el) || b.el.contains(a.el) || layer(a.el) !== layer(b.el)) continue;
+    const wide = Math.min(a.text.right, b.text.right) - Math.max(a.text.left, b.text.left), tall = Math.min(a.text.bottom, b.text.bottom) - Math.max(a.text.top, b.text.top);
+    if (wide > 1 && tall > 1) faults.push(name(a.el) + ' text overlaps ' + name(b.el) + ' text by ' + round(wide) + ' x ' + round(tall));
+  }
+  const fab = document.querySelector('.pt-fab'), fabBox = fab?.checkVisibility() ? fab.getBoundingClientRect() : null;
+  for (const toast of document.querySelectorAll('.pt-toast')) {
+    const r = toast.getBoundingClientRect();
+    if (fabBox && Math.min(r.right, fabBox.right) - Math.max(r.left, fabBox.left) > 0.5 && Math.min(r.bottom, fabBox.bottom) - Math.max(r.top, fabBox.top) > 0.5) faults.push('a toast covers the add button');
+  }
+  return faults;
+}
+const FAULTS = '(' + layoutFaults + ')()';
+
+async function faultsAtEachSize(page, arrange = async () => {}) {
+  const found = [];
+  for (const size of SIZES) {
+    await resize(page, size);
+    await arrange(size);
+    assert.equal(await patiently(page, AT_REST), true, 'precondition: an animation did not end');
+    for (const fault of await page.evaluate(FAULTS)) found.push(size.join(' x ') + ': ' + fault);
+  }
+  return found;
+}
+
+test('in the narrowest sidebar window, Trash asks its question clear of the title', { timeout: 180000 }, async t => {
+  for (const size of [[600, 900], [639, 900]]) {
+    const page = await openApp(t, size, DISK);
+    await page.evaluate(command('5'));
+    assert.equal(await page.poll(TEXT('[data-head] .pt-btn'), label => label === 'Empty Trash'), 'Empty Trash');
+    await tap(page, '[data-head] .pt-btn');
+    assert.equal(await page.poll(TEXT('[data-confirm] > span')), 'Delete 3 tasks forever?');
+    const title = await page.evaluate(BOX('[data-head] h2')), question = await page.evaluate(BOX('[data-confirm]'));
+    assert.equal(overlap(title, question), false, size.join(' x ') + ': the question ' + JSON.stringify(question) + ' should not cover the title ' + JSON.stringify(title));
+    assert.deepEqual(await page.evaluate(FAULTS), [], size.join(' x '));
+    const [cancel, forever] = await page.evaluate(QUESTION_BUTTON_HEIGHTS);
+    assert.equal(forever, cancel, size.join(' x ') + ': Delete forever should keep its label on one line, as Cancel does');
+  }
+});
+
+test('the keyboard shortcuts dialog keeps every group inside itself in a short window and in a narrow one', { timeout: 180000 }, async t => {
+  for (const size of [[744, 402], [600, 375], [1032, 320], [375, 486]]) {
+    const page = await openApp(t, size, DISK);
+    await page.evaluate(press('?'));
+    assert.equal(await page.poll(KEYS_OPEN), true, 'precondition: ? did not open the dialog');
+    const groups = await page.evaluate(`(found => [...found.querySelectorAll('section')].filter(s => s.getBoundingClientRect().right > found.getBoundingClientRect().right + 0.5).map(s => s.querySelector('h3').textContent))(document.querySelector('[data-keys-found]'))`);
+    assert.deepEqual(groups, [], size.join(' x ') + ': groups to the right of the dialog');
+    assert.deepEqual(await page.evaluate(FAULTS), [], size.join(' x '));
+  }
+});
+
+test('toasts stay inside the safe area of a landscape window', { timeout: 180000 }, async t => {
+  const insets = { top: 0, left: 62, bottom: 21, right: 62 }, [width, height] = [874, 402];
+  const page = await openApp(t, [width, height], { ...DISK, insets });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(focusRow(LONG_TITLE));
+  await page.evaluate('document.activeElement.click()');
+  const toast = await toastAtRest(page);
+  assert.ok(toast.left >= insets.left && toast.right <= width - insets.right, 'the toast ' + JSON.stringify(toast) + ' should sit between the side insets');
+  assert.ok(toast.bottom <= height - insets.bottom, 'the toast ' + JSON.stringify(toast) + ' should sit above the bottom inset');
+  const host = await page.evaluate(BOX('[data-toasts]'));
+  assert.ok(host.left >= insets.left && host.right <= width - insets.right, 'the toast stack ' + JSON.stringify(host) + ' should sit between the side insets');
+});
+
+test('a long toast leaves the add button free on a phone', { timeout: 180000 }, async t => {
+  for (const size of [[375, 667], [402, 874], [599, 375]]) {
+    const page = await openApp(t, size, DISK);
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(focusRow(LONG_TITLE));
+    await page.evaluate('document.activeElement.click()');
+    assert.equal(await page.poll(TEXT('.pt-toast > span')), 'Completed: ' + LONG_TITLE);
+    const toast = await toastAtRest(page), fab = await page.evaluate(BOX('.pt-fab')), tabs = await page.evaluate(BOX('.pt-tabbar'));
+    assert.equal(overlap(toast, fab), false, size.join(' x ') + ': the toast ' + JSON.stringify(toast) + ' should not cover the add button ' + JSON.stringify(fab));
+    assert.equal(overlap(toast, tabs), false, size.join(' x ') + ': the toast should not cover the tab bar');
+    await tap(page, '.pt-fab');
+    assert.equal(await page.poll(SHEET_OPEN), true, size.join(' x ') + ': a tap on the add button should open the sheet while the toast shows');
+  }
+});
+
+const TOKEN_PX = `Object.fromEntries(['--size-fab-gap', '--size-toast-gap', '--space-3', '--space-4'].map(name => {
+  const probe = document.body.appendChild(document.createElement('div'));
+  probe.style.width = 'var(' + name + ')';
+  const px = parseFloat(getComputedStyle(probe).width);
+  probe.remove();
+  return [name, px];
+}))`;
+
+test('the add button and the toast stack sit where their tokens say', { timeout: 180000 }, async t => {
+  const phoneInsets = { top: 59, left: 0, bottom: 34, right: 0 }, [phoneWide] = [402];
+  const phone = await openApp(t, [phoneWide, 874], { ...DISK, insets: phoneInsets });
+  await phone.poll(ROWS, rows => rows.length > 0);
+  await phone.evaluate(focusRow(LONG_TITLE));
+  await phone.evaluate('document.activeElement.click()');
+  const onPhone = { token: await phone.evaluate(TOKEN_PX), toast: await toastAtRest(phone), fab: await phone.evaluate(BOX('.pt-fab')), tabs: await phone.evaluate(BOX('.pt-tabbar')) };
+  assert.equal(phoneWide - onPhone.fab.right, onPhone.token['--size-fab-gap'], 'the add button should sit size-fab-gap from the edge');
+  assert.equal(onPhone.tabs.top - onPhone.fab.bottom, onPhone.token['--size-fab-gap'], 'the add button should sit size-fab-gap above the tab bar');
+  assert.equal(onPhone.fab.top - onPhone.toast.bottom, onPhone.token['--space-3'], 'the toast should sit space-3 above the add button');
+
+  const padInsets = { top: 24, left: 0, bottom: 20, right: 0 }, [padWide, padTall] = [834, 1194];
+  const pad = await openApp(t, [padWide, padTall], { ...DISK, insets: padInsets });
+  await pad.poll(ROWS, rows => rows.length > 0);
+  await pad.evaluate(focusRow(LONG_TITLE));
+  await pad.evaluate('document.activeElement.click()');
+  const onPad = { token: await pad.evaluate(TOKEN_PX), toast: await toastAtRest(pad), host: await pad.evaluate(BOX('[data-toasts]')) };
+  assert.equal(padTall - padInsets.bottom - onPad.toast.bottom, onPad.token['--size-toast-gap'], 'the toast should sit size-toast-gap above the bottom inset');
+  assert.deepEqual([onPad.host.left, padWide - onPad.host.right], [onPad.token['--space-4'], onPad.token['--space-4']], 'the toast stack should sit space-4 inside each side');
+});
+
+const REPEAT_MODES = ['after', 'daily', 'weekly', 'monthly', 'yearly'];
+const chooseMode = mode => `(menu => { menu.value = ${JSON.stringify(mode)}; menu.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#repeat-mode'))`;
+const ADD_A_DAY = 'document.querySelector("[data-repeat] [data-day-add]")?.click()';
+const ENDS_ON_A_DATE = `(menu => { menu.value = 'until'; menu.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#repeat-ends'))`;
+
+test('the Repeat dialog fits a phone-width window in every mode', { timeout: 180000 }, async t => {
+  for (const size of [[375, 667], [402, 874], [599, 486]]) {
+    const page = await openApp(t, size, DISK);
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(focusRow('Buy milk'));
+    await page.evaluate(press('r'));
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    for (const mode of REPEAT_MODES) {
+      await page.evaluate(chooseMode(mode));
+      await page.evaluate(ADD_A_DAY);
+      await page.evaluate(ENDS_ON_A_DATE);
+      assert.deepEqual(await page.evaluate(FAULTS), [], size.join(' x ') + ', ' + mode);
+    }
+  }
+});
+
+test('the page turns off the zoom iOS makes when a field with small text takes focus', () => {
+  const html = readFileSync(new URL('../apps/mobile/src/index.html', import.meta.url), 'utf8');
+  const viewport = /<meta name="viewport" content="([^"]*)">/.exec(html)?.[1].split(',').map(part => part.trim());
+  assert.ok(viewport?.includes('maximum-scale=1'), 'the viewport should hold maximum-scale=1: ' + viewport);
+  assert.ok(viewport.includes('viewport-fit=cover') && viewport.includes('width=device-width'), 'the viewport should still cover the screen: ' + viewport);
+});
+
+test('from 375 to 1366 wide and 320 to 1024 tall, the Inbox under a long toast has nothing cut off, overlapping or scrolling sideways', { timeout: 300000 }, async t => {
+  const page = await openApp(t, SIZES[0], DISK);
+  await page.poll(ROWS, rows => rows.length > 0);
+  assert.deepEqual(await page.evaluate(FAULTS), [], 'before the toast');
+  await page.evaluate(focusRow(LONG_TITLE));
+  await page.evaluate('document.activeElement.click()');
+  assert.equal(await page.poll(TEXT('.pt-toast > span')), 'Completed: ' + LONG_TITLE);
+  assert.deepEqual(await faultsAtEachSize(page), []);
+});
+
+test('at each window size, Trash and its question have nothing cut off or overlapping', { timeout: 300000 }, async t => {
+  const page = await openApp(t, [1032, 1024], DISK);
+  await page.evaluate(command('5'));
+  await page.poll(TEXT('[data-head] .pt-btn'), label => label === 'Empty Trash');
+  await tap(page, '[data-head] .pt-btn');
+  assert.equal(await page.poll(TEXT('[data-confirm] > span')), 'Delete 3 tasks forever?');
+  const wrapped = [];
+  const faults = await faultsAtEachSize(page, async size => {
+    const [cancel, forever] = await page.evaluate(QUESTION_BUTTON_HEIGHTS);
+    if (forever !== cancel) wrapped.push(size.join(' x '));
+  });
+  assert.deepEqual(faults, []);
+  assert.deepEqual(wrapped, [], 'sizes where Delete forever wraps its label');
+});
+
+test('at each window size, the new-task form fits', { timeout: 300000 }, async t => {
+  const page = await openApp(t, SIZES[0], DISK);
+  await page.poll(ROWS, rows => rows.length > 0);
+  const openForm = async () => {
+    await page.evaluate('document.activeElement.blur()');
+    await page.evaluate(press('Escape'));
+    await page.evaluate(press('n'));
+    assert.equal(await page.poll('document.activeElement.name'), 'title', 'precondition: N did not open the form');
+  };
+  assert.deepEqual(await faultsAtEachSize(page, openForm), []);
+});
+
+test('at each window size, the keyboard shortcuts dialog fits', { timeout: 300000 }, async t => {
+  const page = await openApp(t, SIZES[0], DISK);
+  await page.evaluate(press('?'));
+  assert.equal(await page.poll(KEYS_OPEN), true, 'precondition: ? did not open the dialog');
+  assert.deepEqual(await faultsAtEachSize(page), []);
+});
+
+test('at each window size, the Repeat dialog fits in every mode', { timeout: 300000 }, async t => {
+  const page = await openApp(t, SIZES[0], DISK);
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(focusRow('Buy milk'));
+  await page.evaluate(press('r'));
+  assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+  const found = [];
+  for (const size of SIZES) {
+    await resize(page, size);
+    for (const mode of REPEAT_MODES) {
+      await page.evaluate(chooseMode(mode));
+      await page.evaluate(ADD_A_DAY);
+      await page.evaluate(ENDS_ON_A_DATE);
+      for (const fault of await page.evaluate(FAULTS)) found.push(size.join(' x ') + ', ' + mode + ': ' + fault);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test('in a narrow window the hardware keys act on the phone layout', { timeout: 180000 }, async t => {
+  const page = await openApp(t, [375, 486], { inbox: '- [ ] Buy milk\n- [ ] Call Sam\n', tasks: '- [ ] Paint the fence\n', trash: TRASH });
+  await page.poll(ROWS, rows => rows.length > 0);
+
+  await page.evaluate(press('n'));
+  assert.equal(await page.poll(SHEET_OPEN), true, 'N should open the sheet');
+  await page.evaluate('(f => { f.value = "Pay rent"; f.dispatchEvent(new Event("input", { bubbles: true })); })(document.activeElement)');
+  await page.evaluate('document.querySelector("[data-sheet] form").requestSubmit()');
+  assert.equal(await page.poll('window.__disk.inbox', text => text.includes('Pay rent')), '- [ ] Buy milk\n- [ ] Call Sam\n- [ ] Pay rent\n');
+  await page.evaluate(press('n'));
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: N did not open the sheet again');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.poll(SHEET_OPEN, open => !open), false, 'Escape should close the sheet');
+
+  await page.evaluate('document.activeElement.blur()');
+  await page.evaluate(press('j'));
+  assert.equal(await page.poll(FOCUSED_ROW), 'Buy milk', 'J should move to the first row');
+  await page.evaluate(press('ArrowDown'));
+  assert.equal(await page.poll(FOCUSED_ROW, title => title === 'Call Sam'), 'Call Sam');
+  await page.evaluate(press('k'));
+  assert.equal(await page.poll(FOCUSED_ROW, title => title === 'Buy milk'), 'Buy milk');
+
+  await page.evaluate(press('?'));
+  assert.equal(await page.poll(KEYS_OPEN), true, '? should open the shortcuts');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.poll(KEYS_OPEN, open => !open), false, 'Escape should close the shortcuts');
+
+  const shows = async () => ({ title: await page.evaluate(TEXT('.pt-view-h--large h2')), back: await page.evaluate(TEXT('.pt-view-h--large .pt-back')), tab: await page.evaluate('document.querySelector(".pt-tab[aria-current=true]").dataset.view') });
+  await page.evaluate(command('4'));
+  await page.poll(TEXT('.pt-view-h--large h2'), title => title === 'Anytime');
+  assert.deepEqual(await shows(), { title: 'Anytime', back: 'Browse', tab: 'browse' });
+  await page.evaluate(command('5'));
+  await page.poll(TEXT('.pt-view-h--large h2'), title => title === 'Trash');
+  assert.deepEqual(await shows(), { title: 'Trash', back: 'Browse', tab: 'browse' });
+  for (const [key, title] of [['1', 'Inbox'], ['2', 'Today'], ['3', 'Upcoming']]) {
+    await page.evaluate(command(key));
+    await page.poll(TEXT('.pt-view-h--large h2'), shown => shown === title);
+    assert.deepEqual(await shows(), { title, back: null, tab: title.toLowerCase() });
+  }
+});
+
+test('in a narrow window N adds nothing from Browse, where the add button is hidden', { timeout: 180000 }, async t => {
+  const page = await openApp(t, [375, 486], DISK);
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '.pt-tab[data-view="browse"]');
+  assert.equal(await page.poll(TEXT('.pt-view-h--large h2'), title => title === 'Browse'), 'Browse');
+  await page.evaluate(press('n'));
+  assert.equal(await page.evaluate(SHEET_OPEN), false, 'N should not open the form in Browse');
+});

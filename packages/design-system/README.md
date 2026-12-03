@@ -62,7 +62,7 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 
 - Spacing steps `space-1` to `space-6` (4 to 32px). Task rows pad 9px × `space-3` with a mouse, 13px on touch screens to reach `size-target`.
 - Radius: `radius-sm` icon buttons and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB.
-- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab` and `size-icon`; on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
+- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab` and `size-icon`; on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height), `size-grabber` (the sheet's handle), `size-fab-gap` (from the add button to the screen's edge and to the tab bar) and `size-toast-gap` (from the toast stack to the bottom of the window).
 - Safe areas: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` are the space a phone keeps for its status bar, notch and home indicator, and 0 elsewhere. Pad by them; do not write `env(safe-area-inset-…)` in a component.
 - Shadows only on things that float: `shadow-1` resting, `shadow-2` composer and toasts, `shadow-3` sheets and windows. Rows and the sidebar have none.
 
