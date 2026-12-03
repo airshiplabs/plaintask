@@ -29,8 +29,9 @@ test('a Chrome started through tests/browser.mjs leaves no copy of its app bundl
   assert.deepEqual(left, [], 'other programs launch Chrome too, so a copy counts only when every one of 3 runs left one');
 });
 
-test('a Chrome started through tests/browser.mjs stops when its test process is killed', { skip: process.platform === 'win32' }, async () => {
+test('a Chrome started through tests/browser.mjs stops when its test process is killed', { skip: process.platform === 'win32' }, async t => {
   const run = spawn(process.execPath, [fixture, '--hold'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => run.kill('SIGKILL'));
   let out = '';
   run.stdout.on('data', d => { out += d; });
   while (!out.includes('chrome up')) {
@@ -38,7 +39,7 @@ test('a Chrome started through tests/browser.mjs stops when its test process is 
     await sleep(50);
   }
   const chromes = execFileSync('pgrep', ['-P', String(run.pid)], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number)
-    .filter(pid => execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).includes('pt-test-'));
+    .filter(pid => execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).includes('--headless'));
   assert.equal(chromes.length, 1);
   run.kill('SIGKILL');
   await once(run, 'exit');

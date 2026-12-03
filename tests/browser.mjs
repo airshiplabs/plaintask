@@ -45,9 +45,10 @@ async function changedPixels(a, b) {
   return n;
 }
 
-const killWithParent = child => {
+const killWithParent = (child, profile) => {
   if (!child.pid) return;
-  const guard = spawn('/bin/sh', ['-c', 'read _; kill ' + child.pid], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+  const guard = spawn('/bin/sh', ['-c', 'read _; ps -ww -p "$1" -o command= | grep -qF -- "$2" && kill "$1"', 'guard', String(child.pid), '--user-data-dir=' + profile],
+    { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
   guard.unref(); guard.stdin.unref();
   child.once('exit', () => guard.kill());
 };
@@ -69,7 +70,7 @@ async function launch() {
   const prof = await mkdtemp(join(tmpdir(), 'pt-test-'));
   const child = spawn(CHROME, ['--headless=new', '--user-data-dir=' + prof, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--hide-scrollbars', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', NO_APP_BUNDLE_COPY, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  killWithParent(child);
+  killWithParent(child, prof);
   // the profile goes only after Chrome has exited
   const quit = async () => { await stop(child); await rm(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
   child.once('exit', () => { chrome = null; });   // a Chrome that crashed is started again for the next test

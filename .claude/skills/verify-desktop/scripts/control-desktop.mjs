@@ -372,7 +372,8 @@ async function daemon(launchFile) {
     '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + WIDTH + ',' + HEIGHT, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=MacAppCodeSignClone', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   fs.writeFileSync(p.chromePid, String(chrome.pid));
   if (chrome.pid) {
-    const guard = spawn('/bin/sh', ['-c', 'read _; kill ' + chrome.pid], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+    const guard = spawn('/bin/sh', ['-c', 'read _; ps -ww -p "$1" -o command= | grep -qF -- "$2" && kill "$1"', 'guard', String(chrome.pid), '--user-data-dir=' + p.profile],
+      { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
     guard.unref(); guard.stdin.unref();
     chrome.once('exit', () => guard.kill());
   }
