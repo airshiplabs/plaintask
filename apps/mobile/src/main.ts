@@ -15,17 +15,17 @@ const keyboard = () => {
 viewport?.addEventListener('resize', keyboard);
 viewport?.addEventListener('scroll', keyboard);
 
-const DEFAULT_BODY_PX = 17, REM_PX = 16;
-const textSize = () => {
-  const probe = document.createElement('span');
-  probe.style.font = '-apple-system-body';
-  document.body.append(probe);
-  const scale = parseFloat(getComputedStyle(probe).fontSize) / DEFAULT_BODY_PX;
-  probe.remove();
-  document.documentElement.style.fontSize = REM_PX * (scale || 1) + 'px';
+const root = document.documentElement;
+const tokenPx = (name: string) => parseFloat(getComputedStyle(root).getPropertyValue(name));
+const systemText = document.body.appendChild(Object.assign(document.createElement('span'), { className: 'app__system-text' }));
+const followSystemTextSize = () => {
+  const scale = parseFloat(getComputedStyle(systemText).fontSize) / tokenPx('--root-system-text-size');
+  root.style.fontSize = tokenPx('--root-text-size') * scale + 'px';
+  const sidebar = document.querySelector<HTMLElement>('[data-side] .pt-nav');
+  if (sidebar) window.Plaintask.moveIndicator(sidebar);
 };
-textSize();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) textSize(); });
+followSystemTextSize();
+new ResizeObserver(followSystemTextSize).observe(systemText);
 
 await mount({
   folder: () => call<string | null>('folder'),

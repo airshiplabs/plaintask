@@ -172,7 +172,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function showShell() {
     if (!shell) return;
     const tab = browsing || BROWSED.includes(shown) ? 'browse' : shown;
-    for (const item of shell.tabs.querySelectorAll<HTMLElement>('[data-view]')) item.setAttribute('aria-current', String(item.dataset.view === tab));
+    for (const item of shell.tabs.querySelectorAll<HTMLElement>('[data-view]')) item.setAttribute('aria-selected', String(item.dataset.view === tab));
     shell.browse.hidden = !browsing;
     scroll.hidden = browsing;
     shell.fab.hidden = browsing || shown === 'trash' || text === null;

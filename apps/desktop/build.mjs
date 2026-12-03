@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // build.mjs - the desktop app's front end into dist/: src/main.ts, src/about-main.ts and src/settings-main.ts bundled, the shells copied,
 // and the design system's three files copied unchanged (tokens.css, bundle.css, bundle.js).
-//   node apps/desktop/build.mjs
+//   node apps/desktop/build.mjs [folder]     into that folder in place of dist/
 import { build } from 'esbuild';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
-const out = path('dist/');
+const out = process.argv[2] ? resolve(process.argv[2]) + '/' : path('dist/');
 
-await rm(out, { recursive: true, force: true });
+if (!process.argv[2]) await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 await build({

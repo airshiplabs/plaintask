@@ -25,7 +25,8 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 - Set `data-platform` on `.pt-root` to `macos`, `windows`, `linux`, `ios` or `android`. The app knows its platform; `Plaintask.platform()` guesses from the user agent for web builds and previews.
 - The colors and the cobalt accent stay the same on every platform. Do not take the system accent color.
 - A window narrower than `breakpoint-compact` (600px) is compact and gets the mobile shell, on any platform. A media query cannot read a custom property: write `600px` there and name the token in a comment.
-- Touch screens (phones, and touch laptops on Windows and Linux) get `size-target` (48px) rows, tabs and back buttons through `@media (pointer: coarse)`.
+- Touch screens (phones, and touch laptops on Windows and Linux) get `size-target` (48px) rows, tabs, back buttons, sidebar items, inputs, menus and toasts through `@media (pointer: coarse)`. A control drawn smaller (the checkbox, a row's Move to Trash and Restore buttons, a button, a toast's action) keeps its look there and takes touches on a `size-target` box around its centre; the checkbox's box starts at the row's edge.
+- iOS and Android follow the reader's text size (see Type). There, text that cannot fit on its line breaks onto the next one and is never cut: a view title (hyphenated), a sidebar label, a tab label, a button's label, an empty state and a toast's message, which wraps where a desktop toast ends in an ellipsis.
 - Under Windows contrast themes and other forced-colors modes, the checkbox, current list and tags switch to system colors (`Highlight`, `ButtonText`, `CanvasText`), so state stays visible.
 - Dark theme follows the system setting on all five (`prefers-color-scheme`); `data-theme` overrides it.
 
@@ -56,13 +57,16 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 - Titles: `large-title` (mobile view title), `view-title` (desktop view title), `title`, `headline` (sheet title, empty-state headline).
 - Text: `body` for task titles, nav, inputs and buttons; `callout` for task meta, field labels, toasts and group headers; `caption` for uppercase sidebar area headers; `tab-label` under tab bar icons.
 - Numbers that line up (badges) use tabular figures.
-- Each style's size is also a custom property, `--text-<style>` (`--text-body`, `--text-callout`), written in rem: `tokens.json` gives the size in px at the default text size and `build-tokens.mjs` divides by 16. A component sets `font-size: var(--text-callout)`, never a number, so text grows where the root follows the reader's text size, such as Dynamic Type on iOS.
+- Each style's size is also a custom property, `--text-<style>` (`--text-body`, `--text-callout`), written in rem: `tokens.json` gives the size in px at the default text size and `build-tokens.mjs` divides by `root-text-size` (16px). A component sets `font-size: var(--text-callout)`, never a number, so text grows where the root follows the reader's text size, such as Dynamic Type on iOS.
+- A mobile app sets the root font size to `root-text-size` times the system's body text size over `root-system-text-size` (17px, the system's default), and sets it again when the reader changes the text size. Desktop apps leave the root at `root-text-size`.
+- A size that must grow with the text is a token in rem: `size-control-line`, `size-tab-min`, `size-shortcut-keys`, `size-shortcut-column`, `size-text-min`. Icons, the checkbox and the add button keep their px sizes at every text size.
+- A row of controls that cannot fit at the reader's text size wraps or stacks; its text never shrinks. The rule is written as a container query in rem, which follows the root font size where a media query does not. A container query cannot read a custom property: write the rem value there and name the token in a comment. The tab bar goes from one row of four to two rows of two to one column (`size-tab-min`); a row of buttons wraps; the keyboard shortcuts go from two columns to one, then put each key above what it does (`size-shortcut-column`).
 
 ## Space, shape, depth
 
 - Spacing steps `space-1` to `space-6` (4 to 32px). Task rows pad 9px × `space-3` with a mouse, 13px on touch screens to reach `size-target`.
 - Radius: `radius-sm` icon buttons and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB.
-- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab` and `size-icon`; on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
+- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab`, `size-icon` and `size-control-line` (a button label's line: 19px at the default text size, in rem); on mobile also `size-tab-min`, `size-sidebar-max` (the share of the window the sidebar grows to with larger text, before its labels wrap), `size-text-min` (the least width a line of text keeps beside its label before it goes under it) and `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
 - Safe areas: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` are the space a phone keeps for its status bar, notch and home indicator, and 0 elsewhere. Pad by them; do not write `env(safe-area-inset-…)` in a component.
 - Shadows only on things that float: `shadow-1` resting, `shadow-2` composer and toasts, `shadow-3` sheets and windows. Rows and the sidebar have none.
 

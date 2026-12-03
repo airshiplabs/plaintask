@@ -8,7 +8,11 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 
 - No folder chosen: asks for one. "Choose folder" opens the Files app's folder picker. The pick is kept as a bookmark and is still chosen after the app restarts.
 - A window under 600 points wide (the design system's `breakpoint-compact`), such as an iPhone's, gets the phone layout: a tab bar with Inbox, Today, Upcoming and Browse; Browse opens Anytime and Trash, each with "‹ Browse" over its large title; the + button over the tab bar opens the new-task form in a bottom sheet above the keyboard. A wider one, such as a full-screen iPad's, keeps the desktop's sidebar.
-- Text follows the iOS text size setting (Dynamic Type): `src/main.ts` reads the system body size and sets the root font size from it, and the design system's `--text-*` sizes are in rem.
+- Text follows the iOS text size setting (Dynamic Type), from the smallest size to the largest accessibility size, and follows a change while the app is in front. `src/mobile.css` gives a hidden square the font `-apple-system-body`, which WebKit sizes by Dynamic Type. `src/main.ts` reads the square's font size, sets the root font size to 16px times that size over 17px (the default body size), and sets it again each time the square changes size. The design system's `--text-*` sizes are in rem, so all text follows.
+- An engine without that font, such as Chrome in the tests, reads the size from `--system-text-size` on `<html>` (`tests/mobile-page.mjs` sets it). With neither, the root stays 16px.
+- At a larger text size a line that cannot fit wraps or stacks by the rules in `packages/design-system/README.md` (Platforms and Type). No text is capped or shrunk.
+- On a touch screen every control takes a touch on at least 48 by 48 points (`size-target`).
+- The tab bar is a tab list: a screen reader hears each tab as a tab, with the shown list's tab as selected. Every other control has the role and name it has in the desktop app.
 - Everything the desktop page does, through the same `Backend`, except the Dock badge, updates, the `plaintask` command's folder, and rereading the files when they change outside the app.
 
 ## Setup
