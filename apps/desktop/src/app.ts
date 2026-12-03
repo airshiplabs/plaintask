@@ -532,6 +532,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     go('openComposer');
     input.value = '';
     clearError();
+    showComposer();
+  }
+  function showComposer() {
     if (shell && narrow()) {
       $('.pt-sheet', shell.sheet).append(form);
       shell.fab.setAttribute('aria-expanded', 'true');
@@ -559,6 +562,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (returnFocus) shell.fab.focus({ preventScroll: true });
     } else if (returnFocus) head.querySelector<HTMLElement>('.pt-btn')?.focus({ preventScroll: true });
     if (restartWaits) restartForUpdate();
+  }
+  function moveComposerToLayout() {
+    const caret = [input.selectionStart, input.selectionEnd, input.selectionDirection ?? undefined] as const;
+    hideComposer(false);
+    showComposer();
+    input.setSelectionRange(...caret);
   }
   function clearError() {
     error.textContent = '';
@@ -832,9 +841,13 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   });
 
   phone?.narrow.addEventListener('change', () => {
-    closeComposer(false);
+    const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
+    if (s.composer === 'open') moveComposerToLayout();
     browsing &&= narrow();
+    P.moveIndicator(nav);
     showHeader(text !== null);
+    rows.fit();
+    if (focusedInHeader !== null) [...head.querySelectorAll<HTMLElement>('.pt-btn')].find(button => button.textContent === focusedInHeader)?.focus({ preventScroll: true });
   });
 
   document.addEventListener('focusin', e => {

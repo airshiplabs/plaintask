@@ -165,6 +165,10 @@ export async function openSite(t, site, width, height, { before, page = '' } = {
     /** Resolves once the browser has reported the element outside the viewport. Intersection observers are all
         told in the same frame, so a page's own observers have heard about the scroll by then too. */
     leftView: selector => evaluate('new Promise(done => new IntersectionObserver((es, io) => { if (!es[0].isIntersecting) { io.disconnect(); done(true); } }).observe(document.querySelector(' + JSON.stringify(selector) + ')))'),
+    /** Changes the viewport's size on the open page, as a rotation, a fold or a dragged window edge does. */
+    resize: (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
+    /** Sets the space the screen keeps free at each edge, in px: what a notch, a home indicator or the closed iPhone Duo's status strip takes. */
+    insets: ({ top = 0, right = 0, bottom = 0, left = 0 }) => send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } }),
     /** the accessibility tree a screen reader reads, as Chrome builds it */
     axTree: () => send('Accessibility.getFullAXTree').then(r => r.nodes),
     /** a PNG (base64) of what the screen shows inside the element's box */

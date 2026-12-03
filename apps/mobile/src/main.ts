@@ -4,7 +4,8 @@ import { mount } from '../../desktop/src/app.ts';
 const call = <T>(command: string, args?: Record<string, unknown>) =>
   invoke<T>(command, args).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)); });
 
-const BREAKPOINT_COMPACT_PX = 600;
+const breakpointCompact = getComputedStyle(document.documentElement).getPropertyValue('--breakpoint-compact').trim();
+if (!breakpointCompact) throw new Error('tokens.css has no --breakpoint-compact');
 
 const viewport = window.visualViewport;
 const keyboard = () => {
@@ -38,4 +39,4 @@ await mount({
   installUpdate: async () => {},
   restartForUpdate: async () => {},
   onFolderChanged: async () => {},
-}, { narrow: matchMedia(`(max-width: ${BREAKPOINT_COMPACT_PX - 1}px)`) });
+}, { narrow: matchMedia(`(width < ${breakpointCompact})`) });

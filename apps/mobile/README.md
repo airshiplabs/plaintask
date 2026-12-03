@@ -8,6 +8,8 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 
 - No folder chosen: asks for one. "Choose folder" opens the Files app's folder picker. The pick is kept as a bookmark and is still chosen after the app restarts.
 - A window under 600 points wide (the design system's `breakpoint-compact`), such as an iPhone's, gets the phone layout: a tab bar with Inbox, Today, Upcoming and Browse; Browse opens Anytime and Trash, each with "‹ Browse" over its large title; the + button over the tab bar opens the new-task form in a bottom sheet above the keyboard. A wider one, such as a full-screen iPad's, keeps the desktop's sidebar.
+- The layout switches as the width crosses 600 points: an iPhone turned on its side, an iPad window dragged narrower or wider, an iPhone Duo folded or unfolded (closed 466 x 678 points, the phone layout; open 951 x 669, the sidebar). The switch keeps the open list (the list Browse opened too), the selected row, the place the list is scrolled to, a half-typed title with its caret (the form moves between the sheet and the list), a half-typed new name for a task, the question Empty Trash asks, and an open Repeat or keyboard shortcuts dialog. The Browse screen itself is not kept: after a switch to the sidebar and back, the list that was open shows.
+- The layout fills the screen and keeps what a person reads or taps inside the safe area on every side. The closed iPhone Duo keeps a strip at its right edge for the clock, in portrait: the tab bar's and the sheet's ground run under it, and the tabs, the + button and the form stay left of it.
 - Text follows the iOS text size setting (Dynamic Type): `src/main.ts` reads the system body size and sets the root font size from it, and the design system's `--text-*` sizes are in rem.
 - Everything the desktop page does, through the same `Backend`, except the Dock badge, updates, the `plaintask` command's folder, and rereading the files when they change outside the app.
 
@@ -67,7 +69,7 @@ Simulator tier: the built app in the iOS Simulator. Needs the setup above and `b
 
 | Path | Holds |
 | --- | --- |
-| `src/main.ts` | Mounts the desktop page's `app.ts` on the Rust commands, with the phone shell at under 600 points wide, and measures the keyboard for the sheet |
+| `src/main.ts` | Mounts the desktop page's `app.ts` on the Rust commands, with the phone shell at under the width `tokens.css` gives as `--breakpoint-compact`, and measures the keyboard for the sheet |
 | `src/index.html`, `src/mobile.css` | Shell markup, the safe-area insets, and the phone layout: tab bar, Browse, + button, sheet |
 | `build.mjs` | Bundles `src/main.ts` and copies the CSS and the design system into `dist/` |
 | `src-tauri/src/lib.rs` | The Rust commands: the folder, and reading and writing the three files |
