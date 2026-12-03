@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// control-mobile.mjs - drives the mobile app (apps/mobile) in the iOS Simulator, one shell command per step.
-//   node .claude/skills/verify-mobile/scripts/control-mobile.mjs help
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -26,7 +24,6 @@ const ORIENTATIONS = ['portrait', 'landscapeLeft', 'landscapeRight', 'portraitUp
 const APP_SOURCES = ['apps/mobile/src', 'apps/mobile/build.mjs', 'apps/mobile/src-tauri/src', 'apps/mobile/src-tauri/plugins', 'apps/mobile/src-tauri/tauri.conf.json',
   'apps/mobile/src-tauri/Cargo.toml', 'apps/mobile/src-tauri/Cargo.lock', 'apps/desktop/src', 'packages/core/src', 'packages/design-system/tokens.css',
   'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
-const BUILD_OUTPUT = new Set(['node_modules', 'target', '.build', 'dist', 'gen']);
 const LAUNCH_WAIT = Number(process.env.VERIFY_LAUNCH_WAIT) || 240000;
 const STEP_WAIT = Number(process.env.VERIFY_STEP_WAIT) || 90000;
 const PAGE_WAIT = Math.max(30, LAUNCH_WAIT / 8000);
@@ -48,7 +45,7 @@ on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 2
   wait   <target> [--gone] [--timeout <ms>]   until the target is there (or gone); default 10000 ms
   type   <text>                  hardware keyboard text into whatever has the keyboard
   press  <key> [--mod meta,ctrl,alt,shift]
-                                 Enter Escape Space Tab Backspace Delete ArrowUp ArrowDown ArrowLeft ArrowRight Home End, or one character
+                                 Enter Escape Space Tab Backspace ArrowUp ArrowDown ArrowLeft ArrowRight, or one character; a modifier goes with a character, Space or an arrow
   rotate <orientation>           ${ORIENTATIONS.join(' ')}
   window --min <points> --max <points>
                                  iPad: drag the window's resize handle until its width is in that range
@@ -154,12 +151,10 @@ function ensureSimulator(deviceClass) {
   return { name, udid: device.udid, made, version };
 }
 
-function newest(path) {
-  const stat = fs.statSync(path);
-  if (!stat.isDirectory()) return stat.mtimeMs;
-  return Math.max(0, ...fs.readdirSync(path).filter(name => !BUILD_OUTPUT.has(name)).map(name => newest(join(path, name))));
+export function sourcesChanged(root = ROOT) {
+  const unignored = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z', '--', ...APP_SOURCES], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  return Math.max(0, ...unignored.map(file => quietly(() => fs.statSync(join(root, file)).mtimeMs) ?? 0));
 }
-const sourcesChanged = () => Math.max(...APP_SOURCES.map(source => newest(join(ROOT, source))));
 const appStamp = () => quietly(() => JSON.parse(fs.readFileSync(APP_STAMP, 'utf8')));
 const appIsCurrent = () => fs.existsSync(APP) && (appStamp()?.builtAt ?? 0) >= sourcesChanged();
 
@@ -440,9 +435,9 @@ const commands = {
   async wait(run, flags) {
     const limit = flags.timeout === undefined ? 10000 : Number(flags.timeout);
     if (!Number.isFinite(limit) || limit < 0) die('--timeout is a number of ms');
-    const answer = await step(run, { do: 'wait', ...target(flags), gone: Boolean(flags.gone), timeout: limit / 1000 }, limit + STEP_WAIT);
-    if (answer.refused ?? answer.failed) die(answer.refused ?? 'control-mobile failed: ' + answer.failed, answer.refused !== undefined ? 1 : 2);
-    console.log((flags.gone ? 'gone' : 'found') + ' after ' + Math.round(answer.secs * 1000) + ' ms: ' + describe(flags));
+    const { out } = await drive(run, 'wait ' + JSON.stringify(flags), { do: 'wait', ...target(flags), gone: Boolean(flags.gone), timeout: limit / 1000 },
+      answer => (flags.gone ? 'gone' : 'found') + ' after ' + Math.round(answer.secs * 1000) + ' ms: ' + describe(flags), limit + STEP_WAIT);
+    console.log(out);
   },
   async type(run, flags, [text]) {
     const { out } = await drive(run, 'type ' + JSON.stringify(text), { do: 'type', text }, () => 'typed ' + JSON.stringify(text) + ' on the hardware keyboard');
@@ -520,6 +515,8 @@ const commands = {
   },
 };
 
-const { command, run, flags, args } = parse(process.argv.slice(2));
-process.stdout.on('error', e => { if (e.code !== 'EPIPE') throw e; });
-await commands[command](run, flags, args);
+if (process.argv[1] === SELF) {
+  const { command, run, flags, args } = parse(process.argv.slice(2));
+  process.stdout.on('error', e => { if (e.code !== 'EPIPE') throw e; });
+  await commands[command](run, flags, args);
+}
