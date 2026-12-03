@@ -23,12 +23,18 @@ test('a docs-only change runs nothing', () => {
 
 test('a desktop source change runs the tests that bundle or import it, and the typecheck', () => {
   const result = selected(['apps/desktop/src/app.ts']);
-  assert.deepEqual(result.tests, ['tests/desktop-app.test.mjs']);
+  assert.deepEqual(result.tests, ['tests/desktop-app.test.mjs', 'tests/mobile-app.test.mjs']);
   assert.equal(result.typecheck, true);
 });
 
+test('a change to the mobile app\'s page, Rust commands or Xcode project runs the tests that read it', () => {
+  assert.deepEqual(selected(['apps/mobile/src/main.ts']).tests, ['tests/mobile-app.test.mjs', 'tests/stand-in-commands.test.mjs']);
+  assert.deepEqual(selected(['apps/mobile/src-tauri/src/lib.rs']).tests, ['tests/mobile-app.test.mjs', 'tests/stand-in-commands.test.mjs']);
+  assert.deepEqual(selected(['apps/mobile/src-tauri/gen/apple/project.yml']).tests, ['tests/mobile-app.test.mjs']);
+});
+
 test('a core change reaches the desktop app and the CLI through @plaintask/core', () => {
-  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['tests/cli.test.mjs', 'tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts', 'tests/storage.test.ts']);
+  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['tests/cli.test.mjs', 'tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts', 'tests/mobile-app.test.mjs', 'tests/storage.test.ts']);
 });
 
 test('a TLA+ spec change runs the model checks and the tests that compare code with the specs', () => {
