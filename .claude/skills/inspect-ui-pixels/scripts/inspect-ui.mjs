@@ -29,7 +29,8 @@ const px = n => +n.toFixed(2);
 const short = text => text.replace(/\S+(?: > \S+)+/g, path => { const steps = path.split(' > '); return steps.length > 4 ? '… > ' + steps.slice(-4).join(' > ') : path; });
 
 /** Runs in the page. Returns every visible element with its box, the box of its own text, and the computed values a person can see. */
-function measure() {
+function measure(touch) {
+  const CONTROLS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="link"]';
   const round = n => Math.round(n * 1000) / 1000;
   const box = r => ({ x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height) });
   const clear = color => color === 'transparent' || /, 0\)$/.test(color);
@@ -60,6 +61,8 @@ function measure() {
           color: s.color, backgroundColor: s.backgroundColor, borderWidth: number('borderTopWidth'), borderColor: s.borderTopColor,
           borderRadius: s.borderRadius, boxShadow: s.boxShadow, opacity: s.opacity, transform: s.transform, outline: s.outlineStyle === 'none' ? 'none' : s.outlineWidth + ' ' + s.outlineColor,
         },
+        ...(touch && { control: kid.matches(CONTROLS) && !kid.parentElement.closest(CONTROLS) }),
+        ...(touch && icon && { size: { width: number('width'), height: number('height') } }),
       });
       if (!icon) walk(kid, key, depth + 1);
     });
@@ -69,13 +72,27 @@ function measure() {
     looping: document.getAnimations().filter(a => !Number.isFinite(a.effect?.getComputedTiming().endTime)).length, elements };
 }
 
+function widthQueries() {
+  const found = [];
+  const walk = (rules, sheet) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule) for (const m of rule.conditionText.matchAll(/\(\s*(min|max)-width\s*:\s*([\d.]+)px\s*\)|\bwidth\s*(<=|>=|<|>)\s*([\d.]+)px/g)) {
+        found.push({ sheet, query: rule.conditionText, px: Number(m[2] ?? m[4]), edge: m[1] === 'min' || m[3] === '>=' || m[3] === '<' ? 'at' : 'under' });
+      }
+      if (rule.cssRules) walk(rule.cssRules, sheet);
+    }
+  };
+  for (const sheet of document.styleSheets) walk(sheet.cssRules, sheet.href?.split('/').pop() ?? 'inline style');
+  return { rootFontSize: parseFloat(getComputedStyle(document.documentElement).fontSize), widthQueries: found };
+}
+
 async function capture(name, run) {
   if (!/^[A-Za-z0-9._-]+$/.test(name ?? '')) die('capture needs a name of letters, digits, ".", "-" and "_"');
   const dir = join(ROOT, '.verify', run), runFile = join(dir, 'scratch/run.json');
   if (!fs.existsSync(runFile)) die('run "' + run + '" is not launched. Launch it with the verify-desktop skill first.');
   const base = join(dir, 'evidence', name);
   for (const ending of ['.layout.json', '.png']) if (fs.existsSync(base + ending)) die(base + ending + ' exists. Pick another name.');
-  const { debugPort } = JSON.parse(fs.readFileSync(runFile, 'utf8'));
+  const { debugPort, page } = JSON.parse(fs.readFileSync(runFile, 'utf8'));
   const targets = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
   const ws = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('no DevTools connection to the run\'s Chrome')); });
@@ -86,9 +103,14 @@ async function capture(name, run) {
 
   const moving = async () => (await send('Runtime.evaluate', { expression: 'document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).length', returnByValue: true })).result.value;
   for (let waited = 0; await moving() && waited < SETTLE; waited += 100) await new Promise(res => setTimeout(res, 100));
-  const answer = await send('Runtime.evaluate', { expression: '(' + measure + ')()', returnByValue: true });
+  const answer = await send('Runtime.evaluate', { expression: '(' + measure + ')(' + Boolean(page?.touch) + ')', returnByValue: true });
   if (answer.exceptionDetails) die('the page could not be measured: ' + (answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text), 2);
   const layout = { run, name, scale: SCALE, ...answer.result.value };
+  if (page) {
+    const sheets = await send('Runtime.evaluate', { expression: '(' + widthQueries + ')()', returnByValue: true });
+    if (sheets.exceptionDetails) die('the page\'s style sheets could not be read: ' + (sheets.exceptionDetails.exception?.description ?? sheets.exceptionDetails.text), 2);
+    layout.page = { app: page.app, touch: page.touch, insets: page.insets, textSize: page.textSize, ...sheets.result.value };
+  }
   // A clip is in page coordinates and the boxes are in viewport coordinates, so the clip starts where the page is scrolled to.
   const scrolled = (await send('Runtime.evaluate', { expression: '({ x: scrollX, y: scrollY })', returnByValue: true })).result.value;
   // The first picture a Chrome takes at this scale differs by a few dozen pixels from every later one of the same page, so one is taken and dropped.
@@ -99,7 +121,8 @@ async function capture(name, run) {
   fs.mkdirSync(dirname(base), { recursive: true });
   fs.writeFileSync(base + '.layout.json', JSON.stringify(layout, null, 1) + '\n');
   fs.writeFileSync(base + '.png', Buffer.from(shot.data, 'base64'));
-  console.log('captured ' + layout.elements.length + ' elements, ' + layout.viewport.width + ' x ' + layout.viewport.height + ' px, ' + layout.theme + ' theme');
+  console.log('captured ' + layout.elements.length + ' elements, ' + layout.viewport.width + ' x ' + layout.viewport.height + ' px, ' + layout.theme + ' theme' +
+    (layout.page ? ', ' + layout.page.app + ' page, touch, insets ' + ['top', 'right', 'bottom', 'left'].map(side => layout.page.insets[side]).join(',') + ', root ' + px(layout.page.rootFontSize) + 'px' : ''));
   if (layout.moving) console.log('WARNING: ' + layout.moving + ' animation(s) were still running after ' + SETTLE + ' ms. The boxes and pixels are from the middle of a movement.');
   if (layout.looping) console.log('NOTE: ' + layout.looping + ' animation(s) loop without end. Their boxes and pixels differ from one capture to the next, and audit lists each as a motion finding.');
   console.log('capture: ' + base);
