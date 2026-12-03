@@ -13,6 +13,7 @@ const RUN_DIR = fileURLToPath(new URL('../.verify/' + RUN, import.meta.url));
 const STEPS = join(RUN_DIR, 'scratch/session/steps');
 const TRANSCRIPT = join(RUN_DIR, 'evidence/transcript.log');
 const scratch = [RUN_DIR];
+const answered = new Set();
 
 before(() => {
   fs.mkdirSync(STEPS, { recursive: true });
@@ -29,8 +30,10 @@ function controlWithDriverAnswer(args, answer) {
     });
     const driver = setInterval(() => {
       for (const name of fs.readdirSync(STEPS)) {
-        const asked = name.match(/^(\d+)\.json$/), out = asked && join(STEPS, asked[1] + '.out.json');
-        if (out && !fs.existsSync(out)) fs.writeFileSync(out, JSON.stringify(answer));
+        const asked = name.match(/^(\d+)\.json$/);
+        if (!asked || answered.has(asked[1])) continue;
+        answered.add(asked[1]);
+        fs.writeFileSync(join(STEPS, asked[1] + '.out.json'), JSON.stringify(answer));
       }
     }, 10);
   });
