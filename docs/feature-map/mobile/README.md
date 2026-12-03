@@ -77,7 +77,7 @@ Launch a run on it:
 - Trash shows `Rake the leaves` and `Old rope` under one day heading.
 - In the sidebar layout the sidebar reads `Inbox 3` and `Today 1`.
 - `launch` exits 0 and its last line starts with `ready:`. Then run `control-mobile doctor`. It ends with `healthy`.
-- Before a phone-layout run that types, set the simulator to show the on-screen keyboard: see "The on-screen keyboard" in `verify-mobile`.
+- A phone-layout run that types needs the on-screen keyboard shown. A newly created simulator shows it: see "The on-screen keyboard" in `verify-mobile`.
 - Give each agent its own run ids and its own simulator prefix (`VERIFY_SIM_PREFIX`). One simulator takes one run at a time.
 - Run `control-mobile cleanup` for every run you launched, a failed one included.
 
@@ -138,12 +138,12 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - [Complete a task and Undo](./complete-task.md) covers a tap on the checkbox and Undo.
 - [Delete a task and Undo](./delete-task.md) covers the row's Move to Trash button and Undo.
 - [View Trash, restore and empty it](./view-trash.md) covers Restore and Empty Trash.
-- [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. Typing and Return in the new-task field are proved. The rest is marked failing: on the simulator the keys did not reach the page.
+- [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved: typing, Return, Backspace, the Left arrow, Escape and Command with a number. The simulator tier cannot send a key while no text field has the keyboard, so the rest has a page-tier check or none.
 
 ## Not mapped
 
 These work in the app and have no recipe here yet. The desktop file of the same name describes each.
 
-- Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), failing.
+- Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), not driven.
 - Rotation, the iPad's narrow windows, the iPhone Duo's two screens, Dynamic Type sizes and dark appearance as recipes. `verify-mobile` has the commands for each.
 - Choosing the task folder. The app on `main` asks for a folder with the Files picker the first time it opens. That picker is going away: the three files will live on the device in the app's own storage, in the desktop app's layout and format. The `storage` part of issue #95 removes the picker. Until then every recipe starts with the folder chosen by `launch`, and no recipe drives the picker.
