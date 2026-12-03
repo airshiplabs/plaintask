@@ -1,0 +1,48 @@
+# Builds the iPhone and iPad app for the simulator. A macOS runner bills at ten times the
+# Linux rate, so this runs only when the app, the page it mounts or this check changes.
+name: Mobile iOS
+
+on:
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - apps/desktop/src/**
+      - packages/core/**
+      - packages/design-system/**
+      - pnpm-lock.yaml
+      - .github/workflows/mobile-ios.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - apps/desktop/src/**
+      - packages/core/**
+      - packages/design-system/**
+      - pnpm-lock.yaml
+      - .github/workflows/mobile-ios.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/mobile/src-tauri
+      - run: pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug

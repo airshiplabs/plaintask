@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Plaintask",
+  "version": "0.0.0",
+  "identifier": "com.airshiplabs.plaintask.spike",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "node build.mjs",
+    "beforeDevCommand": "node build.mjs"
+  },
+  "app": {
+    "windows": [{ "label": "main", "title": "Plaintask" }],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.png"],
+    "iOS": { "minimumSystemVersion": "17.0" }
+  }
+}

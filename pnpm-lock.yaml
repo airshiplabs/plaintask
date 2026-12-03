@@ -42,6 +42,21 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  apps/mobile:
+    devDependencies:
+      '@plaintask/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@tauri-apps/api':
+        specifier: ^2.12.5
+        version: 2.12.5
+      '@tauri-apps/cli':
+        specifier: ^2.12.6
+        version: 2.12.6
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   packages/core:
     devDependencies:
       typescript:

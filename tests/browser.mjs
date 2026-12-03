@@ -154,6 +154,8 @@ export async function openSite(t, site, width, height, { before, page = '' } = {
     /** Resolves once the browser has reported the element outside the viewport. Intersection observers are all
         told in the same frame, so a page's own observers have heard about the scroll by then too. */
     leftView: selector => evaluate('new Promise(done => new IntersectionObserver((es, io) => { if (!es[0].isIntersecting) { io.disconnect(); done(true); } }).observe(document.querySelector(' + JSON.stringify(selector) + ')))'),
+    /** the accessibility tree a screen reader reads, as Chrome builds it */
+    axTree: () => send('Accessibility.getFullAXTree').then(r => r.nodes),
     /** a PNG (base64) of what the screen shows inside the element's box */
     async screenshot(selector) {
       const clip = await evaluate('(r => ({ x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }))(document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect())');

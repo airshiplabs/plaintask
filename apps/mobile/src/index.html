@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plaintask</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="bundle.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="mobile.css">
+</head>
+<body class="pt-root" data-platform="ios">
+<div class="app">
+  <div class="app__side" data-side></div>
+  <main class="app__main">
+    <div data-head></div>
+    <div class="pt-collapse app__composer is-leaving" data-composer inert><div></div></div>
+    <div class="app__scroll" data-scroll><div class="app__list" data-list></div></div>
+  </main>
+  <div class="pt-toasts app__toasts" aria-live="polite" data-toasts></div>
+  <dialog class="app__keys" aria-label="Keyboard shortcuts" data-keys></dialog>
+  <dialog class="app__repeat" aria-label="Repeat" data-repeat></dialog>
+</div>
+<script src="bundle.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
