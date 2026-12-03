@@ -1,6 +1,6 @@
 ---
 name: inspect-ui-pixels
-description: Inspect a change to what a person sees in the desktop app (apps/desktop/src, packages/design-system) to the pixel - measure every element's box and style before and after, list misaligned edges, off-token sizes and colours, blurred edges and pixels that changed where nothing should have, then look at each changed region enlarged. Load this skill after any edit to the page's HTML, CSS or drawn text and before you call the change done, before pr-ui-evidence, or when someone asks whether a screen is aligned or consistent.
+description: Inspect a change to what a person sees in the desktop app (apps/desktop/src, packages/design-system) to the pixel - measure every element's box and style before and after, list misaligned edges, off-token sizes and colours, blurred edges, animations that never stop, elements that sit at another height in one list, and pixels that changed where nothing should have, then look at each changed region enlarged. Load this skill after any edit to the page's HTML, CSS or drawn text and before you call the change done, before pr-ui-evidence, or when someone asks whether a screen is aligned or consistent.
 ---
 
 # Inspect a UI change to the pixel
@@ -19,6 +19,8 @@ It runs on the page tier of the `verify-desktop` skill: load that skill for `lau
 | Tokens only | Every padding, gap, radius, font size and colour is a value of `packages/design-system/tokens.css` | `token` |
 | Sharp edges | Icons and painted boxes start and end on a half pixel, so they draw sharp on a 2x screen | `grid` |
 | Nothing else moved | Pixels change only where the layout or a style changed | `diff`, `UNEXPLAINED` |
+| Holds still | Nothing loops without end: a mark that never stops moving reads as a bug | `motion` |
+| Same in every list | The header, the sidebar and the top of the list sit at the same height in every list, so switching lists moves nothing | `compare` |
 | Looks right enlarged | What numbers do not measure: see step 5 | `crop` and your eyes |
 
 A mark is what a person sees: a run of text, an icon, a box with a fill, a border or a shadow.
@@ -44,9 +46,11 @@ A mark is what a person sees: a run of text, an icon, a box with a fill, a borde
    .claude/skills/inspect-ui-pixels/scripts/inspect-ui.mjs diff .verify/before/evidence/inbox .verify/after/evidence/inbox
    ```
 
-   Read all three parts:
+   Read every part:
    - `LAYOUT`: every element whose box or style changed, style changes first. Each line is a change you meant, a consequence of one, or a bug.
    - `FINDINGS`: findings the after capture has and the before capture does not. Each is a bug or needs a reason.
+   - `TOUCHED`: old `grid` findings on elements in `LAYOUT`. Your change moved or restyled them, so fix them in it.
+   - `OLD GRID`: the other old `grid` findings. Name each in your report.
    - `PIXELS`: each region of changed pixels and the element it lies in. `UNEXPLAINED` means no element there changed its box or a measured style: find the cause before you go on.
 
 5. **Look at every region enlarged.** Numbers measure boxes, not ink. For each region in `PIXELS`, and each element you added:
@@ -63,15 +67,23 @@ A mark is what a person sees: a run of text, an icon, a box with a fill, a borde
    - The spacing looks even where the boxes are even but the ink is not (a capital letter beside a round icon).
    - The same crop in the dark capture: no edge that vanished, no fill that glares.
 
-6. **Fix and repeat.** Fix each bug in the source, launch a new run (a run serves the build it was launched with), capture and diff again. Stop when `diff` exits 0 for every state, or each line left has a reason you can state in one sentence.
+6. **Compare the lists.** When the change touches the header, the sidebar or what every list shares, capture each list in one run, all empty or all on the same seed, and compare them:
 
-7. **Report.** One row per state: the diff's three counts, what you saw in the crops, and each finding you left with its reason. State what was not inspected (see Limits). A finding you could not fix is reported as open. Do not word it as fine.
+   ```sh
+   .claude/skills/inspect-ui-pixels/scripts/inspect-ui.mjs compare .verify/after/evidence/inbox .verify/after/evidence/today .verify/after/evidence/upcoming .verify/after/evidence/anytime .verify/after/evidence/trash
+   ```
+
+   Each line is an element that every list holds at another top or height in one of them: a jump a person sees on switching lists. Fix it, or state why that list differs on purpose. An element placed by a transform, such as the sidebar's selection marker, is skipped.
+
+7. **Fix and repeat.** Fix each bug in the source, launch a new run (a run serves the build it was launched with), capture and diff again. Stop when `diff` and `compare` exit 0 for every state, or each line left has a reason you can state in one sentence.
+
+8. **Report.** One row per state: the diff's counts, what you saw in the crops, and each finding you left with its reason. List each `OLD GRID` finding and each `motion` finding by name, and offer to fix them. State what was not inspected (see Limits). A finding you could not fix is reported as open. Do not word it as fine.
 
 A new screen has no before. Run `audit` on its capture and keep the findings whose path holds one of the new screen's class names (`audit <capture> | grep -E 'app__<screen>'`): each is a bug or needs a reason. The rest are the app's own, as below.
 
 ## Findings the app already has
 
-`audit` on today's Inbox lists findings that were there before your change, such as the 9px row padding the design system names. `diff` counts those apart and exits on new ones only. Do not fix an old finding in a change that is about something else: tell the person which you saw.
+`audit` on today's Inbox lists findings that were there before your change, such as the 9px row padding the design system names. `diff` counts those apart and exits on new ones, and on old `grid` findings on elements your change moved or restyled (`TOUCHED`). Do not fix another old finding in a change that is about something else: tell the person which you saw. Name every `OLD GRID` and `motion` finding: a blurred icon or a mark that never holds still is a bug a person sees, even when your change did not make it.
 
 ## Limits
 
@@ -80,7 +92,8 @@ A new screen has no before. Run `audit` on its capture and keep the findings who
 - A hover look is captured only after a `click` leaves the mouse on the element. There is no hover without a click.
 - Margins are not checked against the tokens: an `auto` margin computes to any length.
 - An element is matched between captures by its place in the page (`li.pt-collapse:2`). Adding a row above it makes every row below read as changed.
-- A looping animation (the empty state's tick) differs from one capture to the next. `capture` prints a note when one runs.
+- A looping animation differs from one capture to the next. `capture` prints a note when one runs, and `audit` lists it as a `motion` finding.
+- `compare` checks tops and heights only. A list whose rows differ from another's in number or wrapping moves every row below them: compare lists on the same seed, or empty.
 
 ## Helper
 
@@ -90,7 +103,8 @@ A new screen has no before. Run `audit` on its capture and keep the findings who
 | --- | --- | --- |
 | `capture <name> --run <id>` | Waits up to 5 s for animations to end. Writes `.verify/<id>/evidence/<name>.layout.json` (every visible element's box, text box and computed style) and `<name>.png` at 2 device pixels per px. Refuses a name that exists | 0 |
 | `audit <capture>` | Lists the capture's findings | 1 when there is one |
-| `diff <before> <after>` | Prints `LAYOUT`, `FINDINGS` and `PIXELS`. Writes `<after>.diff.png` | 1 on a new finding or an unexplained region |
+| `diff <before> <after>` | Prints `LAYOUT`, `FINDINGS`, `TOUCHED`, `OLD GRID` and `PIXELS`. Writes `<after>.diff.png` | 1 on a new finding, a touched old grid finding or an unexplained region |
+| `compare <capture> <capture>...` | Prints each element every capture holds at another top or height in one of them | 1 when there is one |
 | `crop <capture> <x> <y> <w> <h>` | Writes that part of the picture, each device pixel 4 wide, and prints its path | 0 |
 
 Exit 2 means the helper itself failed. The checks are in `scripts/pixels.mjs`, with tests in `scripts/pixels.test.mjs`; `pnpm test` runs them. To change what a check finds, change it there and add a test.

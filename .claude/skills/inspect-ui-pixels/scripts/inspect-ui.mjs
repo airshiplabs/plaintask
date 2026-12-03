@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { audit, crop, decodePng, diffLayout, diffPixels, encodePng, explainRegions, readTokens } from './pixels.mjs';
+import { audit, compareLayouts, crop, decodePng, diffLayout, diffPixels, encodePng, explainRegions, readTokens, touchedGrid } from './pixels.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const SCALE = 2;
@@ -13,9 +13,12 @@ const USAGE = `inspect-ui.mjs <command>
 
   capture <name> --run <id>        measure the page of a launched verify-desktop run
                                    writes .verify/<id>/evidence/<name>.layout.json and <name>.png (${SCALE} device pixels per px)
-  audit <capture>                  list the capture's findings: grid, column, row, sibling, token. Exits 1 when there are any
+  audit <capture>                  list the capture's findings: grid, column, row, sibling, token, motion. Exits 1 when there are any
   diff <before> <after>            what changed between two captures: boxes and styles, findings, pixels
-                                   writes <after>.diff.png. Exits 1 on a new finding or a pixel change that no layout change explains
+                                   writes <after>.diff.png. Exits 1 on a new finding, an old grid finding on an element that changed,
+                                   or a pixel change that no layout change explains
+  compare <capture> <capture>...   captures of different lists in one run: each element they all hold at another top or height in one.
+                                   Exits 1 when there is one
   crop <capture> <x> <y> <w> <h>   write that part of the picture (in px) with each device pixel 4 wide, and print its path
 
   <capture> is a capture's path without its ending: .verify/<id>/evidence/<name>`;
@@ -46,6 +49,7 @@ function measure() {
       const number = name => round(parseFloat(s[name]) || 0);
       elements.push({
         key, base: bases[n], parent, depth, kind: icon ? 'icon' : 'box', rect: box(rect), textRect,
+        loops: kid.getAnimations().some(a => !Number.isFinite(a.effect?.getComputedTiming().endTime)),
         text: texts.map(node => node.data.trim()).join(' ').slice(0, 60),
         paints: !clear(s.backgroundColor) || (parseFloat(s.borderTopWidth) > 0 && !clear(s.borderTopColor)) || s.boxShadow !== 'none' || ['input', 'textarea', 'select'].includes(kid.localName),
         style: {
@@ -54,7 +58,7 @@ function measure() {
           rowGap: number('rowGap'), columnGap: number('columnGap'),
           fontSize: number('fontSize'), fontWeight: s.fontWeight, lineHeight: s.lineHeight, letterSpacing: s.letterSpacing,
           color: s.color, backgroundColor: s.backgroundColor, borderWidth: number('borderTopWidth'), borderColor: s.borderTopColor,
-          borderRadius: s.borderRadius, boxShadow: s.boxShadow, opacity: s.opacity, outline: s.outlineStyle === 'none' ? 'none' : s.outlineWidth + ' ' + s.outlineColor,
+          borderRadius: s.borderRadius, boxShadow: s.boxShadow, opacity: s.opacity, transform: s.transform, outline: s.outlineStyle === 'none' ? 'none' : s.outlineWidth + ' ' + s.outlineColor,
         },
       });
       if (!icon) walk(kid, key, depth + 1);
@@ -97,7 +101,7 @@ async function capture(name, run) {
   fs.writeFileSync(base + '.png', Buffer.from(shot.data, 'base64'));
   console.log('captured ' + layout.elements.length + ' elements, ' + layout.viewport.width + ' x ' + layout.viewport.height + ' px, ' + layout.theme + ' theme');
   if (layout.moving) console.log('WARNING: ' + layout.moving + ' animation(s) were still running after ' + SETTLE + ' ms. The boxes and pixels are from the middle of a movement.');
-  if (layout.looping) console.log('NOTE: ' + layout.looping + ' animation(s) loop without end. Their boxes and pixels differ from one capture to the next.');
+  if (layout.looping) console.log('NOTE: ' + layout.looping + ' animation(s) loop without end. Their boxes and pixels differ from one capture to the next, and audit lists each as a motion finding.');
   console.log('capture: ' + base);
 }
 
@@ -129,16 +133,30 @@ function runDiff(beforeBase, afterBase) {
   for (const [word, list] of [['added  ', layout.added], ['removed', layout.removed]]) for (const e of list) console.log('  ' + word + ' ' + short(e.key) + ' at ' + px(e.rect.x) + ',' + px(e.rect.y) + ' ' + px(e.rect.width) + ' x ' + px(e.rect.height));
 
   const allowed = tokens(), old = new Set(audit(before.layout, allowed).map(f => f.id)), now = audit(after.layout, allowed);
-  const fresh = now.filter(f => !old.has(f.id));
+  const fresh = now.filter(f => !old.has(f.id)), touched = touchedGrid(now.filter(f => old.has(f.id)), layout);
+  const oldGrid = now.filter(f => old.has(f.id) && f.check === 'grid' && !touched.includes(f));
   console.log('FINDINGS: ' + fresh.length + ' new, ' + (now.length - fresh.length) + ' that the before capture has too');
   printFindings(fresh);
+  console.log('TOUCHED: ' + touched.length + ' old grid finding(s) on elements this change moved or restyled. Fix them in this change');
+  printFindings(touched);
+  console.log('OLD GRID: ' + oldGrid.length + ' old grid finding(s) elsewhere. Name them to the person');
+  printFindings(oldGrid);
 
   const pixels = diffPixels(before.image(), after.image()), regions = explainRegions(pixels.regions, layout, after.layout, after.layout.scale);
   const loose = regions.filter(region => !region.explained);
   console.log('PIXELS: ' + pixels.changed + ' of ' + pixels.total + ' device pixels differ, in ' + regions.length + ' region(s), ' + loose.length + ' with no layout change to explain it');
   for (const r of regions) console.log('  ' + (r.explained ? 'explained  ' : 'UNEXPLAINED') + ' ' + r.x + ',' + r.y + ' ' + r.width + ' x ' + r.height + ' px, ' + r.pixels + ' device pixels, in ' + short(r.within));
   if (pixels.changed) { fs.writeFileSync(afterBase + '.diff.png', encodePng(pixels.picture)); console.log('diff picture: ' + afterBase + '.diff.png'); }
-  process.exit(fresh.length || loose.length ? 1 : 0);
+  process.exit(fresh.length || touched.length || loose.length ? 1 : 0);
+}
+
+function runCompare(bases) {
+  const layouts = bases.map(base => ({ name: base.split('/').at(-1), ...load(base).layout }));
+  if (new Set(layouts.map(l => l.theme + ' ' + l.viewport.width + 'x' + l.viewport.height)).size > 1) die('the captures differ in theme or window size');
+  const differences = compareLayouts(layouts);
+  console.log('COMPARE: ' + differences.length + ' element(s) at another top or height in one of ' + layouts.length + ' captures');
+  for (const d of differences) console.log('  ' + short(d.key) + ' ' + d.field + ': ' + Object.entries(d.values).map(([name, value]) => name + ' ' + px(value)).join(', '));
+  process.exit(differences.length ? 1 : 0);
 }
 
 function runCrop(base, numbers) {
@@ -157,5 +175,6 @@ try {
   else if (command === 'audit' && rest.length === 1) runAudit(resolve(rest[0]));
   else if (command === 'diff' && rest.length === 2) runDiff(resolve(rest[0]), resolve(rest[1]));
   else if (command === 'crop' && rest.length === 5) runCrop(resolve(rest[0]), rest.slice(1));
+  else if (command === 'compare' && rest.length >= 2) runCompare(rest.map(base => resolve(base)));
   else { console.log(USAGE); process.exit(command && command !== 'help' ? 1 : 0); }
 } catch (error) { die(error.message, 2); }
