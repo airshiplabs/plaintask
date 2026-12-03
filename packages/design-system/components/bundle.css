@@ -13,9 +13,10 @@
 :where(.pt-root) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 .pt-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pt-kbd { font: 500 var(--text-tag) var(--font-mono); padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+.pt-btn .pt-kbd { min-width: 17px; margin-left: auto; text-align: center; }
 
 /* Button */
-.pt-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: var(--radius-md); padding: 7px 12px; background: var(--surface-2); color: var(--ink); font-weight: 500; cursor: pointer; transition: transform var(--d-1) var(--ease-out), background var(--d-2); }
+.pt-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: var(--radius-md); padding: 7px 12px; line-height: 19px; background: var(--surface-2); color: var(--ink); font-weight: 500; cursor: pointer; transition: transform var(--d-1) var(--ease-out), background var(--d-2); }
 .pt-btn:hover { background: color-mix(in srgb, var(--surface-2) 88%, var(--ink)); }
 .pt-btn:active { transform: scale(.97); }
 .pt-btn--primary { background: var(--accent); color: var(--on-accent); }
@@ -98,7 +99,7 @@
 .pt-sidebar { width: var(--size-sidebar); background: color-mix(in srgb, var(--surface-2) 45%, var(--surface)); border-right: 1px solid var(--line); padding: var(--space-3) var(--space-2); }
 .pt-nav { position: relative; display: grid; gap: 1px; }
 .pt-nav__ind { position: absolute; left: 0; right: 0; top: 0; height: 32px; border-radius: var(--radius-md); background: var(--accent-soft); transition: transform var(--d-3) var(--ease-spring), height var(--d-2); pointer-events: none; }
-.pt-nav-item { position: relative; display: flex; align-items: center; gap: var(--space-2); width: 100%; border: 0; background: transparent; padding: 7px 10px; border-radius: var(--radius-md); text-align: left; color: var(--ink); cursor: pointer; }
+.pt-nav-item { position: relative; display: flex; align-items: center; gap: var(--space-2); width: 100%; border: 0; background: transparent; padding: 7px 10px; line-height: 19px; border-radius: var(--radius-md); text-align: left; color: var(--ink); cursor: pointer; }
 .pt-nav-item:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 .pt-nav-item[aria-current="true"] { color: var(--accent); font-weight: 500; }
 .pt-nav-item[aria-current="true"]:hover { background: transparent; }

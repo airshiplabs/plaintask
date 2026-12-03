@@ -345,6 +345,9 @@ export async function mount(backend: Backend): Promise<void> {
     head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
       ...(canAdd && !inTrash && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }),
       ...(asks && !confirming && { action: { label: 'Empty Trash', variant: 'ghost' } }) });
+    // A width measured from text ends between pixels; a whole width keeps the button's left edge and icon sharp
+    const action = head.querySelector<HTMLElement>('.pt-view-h > .pt-btn'), width = action?.getBoundingClientRect().width;
+    if (action && width) action.style.width = Math.ceil(width) + 'px';
     if (!confirming) return;
     $('header', head).insertAdjacentHTML('beforeend', '<div class="app__confirm" role="group" aria-label="Empty Trash" data-confirm>' +
       '<span>Delete ' + trashed + (trashed === 1 ? ' task' : ' tasks') + ' forever?</span>' +
