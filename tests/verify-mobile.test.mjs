@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
@@ -110,6 +110,31 @@ test('a snapshot that is not saved is in the transcript', async () => {
   assert.equal(code, 0);
   assert.match(stdout, /\n  button "New task" \(326,708 56 x 57\)\n$/);
   assert.match(fs.readFileSync(TRANSCRIPT, 'utf8'), /  agent  snapshot \{\} -> printed a tree of 2 elements\n/);
+});
+
+test('background and foreground are driver steps, each in the transcript', async () => {
+  const away = await controlWithDriverAnswer(['background'], {});
+  assert.deepEqual([away.code, away.stdout.trim()], [0, 'pressed Home: the app is off the screen and still running']);
+  const back = await controlWithDriverAnswer(['foreground'], { window: [0, 0, 402, 874] });
+  assert.deepEqual([back.code, back.stdout.trim()], [0, 'the app is in front again; window 0,0 402 x 874 points']);
+  const transcript = fs.readFileSync(TRANSCRIPT, 'utf8');
+  assert.match(transcript, /  agent  background -> pressed Home: the app is off the screen and still running\n/);
+  assert.match(transcript, /  agent  foreground -> the app is in front again; window 0,0 402 x 874 points\n/);
+});
+
+test('foreground exits 1 with the driver\'s reason when the app is not running', async () => {
+  const refusal = 'the app is not running, so there is nothing to bring to the front. Run `relaunch`.';
+  const { code, stderr } = await controlWithDriverAnswer(['foreground'], { refused: refusal });
+  assert.equal(code, 1);
+  assert.equal(stderr.trim(), refusal);
+});
+
+test('launch and relaunch take no flag that chooses a folder', () => {
+  for (const args of [['launch', '--device', 'iphone', '--no-folder'], ['relaunch', '--no-folder']]) {
+    const helper = spawnSync(process.execPath, [HELPER, ...args, '--run', RUN], { encoding: 'utf8' });
+    assert.notEqual(helper.status, 0, args.join(' '));
+    assert.match(helper.stderr, /no-folder/, args.join(' '));
+  }
 });
 
 test('a file the build writes into a source folder, which git ignores, does not make the app stale', () => {
