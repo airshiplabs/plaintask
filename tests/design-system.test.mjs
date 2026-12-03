@@ -1,6 +1,5 @@
 // design-system.test.mjs - packages/design-system/components/bundle.css in a real browser: each component that sets its
-// own color, background or radius resolves to the token it names, so no other rule in the file outranks it. Also the
-// files build-tokens.mjs generates: each is what the generator writes for tokens.json, and no token is missing.
+// own color, background or radius resolves to the token it names, so no other rule in the file outranks it.
 //   node --test tests/design-system.test.mjs     (CHROME=/path/to/chrome for a Chrome somewhere else)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -128,11 +127,12 @@ test('the Swift and Kotlin files hold every colour in light and dark and every s
   const kotlinNumbers = declared(kotlin, /^    const val (\w+): Double = ([\d.]+)$/gm);
   const cssOnly = source => /^\/\/ CSS only, not in this file: (.*)\.$/m.exec(source)[1].split(', ');
 
-  const rgba = hex => (hex.length === 7 ? hex + 'ff' : hex).slice(1);
+  const rgba = hex => (hex.length === 7 ? hex + 'ff' : hex).slice(1).toLowerCase();
   const argb = hex => (rgba(hex).slice(6) + rgba(hex).slice(0, 6)).toUpperCase();
   for (const { name, value } of tokens.color.tokens) {
-    assert.deepEqual(swiftColours[camelCase(name)], [rgba(value.light), rgba(value.dark)], name + ' in PlaintaskTokens.swift');
-    assert.deepEqual(kotlinColours[camelCase(name)], [argb(value.light), argb(value.dark)], name + ' in PlaintaskTokens.kt');
+    const light = value.light ?? value, dark = value.dark ?? light;
+    assert.deepEqual(swiftColours[camelCase(name)], [rgba(light), rgba(dark)], name + ' in PlaintaskTokens.swift');
+    assert.deepEqual(kotlinColours[camelCase(name)], [argb(light), argb(dark)], name + ' in PlaintaskTokens.kt');
   }
 
   const numberFamilies = ['spacing', 'radius', 'size'];
@@ -152,10 +152,27 @@ test('the Swift and Kotlin files hold every colour in light and dark and every s
   assert.deepEqual(cssOnly(kotlin), left, 'the header of PlaintaskTokens.kt names every token it leaves out');
 });
 
+test('each type size in Swift scales with the Apple text style nearest to it, and a tie goes to the larger style', () => {
+  const scalesWith = declared(readDesignSystem('PlaintaskTokens.swift'), /^  public static let (\w+) = PlaintaskTextSize\(points: [\d.]+, scalesWith: \.(\w+)\)$/gm);
+  assert.deepEqual(scalesWith, {
+    textLargeTitle: ['largeTitle'], textViewTitle: ['title'], textTitle: ['title2'], textHeadline: ['body'], textBody: ['subheadline'],
+    textCallout: ['footnote'], textCaption: ['caption2'], textTabLabel: ['caption2'], textTag: ['caption2'],
+  });
+});
+
 test('Swift writes a colour\'s alpha last, Kotlin first, and a colour with no alpha is opaque in both', () => {
   const probe = { ...tokens, color: { ...tokens.color, tokens: [{ name: 'probe', value: { light: '#11223344', dark: '#556677' } }] } };
   assert.match(renderSwift(probe), /^  public static let probe = PlaintaskColor\(light: 0x11223344, dark: 0x556677ff\)$/m);
   assert.match(renderKotlin(probe), /^    val probe = PlaintaskColor\(light = 0x44112233, dark = 0xFF556677\)$/m);
+});
+
+test('a colour with no dark value has its light value as its dark value, and capital hex letters change nothing', () => {
+  const probe = { ...tokens, color: { ...tokens.color, tokens: [{ name: 'one-value', value: '#ABCDEF' }, { name: 'light-only', value: { light: '#102030' } }] } };
+  const swift = renderSwift(probe), kotlin = renderKotlin(probe);
+  assert.match(swift, /^  public static let oneValue = PlaintaskColor\(light: 0xabcdefff, dark: 0xabcdefff\)$/m);
+  assert.match(swift, /^  public static let lightOnly = PlaintaskColor\(light: 0x102030ff, dark: 0x102030ff\)$/m);
+  assert.match(kotlin, /^    val oneValue = PlaintaskColor\(light = 0xFFABCDEF, dark = 0xFFABCDEF\)$/m);
+  assert.match(kotlin, /^    val lightOnly = PlaintaskColor\(light = 0xFF102030, dark = 0xFF102030\)$/m);
 });
 
 test('a token the Swift and Kotlin files cannot hold stops the generator and names the token', () => {
@@ -163,6 +180,7 @@ test('a token the Swift and Kotlin files cannot hold stops the generator and nam
     'elevation': { ...tokens, elevation: { tokens: [{ name: 'elevation-1', value: '2px' }] } },
     'space-7': { ...tokens, spacing: { tokens: [...tokens.spacing.tokens, { name: 'space-7', value: '3rem' }] } },
     'glow': { ...tokens, color: { ...tokens.color, tokens: [...tokens.color.tokens, { name: 'glow', value: { light: 'rgb(0 0 0)', dark: '#000000' } }] } },
+    'space1': { ...tokens, spacing: { tokens: [...tokens.spacing.tokens, { name: 'space1', value: '4px' }] } },
   };
   for (const [name, changed] of Object.entries(unheld)) {
     for (const render of [renderSwift, renderKotlin]) assert.throws(() => render(changed), new RegExp(name));

@@ -68,7 +68,7 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 
 ## Tokens in Swift and Kotlin
 
-Native views (watch apps, widgets, share extensions) cannot read `tokens.css`, so `build-tokens.mjs` also writes `PlaintaskTokens.swift` and `PlaintaskTokens.kt` from `tokens.json`. All three files are generated and checked in. After you edit `tokens.json`, run `node packages/design-system/build-tokens.mjs` and commit what it writes; never edit a generated file by hand. `tests/design-system.test.mjs` fails when one differs from the generator's output, and `.github/workflows/design-tokens.yml` compiles the Swift and the Kotlin file.
+Native views (watch apps, widgets, share extensions) cannot read `tokens.css`, so `build-tokens.mjs` also writes `PlaintaskTokens.swift` and `PlaintaskTokens.kt` from `tokens.json`. All three files are generated and checked in. After you edit `tokens.json`, run `node packages/design-system/build-tokens.mjs` and commit what it writes; never edit a generated file by hand. `tests/design-system.test.mjs` fails when one differs from the generator's output, and `.github/workflows/design-tokens.yml` compiles the Swift and the Kotlin file and runs `tests/design-tokens-swiftui.swift`, which checks `color(for:)`.
 
 | Tokens | `PlaintaskTokens.swift` | `PlaintaskTokens.kt` |
 | --- | --- | --- |
@@ -80,8 +80,10 @@ Native views (watch apps, widgets, share extensions) cannot read `tokens.css`, s
 - CSS only, in neither file: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` (native code reads its own safe areas), `shadow-1` to `shadow-3` (CSS shadow lists), `font-sans` and `font-mono` (CSS family stacks; native views use the system font) and `breakpoint-compact`. Each file's header lists them.
 - Also in neither file: a type style's line height, weight, letter spacing and family. Only its size is.
 - In Swift, a type size scales with the Apple text style whose default size is nearest to it; a tie goes to the larger style. So `large-title` scales as `largeTitle` and `body` as `subheadline`.
-- The Swift file needs iOS 17 or watchOS 10 for the SwiftUI helpers. Without SwiftUI, as on Linux, the values alone compile. The Kotlin file uses the standard library only; its package is `com.airshiplabs.plaintask.tokens`.
-- The generator stops on a token the two files cannot hold: a color that is not `#rrggbb` or `#rrggbbaa`, a spacing, radius, size or type size that is not a number of px, or a new family that `build-tokens.mjs` lists as neither native nor CSS only.
+- The SwiftUI helpers in the Swift file need iOS 14 or watchOS 7; the workflow type-checks the file for iOS 17 and watchOS 10. Without SwiftUI, as on Linux, the values alone compile. The Kotlin file uses the standard library only; its package is `com.airshiplabs.plaintask.tokens`.
+- A color with no dark value has its light value as its dark value in both files, as in `tokens.css`.
+- The generator stops on a token the two files cannot hold: a color that is not `#rrggbb` or `#rrggbbaa`, a spacing, radius, size or type size that is not a number of px, two tokens with the same name in camel case (`space-1` and `space1`), or a new family that `build-tokens.mjs` lists as neither native nor CSS only.
+- The generator does not stop on a token named with a Swift or Kotlin keyword, such as `default` or `in`: it writes a file that does not compile, and `.github/workflows/design-tokens.yml` fails on it.
 
 ## Motion
 

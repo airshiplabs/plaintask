@@ -8,12 +8,14 @@ on:
     paths:
       - packages/design-system/PlaintaskTokens.swift
       - packages/design-system/PlaintaskTokens.kt
+      - tests/design-tokens-swiftui.swift
       - .github/workflows/design-tokens.yml
   push:
     branches: [main]
     paths:
       - packages/design-system/PlaintaskTokens.swift
       - packages/design-system/PlaintaskTokens.kt
+      - tests/design-tokens-swiftui.swift
       - .github/workflows/design-tokens.yml
 
 permissions:
@@ -37,3 +39,5 @@ jobs:
       - uses: actions/checkout@v7
       - run: xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios17.0-simulator packages/design-system/PlaintaskTokens.swift
       - run: xcrun --sdk watchsimulator swiftc -typecheck -target arm64-apple-watchos10.0-simulator packages/design-system/PlaintaskTokens.swift
+      - run: xcrun --sdk macosx swiftc packages/design-system/PlaintaskTokens.swift tests/design-tokens-swiftui.swift -o "$RUNNER_TEMP/design-tokens-swiftui"
+      - run: '"$RUNNER_TEMP/design-tokens-swiftui"'

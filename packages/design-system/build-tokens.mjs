@@ -78,7 +78,7 @@ function nativeTokens(t) {
   const unsorted = families.filter(key => !NATIVE_NUMBER_FAMILIES.includes(key) && !CSS_ONLY_FAMILIES.includes(key));
   if (unsorted.length > 0) throw new Error(`token family ${unsorted.join(', ')} is in neither NATIVE_NUMBER_FAMILIES nor CSS_ONLY_FAMILIES in build-tokens.mjs`);
   const tokensOf = key => t[key]?.tokens ?? [];
-  return {
+  const native = {
     colours: t.color.tokens.map(tok => ({
       name: camelCase(tok.name),
       light: rgbAndAlpha(tok.name, valueIn(tok, 'light', themes[0])),
@@ -88,6 +88,10 @@ function nativeTokens(t) {
     textSizes: t.type.groups.flatMap(g => g.styles).map(s => ({ name: camelCase(`text-${s.name}`), value: pixels(s.name, s.fontSize) })),
     cssOnly: [...CSS_ONLY_FAMILIES.flatMap(tokensOf).map(tok => tok.name), ...Object.keys(t.type.families).map(k => `font-${k}`)],
   };
+  const names = [...native.colours, ...native.numbers, ...native.textSizes].map(tok => tok.name);
+  const sharedNames = names.filter((name, at) => names.indexOf(name) !== at);
+  if (sharedNames.length > 0) throw new Error(`more than one token is ${sharedNames.join(', ')} in camel case: the Swift and Kotlin files need a name for each`);
+  return native;
 }
 
 export function renderSwift(t) {
