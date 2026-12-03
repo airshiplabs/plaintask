@@ -2,7 +2,7 @@
 
 This directory lists the user-facing features of the Plaintask iPhone and iPad app (`apps/mobile`) that have a recipe. People read it to learn what the app does on a phone and on a tablet. Coding agents read it before they drive the app: each feature file is the recipe for reaching, driving and proving one feature. Read this index first, then open the matching feature file.
 
-The app mounts the desktop app's page. What a feature does, its sub-features and its edge cases are in the desktop feature file of the same name, one folder up. A file here holds what differs on touch and the recipes proved on the mobile tiers.
+The app mounts the desktop app's page and keeps `Inbox.md`, `Tasks.md` and `Trash.md` on the device, in the desktop app's layout and format. It has no folder to choose: it never asks for one, and no notice has a `Choose folder` or `Choose another folder` button. What a feature does, its sub-features and its edge cases are in the desktop feature file of the same name, one folder up. A file here holds what differs on touch and the recipes proved on the mobile tiers.
 
 ## The app in one screen
 
@@ -15,7 +15,7 @@ An iPhone, a closed iPhone Duo, and an iPad window dragged under 600 points.
 | Region | Holds |
 | --- | --- |
 | Large title (top) | The heading `Inbox`, `Today`, `Upcoming`, `Browse`, `Anytime` or `Trash`. Over `Anytime` and `Trash`, the button `Back to Browse`. In Trash, the button `Empty Trash` under the title while Trash holds a task; a tap turns it into the question `Delete <n> tasks forever?` with the buttons `Cancel` and `Delete forever`. |
-| List (middle) | The task rows, the list's empty state, or a notice with one button. Each row is 48 points tall and has a checkbox named `Complete: <title>`, the title, and a button named `Move to Trash: <title>` that always shows. A Trash row has the button `Restore: <title>` in place of the checkbox. |
+| List (middle) | The task rows, the list's empty state, or a notice with no button. Each row is 48 points tall and has a checkbox named `Complete: <title>`, the title, and a button named `Move to Trash: <title>` that always shows. A Trash row has the button `Restore: <title>` in place of the checkbox. |
 | Browse screen | Two items: `Anytime` and `Trash`. |
 | + button (bottom right, over the tab bar) | The button `New task`. It is not there in Browse and Trash. |
 | New-task sheet (bottom, above the on-screen keyboard) | Closed until `New task` is tapped. A field labelled `Task` with the placeholder `e.g. Call the tiler`, and the buttons `Cancel` and `Add task`. |
@@ -32,7 +32,7 @@ A full-screen iPad and an open iPhone Duo. It is the desktop window: see "The ap
 | Sidebar | The same five items and counts. |
 | Rows | 48 points tall, and `Move to Trash: <title>` always shows. |
 | Dock icon | None. The app sets no badge. |
-| About and Settings windows | None. The task folder's path shows nowhere. |
+| About and Settings windows | None. The task folder's path shows nowhere, and nothing chooses it. |
 | Update offer | None. |
 
 ## Tiers
@@ -41,8 +41,8 @@ The harness is the `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md
 
 | Tier | What runs | Driven by | Proves |
 | --- | --- | --- | --- |
-| Page | The built page in headless Chrome with a touch screen, on a task folder under `.verify/<id>/` | `control-desktop` with `launch --app mobile`, and `inspect-ui-pixels` | The page's layout, tokens and writes, at a size, safe-area insets, a text size and a theme |
-| Simulator | The built app in the iOS Simulator, on a task folder under `.verify/<id>/` | `control-mobile` | The app in WKWebView with real touches, the on-screen keyboard and the Rust file layer |
+| Page | The built page in headless Chrome with a touch screen, on a stand-in task folder under `.verify/<id>/` | `control-desktop` with `launch --app mobile`, and `inspect-ui-pixels` | The page's layout, tokens and writes, at a size, safe-area insets, a text size and a theme |
+| Simulator | The built app in the iOS Simulator, on the task folder in its shared container, which the simulator keeps on the Mac's disk | `control-mobile` | The app in WKWebView with real touches, the on-screen keyboard and the Rust file layer |
 
 In every feature file, `control-mobile <command>` stands for this, run from the repo root:
 
@@ -66,7 +66,7 @@ printf -- "- [ ] Pay rent when:$D\n- [ ] Book flights when:$T\n- [ ] Paint the f
 printf -- "# Trash\n\n- [ ] Rake the leaves from:Inbox.md deleted:2026-11-30 ^k3x9ab\n- [ ] Old rope from:Tasks.md deleted:2026-11-30 ^ghi789\n" > .verify/mobile/Trash.md
 ```
 
-Launch a run on it:
+Launch a run on it. `launch` installs the app anew and copies the three files into the app's task folder in the simulator:
 
 ```sh
 .claude/skills/verify-mobile/scripts/control-mobile.mjs launch --device iphone --inbox .verify/mobile/Inbox.md --tasks .verify/mobile/Tasks.md --trash .verify/mobile/Trash.md --run <id>
@@ -122,7 +122,7 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 ## Proof rules
 
 - Capture the user action and the resulting state. A final screen alone is not proof.
-- After every step that can write, compare `Inbox.md`, `Tasks.md` and `Trash.md` on the Mac's disk byte for byte with the expected text: `control-mobile file | cmp - <file>`, with `--tasks` or `--trash` for the other two. `cmp` prints nothing and exits 0 on a match.
+- After every step that can write, compare `Inbox.md`, `Tasks.md` and `Trash.md` in the app's task folder byte for byte with the expected text: `control-mobile file | cmp - <file>`, with `--tasks` or `--trash` for the other two. `cmp` prints nothing and exits 0 on a match.
 - A task that is deleted or moved gets a random id, ` ^` and six characters, and Undo keeps it. Compare with the id stripped: `control-mobile file | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <file>`.
 - A step that must not write is proved by the three files being byte for byte what they were.
 - The exit status of `control-mobile file | cmp` is `cmp`'s. An absent file prints nothing, so `cmp - /dev/null` exits 0 for an absent file as for an empty one. Prove absence with `control-mobile file` alone: it exits 3.
@@ -137,6 +137,7 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 
 ## Features
 
+- [Files on the device](./on-device-files.md) covers the first launch, where the three files are, rereading them when the app comes back to the front, and moving a task folder between the device and the desktop app or the `plaintask` command.
 - [View the lists](./view-lists.md) covers Inbox, Today, Upcoming, Anytime and Trash in both layouts.
 - [Add a task](./add-task.md) covers the + button, the sheet and the header button.
 - [Complete a task and Undo](./complete-task.md) covers a tap on the checkbox and Undo.
@@ -150,4 +151,7 @@ These work in the app and have no recipe here yet. The desktop file of the same 
 
 - Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), driven with the simulator tool.
 - Rotation, the iPad's narrow windows, the iPhone Duo's two screens, Dynamic Type sizes and dark appearance as recipes. `verify-mobile` has the commands for each.
-- Choosing the task folder. The app on `main` asks for a folder with the Files picker the first time it opens. That picker is going away: the three files will live on the device in the app's own storage, in the desktop app's layout and format. The `storage` part of issue #95 removes the picker. Until then every recipe starts with the folder chosen by `launch`, and no recipe drives the picker.
+
+## Not on iOS
+
+- Choosing the task folder, seeing which folder is in use, and sharing a folder with the `plaintask` command: [Choose the task folder](../choose-task-folder.md) and [Link the command line](../link-cli.md). The app keeps its files in one place on the device and iOS has no command line. [Files on the device](./on-device-files.md) says where the files are.

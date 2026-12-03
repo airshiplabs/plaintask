@@ -21,8 +21,9 @@ const CLASSES = { iphone: 'iPhone-18-Pro', duo: 'iPhone-Duo', ipad: 'iPad-Pro-13
 const TEXT_SIZES = ['extra-small', 'small', 'medium', 'large', 'extra-large', 'extra-extra-large', 'extra-extra-extra-large',
   'accessibility-medium', 'accessibility-large', 'accessibility-extra-large', 'accessibility-extra-extra-large', 'accessibility-extra-extra-extra-large'];
 const ORIENTATIONS = ['portrait', 'landscapeLeft', 'landscapeRight', 'portraitUpsideDown'];
-const APP_SOURCES = ['apps/mobile/src', 'apps/mobile/build.mjs', 'apps/mobile/src-tauri/src', 'apps/mobile/src-tauri/plugins', 'apps/mobile/src-tauri/tauri.conf.json',
-  'apps/mobile/src-tauri/Cargo.toml', 'apps/mobile/src-tauri/Cargo.lock', 'apps/desktop/src', 'packages/core/src', 'packages/design-system/tokens.css',
+const APP_SOURCES = ['apps/mobile/src', 'apps/mobile/build.mjs', 'apps/mobile/src-tauri/src', 'apps/mobile/src-tauri/tauri.conf.json',
+  'apps/mobile/src-tauri/Cargo.toml', 'apps/mobile/src-tauri/Cargo.lock', 'apps/mobile/src-tauri/gen/apple/project.yml',
+  'apps/mobile/src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements', 'apps/desktop/src', 'packages/core/src', 'packages/design-system/tokens.css',
   'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const LAUNCH_WAIT = Number(process.env.VERIFY_LAUNCH_WAIT) || 240000;
 const STEP_WAIT = Number(process.env.VERIFY_STEP_WAIT) || 90000;
@@ -36,9 +37,11 @@ on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 2
 
   simulator <class>              create or reuse the simulator for iphone, duo or ipad, and boot it
   build                          build the app for the simulator and the driver, when their sources changed
-  launch --device <class> [--inbox <file> | --no-inbox] [--tasks <file>] [--trash <file>] [--no-folder] [--text-size <size>] [--theme light|dark]
-                                 a new install of the app on a disposable task folder, launched with that folder chosen
-  relaunch [--no-folder]         terminate the app and launch it again
+  launch --device <class> [--inbox <file> | --no-inbox] [--tasks <file>] [--trash <file>] [--text-size <size>] [--theme light|dark]
+                                 a new install of the app, with these files in its task folder in the simulator, launched
+  relaunch                       terminate the app and launch it again
+  background                     press the Home button, so the app leaves the screen and keeps running
+  foreground                     bring the app back to the front
   doctor                         read-only health check; exit 0 when the run is worth driving
   cleanup                        stop what this run started, delete its scratch state, keep its evidence
   delete-simulators              delete the simulators named $VERIFY_SIM_PREFIX-iphone, -duo and -ipad
@@ -81,15 +84,20 @@ const bundleId = () => JSON.parse(fs.readFileSync(join(MOBILE, 'src-tauri/tauri.
 function paths(run) {
   const dir = join(VERIFY, run), scratch = join(dir, 'scratch'), session = join(scratch, 'session');
   return { dir, scratch, session, steps: join(session, 'steps'), evidence: join(dir, 'evidence'), runFile: join(scratch, 'run.json'),
-    log: join(scratch, 'xcodebuild.log'), tasks: join(scratch, 'Tasks') };
+    log: join(scratch, 'xcodebuild.log') };
+}
+function taskFolder(udid, bundle) {
+  const group = 'group.' + bundle, container = quietly(() => simctl('get_app_container', udid, bundle, group).trim());
+  if (!container) die('the simulator gave ' + bundle + ' no container for ' + group + '. The build has no App Group entitlement, or the app is not installed.');
+  return join(container, 'Tasks');
 }
 const taskFiles = folder => ({ inbox: join(folder, 'Inbox.md'), tasks: join(folder, 'Tasks.md'), trash: join(folder, 'Trash.md') });
 
 const TARGET = { role: 'value', name: 'value', contains: 'value', id: 'value', nth: 'value' };
 const SPEC = {
   simulator: { args: 1 }, build: {}, doctor: {}, cleanup: {}, 'delete-simulators': {},
-  launch: { flags: { device: 'value', inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', 'text-size': 'value', theme: 'value' } },
-  relaunch: { flags: { 'no-folder': 'bool' } },
+  launch: { flags: { device: 'value', inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'text-size': 'value', theme: 'value' } },
+  relaunch: {}, background: {}, foreground: {},
   tap: { flags: { ...TARGET, at: 'value', quick: 'bool' } },
   wait: { flags: { ...TARGET, gone: 'bool', timeout: 'value' } },
   type: { args: 1 },
@@ -322,7 +330,7 @@ function stateLines(run, info, window) {
   const files = taskFiles(info.folder);
   return ['run: ' + run, 'device: ' + info.device + ' (' + info.simulator + ', iOS ' + info.version + ')', 'app: ' + info.bundle + ' built at git ' + info.build,
     'window: ' + (window?.length ? box(window) + ' points' : 'not on screen'),
-    'folder: ' + (info.chosen ? 'chosen ' : 'not chosen ') + info.folder + (fs.existsSync(info.folder) ? '' : ' (gone)'),
+    'folder: ' + info.folder + (fs.existsSync(info.folder) ? '' : ' (gone)'),
     fileLine('Inbox.md', files.inbox), fileLine('Tasks.md', files.tasks), fileLine('Trash.md', files.trash),
     'text size: ' + info.textSize, 'appearance: ' + info.theme];
 }
@@ -345,35 +353,33 @@ async function launch(run, flags) {
   }
   const built = [buildApp(), buildDriver()];
 
-  const folder = p.tasks;
   fs.mkdirSync(p.evidence, { recursive: true });
   fs.mkdirSync(p.steps, { recursive: true });
-  fs.mkdirSync(folder, { recursive: true });
-  const files = taskFiles(folder);
-  if (seed) fs.writeFileSync(files.inbox, seed);
-  for (const [name, bytes] of copies) fs.writeFileSync(join(folder, name), bytes);
 
   const bundle = bundleId();
   quietly(() => simctl('terminate', sim.udid, bundle));
   quietly(() => simctl('uninstall', sim.udid, bundle));
   simctl('install', sim.udid, APP);
+  const folder = taskFolder(sim.udid, bundle);
+  fs.rmSync(folder, { recursive: true, force: true });
+  if (seed || copies.length) fs.mkdirSync(folder);
+  if (seed) fs.writeFileSync(taskFiles(folder).inbox, seed);
+  for (const [name, bytes] of copies) fs.writeFileSync(join(folder, name), bytes);
   simctl('ui', sim.udid, 'appearance', theme);
   simctl('ui', sim.udid, 'content_size', textSize);
   simctl('spawn', sim.udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true');
   quietly(() => simctl('status_bar', sim.udid, 'override', '--time', '9:41', '--batteryState', 'charged', '--batteryLevel', '100', '--wifiBars', '3', '--cellularBars', '4'));
-  const bookmark = execFileSync('swift', [join(SCRIPTS, 'bookmark.swift'), folder], { encoding: 'utf8' }).trim();
 
   fs.writeFileSync(join(p.session, 'session.json'), JSON.stringify({ bundle }));
   const log = fs.openSync(p.log, 'a');
   const driver = spawn('xcodebuild', ['test-without-building', '-xctestrun', testRun(), '-destination', 'platform=iOS Simulator,id=' + sim.udid,
     '-only-testing:VerifyMobileDriver/Driver/testSession', '-derivedDataPath', join(DRIVER, 'dd'), '-resultBundlePath', join(p.scratch, 'result.xcresult')], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, TEST_RUNNER_VERIFY_SESSION: p.session } });
   driver.unref();
-  const chosen = !flags['no-folder'];
   fs.writeFileSync(p.runFile, JSON.stringify({ run, device: flags.device, simulator: sim.name, udid: sim.udid, version: sim.version, bundle, build: appStamp().commit, driverPid: driver.pid,
-    folder, bookmark, chosen, textSize, theme }, null, 2));
-  record(run, 'launch ' + bundle + ' on ' + sim.name + ' (' + flags.device + ', iOS ' + sim.version + ') folder ' + folder + (chosen ? '' : ' (not chosen)'));
+    folder, textSize, theme }, null, 2));
+  record(run, 'launch ' + bundle + ' on ' + sim.name + ' (' + flags.device + ', iOS ' + sim.version + ') folder ' + folder);
 
-  const answer = await step(run, { do: 'launch', args: chosen ? ['-taskFolderBookmark', '<' + bookmark + '>'] : [], timeout: PAGE_WAIT }, LAUNCH_WAIT);
+  const answer = await step(run, { do: 'launch', timeout: PAGE_WAIT }, LAUNCH_WAIT);
   if (answer.refused ?? answer.failed) {
     const why = answer.refused ?? answer.failed, kept = join(p.evidence, 'launch-failed-' + Date.now() + '.xcodebuild.log');
     quietly(() => fs.copyFileSync(p.log, kept));
@@ -382,9 +388,9 @@ async function launch(run, flags) {
   }
   console.log(['run: ' + run, 'simulator: ' + sim.name + ' ' + sim.udid + (sim.made ? ' (created)' : ' (reused)') + ', iOS ' + sim.version, ...built,
     'window: ' + box(answer.window) + ' points',
-    'folder: ' + folder + (chosen ? ' (chosen by launch argument)' : ' (not chosen yet)'),
+    'folder: ' + folder + (seed || copies.length ? '' : ' (left for the app to make)'),
     'Inbox.md: ' + (seed ? seed.length + ' bytes' : 'absent'),
-    ...['Tasks.md', 'Trash.md'].map(name => name + ': ' + (fs.existsSync(join(folder, name)) ? fs.statSync(join(folder, name)).size + ' bytes' : 'absent')),
+    ...copies.map(([name, bytes]) => name + ': ' + bytes.length + ' bytes'), ...['Tasks.md', 'Trash.md'].filter(name => !copies.some(([copied]) => copied === name)).map(name => name + ': absent'),
     'text size: ' + textSize + ', appearance: ' + theme,
     'evidence: ' + p.evidence, 'ready: the app launched and its page drew'].join('\n'));
 }
@@ -446,12 +452,18 @@ const commands = {
   launch,
   cleanup: run => cleanup(run),
   doctor,
-  async relaunch(run, flags) {
-    const info = readRun(run), chosen = !flags['no-folder'];
+  async relaunch(run) {
+    const info = readRun(run);
     await step(run, { do: 'terminate' });
-    const { out } = await drive(run, 'relaunch ' + JSON.stringify(flags), { do: 'launch', args: chosen ? ['-taskFolderBookmark', '<' + info.bookmark + '>'] : [], timeout: PAGE_WAIT },
-      answer => 'relaunched ' + info.bundle + (chosen ? ' with the folder chosen' : ' with no folder chosen') + '; window ' + box(answer.window) + ' points', LAUNCH_WAIT);
-    fs.writeFileSync(paths(run).runFile, JSON.stringify({ ...info, chosen }, null, 2));
+    const { out } = await drive(run, 'relaunch', { do: 'launch', timeout: PAGE_WAIT }, answer => 'relaunched ' + info.bundle + '; window ' + box(answer.window) + ' points', LAUNCH_WAIT);
+    console.log(out);
+  },
+  async background(run) {
+    const { out } = await drive(run, 'background', { do: 'background' }, () => 'pressed Home: the app is off the screen and still running');
+    console.log(out);
+  },
+  async foreground(run) {
+    const { out } = await drive(run, 'foreground', { do: 'activate' }, answer => 'the app is in front again; window ' + box(answer.window) + ' points');
     console.log(out);
   },
   async tap(run, flags) {

@@ -21,7 +21,7 @@ const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs us
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
-const MOBILE_COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash'];
+const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
   desktop: { folder: 'apps/desktop', commands: COMMANDS, sources: ['apps/desktop/src', ...DESIGN_SYSTEM], tracked: ['apps/desktop/src', 'apps/desktop/build.mjs', 'packages/design-system'] },
@@ -211,6 +211,7 @@ function pageOf(flags) {
     for (const flag of ['viewport', 'insets', 'text-size']) if (flags[flag] !== undefined) die('--' + flag + ' needs --app mobile');
     return { app, width: WIDTH, height: HEIGHT };
   }
+  for (const flag of ['no-folder', 'panel']) if (flags[flag] !== undefined) die('--' + flag + ' is for the desktop page: the mobile app has no folder to choose');
   const size = (flags.viewport ?? MOBILE_VIEWPORT).match(/^(\d+)x(\d+)$/);
   if (!size) die('--viewport is <width>x<height> in px, such as ' + MOBILE_VIEWPORT);
   const sides = (flags.insets ?? '0,0,0,0').split(',').map(Number);
@@ -704,6 +705,7 @@ async function daemon(launchFile) {
       return 'saved: ' + file + ' (' + fs.statSync(file).size + ' bytes, sha256 ' + sha(fs.readFileSync(file)).slice(0, 12) + ')';
     },
     async panel(flags, [answer]) {
+      if (mobile) throw new Refusal('the mobile app has no folder panel');
       if (answer !== 'pick' && answer !== 'cancel') throw new Refusal('panel takes pick or cancel');
       state.panel = answer;
       return 'the folder panel will ' + (answer === 'pick' ? 'return ' + p.tasks : 'be cancelled');
