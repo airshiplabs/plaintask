@@ -139,6 +139,14 @@ test('a folder with no Inbox.md shows the empty state and nothing is written to 
   assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] .pt-empty__mark")).animationName'), 'none', 'the empty-state tick must hold still');
 });
 
+test('the sidebar icons and the New task button sit on the half-pixel grid, so they draw sharp on a 2x screen', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '' });
+  assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'Inbox zero', 'precondition: the page did not draw');
+  const off = await page.evaluate(`[...document.querySelectorAll('.pt-nav-item, .pt-nav-item .pt-icon, [data-head] .pt-btn, [data-head] .pt-btn .pt-icon, [data-head] .pt-btn .pt-kbd')]
+    .flatMap(e => { const r = e.getBoundingClientRect(); return [['top', r.top], ['height', r.height], ...(e.closest('[data-head]') ? [['left', r.left], ['width', r.width]] : [])].filter(([, v]) => v * 2 % 1).map(([k, v]) => (e.className.baseVal ?? e.className) + ' ' + k + ' ' + v); })`);
+  assert.deepEqual(off, []);
+});
+
 test('the list is the file\'s open tasks, in file order, and the sidebar and the Dock icon count them', { timeout: 60000 }, async t => {
   const inbox = '---\ntags:\n- [ ] a YAML item, not a task\n---\n# Inbox\n\n- [ ] Order floor tiles due:2099-11-28 #call\n  - [ ] Measure the hallway\n- [x] Call the tiler\n- [ ] <b>Paint</b> & "prime"\n';
   const page = await openApp(t, { inbox });
