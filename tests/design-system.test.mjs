@@ -1,8 +1,11 @@
 // design-system.test.mjs - packages/design-system/components/bundle.css in a real browser: each component that sets its
-// own color, background or radius resolves to the token it names, so no other rule in the file outranks it.
+// own color, background or radius resolves to the token it names, so no other rule in the file outranks it. Also the
+// files build-tokens.mjs generates: each is what the generator writes for tokens.json, and no token is missing.
 //   node --test tests/design-system.test.mjs     (CHROME=/path/to/chrome for a Chrome somewhere else)
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { GENERATED, renderKotlin, renderSwift } from '../packages/design-system/build-tokens.mjs';
 import { openSite } from './browser.mjs';
 
 // One element per case, rendered inside .pt-root. `want` maps a CSS property to the value the component's own rule gives it.
@@ -102,5 +105,66 @@ test('design-system components resolve to the tokens their own rules name', { ti
   for (const r of results) {
     assert.ok(r.focusVisible, 'precondition: ' + r.name + ' did not match :focus-visible after focus()');
     assert.equal(r.got, r.want, r.name + ': ' + r.prop + ' should be ' + r.value + ' (' + r.want + '); another rule in bundle.css outranks the component\'s own');
+  }
+});
+
+const readDesignSystem = file => readFileSync(new URL('../packages/design-system/' + file, import.meta.url), 'utf8');
+const tokens = JSON.parse(readDesignSystem('tokens.json'));
+const camelCase = name => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase());
+const declared = (source, pattern) => Object.fromEntries([...source.matchAll(pattern)].map(([, name, ...values]) => [name, values]));
+
+test('each generated token file is what build-tokens.mjs writes for tokens.json', () => {
+  for (const [file, render] of Object.entries(GENERATED)) {
+    assert.ok(readDesignSystem(file) === render(tokens), file + ' differs from the generator\'s output: run node packages/design-system/build-tokens.mjs');
+  }
+});
+
+test('the Swift and Kotlin files hold every colour in light and dark and every spacing, radius, size and type size, and name the rest as CSS only', () => {
+  const swift = readDesignSystem('PlaintaskTokens.swift'), kotlin = readDesignSystem('PlaintaskTokens.kt');
+  const swiftColours = declared(swift, /^  public static let (\w+) = PlaintaskColor\(light: 0x(\w{8}), dark: 0x(\w{8})\)$/gm);
+  const kotlinColours = declared(kotlin, /^    val (\w+) = PlaintaskColor\(light = 0x(\w{8}), dark = 0x(\w{8})\)$/gm);
+  const swiftNumbers = declared(swift, /^  public static let (\w+): Double = ([\d.]+)$/gm);
+  const swiftTextSizes = declared(swift, /^  public static let (\w+) = PlaintaskTextSize\(points: ([\d.]+), scalesWith: \.\w+\)$/gm);
+  const kotlinNumbers = declared(kotlin, /^    const val (\w+): Double = ([\d.]+)$/gm);
+  const cssOnly = source => /^\/\/ CSS only, not in this file: (.*)\.$/m.exec(source)[1].split(', ');
+
+  const rgba = hex => (hex.length === 7 ? hex + 'ff' : hex).slice(1);
+  const argb = hex => (rgba(hex).slice(6) + rgba(hex).slice(0, 6)).toUpperCase();
+  for (const { name, value } of tokens.color.tokens) {
+    assert.deepEqual(swiftColours[camelCase(name)], [rgba(value.light), rgba(value.dark)], name + ' in PlaintaskTokens.swift');
+    assert.deepEqual(kotlinColours[camelCase(name)], [argb(value.light), argb(value.dark)], name + ' in PlaintaskTokens.kt');
+  }
+
+  const numberFamilies = ['spacing', 'radius', 'size'];
+  for (const { name, value } of numberFamilies.flatMap(family => tokens[family].tokens)) {
+    assert.equal(Number(swiftNumbers[camelCase(name)]?.[0]), parseFloat(value), name + ' in PlaintaskTokens.swift');
+    assert.equal(Number(kotlinNumbers[camelCase(name)]?.[0]), parseFloat(value), name + ' in PlaintaskTokens.kt');
+  }
+  for (const { name, fontSize } of tokens.type.groups.flatMap(group => group.styles)) {
+    const id = camelCase('text-' + name);
+    assert.equal(Number(swiftTextSizes[id]?.[0]), parseFloat(fontSize), name + ' in PlaintaskTokens.swift');
+    assert.equal(Number(kotlinNumbers[id]?.[0]), parseFloat(fontSize), name + ' in PlaintaskTokens.kt');
+  }
+
+  const otherFamilies = Object.keys(tokens).filter(key => Array.isArray(tokens[key].tokens) && key !== 'color' && !numberFamilies.includes(key));
+  const left = [...otherFamilies.flatMap(family => tokens[family].tokens.map(token => token.name)), ...Object.keys(tokens.type.families).map(key => 'font-' + key)];
+  assert.deepEqual(cssOnly(swift), left, 'the header of PlaintaskTokens.swift names every token it leaves out');
+  assert.deepEqual(cssOnly(kotlin), left, 'the header of PlaintaskTokens.kt names every token it leaves out');
+});
+
+test('Swift writes a colour\'s alpha last, Kotlin first, and a colour with no alpha is opaque in both', () => {
+  const probe = { ...tokens, color: { ...tokens.color, tokens: [{ name: 'probe', value: { light: '#11223344', dark: '#556677' } }] } };
+  assert.match(renderSwift(probe), /^  public static let probe = PlaintaskColor\(light: 0x11223344, dark: 0x556677ff\)$/m);
+  assert.match(renderKotlin(probe), /^    val probe = PlaintaskColor\(light = 0x44112233, dark = 0xFF556677\)$/m);
+});
+
+test('a token the Swift and Kotlin files cannot hold stops the generator and names the token', () => {
+  const unheld = {
+    'elevation': { ...tokens, elevation: { tokens: [{ name: 'elevation-1', value: '2px' }] } },
+    'space-7': { ...tokens, spacing: { tokens: [...tokens.spacing.tokens, { name: 'space-7', value: '3rem' }] } },
+    'glow': { ...tokens, color: { ...tokens.color, tokens: [...tokens.color.tokens, { name: 'glow', value: { light: 'rgb(0 0 0)', dark: '#000000' } }] } },
+  };
+  for (const [name, changed] of Object.entries(unheld)) {
+    for (const render of [renderSwift, renderKotlin]) assert.throws(() => render(changed), new RegExp(name));
   }
 });

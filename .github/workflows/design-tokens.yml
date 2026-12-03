@@ -1,0 +1,39 @@
+# Compiles the Swift and Kotlin token files that packages/design-system/build-tokens.mjs generates.
+# SwiftUI ships only in Apple's SDKs, so the helpers that use it need a macOS runner, which bills at
+# ten times the Linux rate: this runs only when a generated file or this check changes.
+name: Design tokens
+
+on:
+  pull_request:
+    paths:
+      - packages/design-system/PlaintaskTokens.swift
+      - packages/design-system/PlaintaskTokens.kt
+      - .github/workflows/design-tokens.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/design-system/PlaintaskTokens.swift
+      - packages/design-system/PlaintaskTokens.kt
+      - .github/workflows/design-tokens.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-tokens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: swiftc -typecheck packages/design-system/PlaintaskTokens.swift
+      - run: kotlinc packages/design-system/PlaintaskTokens.kt -d "$RUNNER_TEMP/plaintask-tokens-kotlin"
+
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios17.0-simulator packages/design-system/PlaintaskTokens.swift
+      - run: xcrun --sdk watchsimulator swiftc -typecheck -target arm64-apple-watchos10.0-simulator packages/design-system/PlaintaskTokens.swift

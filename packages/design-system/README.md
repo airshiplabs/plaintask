@@ -1,6 +1,6 @@
 # Plaintask design system
 
-The design language for the Plaintask desktop apps (macOS, Windows, Linux) and mobile apps (iOS, Android), from prototype 1 (sidebar and lists). Files: `tokens.json` (source of every token), `tokens.css` (generated: `node packages/design-system/build-tokens.mjs`), `components/` (`bundle.css`, `bundle.js` as `window.Plaintask`, `index.d.ts`, and per component a `README.md` and a `preview.html` that expects tokens.css, bundle.css and bundle.js preloaded), `assets/` (icons, logo mark). A browsable copy lives at https://claude.ai/artifact/N2X9Ng1gCdJKKHXNP8Xd6G (private).
+The design language for the Plaintask desktop apps (macOS, Windows, Linux) and mobile apps (iOS, Android), from prototype 1 (sidebar and lists). Files: `tokens.json` (source of every token), `tokens.css`, `PlaintaskTokens.swift` and `PlaintaskTokens.kt` (generated: `node packages/design-system/build-tokens.mjs`), `components/` (`bundle.css`, `bundle.js` as `window.Plaintask`, `index.d.ts`, and per component a `README.md` and a `preview.html` that expects tokens.css, bundle.css and bundle.js preloaded), `assets/` (icons, logo mark). A browsable copy lives at https://claude.ai/artifact/N2X9Ng1gCdJKKHXNP8Xd6G (private).
 
 Plaintask is a personal task manager whose tasks live as plain Markdown files in a folder the person owns. The apps on all five platforms share one design language: a sidebar of lists on desktop, a tab bar on mobile, and the same task row, checkbox, form and feedback everywhere. The look is quiet cool grey with one cobalt accent; the life comes from small, quick motion when work gets done.
 
@@ -65,6 +65,23 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 - Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab` and `size-icon`; on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
 - Safe areas: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` are the space a phone keeps for its status bar, notch and home indicator, and 0 elsewhere. Pad by them; do not write `env(safe-area-inset-…)` in a component.
 - Shadows only on things that float: `shadow-1` resting, `shadow-2` composer and toasts, `shadow-3` sheets and windows. Rows and the sidebar have none.
+
+## Tokens in Swift and Kotlin
+
+Native views (watch apps, widgets, share extensions) cannot read `tokens.css`, so `build-tokens.mjs` also writes `PlaintaskTokens.swift` and `PlaintaskTokens.kt` from `tokens.json`. All three files are generated and checked in. After you edit `tokens.json`, run `node packages/design-system/build-tokens.mjs` and commit what it writes; never edit a generated file by hand. `tests/design-system.test.mjs` fails when one differs from the generator's output, and `.github/workflows/design-tokens.yml` compiles the Swift and the Kotlin file.
+
+| Tokens | `PlaintaskTokens.swift` | `PlaintaskTokens.kt` |
+| --- | --- | --- |
+| Colors, each in light and dark | `PlaintaskTokens.onAccent.light` and `.dark`, a `UInt32` written `0xRRGGBBAA`. In SwiftUI: `PlaintaskTokens.onAccent.color(for: colorScheme)` | `PlaintaskTokens.onAccent.light` and `.dark`, a `Long` written `0xAARRGGBB` |
+| Spacing, radius, sizes | `PlaintaskTokens.space3`, points as a `Double` | `PlaintaskTokens.space3`, dp as a `Double` |
+| Type sizes | `PlaintaskTokens.textBody.points`, the size at the default text size, and `.scalesWith`, a text style. In SwiftUI: `.plaintaskFont(PlaintaskTokens.textBody)` sets the system font at that size, scaled with Dynamic Type | `PlaintaskTokens.textBody`, sp as a `Double` |
+
+- A name is the token's name in camel case: `surface-2` is `surface2`, `radius-sm` is `radiusSm`. A type size has the `text` prefix it has in CSS: `--text-large-title` is `textLargeTitle`.
+- CSS only, in neither file: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` (native code reads its own safe areas), `shadow-1` to `shadow-3` (CSS shadow lists), `font-sans` and `font-mono` (CSS family stacks; native views use the system font) and `breakpoint-compact`. Each file's header lists them.
+- Also in neither file: a type style's line height, weight, letter spacing and family. Only its size is.
+- In Swift, a type size scales with the Apple text style whose default size is nearest to it; a tie goes to the larger style. So `large-title` scales as `largeTitle` and `body` as `subheadline`.
+- The Swift file needs iOS 17 or watchOS 10 for the SwiftUI helpers. Without SwiftUI, as on Linux, the values alone compile. The Kotlin file uses the standard library only; its package is `com.airshiplabs.plaintask.tokens`.
+- The generator stops on a token the two files cannot hold: a color that is not `#rrggbb` or `#rrggbbaa`, a spacing, radius, size or type size that is not a number of px, or a new family that `build-tokens.mjs` lists as neither native nor CSS only.
 
 ## Motion
 
