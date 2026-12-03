@@ -369,8 +369,13 @@ async function daemon(launchFile) {
   const port = server.address().port, url = 'http://127.0.0.1:' + port + '/';
 
   const chrome = spawn(CHROME, ['--headless=new', '--user-data-dir=' + p.profile, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + WIDTH + ',' + HEIGHT, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + WIDTH + ',' + HEIGHT, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=MacAppCodeSignClone', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   fs.writeFileSync(p.chromePid, String(chrome.pid));
+  if (chrome.pid) {
+    const guard = spawn('/bin/sh', ['-c', 'read _; kill ' + chrome.pid], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+    guard.unref(); guard.stdin.unref();
+    chrome.once('exit', () => guard.kill());
+  }
   const stop = code => { chrome.kill(); server.close(); process.exit(code); };
   process.on('SIGTERM', () => stop(0));
   process.on('SIGINT', () => stop(0));

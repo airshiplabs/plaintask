@@ -14,6 +14,8 @@ const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/M
 const WAIT = 15000;   // the bound on every wait below, in ms
 // Chrome's first start on a fresh CI runner took 8 to 17 s (Dec 2026); later starts take under 1 s. Below the 60 s test timeout.
 const CHROME_START_WAIT = 40000;
+// Chrome on macOS copies its app bundle into a code_sign_clone folder at each start and a headless Chrome leaves the copy behind
+const NO_APP_BUNDLE_COPY = '--disable-features=MacAppCodeSignClone';
 
 const freePort = () => new Promise((res, rej) => {
   const s = createServer().once('error', rej).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
@@ -43,6 +45,13 @@ async function changedPixels(a, b) {
   return n;
 }
 
+const killWithParent = child => {
+  if (!child.pid) return;
+  const guard = spawn('/bin/sh', ['-c', 'read _; kill ' + child.pid], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+  guard.unref(); guard.stdin.unref();
+  child.once('exit', () => guard.kill());
+};
+
 const stop = async child => {
   // Chrome's crash handler is detached, can outlive Chrome by a minute or two and keeps the far end of this pipe open: let go of it, or Node waits that long to exit
   child.stdout?.destroy(); child.stderr?.destroy();
@@ -59,7 +68,8 @@ let chrome = null;   // a promise of { child, debugPort, quit }; null until a te
 async function launch() {
   const prof = await mkdtemp(join(tmpdir(), 'pt-test-'));
   const child = spawn(CHROME, ['--headless=new', '--user-data-dir=' + prof, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--hide-scrollbars', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', NO_APP_BUNDLE_COPY, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  killWithParent(child);
   // the profile goes only after Chrome has exited
   const quit = async () => { await stop(child); await rm(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
   child.once('exit', () => { chrome = null; });   // a Chrome that crashed is started again for the next test
