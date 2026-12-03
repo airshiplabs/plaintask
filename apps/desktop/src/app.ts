@@ -574,7 +574,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   };
 
   function openComposer() {
-    if (shown === 'trash' || !can(s, 'openComposer')) return;
+    if (shown === 'trash' || browsing || !can(s, 'openComposer')) return;
     go('openComposer');
     input.value = '';
     clearError();

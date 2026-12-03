@@ -35,6 +35,8 @@ object PlaintaskTokens {
     const val sizeTarget: Double = 48.0
     const val sizeSidebar: Double = 220.0
     const val sizeFab: Double = 56.0
+    const val sizeFabGap: Double = 20.0
+    const val sizeToastGap: Double = 20.0
     const val sizeIcon: Double = 16.0
     const val sizeIconLg: Double = 24.0
     const val sizeIconFab: Double = 26.0

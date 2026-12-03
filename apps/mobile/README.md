@@ -8,6 +8,8 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 
 - No folder chosen: asks for one. "Choose folder" opens the Files app's folder picker. The pick is kept as a bookmark and is still chosen after the app restarts.
 - A window under 600 points wide (the design system's `breakpoint-compact`), such as an iPhone's, gets the phone layout: a tab bar with Inbox, Today, Upcoming and Browse; Browse opens Anytime and Trash, each with "‹ Browse" over its large title; the + button over the tab bar opens the new-task form in a bottom sheet above the keyboard. A wider one, such as a full-screen iPad's, keeps the desktop's sidebar.
+- An iPad window of any size from 375 points wide and 320 points tall, full screen, tiled, in Slide Over or in Stage Manager, gets one of the two layouts with nothing cut off: toasts stay inside the safe area and, in the phone layout, above the + button; the keyboard shortcuts dialog and the Repeat dialog stay inside the window and scroll down when it is short; in the phone layout the Repeat dialog puts each label above its fields.
+- With a hardware keyboard the desktop's keys work in both layouts. In the phone layout `N` opens the sheet, and `⌘4` and `⌘5` open Anytime and Trash with "‹ Browse" over the title.
 - Text follows the iOS text size setting (Dynamic Type): `src/main.ts` reads the system body size and sets the root font size from it, and the design system's `--text-*` sizes are in rem.
 - A tap on a task opens its card, as a double-click does on the desktop: the title in a field, and its plan, due day and repeat as chips with an ×, and icons for what it has not. When and Due open a day picker: this is how a phone sets a task's when and due days, as a right-click does on the desktop. A tap outside the card closes it and saves a changed title.
 - Everything the desktop page does, through the same `Backend`, except the Dock badge, updates, the `plaintask` command's folder, and rereading the files when they change outside the app.
@@ -38,7 +40,7 @@ The `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md`) drives the p
 | Path | Holds |
 | --- | --- |
 | `src/main.ts` | Mounts the desktop page's `app.ts` on the Rust commands, with the phone shell at under 600 points wide, and measures the keyboard for the sheet |
-| `src/index.html`, `src/mobile.css` | Shell markup, the safe-area insets, and the phone layout: tab bar, Browse, + button, sheet |
+| `src/index.html`, `src/mobile.css` | Shell markup, the safe-area insets, and the phone layout: tab bar, Browse, + button, sheet, and where toasts and the two dialogs sit in each layout |
 | `build.mjs` | Bundles `src/main.ts` and copies the CSS and the design system into `dist/` |
 | `src-tauri/src/lib.rs` | The Rust commands: the folder, and reading and writing the three files |
 | `src-tauri/plugins/folder` | A Tauri plugin: Swift that opens the Files app's folder picker and keeps the pick as a bookmark |

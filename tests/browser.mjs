@@ -153,6 +153,7 @@ export async function openSite(t, site, width, height, { before, page = '', touc
 
   return {
     evaluate,
+    send,
     /** Polls an expression until ok(value) or the bound, and returns the last value either way,
         so a miss is reported by the test's own assertion and not by a timeout in here. */
     async poll(expression, ok = Boolean) {

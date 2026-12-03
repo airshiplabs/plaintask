@@ -46,6 +46,8 @@ public enum PlaintaskTokens {
   public static let sizeTarget: Double = 48
   public static let sizeSidebar: Double = 220
   public static let sizeFab: Double = 56
+  public static let sizeFabGap: Double = 20
+  public static let sizeToastGap: Double = 20
   public static let sizeIcon: Double = 16
   public static let sizeIconLg: Double = 24
   public static let sizeIconFab: Double = 26
