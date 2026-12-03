@@ -63,6 +63,10 @@ A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock ba
 | The app is relaunched | `reload`; the folder stays chosen |
 | The window regains focus | `refocus` (synthetic `blur`/`focus` on `window`: a field with the keyboard gets no `blur`, so leaving a field by switching apps is not covered) |
 
+## The mobile app's page
+
+`launch --app mobile` serves the mobile app's page (`apps/mobile/dist`) with its phone shell on a touch screen; `help` lists its flags (`--viewport`, `--insets`, `--text-size`). `click` then sends a touch. It is the page tier of the `verify-mobile` skill, whose simulator tier covers WKWebView, the on-screen keyboard and the Rust file layer.
+
 ## What the page tier does not prove
 
 The helper, not the app, answers the Rust commands. Its file code is Node, not `src-tauri/src/inbox_file.rs`; its refusal texts are copied from Rust. A refusal seen here shows what the page does with it, not that the app refuses. It sends no `update-available` or `folder-changed` event, and it serves only the main window's page (the Settings page's stand-in is in `tests/desktop-app.test.mjs`).

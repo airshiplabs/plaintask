@@ -122,6 +122,7 @@ export function explainRegions(regions, layoutDiff, after, scale) {
 }
 
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+const ROOT_PX = 16;
 const rgba = color => { const m = color.match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/); return m ? [m[1], m[2], m[3], (+(m[4] ?? 1)).toFixed(2)].join(' ') : color; };
 const hex = color => { const n = color.slice(1).match(/../g).map(pair => parseInt(pair, 16)); return [n[0], n[1], n[2], ((n[3] ?? 255) / 255).toFixed(2)].join(' '); };
 
@@ -131,8 +132,10 @@ export function readTokens(css) {
   return {
     space: new Set([0, ...all(/--space-\d+: ([\d.]+)px/g)]),
     radius: new Set([0, ...all(/--radius-[a-z]+: ([\d.]+)px/g)]),
-    fontSize: new Set([...all(/font-size: ([\d.]+)px/g), ...all(/--text-[a-z-]+: ([\d.]+)rem/g, m => m[1] * 16)]),
+    fontSize: new Set([...all(/font-size: ([\d.]+)px/g), ...all(/--text-[a-z-]+: ([\d.]+)rem/g, m => m[1] * ROOT_PX)]),
     color: new Set(all(/: (#[0-9a-f]{6}(?:[0-9a-f]{2})?);/g, m => hex(m[1]))),
+    size: new Map(all(/--size-([a-z-]+): ([\d.]+)px/g, m => [m[1], +m[2]])),
+    breakpoint: new Set(all(/--breakpoint-[a-z-]+: ([\d.]+)px/g)),
   };
 }
 
@@ -155,7 +158,10 @@ const shared = (a, b) => { const x = a.key.split(' > '), y = b.key.split(' > ');
  *   column   two marks, one above the other, whose left or right edges are 2px or less apart but not equal
  *   row      two marks side by side in one painted box whose centres are 0.5px to 3px apart
  *   sibling  children of one parent with the same tag and class that differ in padding, type or radius, or whose gaps differ
- *   token    a padding, gap, radius, font size or colour that tokens.css does not hold. Margins are not checked: an `auto` margin computes to any length
+ *   token    a padding, gap, radius, font size or colour that tokens.css does not hold. Margins are not checked: an `auto` margin computes to any length.
+ *            A layout with a `page` (the mobile app's page) is also checked against the inset, size and breakpoint tokens: a padding may be its side's
+ *            safe-area inset, alone or added to a space token; font sizes are scaled by the page's root size; a control on a touch screen is at
+ *            least size-target on each side; an icon is a size-icon token; a width in a media query is a breakpoint token
  *   motion   an element whose animation loops without end, so it never holds still
  */
 export function audit(layout, tokens) {
@@ -198,15 +204,30 @@ export function audit(layout, tokens) {
     if (gaps && gaps.length > 1 && Math.max(...gaps) - Math.min(...gaps) >= 0.01) add('sibling', id, 'gaps between siblings differ: ' + gaps.map(px).join(', '));
   }
 
+  const page = layout.page, rem = page ? page.rootFontSize / ROOT_PX : 1;
+  const spaceOrInset = (value, side) => tokens.space.has(value) || (page && [...tokens.space].some(space => near(space + page.insets[side.toLowerCase()], value)));
+  const inScale = size => page ? [...tokens.fontSize].some(step => near(step * rem, size)) : tokens.fontSize.has(size);
+  const target = tokens.size.get('target'), iconSizes = [...tokens.size].filter(([name]) => name === 'icon' || name.startsWith('icon-')).map(([, size]) => size);
+  for (const query of page?.widthQueries ?? []) {
+    const edge = query.edge === 'at' ? query.px : query.px + 1;
+    if (!tokens.breakpoint.has(edge)) add('token', query.sheet, 'media query ' + query.query + ' changes the layout at ' + px(edge) + ', which is not a breakpoint token');
+  }
   for (const e of layout.elements) {
     const s = e.style;
     const padding = SIDES.map(side => s['padding' + side]), gaps = [...new Set([s.rowGap, s.columnGap])];
-    if (padding.some(value => !tokens.space.has(value))) add('token', e.key, 'padding ' + padding.map(px).join(' ') + ' has a value that is not a space token');
+    if (page) {
+      if (padding.some((value, n) => !spaceOrInset(value, SIDES[n]))) add('token', e.key, 'padding ' + padding.map(px).join(' ') + ' has a value that is not a space token, its side\'s safe-area inset, or the two added');
+      if (page.touch && e.control && target !== undefined && (e.rect.width < target - 0.01 || e.rect.height < target - 0.01))
+        add('token', e.key, 'touch target ' + px(e.rect.width) + ' x ' + px(e.rect.height) + ' is under size-target (' + px(target) + ')', 'touch target');
+      const drawn = e.size ?? e.rect;
+      if (e.kind === 'icon' && ![drawn.width, drawn.height].every(side => iconSizes.some(size => near(size, side))))
+        add('token', e.key, 'icon ' + px(drawn.width) + ' x ' + px(drawn.height) + ' is not a size-icon token', 'icon size');
+    } else if (padding.some(value => !tokens.space.has(value))) add('token', e.key, 'padding ' + padding.map(px).join(' ') + ' has a value that is not a space token');
     if (gaps.some(value => !tokens.space.has(value))) add('token', e.key, 'gap ' + gaps.map(px).join(' ') + ' has a value that is not a space token');
     if (e.paints && !/%/.test(s.borderRadius)) for (const radius of new Set(s.borderRadius.split(' ').map(parseFloat))) {
       if (!tokens.radius.has(radius) && radius < Math.min(e.rect.width, e.rect.height) / 2) add('token', e.key, 'border-radius ' + px(radius) + ' is not a radius token');
     }
-    if (e.textRect && !tokens.fontSize.has(s.fontSize)) add('token', e.key, 'font-size ' + px(s.fontSize) + ' is not in the type scale');
+    if (e.textRect && !inScale(s.fontSize)) add('token', e.key, 'font-size ' + px(s.fontSize) + ' is not in the type scale' + (rem === 1 ? '' : ' at the root size ' + px(page.rootFontSize)));
     for (const [name, show] of [['color', e.textRect], ['backgroundColor', true], ['borderColor', s.borderWidth > 0]]) {
       const color = rgba(s[name]);
       if (show && !color.endsWith(' 0.00') && !tokens.color.has(color)) add('token', e.key, name + ' ' + s[name] + ' is not a colour token');
