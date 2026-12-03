@@ -110,10 +110,12 @@ for (const page of PAGES) {
   }
 }
 
-test('the mobile page and its stand-in name no command the mobile app lacks', () => {
+test('the mobile page and its stand-ins name no command the mobile app lacks', () => {
   const commands = rustCommands(MOBILE);
   const named = source => [...source.matchAll(/['"]([a-z]+(?:_[a-z]+)+|folder)['"]/g)].map(m => m[1]);
-  for (const [file, source] of [['apps/mobile/src/main.ts', read('apps/mobile/src/main.ts')], ['tests/mobile-app.test.mjs (openApp)', functionSource('tests/mobile-app.test.mjs', 'openApp')]]) {
+  const sources = [['apps/mobile/src/main.ts', read('apps/mobile/src/main.ts')], ['tests/mobile-app.test.mjs (openApp)', functionSource('tests/mobile-app.test.mjs', 'openApp')],
+    ['.claude/skills/verify-desktop/scripts/control-desktop.mjs (--app mobile)', mobileStandIn()]];
+  for (const [file, source] of sources) {
     assert.deepEqual(named(source).filter(name => !commands.includes(name)), [], file);
   }
 });
