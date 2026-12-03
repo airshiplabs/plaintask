@@ -1,6 +1,6 @@
 ---
 name: inspect-ui-pixels
-description: Inspect a change to what a person sees in the desktop app (apps/desktop/src, packages/design-system) to the pixel - measure every element's box and style before and after, list misaligned edges, off-token sizes and colours, blurred edges, animations that never stop, elements that sit at another height in one list, and pixels that changed where nothing should have, then look at each changed region enlarged. Load this skill after any edit to the page's HTML, CSS or drawn text and before you call the change done, before pr-ui-evidence, or when someone asks whether a screen is aligned or consistent.
+description: Inspect a change to what a person sees in the desktop app or the mobile app's page (apps/desktop/src, apps/mobile/src, packages/design-system) to the pixel - measure every element's box and style before and after, list misaligned edges, off-token sizes and colours, blurred edges, animations that never stop, elements that sit at another height in one list, and pixels that changed where nothing should have, then look at each changed region enlarged. Load this skill after any edit to the page's HTML, CSS or drawn text and before you call the change done, before pr-ui-evidence, or when someone asks whether a screen is aligned or consistent.
 ---
 
 # Inspect a UI change to the pixel
@@ -81,6 +81,27 @@ A mark is what a person sees: a run of text, an icon, a box with a fill, a borde
 
 A new screen has no before. Run `audit` on its capture and keep the findings whose path holds one of the new screen's class names (`audit <capture> | grep -E 'app__<screen>'`): each is a bug or needs a reason. The rest are the app's own, as below.
 
+## The mobile app's page
+
+The same steps run on the mobile app's page (`apps/mobile`): launch the run with `--app mobile` and the size, safe-area insets, text size and theme of the screen you inspect. `verify-desktop`'s section "The mobile app's page" has the flags.
+
+```sh
+.claude/skills/verify-desktop/scripts/control-desktop.mjs launch --app mobile --insets 62,0,34,0 --run before --inbox .claude/skills/inspect-ui-pixels/seeds/Inbox.md
+.claude/skills/inspect-ui-pixels/scripts/inspect-ui.mjs capture inbox --run before
+```
+
+`capture` prints the page it measured, as in `402 x 874 px, light theme, mobile page, touch, insets 62,0,34,0, root 16px`, and keeps it in the layout file. On such a capture the `token` check also knows the inset, size and breakpoint tokens:
+
+| Token | A finding when |
+| --- | --- |
+| `inset-top`, `-right`, `-bottom`, `-left` | A padding is not a space token, its own side's inset, or the two added. A `34px` bottom padding under a 34px bottom inset is no finding; the same `34px` with no inset is, and so is a `34px` left padding |
+| `text-*` | A font size is not a step of the type scale at the page's root size: at `--text-size accessibility-extra-extra-extra-large` the root is 49.88px and `text-body` is 43.645px |
+| `size-target` | A control (a button, a link, a field, a checkbox, a tab) is under 48px wide or tall on a touch screen. A control inside another control is not counted |
+| `size-icon`, `size-icon-lg` and the other `size-icon-*` | An icon's own width or height, before a transform scales it, is none of them |
+| `breakpoint-compact` | A style sheet's media query changes the layout at a width that is not a breakpoint token: `(max-width: 599px)` and `(min-width: 600px)` are at 600px, `(max-width: 640px)` is at 641px |
+
+Capture the phone shell and the sidebar layout (`--viewport 1032x1376 --insets 32,0,20,0`), each in light and in dark, and one capture at the largest text size. A desktop capture holds no page, and `audit` and `diff` judge it as before.
+
 ## Findings the app already has
 
 `audit` on today's Inbox lists findings that were there before your change, such as the 9px row padding the design system names. `diff` counts those apart and exits on new ones, and on old `grid` findings on elements your change moved or restyled (`TOUCHED`). Do not fix another old finding in a change that is about something else: tell the person which you saw. Name every `OLD GRID` and `motion` finding: a blurred icon or a mark that never holds still is a bug a person sees, even when your change did not make it.
@@ -89,6 +110,7 @@ A new screen has no before. Run `audit` on its capture and keep the findings who
 
 - The page runs in Chrome at 880 x 620 px. The app's WKWebView draws text with other glyph shapes and widths. For a change to type or to anything sized by its text, look at the real window too: the `checking-desktop-app` skill.
 - A narrower or shorter window (the app allows 640 x 400) is not captured.
+- The mobile page is measured in Chrome with stand-ins for the safe-area insets and the iOS text size. Only two text sizes were measured on a device: `large` (root 16px) and `accessibility-extra-extra-extra-large` (root 49.88px); the other sizes use iOS's published body sizes. The on-screen keyboard is not there, so the sheet above it is not captured: use the `verify-mobile` skill's simulator tier.
 - A hover look is captured only after a `click` leaves the mouse on the element. There is no hover without a click.
 - Margins are not checked against the tokens: an `auto` margin computes to any length.
 - An element is matched between captures by its place in the page (`li.pt-collapse:2`). Adding a row above it makes every row below read as changed.
