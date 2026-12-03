@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import zlib from 'node:zlib';
-import { audit, crop, decodePng, diffLayout, diffPixels, encodePng, explainRegions, readTokens } from './pixels.mjs';
+import { audit, compareLayouts, crop, decodePng, diffLayout, diffPixels, encodePng, explainRegions, readTokens, touchedGrid } from './pixels.mjs';
 
 const image = (width, height, paint = () => [255, 255, 255, 255]) => {
   const data = new Uint8Array(width * height * 4);
@@ -132,4 +132,21 @@ test('token: a padding, gap, radius, font size or colour outside tokens.css is f
   assert.deepEqual(one({ fontSize: 13 }, { textRect: { x: 0, y: 0, width: 10, height: 10 } }), ['font-size 13px is not in the type scale']);
   assert.deepEqual(one({ backgroundColor: 'rgb(1, 2, 3)' }), ['backgroundColor rgb(1, 2, 3) is not a colour token']);
   assert.deepEqual(one({ backgroundColor: 'rgba(11, 12, 14, 0.09)' }), []);
+});
+
+test('motion: an element whose animation loops without end is found', () => {
+  assert.deepEqual(checks([element('a', [0, 0, 20, 20], { loops: true }), element('b', [0, 30, 20, 20])], 'motion'), ['an animation loops without end, so it never holds still']);
+});
+
+test('compareLayouts names each element at another height in one list, and skips what a transform places or one list lacks', () => {
+  const list = (name, top, more = []) => ({ name, elements: [element('head', [0, 0, 400, top]), element('body', [0, top, 400, 100]), element('ind', [0, top, 10, 10], { style: { transform: 'matrix(1, 0, 0, 1, 0, ' + top + ')' } }), ...more] });
+  const differences = compareLayouts([list('inbox', 66.5), list('upcoming', 66.5), list('today', 86, [element('head > p', [0, 60, 80, 16])])]);
+  assert.deepEqual(differences.map(d => [d.key, d.field, d.values]), [['head', 'height', { inbox: 66.5, upcoming: 66.5, today: 86 }], ['body', 'y', { inbox: 66.5, upcoming: 66.5, today: 86 }]]);
+});
+
+test('touchedGrid returns the old grid findings on elements the change moved or restyled', () => {
+  const before = { elements: [element('btn', [726.3, 24, 129.7, 33.6], { paints: true }), element('icon', [10.3, 4, 16, 16], { kind: 'icon' })] };
+  const after = { elements: [element('btn', [726.3, 24, 129.7, 33.6], { paints: true, style: { marginLeft: 318 } }), element('icon', [10.3, 4, 16, 16], { kind: 'icon' })] };
+  const findings = audit(after, TOKENS).filter(f => f.check === 'grid');
+  assert.deepEqual(touchedGrid(findings, diffLayout(before, after)).map(f => f.key), ['btn']);
 });

@@ -156,10 +156,13 @@ const shared = (a, b) => { const x = a.key.split(' > '), y = b.key.split(' > ');
  *   row      two marks side by side in one painted box whose centres are 0.5px to 3px apart
  *   sibling  children of one parent with the same tag and class that differ in padding, type or radius, or whose gaps differ
  *   token    a padding, gap, radius, font size or colour that tokens.css does not hold. Margins are not checked: an `auto` margin computes to any length
+ *   motion   an element whose animation loops without end, so it never holds still
  */
 export function audit(layout, tokens) {
   const findings = [], add = (check, key, message, id = message) => findings.push({ check, key, message, id: check + '\n' + key + '\n' + id });
   const seen = marks(layout);
+
+  for (const e of layout.elements) if (e.loops) add('motion', e.key, 'an animation loops without end, so it never holds still');
 
   for (const mark of seen) {
     if (mark.text) continue;
@@ -212,3 +215,22 @@ export function audit(layout, tokens) {
   return findings;
 }
 
+export function touchedGrid(findings, layoutDiff) {
+  const changed = new Set(layoutDiff.changed.map(c => c.key));
+  return findings.filter(f => f.check === 'grid' && changed.has(f.key));
+}
+
+export function compareLayouts(layouts) {
+  const maps = layouts.map(layout => new Map(layout.elements.map(e => [e.key, e])));
+  const differences = [];
+  for (const [key, first] of maps[0]) {
+    if (!maps.every(map => map.has(key))) continue;
+    const all = maps.map(map => map.get(key));
+    if (all.some(e => e.style.transform && e.style.transform !== 'none')) continue;
+    for (const field of ['y', 'height']) {
+      if (all.every(e => near(e.rect[field], first.rect[field]))) continue;
+      differences.push({ key, field, values: Object.fromEntries(layouts.map((layout, n) => [layout.name, all[n].rect[field]])) });
+    }
+  }
+  return differences;
+}
