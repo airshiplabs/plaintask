@@ -67,8 +67,9 @@ Simulator tier: the built app in the iOS Simulator. Needs the setup above and `b
 | --- | --- | --- |
 | Create and boot a simulator (`iphone`, `duo` or `ipad`) | `.claude/skills/verify-mobile/scripts/control-mobile.mjs simulator <class>` | 37 to 64 s the first time, 8 to 78 s after; the iPhone Duo took 5 min 51 s the first time, with its launch |
 | Build the app and the driver | `control-mobile.mjs build` | 24 s with a warm Rust cache, 5 to 10 min from nothing; the driver 96 s the first time |
-| Install, seed a task folder under `.verify/<id>/`, launch | `control-mobile.mjs launch --device <class> --run <id>` | 20 to 84 s once built; 3 to 6 min when it also creates the simulator |
+| Install, write the seed files into the app's task folder in the simulator, launch | `control-mobile.mjs launch --device <class> --run <id>` | 20 to 84 s once built; 3 to 6 min when it also creates the simulator |
 | Tap, type, press a key, rotate, read the tree, take a picture | `control-mobile.mjs tap`, `type`, `press`, `rotate`, `snapshot`, `screenshot`, each with `--run <id>` | 1 to 3 s each |
+| Send the app to the background and bring it back | `control-mobile.mjs background`, `foreground`, each with `--run <id>` | 1 to 4 s each |
 | Apple's accessibility audit of the screen | `control-mobile.mjs audit --run <id>` | 3 to 5 s |
 | Compare a file with the bytes you expect | `control-mobile.mjs file --run <id> \| cmp - <file>` | under 1 s |
 | Stop | `control-mobile.mjs cleanup --run <id>` | 5 to 7 s |

@@ -121,13 +121,13 @@ test('a file the build writes into a source folder, which git ignores, does not 
     fs.utimesSync(join(root, path), mtime, mtime);
   };
   execFileSync('git', ['init', '--quiet', root]);
-  fs.writeFileSync(join(root, '.gitignore'), 'Package.resolved\n/apps/mobile/src-tauri/plugins/folder/.tauri\n');
+  fs.writeFileSync(join(root, '.gitignore'), 'Package.resolved\n/apps/mobile/src-tauri/src/.tauri\n');
   write('apps/mobile/src/main.ts', 1000);
-  write('apps/mobile/src-tauri/plugins/folder/ios/Package.swift', 2000);
-  write('apps/mobile/src-tauri/plugins/folder/ios/Package.resolved', 9000);
-  write('apps/mobile/src-tauri/plugins/folder/.tauri/tauri-api/Package.swift', 9000);
+  write('apps/mobile/src-tauri/src/lib.rs', 2000);
+  write('apps/mobile/src-tauri/src/Package.resolved', 9000);
+  write('apps/mobile/src-tauri/src/.tauri/tauri-api/Package.swift', 9000);
   assert.equal(sourcesChanged(root), 2000 * 1000);
 
-  write('apps/mobile/src-tauri/plugins/folder/ios/Sources/New.swift', 3000);
+  write('apps/mobile/src-tauri/src/files.rs', 3000);
   assert.equal(sourcesChanged(root), 3000 * 1000, 'a new source file that is not yet committed counts');
 });

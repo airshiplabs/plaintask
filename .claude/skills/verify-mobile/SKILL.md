@@ -1,18 +1,18 @@
 ---
 name: verify-mobile
-description: Launch the Plaintask iPhone and iPad app (apps/mobile) in the iOS Simulator on a disposable task folder, drive it with real touches and hardware keys, and capture proof - accessibility tree, Apple's accessibility audit, screenshot and the bytes of Inbox.md, Tasks.md and Trash.md. Load this skill before you prove that a mobile app feature works, reproduce a mobile app bug, or write or run a recipe in docs/feature-map/mobile. For layout, tokens and pixels of the mobile page in Chrome, it sends you to verify-desktop's `--app mobile` and inspect-ui-pixels.
+description: Launch the Plaintask iPhone and iPad app (apps/mobile) in the iOS Simulator on files you give it, drive it with real touches and hardware keys, and capture proof - accessibility tree, Apple's accessibility audit, screenshot and the bytes of Inbox.md, Tasks.md and Trash.md. Load this skill before you prove that a mobile app feature works, reproduce a mobile app bug, or write or run a recipe in docs/feature-map/mobile. For layout, tokens and pixels of the mobile page in Chrome, it sends you to verify-desktop's `--app mobile` and inspect-ui-pixels.
 ---
 
 # Verify the mobile app
 
-The mobile app is the desktop app's page in a WKWebView, with a phone shell under 600 points wide, on a Rust layer that reads and writes three files in a task folder. This skill drives the built app in the iOS Simulator with a scripted helper. Each command of the helper is one shell command, so a proof is a list of commands and their output.
+The mobile app is the desktop app's page in a WKWebView, with a phone shell under 600 points wide, on a Rust layer that reads and writes three files in the folder `Tasks` of the app's shared container (its App Group). The app has no folder to choose. This skill drives the built app in the iOS Simulator with a scripted helper. Each command of the helper is one shell command, so a proof is a list of commands and their output.
 
 There are two tiers. Use the page tier for every check it covers: it starts in seconds and it measures to the pixel.
 
 | Tier | Runs | Drives it | Use it for |
 | --- | --- | --- | --- |
 | Page | The built page (`apps/mobile/dist`) in headless Chrome with a touch screen, at a size, safe-area insets, an iOS text size and a colour scheme you give. The Rust commands are answered from a real folder under `.verify/` | `verify-desktop`'s `control-desktop.mjs launch --app mobile`, then `inspect-ui-pixels` | Layout at a width, the phone shell, tokens, touch-target sizes, pixels, the bytes the page writes |
-| Simulator | The built `Plaintask.app` in the iOS Simulator, on a task folder under `.verify/` on the Mac | `scripts/control-mobile.mjs` in this skill | WKWebView, real touches, the on-screen keyboard, hardware keys, rotation, Dynamic Type, the iPad's window size, VoiceOver's names, the Rust file layer |
+| Simulator | The built `Plaintask.app` in the iOS Simulator, on the task folder in its shared container, which the simulator keeps on the Mac's disk | `scripts/control-mobile.mjs` in this skill | WKWebView, real touches, the on-screen keyboard, hardware keys, rotation, Dynamic Type, the iPad's window size, VoiceOver's names, the Rust file layer |
 
 Per-feature recipes are in `docs/feature-map/mobile/`. Read `docs/feature-map/mobile/README.md` first; it is the index. This skill is the reference for the commands those recipes use.
 
@@ -57,10 +57,10 @@ It reuses the simulator with that name, or creates it on the newest installed ru
 1. Creates or reuses the simulator of that class and boots it. It refuses when another live run drives that simulator.
 2. Builds the app for the simulator (`pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug`) when no build exists or a source file is newer than the last build. A source file is a file under the app's source folders that git does not ignore, so the files the build itself writes there (`Package.resolved`, `.tauri/`) do not count: on a clean checkout `control-mobile.mjs build` printed `app: built in 44 s`, and the next `build` printed `app: current`. 24 to 44 s with a warm Rust cache; the same build takes 2 to 5 min in CI, from nothing. Set `CARGO_TARGET_DIR` to share one Rust build folder between worktrees.
 3. Builds the driver when its sources changed: `xcodegen` makes an Xcode project from `scripts/driver/project.yml` under `.verify/.mobile-driver/`, and `xcodebuild build-for-testing` builds it: 96 s the first time, 13 to 16 s after an edit. The app's own Xcode project is not touched.
-4. Creates the task folder `.verify/<id>/scratch/Tasks` on the Mac and writes the seed `Inbox.md` into it.
-5. Removes the app from the simulator and installs the new build, so the app starts with no remembered folder. Sets the appearance, the text size and a fixed status bar (9:41, full battery). Marks the keyboard's slide-to-type introduction as seen (`DidShowContinuousPathIntroduction` in the simulator's `com.apple.keyboard.preferences`), so it does not cover the keys the first time the keyboard shows.
+4. Removes the app from the simulator and installs the new build. Sets the appearance, the text size and a fixed status bar (9:41, full battery). Marks the keyboard's slide-to-type introduction as seen (`DidShowContinuousPathIntroduction` in the simulator's `com.apple.keyboard.preferences`), so it does not cover the keys the first time the keyboard shows.
+5. Finds the app's shared container on the Mac (`xcrun simctl get_app_container <device> <bundle id> group.<bundle id>`), deletes its `Tasks` folder, and writes the seed files into a new one. With `--no-inbox` and no other file it leaves no `Tasks` folder, as on a first launch: the app makes it.
 6. Starts the driver: one `xcodebuild test-without-building` process that stays alive for the run and takes one step at a time.
-7. Launches the app with the launch argument `-taskFolderBookmark <bookmark>`, which the app reads as its remembered folder, and waits until the page has drawn a button.
+7. Launches the app and waits until the page has drawn a button.
 
 The run is ready when `launch` prints `ready: the app launched and its page drew` and exits 0. On a failure it prints the reason, copies the driver's log to `evidence/launch-failed-<time>.xcodebuild.log`, removes what it started, and exits 1. `launch` took 34 to 84 s on a booted simulator with the app and the driver built. It waits 240 s for the app and every other step waits 90 s for the driver. On a Mac that is busy with other simulators both can be too short: set `VERIFY_LAUNCH_WAIT` and `VERIFY_STEP_WAIT` to longer times in ms. With seven other simulators running, one `launch` took 19 min. These `launch` failures were each seen once or twice on 2026-12-03, and the next `launch` passed. `launch` removes what it started, so run `launch` again:
 
@@ -77,12 +77,11 @@ The seed `Inbox.md` is the 68 bytes `verify-desktop` uses. The recipes in `docs/
 | `--inbox <file>` | Use this file's bytes as `Inbox.md` in place of the seed |
 | `--tasks <file>` | Use this file's bytes as `Tasks.md`. Without it the task folder has no `Tasks.md` |
 | `--trash <file>` | Use this file's bytes as `Trash.md`. Without it the task folder has no `Trash.md` |
-| `--no-inbox` | The task folder has no `Inbox.md` |
-| `--no-folder` | No folder is chosen: the app shows its folder request. The task folder still exists |
+| `--no-inbox` | The task folder has no `Inbox.md`. With no `--tasks` and no `--trash` there is no task folder before the app starts: a first launch |
 | `--text-size <size>` | The Dynamic Type size. Default `large`, the iOS default |
 | `--theme light\|dark` | The appearance. Default `light` |
 
-The task folder is on the Mac's disk, so `Inbox.md`, `Tasks.md` and `Trash.md` are read with `file` or any shell command. The launch argument works in the simulator only: a simulator app can open any Mac folder, a device cannot.
+The task folder is on the Mac's disk, at `~/Library/Developer/CoreSimulator/Devices/<udid>/data/Containers/Shared/AppGroup/<uuid>/Tasks`. `launch` and `snapshot` print it as `folder:`, and `file --path` prints the path of one file in it. So `Inbox.md`, `Tasks.md` and `Trash.md` are read with `file` or any shell command, and a shell command that writes one of them is a change from outside the app. This works in the simulator only: a device's container is not on the Mac.
 
 `launch` refuses a run id that already has scratch state. Run `cleanup` for that id first, or use another id.
 
@@ -125,7 +124,6 @@ Roles and names in this app:
 | The list's heading | `--role staticText --name "Inbox"`, `"Today"` and so on |
 | An empty state | `--role staticText --name "Inbox zero"`, `"Trash is empty"` |
 | Empty Trash and its question | `--role button --name "Empty Trash"`, `--role staticText --name "Delete 1 task forever?"`, `--role button --name "Delete forever"` |
-| The folder request (with `--no-folder`) | `--role button --name "Choose folder"` |
 
 ### Timing
 
@@ -199,7 +197,9 @@ The on-screen keyboard's keys are in the tree under the `keyboard` line: a lette
 | `window --min <points> --max <points>` | iPad: drags the window's resize handle (SpringBoard's `resize-grabber`) until the window's width is in that range, in up to 8 drags. The handle does not land on an exact width. On the iPad Pro 13-inch it stopped at 375, 605 and 1032 points: `--min 340 --max 420` printed `window 329,0 375 x 1376 points after 1 drag(s) of the resize handle` and the page showed the phone shell, and `--min 900 --max 1100` put it back at 1032. A range that holds none of the three exits 1 after 8 drags and prints the widths it saw |
 | `setting appearance light\|dark` | The appearance. iOS fades to it, so the command returns 1.5 s after it set it, and prints `appearance is now dark`. A `screenshot` as the next command was byte for byte the one taken 4 s later; with no such wait, a screenshot 0.4 s after the change showed the fade half done |
 | `setting text-size <size>` | The Dynamic Type size. The page reads it when it loads: run `relaunch` after it. At `accessibility-extra-large` `control-mobile.mjs page 'getComputedStyle(document.documentElement).fontSize'` printed `37.64706px`, and at `large` `16px` |
-| `relaunch [--no-folder]` | Terminates the app and launches it again, with the folder chosen or not. The task folder keeps its files |
+| `relaunch` | Terminates the app and launches it again. The task folder keeps its files |
+| `background` | Presses the Home button and waits until the app is off the screen. The app keeps running. It prints `pressed Home: the app is off the screen and still running` |
+| `foreground` | Brings the app back to the front, as a tap on its icon does, and prints the window's size. The page then reads the three files again. It exits 1 when the app is not running |
 
 ### The iPhone Duo's hinge
 
@@ -234,7 +234,7 @@ run: proof
 device: iphone (plaintask-verify-iphone, iOS 27.2)
 app: com.airshiplabs.plaintask.spike built at git ac51de4
 window: 0,0 402 x 874 points
-folder: chosen /path/to/repo/.verify/proof/scratch/Tasks
+folder: /Users/you/Library/Developer/CoreSimulator/Devices/<udid>/data/Containers/Shared/AppGroup/<uuid>/Tasks
 Inbox.md: 116 bytes, sha256 ba703677289c
 Tasks.md: absent
 Trash.md: absent
@@ -299,16 +299,16 @@ Run it after every run, including a failed one. Then `delete-simulators` when no
 | --- | --- |
 | `scripts/control-mobile.mjs` | The helper. No dependencies beyond Node, Xcode and `xcodegen`. `help` prints its usage |
 | `scripts/driver/project.yml`, `scripts/driver/Driver/Driver.swift` | The XCUITest driver's sources. `launch` and `build` generate its Xcode project under `.verify/.mobile-driver/` |
-| `scripts/bookmark.swift` | Prints the bookmark of a folder, for the launch argument |
 | `scripts/page-eval.py` | The Web Inspector client behind `page` |
 
 Exit codes: 0 done; 1 refused or not found (the reason is on stderr), or `audit` with an issue; 2 the helper or the driver failed; 3 `file` when the file is absent.
 
-Each run id has its own task folder, driver process and evidence folder under `.verify/<id>/`. One simulator takes one run at a time. The helper reads and writes inside `.verify/`, `apps/mobile/dist`, the app's build output and its own simulators.
+Each run id has its own driver process and evidence folder under `.verify/<id>/`. The task folder belongs to the simulator, so one simulator takes one run at a time, and the next `launch` on it deletes the folder. The helper reads and writes inside `.verify/`, `apps/mobile/dist`, the app's build output and its own simulators.
 
 ## What this tier does not show
 
-- A real device: the launch-argument folder, the status bar and the simulator's keyboard are the simulator's. The Files folder picker, iCloud Drive folders, a file not yet downloaded and file coordination with another app are not covered.
+- A real device: the status bar and the simulator's keyboard are the simulator's, and the simulator gives the app its shared container with no signing team. On a device the container needs a development team and a provisioning profile that lists the App Group; neither is set up, so no device build has been made.
+- A widget or a share extension writing the files while the app is open. `background`, a shell command that writes a file, then `foreground` stands in for it.
 - A real hardware keyboard. `press` and `type` send XCUITest's keys to a simulator that was booted without the Simulator app's window, and only while a text field has the keyboard. The simulator tool's keys reach the page with no field focused only after a touch in the app and its `set_keyboard` call. Whether a keyboard attached to a real iPad sends a key to the page with no field focused is not checked.
 - VoiceOver's speech. The tree holds the names and roles VoiceOver reads; `audit` checks them. Reading order by ear is not checked.
 - The hinge's fold in the page: at half open the page reports no viewport segments.

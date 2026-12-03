@@ -81,7 +81,6 @@ final class Driver: XCTestCase {
   private func run(_ step: [String: Any]) throws -> [String: Any] {
     switch step["do"] as? String ?? "" {
     case "launch":
-      app.launchArguments = step["args"] as? [String] ?? []
       let limit = step["timeout"] as? Double ?? 30
       app.launch()
       let page = app.webViews.firstMatch
@@ -92,8 +91,18 @@ final class Driver: XCTestCase {
     case "terminate":
       app.terminate()
       return [:]
+    case "background":
+      XCUIDevice.shared.press(.home)
+      guard app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended else {
+        throw Refusal(message: "the app did not leave the screen within 10 s of the Home button; its state is \(app.state.rawValue)")
+      }
+      return [:]
     case "activate":
+      guard app.state == .runningBackground || app.state == .runningBackgroundSuspended || app.state == .runningForeground else {
+        throw Refusal(message: "the app is not running, so there is nothing to bring to the front. Run `relaunch`.")
+      }
       app.activate()
+      guard app.wait(for: .runningForeground, timeout: 10) else { throw Refusal(message: "the app did not come to the front within 10 s") }
       return ["window": frame(app.windows.firstMatch.frame)]
     case "ping":
       let window = app.windows.firstMatch
