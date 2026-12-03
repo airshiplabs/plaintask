@@ -16,10 +16,8 @@ final class Driver: XCTestCase {
     "dockItem", "ruler", "rulerMarker", "grid", "levelIndicator", "cell", "layoutArea", "layoutItem", "handle", "stepper",
     "tab", "touchBar", "statusItem",
   ]
-  private static let namedKeys: [String: XCUIKeyboardKey] = [
-    "Enter": .return, "Escape": .escape, "Space": .space, "Tab": .tab, "Backspace": .delete, "Delete": .forwardDelete,
-    "ArrowUp": .upArrow, "ArrowDown": .downArrow, "ArrowLeft": .leftArrow, "ArrowRight": .rightArrow, "Home": .home, "End": .end,
-  ]
+  private static let typedKeys = ["Enter": "\n", "Escape": "\u{1B}", "Space": " ", "Tab": "\t", "Backspace": "\u{8}"]
+  private static let arrowKeys: [String: XCUIKeyboardKey] = ["ArrowUp": .upArrow, "ArrowDown": .downArrow, "ArrowLeft": .leftArrow, "ArrowRight": .rightArrow]
   private static let modifiers: [String: XCUIElement.KeyModifierFlags] = ["meta": .command, "ctrl": .control, "alt": .option, "shift": .shift]
   private static let orientations: [String: UIDeviceOrientation] = [
     "portrait": .portrait, "landscapeLeft": .landscapeLeft, "landscapeRight": .landscapeRight, "portraitUpsideDown": .portraitUpsideDown,
@@ -139,12 +137,20 @@ final class Driver: XCTestCase {
         guard let flag = Driver.modifiers[mod] else { throw Refusal(message: "unknown modifier \"\(mod)\". Use meta, ctrl, alt or shift.") }
         flags.insert(flag)
       }
-      if let named = Driver.namedKeys[name] {
-        app.typeKey(named, modifierFlags: flags)
-      } else if name.count == 1 {
-        app.typeKey(name, modifierFlags: flags)
+      guard app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists else {
+        throw Refusal(message: "nothing in the app has the keyboard, and XCUITest sends a key only to an element that has it. Tap a text field first.")
+      }
+      if let typed = Driver.typedKeys[name], flags.isEmpty {
+        app.typeText(typed)
+      } else if let arrow = Driver.arrowKeys[name] {
+        app.typeKey(arrow, modifierFlags: flags)
+      } else if name.count == 1 || name == "Space" {
+        app.typeKey(name == "Space" ? " " : name, modifierFlags: flags)
+      } else if Driver.typedKeys[name] != nil {
+        throw Refusal(message: "the driver cannot send \(name) with a modifier: XCUITest then sends the modifier alone. Send \(name) with no --mod.")
       } else {
-        throw Refusal(message: "unknown key \"\(name)\". Use one character or one of: \(Driver.namedKeys.keys.sorted().joined(separator: " "))")
+        let sendable = (Array(Driver.typedKeys.keys) + Driver.arrowKeys.keys).sorted().joined(separator: " ")
+        throw Refusal(message: "the driver cannot send \"\(name)\". It sends one character, or one of: \(sendable)")
       }
       return [:]
     case "rotate":

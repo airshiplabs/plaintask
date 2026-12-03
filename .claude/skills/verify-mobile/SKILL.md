@@ -55,14 +55,19 @@ It reuses the simulator with that name, or creates it on the newest installed ru
 `launch` does this, in order:
 
 1. Creates or reuses the simulator of that class and boots it. It refuses when another live run drives that simulator.
-2. Builds the app for the simulator (`pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug`) when no build exists or a source file is newer than the last build. 24 s with a warm Rust cache; the same build takes 2 to 5 min in CI, from nothing. Set `CARGO_TARGET_DIR` to share one Rust build folder between worktrees.
+2. Builds the app for the simulator (`pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug`) when no build exists or a source file is newer than the last build. A source file is a file under the app's source folders that git does not ignore, so the files the build itself writes there (`Package.resolved`, `.tauri/`) do not count: on a clean checkout `control-mobile.mjs build` printed `app: built in 44 s`, and the next `build` printed `app: current`. 24 to 44 s with a warm Rust cache; the same build takes 2 to 5 min in CI, from nothing. Set `CARGO_TARGET_DIR` to share one Rust build folder between worktrees.
 3. Builds the driver when its sources changed: `xcodegen` makes an Xcode project from `scripts/driver/project.yml` under `.verify/.mobile-driver/`, and `xcodebuild build-for-testing` builds it: 96 s the first time, 13 to 16 s after an edit. The app's own Xcode project is not touched.
 4. Creates the task folder `.verify/<id>/scratch/Tasks` on the Mac and writes the seed `Inbox.md` into it.
 5. Removes the app from the simulator and installs the new build, so the app starts with no remembered folder. Sets the appearance, the text size and a fixed status bar (9:41, full battery).
 6. Starts the driver: one `xcodebuild test-without-building` process that stays alive for the run and takes one step at a time.
 7. Launches the app with the launch argument `-taskFolderBookmark <bookmark>`, which the app reads as its remembered folder, and waits until the page has drawn a button.
 
-The run is ready when `launch` prints `ready: the app launched and its page drew` and exits 0. On a failure it prints the reason, copies the driver's log to `evidence/launch-failed-<time>.xcodebuild.log`, removes what it started, and exits 1. `launch` took 34 to 84 s on a booted simulator with the app and the driver built. It waits 240 s for the app and every other step waits 90 s for the driver. On a Mac that is busy with other simulators both can be too short: set `VERIFY_LAUNCH_WAIT` and `VERIFY_STEP_WAIT` to longer times in ms. With seven other simulators running, one `launch` took 19 min. A `launch` that ran while a second simulator booted failed once after 174 s with `the driver has stopped`, and a `launch` right after a simulator was shut down and booted again failed once with `Timed out waiting for AX loaded notification`: run `cleanup`, then `launch` again.
+The run is ready when `launch` prints `ready: the app launched and its page drew` and exits 0. On a failure it prints the reason, copies the driver's log to `evidence/launch-failed-<time>.xcodebuild.log`, removes what it started, and exits 1. `launch` took 34 to 84 s on a booted simulator with the app and the driver built. It waits 240 s for the app and every other step waits 90 s for the driver. On a Mac that is busy with other simulators both can be too short: set `VERIFY_LAUNCH_WAIT` and `VERIFY_STEP_WAIT` to longer times in ms. With seven other simulators running, one `launch` took 19 min. These `launch` failures were each seen once or twice on 2026-12-03, and the next `launch` passed. `launch` removes what it started, so run `launch` again:
+
+- `the driver has stopped`, after 174 s, while a second simulator booted.
+- `Timed out waiting for AX loaded notification`, right after a simulator was shut down and booted again.
+- `Test crashed with signal abrt while preparing to run tests`, after 5 min 45 s, on a simulator `launch` had just created. The next `launch` took 55 s.
+- `Lost pending connection to the test runner after launch`, right after another run's `cleanup`.
 
 The seed `Inbox.md` is the 68 bytes `verify-desktop` uses. The recipes in `docs/feature-map/mobile` launch on their own three files.
 
@@ -133,19 +138,25 @@ Roles and names in this app:
 
 ### Hardware keys
 
-`type <text>` and `press <key>` send the keys of a hardware keyboard (XCUITest's `typeText` and `typeKey`).
+`type <text>` and `press <key>` send the keys of a hardware keyboard through XCUITest.
 
-- `type` needs a field with the keyboard, such as the new-task field after a tap on `New task`. `type $'\n'` is Return in a field.
-- `press` takes one character, or `Enter`, `Escape`, `Space`, `Tab`, `Backspace`, `Delete`, an arrow, `Home` or `End`, with `--mod meta,ctrl,alt,shift`.
-- `press` prints `pressed <key> on the hardware keyboard` and exits 0 whether or not the app acted on the key. Follow each `press` with a `wait` or a `file | cmp` for what the key should have done.
-- `type` with no field focused exits 2 with `Failed to synthesize event: Neither element nor any descendant has keyboard focus`. The run stays healthy.
-- In the runs of 2026-12-03 a key reached the page only while a text field of the page had the keyboard: typed text, Return and Command with a number. Escape did not reach it even then. With no text field focused, a focused checkbox included, no key reached it. `docs/feature-map/mobile/hardware-keyboard.md` has the commands and their output.
+- Both need a text field that has the keyboard, such as the new-task field after a tap on `New task`. XCUITest sends a key only to an element that has the keyboard. A row's checkbox with the focus ring does not have it.
+- With no such field, `press` exits 1 with `nothing in the app has the keyboard, and XCUITest sends a key only to an element that has it. Tap a text field first.`, and `type` exits 2 with `Failed to synthesize event: Neither element nor any descendant has keyboard focus`. The run stays healthy. So this tier cannot drive a key the page takes with no field focused: `N`, `?`, the row keys, and Command with a number from a list. The page tier can.
+- `press` takes one character, or `Enter`, `Escape`, `Space`, `Tab`, `Backspace`, `ArrowUp`, `ArrowDown`, `ArrowLeft` or `ArrowRight`. `--mod meta,ctrl,alt,shift` goes with a character, `Space` or an arrow.
+- `press` exits 1 for a key the driver cannot send: `Delete`, `Home`, `End`, and `Enter`, `Escape`, `Tab` or `Backspace` with a modifier. On Xcode 27.2 XCUITest's `typeKey` sent nothing for these, or the modifier alone, so the driver refuses them.
+- `press` prints `pressed <key> on the hardware keyboard` and exits 0 when the key was sent, whether or not the app acted on it. Follow each `press` with a `wait`, a `snapshot` or a `file | cmp` for what the key should have done.
+- `type $'\n'` and `press Enter` are the same key.
+- After a `press` or `type` that takes the keyboard out of the field (Tab, or Command with the number of the list on screen), tap the field again before the next key.
+
+Checked on the iPad simulator on 2026-12-03, with the new-task field focused and `Abcd` typed: `press Backspace` left `value="Abc"`, `press ArrowLeft` then `type "X"` left `value="AbXc"`, `press Escape` closed the form, and `press Enter` on a typed title added the task. `docs/feature-map/mobile/hardware-keyboard.md` has the commands and their output.
 
 ### The on-screen keyboard
 
-`type` and `press` are a hardware keyboard to iOS. On a simulator that hides the on-screen keyboard when a hardware keyboard is used, the first typed key takes the on-screen keyboard down, and in the phone layout the new-task sheet then moves to the bottom of the screen. No shell command sets this. The simulator tool does: find it with `ToolSearch`, `select:mcp__Claude_Code_iOS_Simulator__control`, and call it with `action: "set_keyboard"`, `device: "<prefix>-<class>"` and `state: "show"` (the on-screen keyboard shows while a field has focus, as on a phone with no keyboard attached; it still drops for a moment while `type` sends its keys) or `"hide"`. The setting stays with the simulator. `snapshot` shows which holds: the line `keyboard (0,590 402 x 226)` is the on-screen keyboard on the screen, and a `y` at or past the screen's height is the keyboard off the screen.
+`type` and `press` are a hardware keyboard to iOS. On a simulator that hides the on-screen keyboard when a hardware keyboard is used, the first typed key takes the on-screen keyboard down, and in the phone layout the new-task sheet then moves to the bottom of the screen. `snapshot` shows which holds: the line `keyboard (0,590 402 x 226)` is the on-screen keyboard on the screen, and a `y` at or past the screen's height is the keyboard off the screen.
 
-The on-screen keyboard's keys are in the tree under that line: a letter is `--role key --name "Q"` and Return is `--role button --name "return"`. A tap on one is the path of a person with no keyboard attached. On the iPhone simulator, after a task was added with `type $'\n'`, the next open of the new-task sheet drew `Add task` half under the on-screen keyboard and a `tap` on it typed a letter; after an add with a tap on `return` it did not. `docs/feature-map/mobile/add-task.md` has the output.
+A simulator that `launch` or `simulator` has just created shows the on-screen keyboard while a field has focus: there is nothing to set. No shell command changes the setting. The simulator tool does, once the simulator has a stored setting: find it with `ToolSearch`, `select:mcp__Claude_Code_iOS_Simulator__control`, and call it with `action: "set_keyboard"`, `device: "<prefix>-<class>"` and `state: "show"` or `"hide"`. On a newly created simulator it changes nothing and answers `hasn't stored an on-screen keyboard setting yet, so it was left as it is`.
+
+The on-screen keyboard's keys are in the tree under the `keyboard` line: a letter is `--role key --name "Q"` and Return is `--role button --name "return"`. A tap on one is the path of a person with no keyboard attached.
 
 ### The rest
 
@@ -165,7 +176,8 @@ No shell command moves the hinge. Move it with the simulator tool between two dr
 2. `control-mobile.mjs launch --device duo --run <id>`. The Duo boots closed, with the outer screen lit: `launch` prints `window: 0,0 466 x 678 points` and the page shows the phone shell.
 3. Call the tool with `action: "set_posture"`, `device: "<prefix>-duo"` and `state: "open"`, `"half_open"` (with `angle`, 1 to 179) or `"closed"`. Its answer names the lit screen's size in points.
 4. Check which screen is lit: the tool's `action: "posture"` reports the state, the angle and the lit screen. `control-mobile.mjs snapshot` prints the app's window size: 466 x 678 on the outer screen, 951 x 669 on the inner one. After a move, `wait` for a control of the layout you expect before the next `tap`: after `closed` the tool can answer while the inner screen is still lit.
-5. Take the picture of the lit screen: `control-mobile.mjs screenshot <name> --screen 0` for the outer screen, `--screen 1` for the inner one. Without `--screen` it is the outer screen. The screen that is not lit comes out black.
+5. Take the picture of the lit screen: `control-mobile.mjs screenshot <name> --screen 0` for the outer screen, `--screen 1` for the inner one. Without `--screen` it is the outer screen. The screen that is not lit comes out black. The inner screen's picture is 2006 x 2852 pixels and shows the page a quarter turn to the left: turn it a quarter turn to the right to read it.
+6. With the inner screen lit, `snapshot` prints the application's frame with its sides swapped, `application "Plaintask" (0,0 669 x 951)`, over `window (0,0 951 x 669)`. The window's frame and the frames under it are the page's: use those.
 
 Run on 2026-12-03: closed, `wait --role button --name "Browse"` printed `found`; after `set_posture` `open` the tool answered `is now open. Its lit screen is 951x669 points`, `snapshot` printed `window: 0,0 951 x 669 points`, `wait --role button --name "Browse" --gone` printed `gone after 117 ms`, `tap --role button --name "Upcoming"` printed `tapped button "Upcoming" at 8,224 203 x 48` and the `wait` for `Complete: Book flights` printed `found`; `screenshot open-screen1 --screen 1` was 2006 x 2852 pixels with the sidebar layout and `--screen 0` was black; after `closed`, `wait --role button --name "Browse"` printed `found after 560 ms` and `snapshot` printed `window: 0,0 466 x 678 points`.
 
@@ -262,7 +274,7 @@ Each run id has its own task folder, driver process and evidence folder under `.
 ## What this tier does not show
 
 - A real device: the launch-argument folder, the status bar and the simulator's keyboard are the simulator's. The Files folder picker, iCloud Drive folders, a file not yet downloaded and file coordination with another app are not covered.
-- A real hardware keyboard. `press` sends XCUITest's keys to a simulator that was booted without the Simulator app's window.
+- A real hardware keyboard. `press` and `type` send XCUITest's keys to a simulator that was booted without the Simulator app's window, and only while a text field has the keyboard. Whether a keyboard attached to an iPad sends a key to the page with no field focused is not checked.
 - VoiceOver's speech. The tree holds the names and roles VoiceOver reads; `audit` checks them. Reading order by ear is not checked.
 - The hinge's fold in the page: at half open the page reports no viewport segments.
 - Pixels to the token: use the page tier and `inspect-ui-pixels`.
