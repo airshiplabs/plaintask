@@ -26,14 +26,19 @@ Preconditions: a run launched on the baseline folder.
 - **`a11y-names`.** Action: open each screen and read its tree. Result: Inbox holds `switch "Complete: <title>"`, `staticText "<title>"` and `button "Move to Trash: <title>"` per row, `button "New task"` and the four tabs; Trash holds `button "Back to Browse"`, `button "Empty Trash"` and `button "Restore: <title>"` per row; the sheet is `New task, web dialog` with `textField "Task"`, `button "Cancel"` and `button "Add task"`; a toast holds `staticText "Completed: <title>"` and `button "Undo"`. File: unchanged. Run `control-mobile snapshot --save <name>` on each screen. Page tier: `node --test tests/mobile-names.test.mjs` walks every control of every screen of the mobile page and of the desktop page and compares role and name.
 - **`a11y-selected-tab`.** Action: tap each tab. Result: the tapped tab's line ends in `[selected]` and no other tab's does. Handle: `--role button --name "<tab>"`. Run `control-mobile tap --role button --name "Browse"`, then `control-mobile snapshot`. It prints `button "Browse" [selected]`. The simulator tier lists a tab as a button with the state `[selected]`; the page tier lists it as `tab`.
 - **`a11y-audit`.** Action: on each screen run `control-mobile audit --save <name>`. Result: it prints `<n> issue(s) from Apple's accessibility audit` and one line per issue, and exits 1 when there is one.
-- **`a11y-voiceover`.** Command: TBD. `xcrun devicectl device settings voiceover --device <udid> --enable` turns VoiceOver on in a simulator and `--disable` turns it off. With it on, a tap moves VoiceOver's cursor to the control and a screenshot shows the cursor's frame. No command was found that shows the caption panel, so what VoiceOver speaks has not been read.
+- **`a11y-voiceover`.** Action: turn on VoiceOver with its caption panel, then tap each control. Result: the panel at the bottom of the screen shows what VoiceOver speaks, the control's desktop name first. File: unchanged. Commands, with `<udid>` the simulator's:
+  1. `xcrun simctl spawn <udid> defaults write com.apple.Accessibility VoiceOverCaptionPanelEnabled -bool YES`, and the same with `com.apple.VoiceOverTouch`.
+  2. `xcrun devicectl device settings voiceover --device <udid> --enable`.
+  3. The first time, iOS shows the alert `VoiceOver Gestures`, and every caption reads `OK, Button` while it is up. `control-mobile snapshot --springboard` lists it. Turn VoiceOver off with `--disable`, `control-mobile tap --at <x>,<y>` on its `OK`, and turn VoiceOver on again.
+  4. `control-mobile tap --role <role> --name <name>`, then `control-mobile screenshot <name>`, per control.
+  5. Turn VoiceOver off with `--disable` and write `-bool NO` to both keys before any other recipe.
 
 Proved on iphone, 2026-12-03 (iPhone 18 Pro, iOS 27.2, window 402 x 874 points):
 
 - `a11y-names`, at `accessibility-extra-extra-extra-large`: the snapshot of Inbox held `switch "Complete: Buy milk" [value="0"]`, `staticText "Buy milk"`, `button "Move to Trash: Buy milk"`, the same three for `Call mum` and `Water plants`, `button "New task"`, and under `other "Tabs"` the four tabs. The snapshot of Trash held `button "Back to Browse"`, `button "Empty Trash"`, `button "Restore: Rake the leaves"` and `button "Restore: Old rope"`. The snapshot of the sheet held `other "New task, web dialog"`, `staticText "Task"`, `textField "Task"` and `button "Cancel"`. The snapshot of the toast held `staticText "Completed: Buy milk"` and `button "Undo"`.
 - `a11y-selected-tab`: Inbox printed `button "Inbox" [selected] (0,680 201 x 81)`; Trash printed `button "Browse" [selected] (201,760 201 x 80)`. No other tab line had `[selected]`.
 - `a11y-audit` at `accessibility-extra-extra-extra-large`: `0 issue(s) from Apple's accessibility audit` on each of Inbox, Today, Browse, Trash, the Trash question, the sheet, the Repeat dialog and the keyboard shortcuts dialog.
-- `a11y-voiceover`: with VoiceOver on, `tapped button "Today" at 100,791 102 x 49` put VoiceOver's cursor around the tab `Today`, and a tap on `Inbox` around `Inbox`. One tab is one stop.
+- `a11y-voiceover`, 2026-12-04, at the text size `large`, after the `OK` of `VoiceOver Gestures` was tapped with VoiceOver off: the caption panel read `selected, Inbox, Tab`, `Today, Tab`, `Complete: Buy milk, Checkbox, unchecked, Double tap to toggl…` (cut by the panel), `Move to Trash: Buy milk, Button` and `New task, Button, Collapsed, Double-tap to expand`. One tab is one stop. In an earlier run the panel read `Cancel, Button` and `Add task, Button` on the sheet, and `Back to Browse, Button, main, Landmark`, `Empty Trash, Button`, `Restore: Rake the leaves, Button`, `Cancel, Button` and `Delete forever, Button` on Trash and its question.
 
 Failing on iphone, 2026-12-03, `a11y-audit` at the text size `large`. `control-mobile audit --save <name>` exited 1 on five screens:
 
@@ -82,7 +87,7 @@ Cause: as on iphone. The texts in the Repeat dialog are labels and the line of d
 
 ## Gotchas
 
-- The tree is not in reading order on the page tier: compare lists of names, not positions.
+- Chrome hands the page tier the tree as a flat list in another order. `tests/mobile-names.test.mjs` walks it from the root into tree order before it compares the names.
 - The simulator tier lists a checkbox as `switch` and a tab as `button`. The page tier lists them as `checkbox` and `tab`.
 - VoiceOver changes what a tap does: the first tap moves the cursor and a double tap activates. Turn VoiceOver off before any other recipe.
 - The audit judges the screen as drawn: run it once per screen and per text size.
