@@ -39,11 +39,22 @@ function openDesktop(t) {
 const CONTROL_ROLES = new Set(['button', 'checkbox', 'textbox', 'combobox', 'tab', 'switch', 'link', 'spinbutton', 'menuitem', 'Date']);
 const NAMED_ROLES = new Set([...CONTROL_ROLES, 'dialog', 'navigation', 'tablist', 'group', 'heading']);
 
-async function spoken(page, roles = NAMED_ROLES) {
+async function spokenNow(page, roles) {
   const nodes = await page.axTree();
   const flag = (node, name) => node.properties?.some(p => p.name === name && p.value.value !== false && p.value.value !== 'false');
   return nodes.filter(n => !n.ignored && roles.has(n.role?.value))
     .map(n => n.role.value + ': ' + (n.name?.value ?? '').trim() + (flag(n, 'selected') ? ', selected' : ''));
+}
+const TREE_SETTLES_WITHIN_READS = 20;
+async function spoken(page, roles = NAMED_ROLES) {
+  let last = await spokenNow(page, roles);
+  for (let read = 0; read < TREE_SETTLES_WITHIN_READS; read++) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const next = await spokenNow(page, roles);
+    if (next.join('\n') === last.join('\n')) return next;
+    last = next;
+  }
+  return last;
 }
 const controls = page => spoken(page, CONTROL_ROLES);
 
