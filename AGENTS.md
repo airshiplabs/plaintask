@@ -1,3 +1,7 @@
+# Made by agents, for agents
+
+This is Plaintask's top principle and the reason it exists. Nothing is built for Plaintask until you have answered: how will an agent use this? Answer it in the plan, before any code. If an agent cannot use it, change the design.
+
 # Agent rules
 
 * Commit messages MUST follow conventional commits 1.0.0
