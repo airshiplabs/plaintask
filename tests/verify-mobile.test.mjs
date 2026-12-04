@@ -112,6 +112,41 @@ test('a snapshot that is not saved is in the transcript', async () => {
   assert.match(fs.readFileSync(TRANSCRIPT, 'utf8'), /  agent  snapshot \{\} -> printed a tree of 2 elements\n/);
 });
 
+test('window --drag asks the driver for one drag and prints the frame before and after', async () => {
+  const { code, stdout, steps } = await controlWithDriverAnswer(['window', '--drag', '122,0'], { before: [329, 0, 375, 1376], window: [207, 0, 619, 1376] });
+  assert.equal(code, 0);
+  assert.deepEqual(steps, [{ do: 'window', drag: [122, 0] }]);
+  assert.equal(stdout.trim(), 'window 207,0 619 x 1376 points after one drag of the resize handle by 122,0; it was 329,0 375 x 1376');
+});
+
+test('window --place asks the driver for the Zoom menu item of that name', async () => {
+  const { code, stdout, steps } = await controlWithDriverAnswer(['window', '--place', 'slide-over'], { window: [637, 44, 375, 1312] });
+  assert.equal(code, 0);
+  assert.deepEqual(steps, [{ do: 'window', place: 'Enter Slide Over' }]);
+  assert.equal(stdout.trim(), 'window 637,44 375 x 1312 points after "Enter Slide Over" in the window\'s Zoom menu');
+});
+
+test('window --mode asks the driver for the Multitasking & Gestures setting of that name', async () => {
+  const { code, stdout, steps } = await controlWithDriverAnswer(['window', '--mode', 'stage-manager'], { window: [207, 0, 619, 1376] });
+  assert.equal(code, 0);
+  assert.deepEqual(steps, [{ do: 'window', mode: 'stageManager' }]);
+  assert.equal(stdout.trim(), 'window 207,0 619 x 1376 points with Multitasking & Gestures set to Stage Manager');
+});
+
+test('window refuses a place, a mode or a drag it does not know, and two ways at once, before it asks the driver', async () => {
+  for (const [args, said] of [
+    [['--place', 'middle'], 'window --place takes one of: left right top bottom fill thirds quarters slide-over exit-slide-over'],
+    [['--mode', 'split-view'], 'window --mode takes one of: full-screen windowed stage-manager'],
+    [['--drag', '122'], 'window --drag takes <dx>,<dy> in points, such as --drag -120,0'],
+    [['--place', 'left', '--min', '340'], 'window takes one of: --min and --max, --drag, --place, --mode'],
+  ]) {
+    const { code, stderr, steps } = await controlWithDriverAnswer(['window', ...args], { window: [0, 0, 1032, 1376] });
+    assert.equal(code, 1, args.join(' '));
+    assert.equal(stderr.trim(), said);
+    assert.deepEqual(steps, [], args.join(' ') + ' should not reach the driver');
+  }
+});
+
 test('a file the build writes into a source folder, which git ignores, does not make the app stale', () => {
   const root = fs.mkdtempSync(join(os.tmpdir(), 'plaintask-verify-mobile-'));
   scratch.push(root);

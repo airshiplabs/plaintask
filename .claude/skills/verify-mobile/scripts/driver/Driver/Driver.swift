@@ -199,6 +199,9 @@ final class Driver: XCTestCase {
       try screens[index].screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
       return ["screens": screens.count]
     case "window":
+      if let by = step["drag"] as? [Double], by.count == 2 { return dragResizeHandle(by: CGVector(dx: by[0], dy: by[1])) }
+      if let item = step["place"] as? String { return try place(item) }
+      if let mode = step["mode"] as? String { return try multitasking(mode) }
       return try resize(min: step["min"] as? Double ?? 0, max: step["max"] as? Double ?? .infinity)
     case "quit":
       return [:]
@@ -261,6 +264,74 @@ final class Driver: XCTestCase {
     let children = node.children.map { tree($0) }
     if !children.isEmpty { out["children"] = children }
     return out
+  }
+
+  private func identified(_ identifier: String, in root: XCUIApplication) -> XCUIElement {
+    root.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@", identifier)).firstMatch
+  }
+
+  private func dragResizeHandle(by move: CGVector) -> [String: Any] {
+    if app.state != .runningForeground { app.activate() }
+    let before = app.windows.firstMatch.frame
+    let grabber = identified("resize-grabber", in: springboard)
+    let from = grabber.exists ? CGPoint(x: grabber.frame.midX, y: grabber.frame.midY) : CGPoint(x: before.maxX - 3, y: before.maxY - 3)
+    let origin = springboard.coordinate(withNormalizedOffset: .zero)
+    origin.withOffset(CGVector(dx: from.x, dy: from.y)).press(
+      forDuration: 0.3, thenDragTo: origin.withOffset(CGVector(dx: from.x + move.dx, dy: from.y + move.dy)),
+      withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: 0.3)
+    Thread.sleep(forTimeInterval: 1)
+    return ["before": frame(before), "window": frame(app.windows.firstMatch.frame)]
+  }
+
+  private func closeZoomMenu() {
+    let statusBar = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.005))
+    for _ in 0..<2 where identified("Zoom-button", in: springboard).exists {
+      statusBar.tap()
+      Thread.sleep(forTimeInterval: 0.6)
+    }
+    app.activate()
+  }
+
+  private func place(_ item: String) throws -> [String: Any] {
+    if app.state != .runningForeground { app.activate() }
+    let controls = identified("window-controls:" + bundle, in: springboard)
+    guard controls.waitForExistence(timeout: 5) else {
+      throw Refusal(message: "the window has no window controls. A window that fills the screen has none: with Full Screen Apps set `window --mode windowed` or `stage-manager`, then make the window smaller with `window --min 340 --max 420`.")
+    }
+    controls.tap()
+    let zoom = identified("Zoom-button", in: springboard)
+    guard zoom.waitForExistence(timeout: 5) else { throw Refusal(message: "a tap on the window controls showed no Zoom button") }
+    zoom.press(forDuration: 1.2)
+    let choice = springboard.buttons[item]
+    guard choice.waitForExistence(timeout: 5) else {
+      let offered = springboard.buttons.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+      closeZoomMenu()
+      throw Refusal(message: "the window's Zoom menu has no \"\(item)\". SpringBoard's buttons: \(offered.joined(separator: ", "))")
+    }
+    choice.tap()
+    Thread.sleep(forTimeInterval: 1)
+    app.activate()
+    Thread.sleep(forTimeInterval: 1.5)
+    return ["window": frame(app.windows.firstMatch.frame)]
+  }
+
+  private func multitasking(_ mode: String) throws -> [String: Any] {
+    let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+    let pane = "com.apple.settings.multitaskingAndGestures"
+    settings.launch()
+    for identifier in [pane, pane + "." + mode] {
+      let item = identified(identifier, in: settings)
+      guard item.waitForExistence(timeout: 15) else {
+        settings.terminate()
+        throw Refusal(message: "Settings has no element with the identifier \"\(identifier)\"")
+      }
+      item.tap()
+    }
+    Thread.sleep(forTimeInterval: 2)
+    settings.terminate()
+    app.activate()
+    Thread.sleep(forTimeInterval: 1.5)
+    return ["window": frame(app.windows.firstMatch.frame)]
   }
 
   private func resize(min: Double, max: Double) throws -> [String: Any] {

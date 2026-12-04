@@ -30,6 +30,10 @@ const PAGE_WAIT = Math.max(30, LAUNCH_WAIT / 8000);
 const QUICK_TAP_WRITE_WAIT = 3000;
 const APPEARANCE_FADE = 1500;
 
+const PLACES = { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom', fill: 'Fill', thirds: 'Arrange thirds', quarters: 'Quarters',
+  'slide-over': 'Enter Slide Over', 'exit-slide-over': 'Exit Slide Over' };
+const MULTITASKING = { 'full-screen': ['fullScreenApps', 'Full Screen Apps'], windowed: ['windowedApps', 'Windowed Apps'], 'stage-manager': ['stageManager', 'Stage Manager'] };
+
 const USAGE = `control-mobile.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 simulators are named $VERIFY_SIM_PREFIX-<class>; the prefix is "plaintask-verify" when the variable is unset
 on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 240000) and $VERIFY_STEP_WAIT for every other step (default 90000)
@@ -59,6 +63,9 @@ evidence goes to .verify/<id>/evidence/ with transcript.log, one line per drive 
   rotate <orientation>           ${ORIENTATIONS.join(' ')}
   window --min <points> --max <points>
                                  iPad: drag the window's resize handle until its width is in that range; the iPad Pro 13-inch stops at 375, 605 and 1032
+  window --drag <dx>,<dy>        iPad: one drag of the window's resize handle by that many points
+  window --place <place>         iPad: pick an item of the window's Zoom menu: ${Object.keys(PLACES).join(' ')}
+  window --mode <mode>           iPad: set Settings > Multitasking & Gestures: ${Object.keys(MULTITASKING).join(' ')}
   setting text-size <size> | appearance light|dark
                                  the simulator's Dynamic Type size or appearance; the page reads the text size when it loads, so relaunch after it
 
@@ -101,7 +108,7 @@ const SPEC = {
   type: { args: 1 },
   press: { args: 1, flags: { mod: 'value' } },
   rotate: { args: 1 },
-  window: { flags: { min: 'value', max: 'value' } },
+  window: { flags: { min: 'value', max: 'value', drag: 'value', place: 'value', mode: 'value' } },
   setting: { args: 2 },
   snapshot: { flags: { save: 'value', springboard: 'bool' } },
   audit: { flags: { save: 'value' } },
@@ -489,6 +496,27 @@ const commands = {
     console.log(out);
   },
   async window(run, flags) {
+    const asked = ['drag', 'place', 'mode'].filter(flag => flags[flag] !== undefined);
+    if (asked.length > 1 || (asked.length && (flags.min !== undefined || flags.max !== undefined))) die('window takes one of: --min and --max, --drag, --place, --mode');
+    if (flags.drag !== undefined) {
+      const by = flags.drag.split(',').map(Number);
+      if (by.length !== 2 || !by.every(Number.isFinite)) die('window --drag takes <dx>,<dy> in points, such as --drag -120,0');
+      const { out } = await drive(run, 'window ' + JSON.stringify(flags), { do: 'window', drag: by },
+        answer => 'window ' + box(answer.window) + ' points after one drag of the resize handle by ' + by.join(',') + '; it was ' + box(answer.before));
+      return console.log(out);
+    }
+    if (flags.place !== undefined) {
+      const item = PLACES[flags.place];
+      if (!item) die('window --place takes one of: ' + Object.keys(PLACES).join(' '));
+      const { out } = await drive(run, 'window ' + JSON.stringify(flags), { do: 'window', place: item }, answer => 'window ' + box(answer.window) + ' points after "' + item + '" in the window\'s Zoom menu');
+      return console.log(out);
+    }
+    if (flags.mode !== undefined) {
+      const mode = MULTITASKING[flags.mode];
+      if (!mode) die('window --mode takes one of: ' + Object.keys(MULTITASKING).join(' '));
+      const { out } = await drive(run, 'window ' + JSON.stringify(flags), { do: 'window', mode: mode[0] }, answer => 'window ' + box(answer.window) + ' points with Multitasking & Gestures set to ' + mode[1]);
+      return console.log(out);
+    }
     const min = Number(flags.min ?? 0), max = flags.max === undefined ? undefined : Number(flags.max);
     if (!Number.isFinite(min) || (max !== undefined && !(max >= min))) die('window takes --min <points> and --max <points>, min at most max');
     const { out } = await drive(run, 'window ' + JSON.stringify(flags), { do: 'window', min, ...(max !== undefined && { max }) },
