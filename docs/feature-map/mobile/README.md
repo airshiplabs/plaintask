@@ -52,7 +52,7 @@ In every feature file, `control-mobile <command>` stands for this, run from the 
 
 and `control-desktop <command>` for `.claude/skills/verify-desktop/scripts/control-desktop.mjs <command> --run <id>`. `<id>` names one run. The feature files leave `--run <id>` out.
 
-A recipe is proved per device class: `iphone` (iPhone 18 Pro, phone layout) and `ipad` (iPad Pro 13-inch, sidebar layout). Each proved bullet names the class, the date and what each command printed. A bullet proved on one class says nothing about the other.
+A recipe is proved per device class: `iphone` (iPhone 18 Pro, phone layout) and `ipad` (iPad Pro 13-inch, sidebar layout), and in the layout switch's file `duo` (iPhone Duo, both layouts). Each proved bullet names the class, the date and what each command printed. A bullet proved on one class says nothing about the other.
 
 ## Baseline folder
 
@@ -142,6 +142,7 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - [Complete a task and Undo](./complete-task.md) covers a tap on the checkbox and Undo.
 - [Delete a task and Undo](./delete-task.md) covers the row's Move to Trash button and Undo.
 - [View Trash, restore and empty it](./view-trash.md) covers Restore and Empty Trash.
+- [Turn, fold or resize: the layout switch](./layout-switch.md) covers what stays when the width crosses 600 points: the open list, a half-typed title, the Trash question and the rest. Proved for an iPhone turned on its side and for the closed iPhone Duo. The fold itself needs the simulator tool for the hinge and is not proved.
 - [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved with `control-mobile`: typing, Return, Backspace, the Left arrow, Escape and Command with a number. `control-mobile` sends no key while no text field has the keyboard. The new-task key, the shortcuts list and the row keys are proved on the iPad simulator with the simulator tool's `text` and `press_key`, after one touch in the app and the tool's `set_keyboard` with `hide`; each has a page-tier check too. Command with a number while no field has the keyboard has a page-tier check only: neither tool can send it.
 
 ## Not mapped
@@ -149,5 +150,5 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 These work in the app and have no recipe here yet. The desktop file of the same name describes each.
 
 - Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), driven with the simulator tool.
-- Rotation, the iPad's narrow windows, the iPhone Duo's two screens, Dynamic Type sizes and dark appearance as recipes. `verify-mobile` has the commands for each.
+- The iPad's narrow windows, Dynamic Type sizes and dark appearance as recipes. `verify-mobile` has the commands for each. Rotation and the iPhone Duo are in [the layout switch](./layout-switch.md).
 - Choosing the task folder. The app on `main` asks for a folder with the Files picker the first time it opens. That picker is going away: the three files will live on the device in the app's own storage, in the desktop app's layout and format. The `storage` part of issue #95 removes the picker. Until then every recipe starts with the folder chosen by `launch`, and no recipe drives the picker.
