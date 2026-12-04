@@ -41,6 +41,10 @@ node apps/cli/dist/plaintask.mjs --help
 | Rename a task | `plaintask rename tiler "Call the plumber"` | `Renamed: Call the plumber` |
 | Plan a task for today | `plaintask plan tiler` | `Planned for today: Call the tiler` |
 | Remove a task's plan for today | `plaintask unplan tiler` | `Plan removed: Call the tiler` |
+| Plan a task for a day | `plaintask when tiler 2027-01-15` | `Planned for Fri 15 Jan 2027: Call the tiler` |
+| Remove a task's plan | `plaintask when tiler none` | `Plan removed: Call the tiler` |
+| Give a task a due date | `plaintask due tiler 2027-01-15` | `Due Fri 15 Jan 2027: Call the tiler` |
+| Remove a task's due date | `plaintask due tiler none` | `Due date removed: Call the tiler` |
 | Make a task repeat | `plaintask repeat tiler weekly` | `Repeats weekly: Call the tiler` |
 | End a repeat on a day | `plaintask repeat tiler weekly/until-2027-06-30` | `Repeats weekly until 30 Jun 2027: Call the tiler` |
 | End a repeat after a number of times | `plaintask repeat tiler weekly/5x` | `Repeats weekly, 5 times left: Call the tiler` |

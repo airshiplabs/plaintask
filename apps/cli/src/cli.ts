@@ -2,7 +2,7 @@
 // docs/cli-principles.md holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  ACTIONS, addTask, changeTask, emptyTrashIn, FolderGone, isRepeatRule, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf,
+  ACTIONS, addTask, changeTask, emptyTrashIn, FolderGone, isDate, isRepeatRule, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf,
   type Action, type Among, type ListId, type Match, type Storage, type Task,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
@@ -26,6 +26,8 @@ Usage:
   plaintask rename <text> <new title>    Give a task a new title; a #tag left out of it is removed
   plaintask plan <text>                  Plan a task for today
   plaintask unplan <text>                Remove a task's plan for today
+  plaintask when <text> <date>           Plan a task for a day, YYYY-MM-DD, or none to remove the plan
+  plaintask due <text> <date>            Give a task a due date, YYYY-MM-DD, or none to remove it
   plaintask repeat <text> <rule>         Make a task come back each time it is completed
   plaintask delete <text>                Move a task to the Trash
   plaintask restore <text>               Put a task in the Trash back in its list
@@ -49,10 +51,6 @@ Options:
 
 The task folder is --folder, else $PLAINTASK_ROOT, else plaintask folder <path>, else the desktop app's
 
-Examples:
-  plaintask add "Renew passport due:2027-01-15 #admin" --to today
-  plaintask done tiler
-
 Exit codes: 0 done, 1 could not do it, 2 wrong usage.
 `;
 
@@ -62,6 +60,7 @@ const misused = (why: string): Result => ({ code: 2, out: '', err: 'plaintask: '
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isList = (name: string | undefined): name is ListId => LISTS.includes(name as ListId);
 const NOT_A_LIST = (name: string) => '"' + name + '" is not a list. The lists are ' + LISTS.join(', ') + '.';
+const NOT_A_DAY = (date: string) => '"' + date + '" is not a date. Use YYYY-MM-DD, such as 2027-01-15, or none to remove it.';
 const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, weekly/until-2027-06-30, daily/5x or after-10d, or never to stop.';
 
 function several(matches: readonly Match[], text: string): Result {
@@ -92,7 +91,7 @@ function taskData(task: Task) {
 const isAction = (name: string): name is Action => ACTIONS.includes(name as Action);
 
 async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string): Promise<Result> {
-  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, repeat: 2, delete: 1, restore: 1, 'empty-trash': 0 };
+  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, when: 2, due: 2, repeat: 2, delete: 1, restore: 1, 'empty-trash': 0 };
   if (!(name in arity)) return misused('"' + name + '" is not a command.');
   if (args.length !== arity[name] && arity[name] === 0) return misused(name + ' takes no arguments, and got ' + args.length + '.');
   if (args.length !== arity[name]) return misused(name + ' takes ' + arity[name] + (arity[name] === 1 ? ' argument' : ' arguments') + ', and got ' + args.length + '. Put a title with spaces in quotes.');
@@ -115,8 +114,10 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
   }
   if (!isAction(name)) return misused('"' + name + '" is not a command.');
   if (name === 'rename' && !titleOf(args[1]!)) return failed(NO_TITLE);
-  const value = name === 'rename' ? args[1]! : name === 'repeat' && args[1] !== 'never' ? args[1]! : null;
+  const dated = name === 'when' || name === 'due';
+  const value = name === 'rename' ? args[1]! : name === 'repeat' && args[1] !== 'never' ? args[1]! : dated && args[1] !== 'none' ? args[1]! : null;
   if (name === 'repeat' && value !== null && !isRepeatRule(value)) return misused(NOT_A_RULE(value));
+  if (dated && value !== null && !isDate(value)) return misused(NOT_A_DAY(value));
   const outcome = await changeTask(storage, name, first, today, value);
   if (outcome.kind === 'done') return done(outcome.line);
   if (outcome.kind === 'several') return several(outcome.matches, first);

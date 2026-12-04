@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  add, added, complete, completion, doneOf, emptyTrash, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, trash,
+  add, added, complete, completion, doneOf, emptyTrash, FolderGone, listsOf, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, schedule, trash,
   Unreadable,
   type FileId, type ListId, type Storage, type Texts,
 } from '../packages/core/src/folder.ts';
@@ -190,6 +190,43 @@ test('planning an Inbox task moves its lines to the end of Tasks.md with when:<t
   const back = await save(store, plan.undo);
   assert.match(back.inbox, /^- \[ \] One\n- \[ \] Two #b \^[a-z0-9]{6}\n  a note\n- \[ \] Three\n$/, 'back where it was, keeping its id');
   assert.equal(back.tasks, '- [ ] Old\n');
+});
+
+test('a when on an Inbox task moves its lines to Tasks.md as planning does; a due alone leaves it in the Inbox', async () => {
+  const store = memory('- [ ] One\n- [ ] Two #b\n  a note\n- [ ] Three\n', '- [ ] Old\n');
+  const two = listsOf(parseAll(store.files!), TODAY).inbox[1]!;
+  const later = schedule('inbox', two, { when: '2026-12-09', due: '2026-12-20' });
+  let out = await save(store, later.apply);
+  assert.equal(out.inbox, '- [ ] One\n- [ ] Three\n');
+  assert.match(out.tasks, /^- \[ \] Old\n- \[ \] Two #b when:2026-12-09 due:2026-12-20 \^[a-z0-9]{6}\n  a note\n$/);
+  assert.deepEqual(writes(store), ['write tasks', 'write inbox'], 'the file that gains the task is written first');
+  assert.equal(later.lands(parseAll(out), TODAY), 'upcoming');
+  out = await save(store, later.undo);
+  assert.match(out.inbox, /^- \[ \] One\n- \[ \] Two #b \^[a-z0-9]{6}\n  a note\n- \[ \] Three\n$/, 'back where it was, without the dates, keeping its id');
+  assert.equal(out.tasks, '- [ ] Old\n');
+
+  const one = listsOf(parseAll(store.files!), TODAY).inbox[0]!;
+  const due = schedule('inbox', one, { due: '2026-11-30' });
+  out = await save(store, due.apply);
+  assert.match(out.inbox, /^- \[ \] One due:2026-11-30\n/);
+  assert.equal(due.lands(parseAll(out), TODAY), 'inbox', 'an overdue Inbox task stays in the Inbox');
+  out = await save(store, due.undo);
+  assert.match(out.inbox, /^- \[ \] One\n/);
+});
+
+test('dates on a Tasks.md task are set in place, null removes them, and the task lands in the list they put it in', async () => {
+  const store = memory('', '- [ ] Later when:2026-12-09T18:00 due:2026-12-20\n- [ ] Free\n');
+  const lists = listsOf(parseAll(store.files!), TODAY);
+  const cleared = schedule('tasks', lists.upcoming[0]!, { when: null });
+  let out = await save(store, cleared.apply);
+  assert.equal(out.tasks, '- [ ] Later due:2026-12-20\n- [ ] Free\n');
+  assert.equal(cleared.lands(parseAll(out), TODAY), 'anytime');
+  out = await save(store, cleared.undo);
+  assert.equal(out.tasks, '- [ ] Later due:2026-12-20 when:2026-12-09T18:00\n- [ ] Free\n', 'Undo puts the time back, after the last field');
+  const past = schedule('tasks', lists.anytime[0]!, { when: '2026-11-01', due: null });
+  out = await save(store, past.apply);
+  assert.equal(out.tasks, '- [ ] Later due:2026-12-20 when:2026-12-09T18:00\n- [ ] Free when:2026-11-01\n');
+  assert.equal(past.lands(parseAll(out), TODAY), 'today', 'a past day is taken, and puts the task in Today');
 });
 
 test('a task that has an id keeps it when it moves', async () => {
