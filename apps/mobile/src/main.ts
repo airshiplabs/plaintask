@@ -25,11 +25,7 @@ const textSize = () => {
   document.documentElement.style.fontSize = REM_PX * (scale || 1) + 'px';
 };
 textSize();
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
-  textSize();
-  window.dispatchEvent(new Event('focus'));
-});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) textSize(); });
 
 await mount({
   folder: () => call<string>('folder'),

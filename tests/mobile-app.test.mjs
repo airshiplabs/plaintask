@@ -29,6 +29,8 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folde
   return openSite(t, 'apps/mobile/dist', width, height, { before: standIn, touch: true });
 }
 
+const CAME_TO_FRONT = /const CAME_TO_FRONT: &str = "([^"]+)";/.exec(readFileSync(new URL('../apps/mobile/src-tauri/src/lib.rs', import.meta.url), 'utf8'))[1];
+
 const TEXT = selector => `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`;
 const SHOWS = selector => `(e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')(document.querySelector(${JSON.stringify(selector)}))`;
 const ROWS = '[...document.querySelectorAll("[data-list] .pt-task__title")].map(e => e.textContent)';
@@ -126,7 +128,7 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
     const page = await openApp(t, size, { inbox: '- [ ] Buy milk\n', folderError: 'This device gave Plaintask no place for its files.' });
     assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), ['Could not open your task folder', 'This device gave Plaintask no place for its files.']);
     assert.equal(await page.evaluate(NOTICE_BUTTONS), 0, 'the app has no folder to choose');
-    await page.evaluate('window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange"))');
+    await page.evaluate(CAME_TO_FRONT + '; document.dispatchEvent(new Event("visibilitychange"))');
     await page.evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true }))');
     assert.deepEqual(await page.evaluate('window.__disk.calls'), ['folder'], 'nothing should be read or written');
     assert.deepEqual(await page.evaluate(ROWS), []);
@@ -137,7 +139,7 @@ test('a file that cannot be read shows the reason with no folder to choose, and 
   const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n', readError: 'Could not open Inbox.md: stream did not contain valid UTF-8' });
   assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), ['Could not open Inbox.md', 'Could not open Inbox.md: stream did not contain valid UTF-8']);
   assert.equal(await page.evaluate(NOTICE_BUTTONS), 0, 'the app has no other folder to choose');
-  await page.evaluate('window.__disk.readError = null; document.dispatchEvent(new Event("visibilitychange"))');
+  await page.evaluate('window.__disk.readError = null; ' + CAME_TO_FRONT);
   assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);
   assert.equal(await page.evaluate(WRITES), 0);
 });
@@ -147,11 +149,17 @@ test('coming back to the app shows what the files hold now', { timeout: 60000 },
   assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);
   await page.evaluate('window.__disk.inbox = "- [ ] Buy milk\\n- [ ] Added by a widget\\n"; window.__disk.tasks = "- [ ] Planned elsewhere when:2020-01-01\\n"');
   assert.deepEqual(await page.evaluate(ROWS), ['Buy milk'], 'precondition: the list changed before the app came back');
-  await page.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  await page.evaluate(CAME_TO_FRONT);
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Added by a widget']);
   await tap(page, '.pt-tab[data-view="today"]');
   assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'Planned elsewhere'), ['Planned elsewhere']);
   assert.equal(await page.evaluate(WRITES), 0, 'reading again should write nothing');
+});
+
+test('when iOS puts the app\'s window in front, the app sends the page the event it reads the files again on', () => {
+  const lib = readFileSync(new URL('../apps/mobile/src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  assert.equal(CAME_TO_FRONT, "window.dispatchEvent(new Event('focus'))");
+  assert.match(lib, /if let WindowEvent::Focused\(true\) = event \{\s*if let Some\(page\) = window\.get_webview_window\(window\.label\(\)\) \{\s*let _ = page\.eval\(CAME_TO_FRONT\);/);
 });
 
 test('the app is given its place on the device and no way to pick a folder', () => {
