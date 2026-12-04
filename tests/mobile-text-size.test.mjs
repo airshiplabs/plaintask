@@ -78,13 +78,37 @@ test('on an iPad the header button stays as wide as its label, in whole pixels, 
   }
 });
 
-test('each container query in the mobile style sheet is at the rem value of the token its comment names', () => {
+test('the mobile style sheet has no container query, since a container query cannot read a token', () => {
   const css = readFileSync(new URL('../apps/mobile/src/mobile.css', import.meta.url), 'utf8');
-  const tokens = readFileSync(new URL('../packages/design-system/tokens.css', import.meta.url), 'utf8');
-  const queries = [...css.matchAll(/@container \(width < ([\d.]+rem)\) \{\s*\/\* ([\w-]+) \*\//g)];
-  assert.equal(queries.length, css.match(/@container/g).length, 'every container query names its token');
-  for (const [, value, token] of queries) assert.equal(value, tokens.match(new RegExp('--' + token + ': ([^;]+);'))[1], token);
+  assert.doesNotMatch(css, /@container/);
 });
+
+const SHORTCUT_ROWS = `[...document.querySelectorAll('.app__keys-found li')].map(li => {
+  const [keys, label] = [...li.children].map(e => e.getBoundingClientRect());
+  const px = name => parseFloat(getComputedStyle(li).getPropertyValue(name)) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return { row: li.getBoundingClientRect().left, width: li.getBoundingClientRect().width, column: px('--size-shortcut-column'), keysRight: keys.right, keysLeft: keys.left, keysBottom: keys.bottom, labelLeft: label.left, labelTop: label.top, slot: px('--size-shortcut-keys') };
+})`;
+
+for (const textSize of [DEFAULT, LARGEST]) {
+  test('on an iPhone at the text size ' + textSize + ', a shortcut row as wide as the shortcut column puts its keys in the keys slot beside the label, and a narrower one puts the keys above the label', { timeout: 60000 }, async t => {
+    const page = await openMobile(t, site, IPHONE, { inbox: '- [ ] Buy milk\n', textSize });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await press(page, '?');
+    await page.poll('document.querySelector("[data-keys]").open');
+    const rows = await page.evaluate(SHORTCUT_ROWS);
+    assert.ok(rows.length > 0, 'precondition: the dialog lists shortcuts');
+    for (const r of rows) {
+      if (r.width >= r.column) {
+        assert.ok(near(r.keysRight - r.row, r.slot), 'the keys end at the slot edge: ' + JSON.stringify(r));
+        assert.ok(r.labelLeft >= r.keysRight, 'the label sits right of the keys: ' + JSON.stringify(r));
+      } else {
+        assert.ok(near(r.keysLeft, r.row) && near(r.labelLeft, r.row), 'keys and label start at the row edge: ' + JSON.stringify(r));
+        assert.ok(r.labelTop >= r.keysBottom, 'the label sits below the keys: ' + JSON.stringify(r));
+      }
+    }
+    assert.ok(rows.some(r => r.width < r.column) === (textSize === LARGEST), 'precondition: only the largest size gives rows narrower than the column');
+  });
+}
 
 const SEED = {
   inbox: '- [ ] Buy milk\n- [ ] Order floor tiles #home #home/bathroom repeat:weekly\n- [ ] Book the plumber when:2031-03-10 due:2031-03-14 #money #home/bathroom\n- [ ] Buy grout #home/bathroom/floor/tiles #errands/supermarket\n',

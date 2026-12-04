@@ -9,11 +9,9 @@
 .app__keys-found { columns: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-shortcut-column)), 1fr)); column-gap: var(--space-6); align-content: start; }
 .app__keys-found p { grid-column: 1 / -1; }
 .app__keys :is(h2, h3, li > span, p) { min-width: 0; overflow-wrap: anywhere; }
-.app__keys-found ul { container-type: inline-size; }
-@container (width < 16rem) {   /* size-shortcut-column */
-  .app__keys-found li { grid-template-columns: minmax(0, 1fr); }
-  .app__keys-key { justify-content: flex-start; flex-wrap: wrap; }
-}
+.app__keys-found li { display: flex; flex-wrap: wrap; }
+.app__keys-found .app__keys-key { flex: none; flex-wrap: wrap; min-width: min(var(--size-shortcut-keys), (100% - var(--size-shortcut-column)) * 999); max-width: min(100%, max(var(--size-shortcut-keys), (var(--size-shortcut-column) - 100%) * 999)); }
+.app__keys-key + span { flex: 1 1 max(var(--size-shortcut-column) - var(--size-shortcut-keys) - var(--space-3), (var(--size-shortcut-column) - 100%) * 999); }
 
 .app__repeat-head, .app__repeat-line { flex-wrap: wrap; }
 .app__repeat-label { width: auto; min-width: var(--repeat-label); }
