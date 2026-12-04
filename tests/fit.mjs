@@ -1,5 +1,5 @@
 // fit.mjs - what a page shows that does not fit: a sideways scroll, text cut off or drawn over other text, a field whose
-// label is wider than the field, and a control that takes a touch on less than a touch target. `fit` runs in the page, in
+// label or hint is wider than the field, and a control that takes a touch on less than a touch target. `fit` runs in the page, in
 // Chrome or in a WKWebView: evaluate '(' + fit + ')(' + JSON.stringify(options) + ')'.
 
 /** Runs in the page. `within` limits the check to one part of the page, such as the toasts; `target` is the least width
@@ -77,7 +77,7 @@ export function fit({ within = 'body', target = 0 } = {}) {
     const across = text => ruler.measureText(text).width;
     const label = e.localName === 'select' ? [...e.options].map(o => o.label).reduce((widest, text) => (across(text) > across(widest) ? text : widest), '') : e.value || e.placeholder;
     const wide = across(label);
-    if (e.type !== 'date' && wide > room + SLACK) faults.push(named(e) + ' shows "' + label + '", ' + round(wide) + ' px wide, in ' + round(room) + ' px');
+    if (e.type !== 'date' && wide > room + SLACK) faults.push(named(e) + (e.localName === 'input' && !e.value ? ' hints "' : ' shows "') + label + '", ' + round(wide) + ' px wide, in ' + round(room) + ' px');
     if (parseFloat(style.fontSize) * 1.15 > e.clientHeight + SLACK) faults.push(named(e) + ' is ' + e.clientHeight + ' px tall for ' + style.fontSize + ' text');
   }
 

@@ -9,6 +9,7 @@
 .app__keys-head { padding-inline-end: var(--size-target); }
 .app__keys-found { columns: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-shortcut-column)), 1fr)); column-gap: var(--space-6); align-content: start; }
 .app__keys-found p { grid-column: 1 / -1; }
+.app__keys :is(h2, h3, li > span, p) { min-width: 0; overflow-wrap: anywhere; }
 .app__keys-found ul { container-type: inline-size; }
 @container (width < 16rem) {   /* size-shortcut-column */
   .app__keys-found li { grid-template-columns: minmax(0, 1fr); }
@@ -59,6 +60,7 @@
   /* The add button floats over the list's end: the last row can scroll clear of it, and a row brought into view stops above it. */
   .app__list { padding-bottom: calc(var(--size-fab) + 40px); }
   .app__scroll { scroll-padding-bottom: calc(var(--size-fab) + 40px); }
+  .app__sheet .pt-input { text-overflow: ellipsis; }
   .app__sheet .pt-composer { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
   .app__toasts { position: absolute; grid-area: 1 / 1 / 2 / 2; bottom: calc(var(--size-fab) + var(--space-6) + var(--space-2)); max-height: calc(100% - var(--size-fab) - 2 * (var(--space-6) + var(--space-2))); }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }

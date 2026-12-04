@@ -162,10 +162,11 @@ test('on a closed iPhone Duo the list keeps size-list-min, or its own height whe
 });
 
 const A_MENU_LABEL_TOO_WIDE = /^select\.pt-select "[^"]+" shows "/;
+const A_HINT_TOO_WIDE = /^input\.pt-input "[^"]+" hints "/;
 const fitOn = screen => '(' + fit + ')(' + JSON.stringify({ target: TOUCH_TARGET_PX, ...(screen.within && { within: screen.within }) }) + ')';
-async function faultsOn(page, screen, { menusWrap = false } = {}) {
+async function faultsOn(page, screen, { menusWrap = false, hintsEndInDots = false } = {}) {
   let faults = [];
-  await page.poll(fitOn(screen), found => (faults = found.filter(fault => !(menusWrap && A_MENU_LABEL_TOO_WIDE.test(fault)))).length === 0);
+  await page.poll(fitOn(screen), found => (faults = found.filter(fault => !(menusWrap && A_MENU_LABEL_TOO_WIDE.test(fault)) && !(hintsEndInDots && A_HINT_TOO_WIDE.test(fault)))).length === 0);
   return faults;
 }
 
@@ -181,6 +182,16 @@ test('at the largest text size on an iPhone, a Repeat menu whose longest choice 
   assert.deepEqual(await page.evaluate(`[...new Set([...document.querySelectorAll('dialog[open] select')].map(menu => getComputedStyle(menu).whiteSpace))]`), ['normal']);
 });
 
+test('at the largest text size on an iPhone, the new-task field\'s hint ends in an ellipsis when it is wider than the field', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, IPHONE, { ...SEED, textSize: LARGEST });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await SCREENS.find(screen => screen.name === 'the new-task form').reach(page);
+  await page.evaluate(`document.querySelector('[name="title"]').placeholder += ' and the plumber'`);
+  const hint = (await page.evaluate(fitOn({}))).filter(fault => A_HINT_TOO_WIDE.test(fault));
+  assert.equal(hint.length, 1, 'precondition: the hint is wider than the field');
+  assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('[name="title"]')).textOverflow`), 'ellipsis');
+});
+
 for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo', IPHONE_DUO_CLOSED], ['an iPad', IPAD]]) {
   for (const textSize of [SMALLEST, DEFAULT, LARGEST]) {
     test('on ' + device + ' at the text size ' + textSize + ', no screen scrolls sideways, cuts text off, draws text over text or has a control smaller than a touch target', { timeout: 120000 }, async t => {
@@ -190,7 +201,7 @@ for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo',
           const page = await openMobile(t, site, viewport, { ...SEED, textSize });
           await page.poll(ROWS, rows => rows.length > 0);
           await screen.reach(page);
-          assert.deepEqual(await faultsOn(page, screen, { menusWrap: textSize === LARGEST }), []);
+          assert.deepEqual(await faultsOn(page, screen, { menusWrap: textSize === LARGEST, hintsEndInDots: textSize === LARGEST }), []);
         });
       }
     });
