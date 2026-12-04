@@ -2,7 +2,17 @@
   "name": "plaintask",
   "version": "0.2.0",
   "type": "module",
-  "description": "Plaintask on the command line, for people and agents.",
+  "description": "Markdown to-do list and todo list on the command line, for people and agents.",
+  "keywords": [
+    "todo",
+    "todos",
+    "to-do",
+    "todo-list",
+    "markdown",
+    "mcp",
+    "cli",
+    "obsidian"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
