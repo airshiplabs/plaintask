@@ -70,7 +70,14 @@ Proved on iphone, 2026-12-03 (iPhone 18 Pro, iOS 27.2), `window-fits` in the pho
 
 Not proved on the simulator tier: the toast's place beside a side inset. After `rotate landscapeLeft` and after `rotate landscapeRight` the page read `env(safe-area-inset-top)` as `62px`, `-bottom` as `34px` and `-left` and `-right` as `0px`, the portrait values, and the screenshot showed the status bar's clock over the top of the landscape window. So the rotated simulator gave the page no side inset to keep clear of. `tests/mobile-windows.test.mjs` checks it in headless Chrome at 874 x 402 with insets of 62 points on both sides.
 
-Not driven: `Right`, `Top`, `Bottom`, `Arrange thirds` and `Quarters` of the Zoom menu, a landscape iPad, and a second app beside the window. Nothing was run on a real iPad or iPhone.
+Proved on ipad in landscape, 2026-12-04 (iPad Pro 13-inch (M5), iOS 27.2), in one run on an `Inbox.md` of `Buy milk`, `Call mum` and `Water plants`. The layout check printed `[]` at each stop, and the page read the insets as top 32px, sides 0px, bottom 20px:
+
+- With Windowed Apps and the window filling the screen, `rotate landscapeLeft` printed `window 0,0 1376 x 1032 points`. Stops: the Inbox, the toast after `Move to Trash: Water plants`, the Trash question (`Delete 1 task forever?` on the title's line), the shortcuts list and the Repeat form.
+- In landscape, `window --min 340 --max 420` exited 1 with `Widths seen: 1376.0` eight times. A window narrowed to `329,0 375 x 1376` in portrait filled the screen again after `rotate landscapeLeft` (`window 0,0 1376 x 1032 points`).
+- Stage Manager in landscape: `window --drag -1000,-1000` printed `window 0,216 1376 x 486 points`; a second drag of `-1000,-1000` left it there, and `window --drag -1000,0` then printed `window 501,216 375 x 486 points`, the smallest window, in the phone layout. `window --drag 1400,1100` from `1376 x 486` printed `window 0,0 1376 x 1032 points`, the largest.
+- In the 375 x 486 window, a tap on `New task` showed the on-screen keyboard: the page read `--keyboard` as `168px` and `visualViewport.height` as `318`, the field `Task` ended at y 230, and the screenshot showed the field, `Cancel` and `Add task` above the keyboard. `type "Order floor tiles"` and `press Enter` then printed `found after 24 ms: switch "Complete: Order floor tiles"`, and `Inbox.md` ended with `- [ ] Order floor tiles`.
+
+Not driven: `Right`, `Top`, `Bottom`, `Arrange thirds` and `Quarters` of the Zoom menu, a landscape window between 375 and 1376 points wide, and a second app beside the window. Nothing was run on a real iPad or iPhone.
 
 ## Gotchas
 
