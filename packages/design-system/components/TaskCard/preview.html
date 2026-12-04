@@ -14,9 +14,9 @@ var tasks = [
   { id: 't4', title: 'Book a check-up', tags: ['call'], due: 'Due soon · Mon', dueSoon: true, field: 'Book a check-up #call' }
 ];
 var s = document.getElementById('s'), open = 't6';
-var html = function (t) { return t.id === open ? P.TaskCard(t, { showWhen: true, today: t.today }) : P.TaskRow(t, { showWhen: true, expands: true }); };
+var html = function (t, folded) { return t.id === open ? P.TaskCard(t, { showWhen: true, today: t.today, folded: folded }) : P.TaskRow(t, { showWhen: true, expands: true }); };
 var draw = function () { s.innerHTML = tasks.map(html).join(''); };
-var swap = function (id) { var li = s.querySelector('[data-row="' + id + '"]'), t = tasks.filter(function (x) { return x.id === id; })[0]; li.outerHTML = html(t); return s.querySelector('[data-row="' + id + '"]'); };
+var swap = function (id, folded) { var li = s.querySelector('[data-row="' + id + '"]'), t = tasks.filter(function (x) { return x.id === id; })[0]; li.outerHTML = html(t, folded); return s.querySelector('[data-row="' + id + '"]'); };
 var close = function () {
   var was = open, card = s.querySelector('.pt-card');
   open = null;
@@ -34,7 +34,7 @@ document.addEventListener('click', function (e) {
   close();
   if (!opener) return;
   open = opener.closest('[data-row]').dataset.row;
-  P.openCard(swap(open).querySelector('.pt-card'));
+  P.openCard(swap(open, true).querySelector('.pt-card'));
 });
 </script>
 </body>

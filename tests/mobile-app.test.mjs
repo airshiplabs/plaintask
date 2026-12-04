@@ -177,6 +177,7 @@ async function touch(page, target) {
 async function openCard(page, title) {
   await touch(page, titleOfRow(title));
   assert.deepEqual(await page.poll(CARD, open => open.length === 1 && open[0].startsWith(title)), [await page.evaluate('document.querySelector(".pt-card__title").value')], 'precondition: the card of ' + title + ' did not open');
+  await page.evaluate('document.querySelector(".pt-card__more").getAnimations().forEach(a => a.finish())');
 }
 
 const openTouch = (t, files, size = PHONE) => openApp(t, size, { inbox: INBOX, tasks: TASKS, ...files }, { touch: true });
@@ -192,9 +193,13 @@ test('a tap on a row\'s title opens its card in place: the title stays put, the 
   assert.ok(row.bottom - row.top >= TARGET, 'a row should be at least ' + TARGET + 'px tall, and it is ' + (row.bottom - row.top));
   assert.deepEqual(await page.evaluate(`${JSON.stringify([[titleLeft + 1, row.top + 1], [row.right - 1, row.bottom - 1]])}.map(([x, y]) => document.elementFromPoint(x, y)?.closest('.pt-task__open')?.textContent)`), ['Call Sam', 'Call Sam'],
     'the title\'s button should take a touch anywhere from the title\'s left edge to the row\'s right edge, over the row\'s whole height');
+  assert.equal(await page.evaluate(`getComputedStyle(${titleOfRow('Call Sam')}).webkitTapHighlightColor`), 'rgba(0, 0, 0, 0)', 'a tap on a row should not flash the grey tap highlight');
 
+  await page.evaluate(`window.__unfolds = []; addEventListener('transitionrun', e => { if (e.target.matches('.pt-card__more')) window.__unfolds.push(e.propertyName + ' ' + getComputedStyle(e.target).height); })`);
   await page.touch.tap(row.right - 2, row.bottom - 2);
   assert.deepEqual(await page.poll(CARD, open => open.length === 1), ['Call Sam']);
+  assert.ok((await page.poll('window.__unfolds', runs => runs.some(run => run.startsWith('grid-template-rows ')))).length > 0, 'the card\'s actions should unfold, not appear at full height');
+  await page.evaluate('document.querySelector(".pt-card__more").getAnimations().forEach(a => a.finish())');
   assert.equal(await page.evaluate(TOP('[data-list] li:nth-child(2) .pt-card__title')), before[0], 'the title field should sit where the title was');
   assert.ok(await page.poll(TOP('[data-list] li:nth-child(3)'), top => top > before[1] + 40) > before[1] + 40, 'the next row should move down to make room');
   assert.equal(await page.evaluate(FOCUSED), 'Complete: Call Sam', 'the keyboard should be on the checkbox, not in the title field');
@@ -206,6 +211,8 @@ test('a tap on a row\'s title opens its card in place: the title stays put, the 
   const nodes = await page.axTree();
   const collapsed = nodes.find(n => n.role?.value === 'button' && n.name?.value === 'Buy milk');
   assert.equal(collapsed.properties.find(p => p.name === 'expanded')?.value.value, false, 'a collapsed row\'s title should say it is collapsed');
+  const open = nodes.find(n => n.role?.value === 'checkbox' && n.name?.value === 'Complete: Call Sam');
+  assert.equal(open?.properties.find(p => p.name === 'expanded')?.value.value, true, 'the open card should say it is expanded');
 });
 
 test('a title that wraps keeps its lines in the card, and the field grows with what is typed in it', { timeout: 60000 }, async t => {

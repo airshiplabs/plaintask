@@ -36,7 +36,7 @@
   }
   function Fab(p) { return '<button type="button" class="pt-fab" aria-label="' + esc(p.label || 'New task') + '" aria-expanded="' + !!p.expanded + '">' + icon('plus') + '</button>'; }
   function Checkbox(p) {
-    return '<button type="button" class="pt-check" role="checkbox" aria-checked="' + !!p.checked + '" aria-label="' + (p.checked ? 'Mark not done' : 'Complete') + ': ' + esc(p.label) + '">' + TICK +
+    return '<button type="button" class="pt-check" role="checkbox" aria-checked="' + !!p.checked + '"' + (p.expanded ? ' aria-expanded="true"' : '') + ' aria-label="' + (p.checked ? 'Mark not done' : 'Complete') + ': ' + esc(p.label) + '">' + TICK +
       '<span class="pt-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></button>';
   }
   function Tag(text) { return '<span class="pt-tag">#' + esc(text) + '</span>'; }
@@ -69,10 +69,10 @@
     if (opts.showWhen && task.when) side.push('<span>' + esc(task.when) + '</span>');
     if (task.due) side.push('<span class="' + (task.dueSoon ? 'pt-due-soon' : '') + '">' + esc(task.due) + '</span>');
     return '<li class="pt-collapse" data-row="' + esc(task.id) + '"><div><div class="pt-task pt-card" data-task="' + esc(task.id) + '">' +
-      Checkbox({ label: task.title }) +
+      Checkbox({ label: task.title, expanded: true }) +
       '<div class="pt-task__body"><label class="pt-card__grow" data-text="' + field + '"><textarea class="pt-card__title" rows="1" autocomplete="off" aria-label="Rename: ' + name + '">' + field + '</textarea></label>' + (meta.length ? '<span class="pt-task__meta">' + meta.join('') + '</span>' : '') + '</div>' +
       '<div class="pt-task__side">' + side.join('') + '</div>' +
-      '<div class="pt-collapse pt-card__more"><div><div class="pt-card__actions">' +
+      '<div class="pt-collapse pt-card__more' + (opts.folded ? ' is-leaving' : '') + '"><div><div class="pt-card__actions">' +
       '<button type="button" class="pt-btn pt-card__today" aria-pressed="' + !!opts.today + '" aria-label="Today: ' + name + '">' + icon('today') + 'Today</button>' +
       '<button type="button" class="pt-btn pt-card__repeat" aria-label="Repeat: ' + name + '"' + (task.repeat ? ' title="' + esc(task.repeat) + '"' : '') + '>' + icon('repeat') + '<span>' + esc(task.repeat || 'Repeat') + '</span></button>' +
       '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon pt-card__trash" aria-label="Move to Trash: ' + name + '">' + icon('trash') + '</button>' +
@@ -137,7 +137,7 @@
   }
   function openCard(card, onDone) {
     var more = card.querySelector('.pt-card__more');
-    more.classList.add('is-leaving'); void getComputedStyle(more).gridTemplateRows; more.classList.remove('is-leaving');
+    void getComputedStyle(more).gridTemplateRows; more.classList.remove('is-leaving');
     if (onDone) setTimeout(onDone, 380);
   }
   function closeCard(card, onDone) {

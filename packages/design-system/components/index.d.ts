@@ -6,14 +6,14 @@ export interface ButtonProps { label: string; variant?: 'primary' | 'ghost' | 'd
 export declare function Button(props: ButtonProps): string;
 export interface FabProps { label?: string; expanded?: boolean }
 export declare function Fab(props: FabProps): string;
-export interface CheckboxProps { label: string; checked?: boolean }
+export interface CheckboxProps { label: string; checked?: boolean; expanded?: boolean }
 export declare function Checkbox(props: CheckboxProps): string;
 /** Dates arrive as display text: when "Today", due "Due Fri". */
 export interface Task { id: string; title: string; project?: string; tags?: string[]; repeat?: string; when?: string; due?: string; dueSoon?: boolean; done?: boolean; doneLabel?: string; trashed?: boolean }
 export interface TaskRowProps { showProject?: boolean; showWhen?: boolean; trashButton?: boolean; expands?: boolean }
 export declare function TaskRow(task: Task, opts?: TaskRowProps): string;
 export interface CardTask { id: string; title: string; field?: string; tags?: string[]; repeat?: string; when?: string; due?: string; dueSoon?: boolean }
-export interface TaskCardProps { showWhen?: boolean; today?: boolean }
+export interface TaskCardProps { showWhen?: boolean; today?: boolean; folded?: boolean }
 export declare function TaskCard(task: CardTask, opts?: TaskCardProps): string;
 export declare function Tag(text: string): string;
 export declare function Badge(count: number, key?: string): string;

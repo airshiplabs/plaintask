@@ -85,10 +85,9 @@
 .pt-collapse > * { overflow: hidden; min-height: 0; }
 .pt-collapse.is-leaving { grid-template-rows: 0fr; opacity: 0; }
 .pt-task--expands { position: relative; }
-.pt-task__open { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.pt-task__open { -webkit-tap-highlight-color: transparent; display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .pt-task__open::after { content: ""; position: absolute; inset: 0 0 0 calc(var(--size-check) + 2 * var(--space-3)); }
 
-/* TaskCard (mobile) */
 .pt-task.pt-card, .pt-task.pt-card:hover, .pt-task.pt-card:focus-within { background: var(--surface); }
 .pt-card { row-gap: 0; border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-1); }
 .pt-collapse:not(.is-leaving):has(> div > .pt-card) > div { overflow: visible; }

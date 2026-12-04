@@ -186,6 +186,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   type Card = { key: string };
   let expanded: Card | null = null;
   const folding = new Set<Card>();
+  let unfolding: Card | null = null;
   const cards = () => (expanded ? [expanded, ...folding] : [...folding]);
   const titleText = (task: Task) => [task.id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
   const rowHTML = (task: Task) => {
@@ -199,7 +200,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const showWhen = shown !== 'today';
     if (!phone) return P.TaskRow(dated, { showWhen, trashButton: true });
     if (!cards().some(card => card.key === row.id)) return P.TaskRow(dated, { showWhen, expands: true });
-    return P.TaskCard({ ...dated, field: titleText(task) }, { showWhen, today: planTask(fileOf(shown), task, day).removes });
+    return P.TaskCard({ ...dated, field: titleText(task) }, { showWhen, today: planTask(fileOf(shown), task, day).removes, folded: unfolding?.key === row.id });
   };
   /** One heading per day deleted, over that day's first row: "Yesterday Mon 30 Nov". */
   function headingsOf(trashed: readonly Task[]): Map<string, string> {
@@ -851,7 +852,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const card: Card = { key: rowKey(task) };
     for (const other of folding) if (other.key === card.key) folding.delete(other);
     expanded = card;
+    unfolding = card;
     const drawn = rows.redraw(li);
+    unfolding = null;
     if (!drawn) { expanded = null; return; }
     const title = $<HTMLTextAreaElement>('.pt-card__title', drawn);
     if (typing) { title.focus({ preventScroll: true }); title.select(); }
