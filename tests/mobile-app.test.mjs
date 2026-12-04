@@ -17,7 +17,7 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folde
       const disk = window.__disk;
       disk.calls.push(command);
       if (command === 'folder') { if (disk.folderError) throw disk.folderError; return '/private/var/mobile/Containers/Shared/AppGroup/0000/Tasks'; }
-      if (command.startsWith('read_') && disk.readError) throw disk.readError;
+      if (disk.readError && (command === 'read_inbox' || command === 'read_tasks' || command === 'read_trash')) throw disk.readError;
       if (command === 'read_inbox') return disk.inbox;
       if (command === 'read_tasks') return disk.tasks;
       if (command === 'read_trash') return disk.trash;
