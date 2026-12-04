@@ -22,10 +22,19 @@ const moveSidebarMarkToShownList = () => {
   const sidebar = document.querySelector<HTMLElement>('[data-side] .pt-nav');
   if (sidebar) window.Plaintask.moveIndicator(sidebar);
 };
+const keepHeaderButtonWholePixelsWide = () => {
+  const button = document.querySelector<HTMLElement>('[data-head] .pt-view-h > .pt-btn');
+  if (!button?.style.width) return;
+  button.style.width = '';
+  button.style.width = Math.ceil(button.getBoundingClientRect().width) + 'px';
+};
 const followSystemTextSize = () => {
   const scale = parseFloat(getComputedStyle(systemText).fontSize) / tokenPx('--root-system-text-size');
   root.style.fontSize = tokenPx('--root-text-size') * scale + 'px';
-  requestAnimationFrame(moveSidebarMarkToShownList);
+  requestAnimationFrame(() => {
+    keepHeaderButtonWholePixelsWide();
+    moveSidebarMarkToShownList();
+  });
 };
 followSystemTextSize();
 new ResizeObserver(followSystemTextSize).observe(systemText);

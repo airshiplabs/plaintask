@@ -1,6 +1,5 @@
-// The mobile app's page (apps/mobile) at the system text sizes of iOS (Dynamic Type): the root font size follows the
-// system's, and every screen fits at the smallest, the default and the largest size on an iPhone, a closed iPhone Duo and an iPad.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { fit } from './fit.mjs';
 import { buildPage, DEFAULT, IPAD, IPHONE, IPHONE_DUO_CLOSED, LARGEST, openMobile, press, ROOT_PX, ROWS, setTextSize, SMALLEST, tap, TEXT_SIZES } from './mobile-page.mjs';
@@ -58,8 +57,37 @@ test('on an iPad the mark of the shown list stays on its sidebar item when the t
   assert.ok(onItem(off), 'the mark is ' + off[0] + ' px off the item\'s height and ' + off[1] + ' px off its top');
 });
 
+const HEADER_BUTTON = `(() => {
+  const button = document.querySelector('[data-head] .pt-view-h > .pt-btn'), pinned = button.style.width;
+  button.style.width = '';
+  const natural = Math.ceil(button.getBoundingClientRect().width) + 'px';
+  button.style.width = pinned;
+  return { pinned, natural };
+})()`;
+
+test('on an iPad the header button stays as wide as its label, in whole pixels, when the text size changes while the app is in front', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, IPAD, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  const fits = button => button.pinned === button.natural;
+  assert.ok(fits(await page.poll(HEADER_BUTTON, fits)), 'precondition: the header button does not fit its label at the default size');
+  for (const name of [LARGEST, SMALLEST, DEFAULT]) {
+    await page.evaluate(setTextSize(name));
+    await page.poll(ROOT_PX, px => near(px, rootFor(name)));
+    const button = await page.poll(HEADER_BUTTON, fits);
+    assert.equal(button.pinned, button.natural, name);
+  }
+});
+
+test('each container query in the mobile style sheet is at the rem value of the token its comment names', () => {
+  const css = readFileSync(new URL('../apps/mobile/src/mobile.css', import.meta.url), 'utf8');
+  const tokens = readFileSync(new URL('../packages/design-system/tokens.css', import.meta.url), 'utf8');
+  const queries = [...css.matchAll(/@container \(width < ([\d.]+rem)\) \{\s*\/\* ([\w-]+) \*\//g)];
+  assert.equal(queries.length, css.match(/@container/g).length, 'every container query names its token');
+  for (const [, value, token] of queries) assert.equal(value, tokens.match(new RegExp('--' + token + ': ([^;]+);'))[1], token);
+});
+
 const SEED = {
-  inbox: '- [ ] Buy milk\n- [ ] Order floor tiles #home #home/bathroom repeat:weekly\n- [ ] Book the plumber when:2031-03-10 due:2031-03-14\n',
+  inbox: '- [ ] Buy milk\n- [ ] Order floor tiles #home #home/bathroom repeat:weekly\n- [ ] Book the plumber when:2031-03-10 due:2031-03-14 #money #home/bathroom\n- [ ] Buy grout #home/bathroom/floor/tiles #errands/supermarket\n',
   tasks: '- [ ] Pay the deposit when:2026-12-01 #money\n- [ ] Paint the fence when:2031-03-10\n',
   trash: '- [ ] Rake the leaves from:Inbox.md deleted:2026-11-30 ^k3x9ab\n- [ ] Sweep the yard from:Inbox.md deleted:2026-11-30 ^k3x9ac\n',
 };
@@ -190,6 +218,16 @@ test('at the largest text size on an iPhone, the new-task field\'s hint ends in 
   const hint = (await page.evaluate(fitOn({}))).filter(fault => A_HINT_TOO_WIDE.test(fault));
   assert.equal(hint.length, 1, 'precondition: the hint is wider than the field');
   assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('[name="title"]')).textOverflow`), 'ellipsis');
+});
+
+test('on an iPhone the Inbox fits at each of the system text sizes', { timeout: 120000 }, async t => {
+  for (const textSize of Object.keys(TEXT_SIZES)) {
+    await t.test(textSize, async t => {
+      const page = await openMobile(t, site, IPHONE, { ...SEED, textSize });
+      await page.poll(ROWS, rows => rows.length > 0);
+      assert.deepEqual(await faultsOn(page, SCREENS[0]), []);
+    });
+  }
 });
 
 for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo', IPHONE_DUO_CLOSED], ['an iPad', IPAD]]) {
