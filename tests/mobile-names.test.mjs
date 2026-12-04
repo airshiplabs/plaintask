@@ -1,5 +1,3 @@
-// What a screen reader is told about the mobile app's page (apps/mobile): on every screen, each control has the role and
-// name the desktop app's page gives the same control, and the controls only a phone has carry the names listed here.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { openSite } from './browser.mjs';
@@ -39,8 +37,14 @@ function openDesktop(t) {
 const CONTROL_ROLES = new Set(['button', 'checkbox', 'textbox', 'combobox', 'tab', 'switch', 'link', 'spinbutton', 'menuitem', 'Date']);
 const NAMED_ROLES = new Set([...CONTROL_ROLES, 'dialog', 'navigation', 'tablist', 'group', 'heading']);
 
+function inTreeOrder(nodes) {
+  const byId = new Map(nodes.map(node => [node.nodeId, node])), ordered = [];
+  const visit = node => { ordered.push(node); for (const id of node.childIds ?? []) if (byId.has(id)) visit(byId.get(id)); };
+  for (const node of nodes) if (!byId.has(node.parentId)) visit(node);
+  return ordered;
+}
 async function spokenNow(page, roles) {
-  const nodes = await page.axTree();
+  const nodes = inTreeOrder(await page.axTree());
   const flag = (node, name) => node.properties?.some(p => p.name === name && p.value.value !== false && p.value.value !== 'false');
   return nodes.filter(n => !n.ignored && roles.has(n.role?.value))
     .map(n => n.role.value + ': ' + (n.name?.value ?? '').trim() + (flag(n, 'selected') ? ', selected' : ''));
