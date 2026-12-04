@@ -86,6 +86,7 @@
   --size-shortcut-column: 16rem;
   --size-text-min: 8rem;
   --size-list-min: 6rem;
+  --size-count-digits: 3ch;
   --root-text-size: 16px;
   --root-system-text-size: 17px;
   --breakpoint-compact: 600px;
