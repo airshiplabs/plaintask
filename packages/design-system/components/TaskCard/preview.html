@@ -23,6 +23,7 @@ var close = function () {
   if (card) P.closeCard(card, function () { if (open !== was) swap(was); });
 };
 draw();
+document.addEventListener('input', function (e) { if (e.target.matches('.pt-card__title')) P.growCardTitle(e.target); });
 document.addEventListener('click', function (e) {
   var opener = e.target.closest('.pt-task__open'), card = e.target.closest('.pt-card');
   if (card) {

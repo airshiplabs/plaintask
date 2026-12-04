@@ -63,14 +63,14 @@
   }
   function TaskCard(task, opts) {
     opts = opts || {};
-    var name = esc(task.title);
+    var name = esc(task.title), field = esc(task.field || task.title);
     var meta = (task.tags || []).map(Tag);
     var side = [];
     if (opts.showWhen && task.when) side.push('<span>' + esc(task.when) + '</span>');
     if (task.due) side.push('<span class="' + (task.dueSoon ? 'pt-due-soon' : '') + '">' + esc(task.due) + '</span>');
     return '<li class="pt-collapse" data-row="' + esc(task.id) + '"><div><div class="pt-task pt-card" data-task="' + esc(task.id) + '">' +
       Checkbox({ label: task.title }) +
-      '<div class="pt-task__body"><input class="pt-card__title" autocomplete="off" aria-label="Rename: ' + name + '" value="' + esc(task.field || task.title) + '">' + (meta.length ? '<span class="pt-task__meta">' + meta.join('') + '</span>' : '') + '</div>' +
+      '<div class="pt-task__body"><label class="pt-card__grow" data-text="' + field + '"><textarea class="pt-card__title" rows="1" autocomplete="off" aria-label="Rename: ' + name + '">' + field + '</textarea></label>' + (meta.length ? '<span class="pt-task__meta">' + meta.join('') + '</span>' : '') + '</div>' +
       '<div class="pt-task__side">' + side.join('') + '</div>' +
       '<div class="pt-collapse pt-card__more"><div><div class="pt-card__actions">' +
       '<button type="button" class="pt-btn pt-card__today" aria-pressed="' + !!opts.today + '" aria-label="Today: ' + name + '">' + icon('today') + 'Today</button>' +
@@ -145,6 +145,7 @@
     more.inert = true; card.querySelector('.pt-card__title').inert = true; more.classList.add('is-leaving');
     setTimeout(onDone, 380);
   }
+  function growCardTitle(title) { title.parentNode.dataset.text = title.value; }
   function enter(row) { restart(row, 'is-entering'); }
   function bump(badge) { restart(badge, 'is-bumping'); }
   // Slides the sidebar's indicator under the item with aria-current="true".
@@ -190,7 +191,7 @@
     icon: icon, esc: esc,
     Button: Button, Fab: Fab, Checkbox: Checkbox, TaskRow: TaskRow, TaskCard: TaskCard, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
     Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, Toast: Toast,
-    complete: complete, trash: trash, openCard: openCard, closeCard: closeCard, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
+    complete: complete, trash: trash, openCard: openCard, closeCard: closeCard, growCardTitle: growCardTitle, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
     platform: platform, shortcut: shortcut
   };
 })();

@@ -43,6 +43,7 @@ export declare function complete(row: HTMLElement, onCommit?: () => void): void;
 export declare function trash(row: HTMLElement, onCommit?: () => void): void;
 export declare function openCard(card: HTMLElement, onDone?: () => void): void;
 export declare function closeCard(card: HTMLElement, onDone: () => void): void;
+export declare function growCardTitle(title: HTMLTextAreaElement): void;
 export declare function enter(row: HTMLElement): void;
 export declare function bump(badge: HTMLElement): void;
 export declare function moveIndicator(nav: HTMLElement): void;

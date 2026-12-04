@@ -161,6 +161,7 @@ const FOCUSED = '(e => e.getAttribute("aria-label") ?? e.tagName)(document.activ
 const TAB_NAMES = '[...document.querySelectorAll(".pt-tab")].map(t => [...t.querySelectorAll("span")].map(s => s.textContent).join(" ").trim())';
 const REPEAT_OPEN = 'document.querySelector("[data-repeat]").open';
 const TOP = selector => `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top`;
+const TARGET = 48;
 const titleOfRow = title => `[...document.querySelectorAll("[data-list] .pt-task__open")].find(b => b.textContent === ${JSON.stringify(title)})`;
 const key = (name, target = 'document.activeElement') => `${target}.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true }))`;
 const typeTitle = text => `(f => { f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('.pt-card__title'))`;
@@ -186,8 +187,13 @@ test('a tap on a row\'s title opens its card in place: the title stays put, the 
   assert.equal(await page.evaluate('matchMedia("(pointer: coarse)").matches'), true, 'precondition: the page does not see a touch screen');
   assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-trash-btn").length'), 0, 'a collapsed row should have no Move to Trash button');
   const before = await page.evaluate(`[${TOP('[data-list] li:nth-child(2) .pt-task__open')}, ${TOP('[data-list] li:nth-child(3)')}]`);
+  const row = await page.evaluate(`(r => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))(document.querySelector('[data-list] li:nth-child(2) .pt-task').getBoundingClientRect())`);
+  const titleLeft = await page.evaluate(`${titleOfRow('Call Sam')}.getBoundingClientRect().left`);
+  assert.ok(row.bottom - row.top >= TARGET, 'a row should be at least ' + TARGET + 'px tall, and it is ' + (row.bottom - row.top));
+  assert.deepEqual(await page.evaluate(`${JSON.stringify([[titleLeft + 1, row.top + 1], [row.right - 1, row.bottom - 1]])}.map(([x, y]) => document.elementFromPoint(x, y)?.closest('.pt-task__open')?.textContent)`), ['Call Sam', 'Call Sam'],
+    'the title\'s button should take a touch anywhere from the title\'s left edge to the row\'s right edge, over the row\'s whole height');
 
-  await touch(page, titleOfRow('Call Sam'));
+  await page.touch.tap(row.right - 2, row.bottom - 2);
   assert.deepEqual(await page.poll(CARD, open => open.length === 1), ['Call Sam']);
   assert.equal(await page.evaluate(TOP('[data-list] li:nth-child(2) .pt-card__title')), before[0], 'the title field should sit where the title was');
   assert.ok(await page.poll(TOP('[data-list] li:nth-child(3)'), top => top > before[1] + 40) > before[1] + 40, 'the next row should move down to make room');
@@ -200,6 +206,29 @@ test('a tap on a row\'s title opens its card in place: the title stays put, the 
   const nodes = await page.axTree();
   const collapsed = nodes.find(n => n.role?.value === 'button' && n.name?.value === 'Buy milk');
   assert.equal(collapsed.properties.find(p => p.name === 'expanded')?.value.value, false, 'a collapsed row\'s title should say it is collapsed');
+});
+
+test('a title that wraps keeps its lines in the card, and the field grows with what is typed in it', { timeout: 60000 }, async t => {
+  const long = 'Call the tiler about the bathroom floor, the grout colour, the delivery date for the second pallet and the refund';
+  const page = await openTouch(t, { inbox: `- [ ] ${long}\n- [ ] Call Sam\n` });
+  await page.poll(ROWS, rows => rows.length === 2);
+  const HEIGHT = selector => `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().height`;
+  const HIDDEN = '(f => f.scrollHeight - f.clientHeight)(document.querySelector(".pt-card__title"))';
+  const [top, height, line] = await page.evaluate(`[${TOP('[data-list] li:nth-child(1) .pt-task__open')}, ${HEIGHT('[data-list] li:nth-child(1) .pt-task__open')}, ${HEIGHT('[data-list] li:nth-child(2) .pt-task__open')}]`);
+  assert.ok(height >= 2 * line, 'precondition: the title should wrap, and it is ' + height + 'px tall with ' + line + 'px lines');
+
+  await openCard(page, long);
+  assert.deepEqual(await page.evaluate(`[${TOP('.pt-card__title')}, ${HEIGHT('.pt-card__title')}]`), [top, height], 'the title field should hold the same lines in the same place as the title did');
+  assert.equal(await page.evaluate(HIDDEN), 0, 'no line of the title should be cut off');
+
+  await touch(page, '.pt-card__title');
+  await page.evaluate(typeTitle(long + ' and whether the old tiles can go back to the shop'));
+  assert.ok(await page.evaluate(HEIGHT('.pt-card__title')) >= height + line, 'the field should grow by a line');
+  assert.equal(await page.evaluate(HIDDEN), 0, 'no line of the longer title should be cut off');
+  await page.evaluate(key('Escape', 'document.querySelector(".pt-card__title")'));
+  await page.poll(CARDS_DRAWN, n => n === 0);
+  assert.equal(await page.evaluate(HEIGHT('[data-list] li:nth-child(1) .pt-task__open')), height, 'Escape should put the title back on its lines');
+  assert.equal(await page.evaluate(DISK('inbox')), `- [ ] ${long}\n- [ ] Call Sam\n`);
 });
 
 test('one card is open at a time, and a tap outside it closes it', { timeout: 60000 }, async t => {
@@ -221,8 +250,13 @@ test('the card\'s title field renames the task: Return saves and closes, Escape 
   const page = await openTouch(t);
   await page.poll(ROWS, rows => rows.length === 3);
   await openCard(page, 'Call Sam');
-  await touch(page, '.pt-card__title');
-  assert.equal(await page.poll(FOCUSED, name => name === 'Rename: Call Sam'), 'Rename: Call Sam', 'a tap on the title field should give it the keyboard');
+  const field = await page.evaluate(`(r => ({ left: r.left, top: r.top, bottom: r.bottom }))(document.querySelector('.pt-card__title').getBoundingClientRect())`);
+  const reach = (TARGET - (field.bottom - field.top)) / 2 - 1;
+  assert.deepEqual(await page.evaluate(`${JSON.stringify([field.top - reach, field.bottom + reach])}.map(y => document.elementFromPoint(${field.left + 4}, y)?.closest('.pt-card__grow')?.querySelector('textarea').getAttribute('aria-label'))`), ['Rename: Call Sam', 'Rename: Call Sam'],
+    'the title field should take a touch in a band ' + TARGET + 'px tall');
+  await page.touch.tap(field.left + 4, field.top - reach);
+  assert.equal(await page.poll(FOCUSED, name => name === 'Rename: Call Sam'), 'Rename: Call Sam', 'a tap on the title field\'s band should give it the keyboard');
+  assert.deepEqual(await page.poll('(f => [f.selectionStart, f.selectionEnd])(document.activeElement)', caret => caret[0] === 8), [8, 8], 'the caret should be after the last letter');
   await page.evaluate(typeTitle('Call Sam about the roof'));
   await page.evaluate(key('Enter'));
   assert.equal(await page.poll(DISK('inbox'), text => text.includes('roof')), INBOX.replace('Call Sam', 'Call Sam about the roof'));
@@ -329,6 +363,7 @@ test('Repeat on a card opens the repeat dialog headed with the task, and its rul
   await touch(page, '.pt-card__repeat');
   assert.equal(await page.poll(REPEAT_OPEN), true);
   assert.equal(await page.evaluate(TEXT('[data-repeat] h2')), 'Call the tiler', 'the dialog is headed with the task\'s title');
+  assert.equal(await page.evaluate('document.activeElement.tagName'), 'H2', 'the keyboard should be on the heading: a menu that has it opens by itself in the iOS web view');
   await touch(page, '[data-repeat-form] .pt-btn--primary');
   assert.equal(await page.poll(DISK('tasks'), text => text.includes('repeat:')), TASKS.replace('#call', '#call repeat:weekly'));
   assert.equal(await page.poll(TEXT('.pt-card__repeat'), label => label === 'Weekly'), 'Weekly', 'the card stays open and its Repeat button shows the rule');

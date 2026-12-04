@@ -54,6 +54,8 @@ function rowOf(target: EventTarget | null, part?: string): HTMLElement | null {
   if (!(target instanceof Element) || (part && !target.closest(part))) return null;
   return target.closest<HTMLElement>('li[data-row]');
 }
+const typedIn = (target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement =>
+  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 
 const notice = (title: string, body: string, button: string) =>
   '<div class="pt-empty" role="status"><span class="pt-empty__mark">' + P.icon('folder') + '</span><strong>' + esc(title) + '</strong><span>' + esc(body) + '</span>' +
@@ -294,7 +296,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!task || s.rename !== 'none') return;
     repeating = { li, ...(task.when !== undefined && { when: task.when }) };
     const choice = repeatChoice(task.repeat);
-    $('[data-repeat-task]', repeatDialog).textContent = task.title;
+    const heading = $('[data-repeat-task]', repeatDialog);
+    heading.textContent = task.title;
+    if (phone) { heading.tabIndex = -1; heading.autofocus = true; }
     repeatMode.value = choice.mode;
     repeatCount.value = String(choice.count);
     repeatCount.removeAttribute('aria-invalid');
@@ -310,7 +314,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showRepeat();
     repeatDialog.showModal();
     repeatDialog.scrollTop = 0;   // WKWebView keeps where the last task's dialog was scrolled to
-    repeatMode.focus();
+    if (phone) heading.focus(); else repeatMode.focus();
   }
   function closeRepeat(rule?: string | null) {
     const li = repeating?.li;
@@ -755,7 +759,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const atMidnight = () => { newDay(); setTimeout(atMidnight, untilMidnight(new Date()) + 1000); };
   setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
-  function startRename(li: HTMLElement, cardTitle?: HTMLInputElement) {
+  function startRename(li: HTMLElement, cardTitle?: HTMLTextAreaElement) {
     const task = rows.taskOf(li), id = task?.id, file = fileOf(shown);
     if (shown === 'trash' || !can(s, 'startRename') || !task || !id) return;
     const opened = titleText(task);
@@ -782,7 +786,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       settled = true;   // before the field leaves the page, so the blur that may cause does not save it
       field = null;
       typing.abort();
-      if (!label) { input.value = opened; input.removeAttribute('aria-invalid'); return; }
+      if (!label) { input.value = opened; input.removeAttribute('aria-invalid'); if (cardTitle) P.growCardTitle(cardTitle); return; }
       input.remove();
       label.hidden = false;
     };
@@ -824,11 +828,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       return tracked;
     };
     field = { drop, keep: () => keep(false), save: saveOnce, named };
-    input.addEventListener('keydown', e => {
+    const keyed: HTMLElement = input;
+    keyed.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); if (label) void saveOnce(true); else closeCard(true, true); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (label) keep(true); else closeCard(false); }
     }, { signal: typing.signal });
-    input.addEventListener('input', () => input.removeAttribute('aria-invalid'), { signal: typing.signal });
+    input.addEventListener('input', () => { input.removeAttribute('aria-invalid'); if (cardTitle) P.growCardTitle(cardTitle); }, { signal: typing.signal });
     input.addEventListener('blur', () => { void saveOnce(false); }, { signal: typing.signal });
   }
 
@@ -848,7 +853,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     expanded = card;
     const drawn = rows.redraw(li);
     if (!drawn) { expanded = null; return; }
-    const title = $<HTMLInputElement>('.pt-card__title', drawn);
+    const title = $<HTMLTextAreaElement>('.pt-card__title', drawn);
     if (typing) { title.focus({ preventScroll: true }); title.select(); }
     else check(drawn).focus({ preventScroll: true });
     const behavior = calm.matches ? 'auto' : 'smooth';
@@ -882,7 +887,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
   function typeInCard(li: HTMLElement) {
     if (!expanded || cardRow(expanded.key) !== li) { openCard(li, true); return; }
-    const title = $<HTMLInputElement>('.pt-card__title', li);
+    const title = $<HTMLTextAreaElement>('.pt-card__title', li);
     title.focus({ preventScroll: true });
     title.select();
   }
@@ -921,7 +926,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (rowOf(e.target, '.pt-card__today')) void fromCard(planForToday);
     else if (rowOf(e.target, '.pt-card__repeat')) void fromCard(openRepeat);
     else if (rowOf(e.target, '.pt-card__trash')) void fromCard(moveToTrash);
-    else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
+    else if (rowOf(e.target) && !e.target.closest('input, textarea, .pt-card__grow')) check(rowOf(e.target)!).focus();
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
     else if (e.target.closest('[data-tabs] .pt-fab')) { if (s.composer === 'open') closeComposer(); else openComposer(); }
@@ -944,8 +949,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const li = rowOf(e.target, '.pt-check, .pt-restore');
     const task = li && rows.taskOf(li);
     if (task) picked[shown] = rowKey(task);
-    const title = e.target instanceof HTMLInputElement && e.target.matches('.pt-card__title') ? e.target : null, titled = rowOf(title);
-    if (title && titled && !(s.rename === 'editing' && titled === renamed)) startRename(titled, title);
+    const title = e.target instanceof HTMLTextAreaElement && e.target.matches('.pt-card__title') ? e.target : null, titled = rowOf(title);
+    if (!title || !titled || (s.rename === 'editing' && titled === renamed)) return;
+    startRename(titled, title);
+    setTimeout(() => { if (document.activeElement === title && title.selectionEnd === 0) title.setSelectionRange(title.value.length, title.value.length); });
   });
 
   document.addEventListener('dblclick', e => {
@@ -956,12 +963,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   document.addEventListener('keydown', e => {
     if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
     if (repeatDialog.open) return;
-    if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
+    if (e.key === '?' && !typedIn(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
     if (e.key === 'Escape' && expanded) { e.preventDefault(); closeCard(false); return; }
-    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
-    if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || s.view !== 'inbox' || s.composer === 'open') return;
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (typedIn(e.target)) e.target.blur(); select(list); } return; }
+    if (typedIn(e.target) || e.metaKey || e.ctrlKey || e.altKey || s.view !== 'inbox' || s.composer === 'open') return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openComposer(); return; }
     const focused = rowOf(e.target, '.pt-check');
     if (e.key === 'Enter' && focused) { e.preventDefault(); if (phone) typeInCard(focused); else startRename(focused); return; }
@@ -983,7 +990,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   document.addEventListener('keyup', hint);
   window.addEventListener('blur', () => { nav.classList.remove('is-hinting'); });
 
-  document.addEventListener('contextmenu', e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
+  document.addEventListener('contextmenu', e => { if (!typedIn(e.target)) e.preventDefault(); });
 
   window.addEventListener('focus', () => { newDay(); if (can(s, 'focus')) { go('focus'); void load(); } });
 
