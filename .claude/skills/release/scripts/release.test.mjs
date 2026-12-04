@@ -10,7 +10,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateBranchName } from '../../branch-naming/branch-name.mjs';
 
 const cliPath = fileURLToPath(new URL('./release.mjs', import.meta.url));
 const VERSION = '0.1.0';
@@ -385,7 +384,6 @@ test('pr commits the release on its branch and pushes nothing when the commit is
   assert.match(result.stderr, /the release commit has no valid signature/);
   assert.equal(repo.git('log', '-1', '--format=%s', BRANCH), 'chore(desktop): release 0.1.0');
   assert.deepEqual(repo.git('show', '--format=', '--name-only', BRANCH).split('\n'), [CHANGELOG, ...Object.keys(MANIFESTS)].sort());
-  assert.deepEqual(validateBranchName(BRANCH), [], 'the release branch name passes the branch-naming skill');
   assert.equal(repo.git('ls-remote', 'origin', `refs/heads/${BRANCH}`), '', 'nothing was pushed');
   assert.ok(!result.log.some((line) => line.startsWith('gh pr create')));
 
@@ -725,7 +723,6 @@ test('a CLI release has its own changelog, manifest, tag, branch and first versi
   assert.match(dry.stderr, /would run: git switch --force-create chore--release-cli-v0-1-0 origin\/main/);
   assert.match(dry.stderr, /would write: apps\/cli\/CHANGELOG\.md and apps\/cli\/package\.json\n/);
   assert.match(dry.stderr, /would run: git commit --message chore\(cli\): release 0\.1\.0/);
-  assert.deepEqual(validateBranchName('chore--release-cli-v0-1-0'), []);
 
   const cut = repo.cli(['cut', ...CLI, '--version', VERSION, '--entries', repo.entries, '--date', '2026-12-01']);
   assert.equal(cut.status, 0, cut.stderr);

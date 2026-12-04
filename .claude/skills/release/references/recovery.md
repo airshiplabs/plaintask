@@ -2,7 +2,7 @@
 
 `release.mjs status --version <V>` reports the phase a release is in and the task that moves it forward. Every subcommand inspects first and skips finished work, so the default recovery is: fix the cause, run the same command again.
 
-`R` below is `node .claude/skills/release/scripts/release.mjs`. `<branch>` is the release branch: `chore--release-desktop-v0-1-0` for version 0.1.0, the form the `branch-naming` skill requires.
+`R` below is `node .claude/skills/release/scripts/release.mjs`. `<branch>` is the release branch: `chore--release-desktop-v0-1-0` for version 0.1.0.
 
 ## Exit codes
 
@@ -70,7 +70,7 @@ A fault in the app or in this skill's tooling after the release pull request mer
 
 1. Wait for any running release subcommand to finish: they need a clean checkout, and the fix shares it.
 2. Ask the person once whether to open the fix pull request and merge it when its checks pass.
-3. Branch from `origin/main` with the `branch-naming` skill, commit signed with a Conventional Commits message, and end the body with the `pr-session-footer` skill. A change to release tooling alone needs no changelog entry; a change to the shipped app gets one under `[Unreleased]` (see "A change lands after the release pull request").
+3. Branch from `origin/main`, commit signed with a Conventional Commits message, and end the body with the `pr-session-footer` skill. A change to release tooling alone needs no changelog entry; a change to the shipped app gets one under `[Unreleased]` (see "A change lands after the release pull request").
 4. Merge with a squash once every check on the pull request has finished and passed. GitHub refuses auto-merge while any check, required or not, is still running.
 5. Run `status`. Until a tag exists, it lists the commit on `main` after the build under `problems`, and names `build-artifact` as `next` and the new `origin/main` commit as `releaseSha`. Build with that `--sha`.
 

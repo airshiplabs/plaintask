@@ -57,7 +57,7 @@ const NOTARY_PROFILE = 'plaintask-notary';
  * - RELEASE_PATHS: a commit that touches none of these paths is not part of the component's release.
  * - TAG_PREFIX: from the keep-a-changelog skill; desktop version 0.1.0 is the tag desktop-v0.1.0.
  * - MOVED_TAGS_PATH: the releases tagged other than <prefix><version>, from MOVED_TAGS_FILE next to the changelog: { "<version>": "<tag>" }.
- * - BRANCH_PREFIX: the release branch, in the branch-naming skill's <type>--<description> form: no "/" and no "." (0.1.0 is 0-1-0).
+ * - BRANCH_PREFIX: the release branch: no "/" and no "." (0.1.0 is 0-1-0).
  */
 let component;
 let CHANGELOG;

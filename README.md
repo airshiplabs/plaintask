@@ -25,7 +25,7 @@ The `plaintask` command needs Node 22 or later: `npm install --global plaintask`
 | `docs/cli-principles.md` | The rules every CLI command follows, and the table of which features the app, the CLI and the MCP server have |
 | `docs/file-format.md` | How tasks, projects and areas are stored in the task folder |
 | `docs/feature-map` | Each user-facing feature, where it lives in the code, and how to drive it in a test |
-| `.claude/skills` | Agent skills for releases, changelogs, commit messages, branch names and checking the app |
+| `.claude/skills` | Agent skills for releases, changelogs, commit messages and checking the app |
 
 ## Develop
 

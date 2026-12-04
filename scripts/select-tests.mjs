@@ -26,7 +26,6 @@ export const RUNS = {
   'tests/cli.test.mjs': ['apps/cli/build.mjs'],
   'apps/cli/build.mjs': ['apps/cli/src/main.ts'],
   'apps/desktop/build.mjs': ['apps/desktop/src/main.ts', 'apps/desktop/src/about-main.ts'],
-  '.claude/skills/branch-naming/branch-name.test.mjs': ['.claude/skills/branch-naming/validate.mjs'],
   '.claude/skills/conventional-commits/conventional-commits.test.mjs': ['.claude/skills/conventional-commits/validate.mjs'],
   '.claude/skills/keep-a-changelog/changelog.test.mjs': ['.claude/skills/keep-a-changelog/add.mjs', '.claude/skills/keep-a-changelog/release.mjs', '.claude/skills/keep-a-changelog/validate.mjs'],
   '.claude/skills/pr-session-footer/session-footer.test.mjs': ['.claude/skills/pr-session-footer/session-footer.mjs'],
