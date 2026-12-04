@@ -54,7 +54,7 @@ In every feature file, `control-mobile <command>` stands for this, run from the 
 
 and `control-desktop <command>` for `.claude/skills/verify-desktop/scripts/control-desktop.mjs <command> --run <id>`. `<id>` names one run. The feature files leave `--run <id>` out.
 
-A recipe is proved per device class: `iphone` (iPhone 18 Pro, phone layout) and `ipad` (iPad Pro 13-inch, sidebar layout). Each proved bullet names the class, the date and what each command printed. A bullet proved on one class says nothing about the other.
+A recipe is proved per device class: `iphone` (iPhone 18 Pro, phone layout) and `ipad` (an iPad Pro in the sidebar layout: the 13-inch the harness creates, or the 11-inch). Each proved bullet names the class, the date, the device and window it ran on, and what each command printed. A bullet proved on one class says nothing about the other.
 
 ## Baseline folder
 
