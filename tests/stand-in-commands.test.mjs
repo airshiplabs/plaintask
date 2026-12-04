@@ -67,6 +67,15 @@ for (const rust of [DESKTOP, MOBILE]) {
   });
 }
 
+test(`${MOBILE} registers every command the mobile page calls`, () => {
+  const entry = read('apps/mobile/src/main.ts');
+  const called = [...entry.matchAll(/\bcall<[^>]*>\(([^)]*)\)/g)].flatMap(([, args]) => [...args.matchAll(/'([^']+)'/g)].map(([, name]) => name));
+  assert.ok(called.length, 'apps/mobile/src/main.ts no longer calls its commands as call<type>(\'name\'), so this test reads none: change how it finds them');
+  const registered = rustCommands(MOBILE);
+  const unknown = called.filter(name => !registered.includes(name));
+  assert.deepEqual(unknown, [], `the mobile page calls commands ${MOBILE} does not register, so no stand-in answers them: ${unknown.join(', ')}`);
+});
+
 for (const page of PAGES) {
   for (const standIn of page.standIns) {
     test(`${standIn.file} answers every command ${page.entry} calls`, () => {
