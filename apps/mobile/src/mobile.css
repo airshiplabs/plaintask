@@ -8,6 +8,7 @@
 .app__keys-found section { margin-bottom: 0; padding-bottom: var(--space-5); }
 .app__repeat { max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-6)); max-height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - var(--repeat-top) - var(--space-4)); }
 .app__confirm > .pt-btn { flex: none; }
+.app__repeat-days > .app__repeat-line { flex-wrap: wrap; }
 
 /* A wide screen (iPad) keeps the desktop's sidebar. */
 @media (min-width: 600px) {   /* breakpoint-compact */

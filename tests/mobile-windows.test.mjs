@@ -361,6 +361,23 @@ test('the Repeat dialog fits a phone-width window in every mode', { timeout: 180
   }
 });
 
+test('the Repeat dialog fits the narrowest sidebar window with side insets in every mode', { timeout: 180000 }, async t => {
+  const insets = { top: 24, left: 16, bottom: 20, right: 16 };
+  for (const size of [[600, 466], [600, 1024]]) {
+    const page = await openApp(t, size, { ...DISK, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(focusRow('Buy milk'));
+    await page.evaluate(press('r'));
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    for (const mode of REPEAT_MODES) {
+      await page.evaluate(chooseMode(mode));
+      await page.evaluate(ADD_A_DAY);
+      await page.evaluate(ENDS_ON_A_DATE);
+      assert.deepEqual(await page.evaluate(FAULTS), [], size.join(' x ') + ', ' + mode);
+    }
+  }
+});
+
 test('the page turns off the zoom iOS makes when a field with small text takes focus', () => {
   const html = readFileSync(new URL('../apps/mobile/src/index.html', import.meta.url), 'utf8');
   const viewport = /<meta name="viewport" content="([^"]*)">/.exec(html)?.[1].split(',').map(part => part.trim());
