@@ -45,7 +45,7 @@ fn open_task_folder(group: &str, container: Option<PathBuf>) -> Result<PathBuf, 
 }
 
 fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
-    if !folder.is_dir() {
+    if !folder.is_dir() && fs::create_dir(folder).is_err() {
         return Ok(None);
     }
     match fs::read_to_string(folder.join(name)) {
@@ -248,10 +248,25 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_file_reads_as_empty_and_a_missing_folder_as_gone() {
+    fn a_missing_file_reads_as_empty_and_a_missing_container_as_gone() {
         let folder = Scratch::new("read");
         assert_eq!(read_file(&folder.0, TRASH), Ok(Some(String::new())));
-        assert_eq!(read_file(&folder.0.join("Tasks"), TRASH), Ok(None));
+        let in_missing_container = folder.0.join("Container").join("Tasks");
+        assert_eq!(read_file(&in_missing_container, TRASH), Ok(None));
+        assert!(!folder.0.join("Container").exists());
+    }
+
+    #[test]
+    fn a_task_folder_deleted_while_the_app_runs_is_made_again_empty_on_the_next_read() {
+        let container = Scratch::new("deleted");
+        let folder = open_task_folder("group.com.example.tasks", Some(container.0.clone())).unwrap();
+        fs::write(folder.join(INBOX), "- [ ] Buy milk\n").unwrap();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(read_file(&folder, INBOX), Ok(Some(String::new())));
+        assert!(folder.is_dir());
+        assert_eq!(names(&folder), Vec::<String>::new());
+        write_file(&folder, INBOX, "- [ ] Call the tiler\n").unwrap();
+        assert_eq!(fs::read(folder.join(INBOX)).unwrap(), b"- [ ] Call the tiler\n");
     }
 
     #[test]
