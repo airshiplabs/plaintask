@@ -214,6 +214,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const composer = $('[data-composer]');
   $('div', composer).innerHTML = COMPOSER;
   const form = $<HTMLFormElement>('form', composer), input = $<HTMLInputElement>('input', form), error = $('.pt-error', form);
+  let lastFocusedInForm: HTMLElement = input;
+  form.addEventListener('focusin', e => { lastFocusedInForm = e.target as HTMLElement; });
 
   const keys = $<HTMLDialogElement>('[data-keys]');
   keys.innerHTML = KEYS;
@@ -565,9 +567,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
   function moveComposerToLayout() {
     const caret = [input.selectionStart, input.selectionEnd, input.selectionDirection ?? undefined] as const;
+    const focused = lastFocusedInForm;
     hideComposer(false);
     showComposer();
     input.setSelectionRange(...caret);
+    if (focused !== input) focused.focus({ preventScroll: true });
   }
   function clearError() {
     error.textContent = '';
@@ -840,6 +844,16 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (e.target.closest('.pt-btn--ghost')?.closest('form') === form) closeComposer();
   });
 
+  let scrolledToEnd = false, scrollerHeight = scroll.clientHeight;
+  if (phone) {
+    scroll.addEventListener('scroll', () => {
+      if (scroll.clientHeight === scrollerHeight) scrolledToEnd = scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
+    }, { passive: true });
+    new ResizeObserver(() => {
+      scrollerHeight = scroll.clientHeight;
+      if (scrolledToEnd) scroll.scrollTop = scroll.scrollHeight;
+    }).observe(scroll);
+  }
   phone?.narrow.addEventListener('change', () => {
     const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
     if (s.composer === 'open') moveComposerToLayout();

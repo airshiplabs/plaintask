@@ -205,6 +205,21 @@ test('a half-typed title typed in the sidebar layout stays in the open form, wit
     { in: 'list', open: true, value: 'Call the ti', focused: true, caret: [2, 2], behindReachable: true });
 });
 
+test('the keyboard stays on the new-task form\'s Cancel button when the screen unfolds and folds again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: the sheet did not open');
+  await page.evaluate(typeIn('#composer-title', 'Call the ti', [5, 8]));
+  await page.evaluate('[...document.querySelector("#composer-title").form.querySelectorAll("button")].find(b => b.textContent === "Cancel").focus()');
+  assert.equal(await page.evaluate(FOCUSED), 'Cancel', 'precondition: Cancel did not take the keyboard');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual([await page.evaluate(FOCUSED), await page.evaluate(FIELD('#composer-title')).then(f => f.value)], ['Cancel', 'Call the ti'], 'at ' + size.join(' x '));
+  }
+});
+
 const HIGHLIGHT = `(nav => { const box = e => (r => [Math.round(r.top), Math.round(r.height)])(e.getBoundingClientRect());
   return { highlight: box(nav.querySelector('.pt-nav__ind')), current: box(nav.querySelector('[aria-current="true"]')) }; })(document.querySelector('[data-side] .pt-nav'))`;
 const covers = ({ highlight, current }) => highlight[1] > 0 && highlight[0] === current[0] && highlight[1] === current[1];
@@ -292,6 +307,20 @@ test('the selected row and the place the list is scrolled to stay through an unf
   for (const size of [DUO_OPEN, DUO_CLOSED, PHONE_LANDSCAPE, PHONE]) {
     await resize(page, size);
     assert.deepEqual([await page.evaluate(SCROLLED), await page.evaluate(FOCUSED)], [600, 'Complete: Task 20'], 'at ' + size.join(' x '));
+  }
+});
+
+const SCROLL_END = '(s => s.scrollHeight - s.clientHeight - s.scrollTop)(document.querySelector("[data-scroll]"))';
+
+test('a list scrolled to its end stays at its end through an unfold, a fold and a turn on its side', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(60)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop = s.scrollHeight; }))(document.querySelector("[data-scroll]"))');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED, PHONE_LANDSCAPE, PHONE, PHONE_LANDSCAPE]) {
+    await resize(page, size);
+    assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'at ' + size.join(' x '));
   }
 });
 
