@@ -238,6 +238,108 @@ test('the add button and the toast stack sit where their tokens say', { timeout:
   assert.deepEqual([onPad.host.left, padWide - onPad.host.right], [onPad.token['--space-4'], onPad.token['--space-4']], 'the toast stack should sit space-4 inside each side');
 });
 
+const SAFE_AREAS = [
+  { name: 'iPhone landscape', size: [874, 402], insets: { top: 0, left: 62, bottom: 21, right: 62 } },
+  { name: 'iPad window', size: [1032, 768], insets: { top: 24, left: 0, bottom: 20, right: 0 } },
+];
+const SPACE_PX = `Object.fromEntries(['--space-4', '--space-6', '--size-toast-gap'].map(name => {
+  const probe = document.body.appendChild(document.createElement('div'));
+  probe.style.width = 'var(' + name + ')';
+  const px = parseFloat(getComputedStyle(probe).width);
+  probe.remove();
+  return [name, px];
+}))`;
+const near = (a, b) => Math.abs(a - b) <= 0.5;
+const ON_SCREEN_KEYBOARD_PX = 200;
+
+test('the shortcuts and Repeat dialogs sit inside the safe area and above the on-screen keyboard', { timeout: 180000 }, async t => {
+  for (const { name, size: [width, height], insets } of SAFE_AREAS) {
+    for (const keyboard of [0, ON_SCREEN_KEYBOARD_PX]) {
+      const at = name + ', keyboard ' + keyboard + ': ';
+      const page = await openApp(t, [width, height], { ...DISK, insets });
+      await page.poll(ROWS, rows => rows.length > 0);
+      await page.evaluate(`document.documentElement.style.setProperty('--keyboard', '${keyboard}px')`);
+      const px = await page.evaluate(SPACE_PX), floor = height - Math.max(insets.bottom, keyboard);
+
+      await page.evaluate(press('?'));
+      assert.equal(await page.poll(KEYS_OPEN), true, 'precondition: ? did not open the dialog');
+      const keys = await page.evaluate(BOX('[data-keys]'));
+      assert.deepEqual([keys.left, keys.top, keys.right, keys.bottom].map(Math.round),
+        [insets.left + px['--space-6'], insets.top + px['--space-6'], width - insets.right - px['--space-6'], floor - px['--space-6']].map(Math.round),
+        at + 'the shortcuts dialog should fill the safe area above the keyboard, space-6 in from each side');
+      await page.evaluate(press('Escape'));
+      assert.equal(await page.poll(KEYS_OPEN, open => !open), false, 'precondition: Escape did not close the shortcuts');
+
+      await page.evaluate(focusRow('Buy milk'));
+      await page.evaluate(press('r'));
+      assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+      const repeat = await page.evaluate(BOX('[data-repeat]'));
+      const marginTop = await page.evaluate('parseFloat(getComputedStyle(document.querySelector("[data-repeat]")).marginTop)');
+      assert.ok(near(repeat.top, insets.top + marginTop), at + 'the Repeat dialog should start its top margin below the top inset: ' + JSON.stringify(repeat));
+      assert.ok(repeat.bottom <= floor - px['--space-4'] + 0.5, at + 'the Repeat dialog should end space-4 above the keyboard and the bottom inset: ' + JSON.stringify(repeat));
+      assert.ok(near(repeat.left - insets.left, width - insets.right - repeat.right), at + 'the Repeat dialog should sit centred between the side insets: ' + JSON.stringify(repeat));
+    }
+  }
+});
+
+const MANY_LONG_TASKS = Array.from({ length: 20 }, (_, i) => '- [ ] ' + (i + 1) + ' ' + LONG_TITLE + '\n').join('');
+const COMPLETE_EVERY_ROW = `(async () => {
+  const toasts = document.querySelector('[data-toasts]');
+  for (let shown = 0; ; shown++) {
+    const check = document.querySelector('[data-list] li[data-row] .pt-check:not([aria-checked="true"])');
+    if (!check) return shown;
+    check.click();
+    for (let waited = 0; toasts.children.length <= shown && waited < 40; waited++) await new Promise(done => setTimeout(done, 50));
+  }
+})()`;
+
+test('an overflowing toast stack scrolls inside the safe area', { timeout: 180000 }, async t => {
+  const windows = [...SAFE_AREAS, { name: 'iPhone', size: [375, 667], insets: { top: 59, left: 0, bottom: 34, right: 0 } }];
+  for (const { name, size: [width, height], insets } of windows) {
+    const page = await openApp(t, [width, height], { inbox: MANY_LONG_TASKS, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(COMPLETE_EVERY_ROW);
+    assert.equal(await patiently(page, AT_REST), true, 'precondition: an animation did not end');
+    assert.equal(await patiently(page, '(h => h.scrollHeight > h.clientHeight && h.classList.contains("is-scrolling"))(document.querySelector("[data-toasts]"))'), true, 'precondition: ' + name + ': the toasts did not overflow their stack');
+    const px = await page.evaluate(SPACE_PX), host = await page.evaluate(BOX('[data-toasts]'));
+    assert.ok(near(host.top, insets.top + px['--size-toast-gap']), name + ': the stack should start size-toast-gap below the top inset: ' + JSON.stringify(host));
+    assert.ok(host.left >= insets.left + px['--space-4'] - 0.5 && host.right <= width - insets.right - px['--space-4'] + 0.5, name + ': the stack should stay space-4 inside the side insets: ' + JSON.stringify(host));
+  }
+});
+
+const REPEAT_LINE_FAULTS = `(() => {
+  const faults = [], box = el => el.getBoundingClientRect();
+  const shown = [...document.querySelectorAll('[data-repeat] .app__repeat-line')].filter(line => line.checkVisibility());
+  for (const line of shown) {
+    const label = line.querySelector(':scope > .app__repeat-label');
+    const fields = [...line.children].filter(el => el !== label && el.checkVisibility());
+    if (!label || !fields.length) continue;
+    const firstField = Math.min(...fields.map(el => box(el).top));
+    if (box(label).bottom > firstField + 0.5) faults.push(label.textContent + ' should sit above its fields');
+    if (line.matches('.app__repeat-weekdays') && new Set(fields.map(el => Math.round(box(el).top))).size !== 1) faults.push('the weekdays should share one row');
+    if (line.matches('.app__repeat-weekdays') && !(Math.abs(box(fields.at(-1)).right - box(line).right) <= 0.5)) faults.push('the weekdays should fill the row');
+  }
+  const add = document.querySelector('[data-repeat] [data-day-add]');
+  const panel = add?.closest('.app__repeat-panel');
+  if (add?.checkVisibility() && Math.abs(box(add).left - (box(panel).left + parseFloat(getComputedStyle(panel).paddingLeft))) > 0.5) faults.push('Add a day should line up with the fields');
+  return faults;
+})()`;
+
+test('on a phone the Repeat dialog puts each label above its fields', { timeout: 180000 }, async t => {
+  for (const size of [[375, 667], [402, 874]]) {
+    const page = await openApp(t, size, DISK);
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(focusRow('Buy milk'));
+    await page.evaluate(press('r'));
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    for (const mode of REPEAT_MODES) {
+      await page.evaluate(chooseMode(mode));
+      await page.evaluate(ENDS_ON_A_DATE);
+      assert.deepEqual(await page.evaluate(REPEAT_LINE_FAULTS), [], size.join(' x ') + ', ' + mode);
+    }
+  }
+});
+
 const REPEAT_MODES = ['after', 'daily', 'weekly', 'monthly', 'yearly'];
 const chooseMode = mode => `(menu => { menu.value = ${JSON.stringify(mode)}; menu.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#repeat-mode'))`;
 const ADD_A_DAY = 'document.querySelector("[data-repeat] [data-day-add]")?.click()';
@@ -266,7 +368,7 @@ test('the page turns off the zoom iOS makes when a field with small text takes f
   assert.ok(viewport.includes('viewport-fit=cover') && viewport.includes('width=device-width'), 'the viewport should still cover the screen: ' + viewport);
 });
 
-test('from 375 to 1366 wide and 320 to 1024 tall, the Inbox under a long toast has nothing cut off, overlapping or scrolling sideways', { timeout: 300000 }, async t => {
+test('from 375 to 1366 wide and 320 to 1024 tall, the Inbox under a long toast has nothing cut off or scrolling sideways, and no text over other text of its own layer', { timeout: 300000 }, async t => {
   const page = await openApp(t, SIZES[0], DISK);
   await page.poll(ROWS, rows => rows.length > 0);
   assert.deepEqual(await page.evaluate(FAULTS), [], 'before the toast');
