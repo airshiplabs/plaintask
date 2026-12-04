@@ -221,6 +221,7 @@ Both tiers:
 - [Complete a task and Undo](./complete-task.md) covers ticking by mouse and by Space, the `done` date, the toast, Undo, a double-click on Undo, the last task, repeated ticks, long titles, failed saves and a read-only or hard-linked file.
 - [Delete a task and Undo](./delete-task.md) covers deleting by Delete, by Backspace and by the row's button, the lines `Trash.md` gains, the toast, Undo, a task of `Tasks.md`, a repeating task and a failed save.
 - [View Trash and restore](./view-trash.md) covers the Trash list, its day headings and order, its empty state, the keys it leaves alone, Restore to `Inbox.md` and to `Tasks.md`, and Empty Trash with its question.
+- [Open a task's card](./task-card.md) covers opening a task's card by Return, double-click and a tap on a phone, its plan, due and repeat lines, its buttons, and closing it.
 - [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields a rename keeps, removing a tag, cancelling, a blank title and failed saves.
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
