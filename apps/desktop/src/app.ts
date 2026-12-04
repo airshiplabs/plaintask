@@ -12,8 +12,7 @@ import { matchShortcuts, type Shortcut, type ShortcutGroup } from './shortcuts.t
 export interface Backend extends Storage {
   /** The task folder's path, or null when the person has not chosen one. */
   folder(): Promise<string | null>;
-  /** Asks the person for a folder. Null when they cancel. Absent in an app that keeps the files in a place of its own:
-      a notice then has no button. */
+  /** Asks the person for a folder. Null when they cancel. */
   chooseFolder?(start?: string): Promise<string | null>;
   /** The folder the `plaintask` command uses, or null when it has none. The app cannot open it until the person picks it. */
   cliFolder(): Promise<string | null>;

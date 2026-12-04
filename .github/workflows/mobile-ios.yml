@@ -1,6 +1,5 @@
-# Checks the iPhone and iPad app's Rust layer (clippy with warnings denied, then cargo test) and builds the app for
-# the simulator. A macOS runner bills at ten times the Linux rate, so this runs only when the app, the page it mounts
-# or this check changes.
+# Builds the iPhone and iPad app for the simulator. A macOS runner bills at ten times the
+# Linux rate, so this runs only when the app, the page it mounts or this check changes.
 name: Mobile iOS
 
 on:
