@@ -1,6 +1,6 @@
-# Made by agents, for agents
+# Core principle: people and their agents
 
-This is Plaintask's top principle and the reason it exists. Nothing is built for Plaintask until you have answered: how will an agent use this? Answer it in the plan, before any code. If an agent cannot use it, change the design.
+This is Plaintask's top principle and the reason it exists. Plaintask is for people who want their agents to work with their tasks. A person uses the app; an agent uses the CLI, the MCP server or the files. Both are core: a feature is not done until a person can use it in the app and an agent can use it through the CLI or MCP. Before you build anything, answer in the plan: how will a person use this, and how will an agent? If either has no answer, change the design.
 
 # Agent rules
 
