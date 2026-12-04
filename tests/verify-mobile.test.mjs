@@ -12,27 +12,33 @@ const RUN = 'test-' + process.pid;
 const RUN_DIR = fileURLToPath(new URL('../.verify/' + RUN, import.meta.url));
 const STEPS = join(RUN_DIR, 'scratch/session/steps');
 const TRANSCRIPT = join(RUN_DIR, 'evidence/transcript.log');
+const FOLDER = join(RUN_DIR, 'scratch/Tasks');
+const INBOX = '# Inbox\n\n- [ ] Buy milk\n';
 const scratch = [RUN_DIR];
 const answered = new Set();
 
 before(() => {
   fs.mkdirSync(STEPS, { recursive: true });
   fs.mkdirSync(dirname(TRANSCRIPT), { recursive: true });
-  fs.writeFileSync(join(RUN_DIR, 'scratch/run.json'), JSON.stringify({ run: RUN, driverPid: process.pid }));
+  fs.mkdirSync(FOLDER, { recursive: true });
+  fs.writeFileSync(join(FOLDER, 'Inbox.md'), INBOX);
+  fs.writeFileSync(join(RUN_DIR, 'scratch/run.json'), JSON.stringify({ run: RUN, driverPid: process.pid, folder: FOLDER }));
 });
 after(() => { for (const path of scratch) fs.rmSync(path, { recursive: true, force: true }); });
 
 function controlWithDriverAnswer(args, answer) {
   return new Promise(resolve => {
+    const steps = [];
     const helper = execFile(process.execPath, [HELPER, ...args, '--run', RUN], (error, stdout, stderr) => {
       clearInterval(driver);
-      resolve({ code: helper.exitCode, stdout, stderr });
+      resolve({ code: helper.exitCode, stdout, stderr, steps });
     });
     const driver = setInterval(() => {
       for (const name of fs.readdirSync(STEPS)) {
         const asked = name.match(/^(\d+)\.json$/);
         if (!asked || answered.has(asked[1])) continue;
         answered.add(asked[1]);
+        steps.push(JSON.parse(fs.readFileSync(join(STEPS, name), 'utf8')));
         fs.writeFileSync(join(STEPS, asked[1] + '.out.json'), JSON.stringify(answer));
       }
     }, 10);
@@ -52,6 +58,37 @@ test('a wait that passes is in the transcript', async () => {
   assert.equal(code, 0);
   assert.equal(stdout.trim(), 'found after 20 ms: button "Add task"');
   assert.match(fs.readFileSync(TRANSCRIPT, 'utf8'), /  agent  wait \{"role":"button","name":"Add task"\} -> found after 20 ms: button "Add task"\n/);
+});
+
+test('tap --quick asks the driver for a tap with no settle wait, and a plain tap does not', async () => {
+  const quick = await controlWithDriverAnswer(['tap', '--role', 'button', '--name', 'Undo', '--quick'], {});
+  assert.equal(quick.code, 0);
+  assert.deepEqual(quick.steps, [{ do: 'tap', role: 'button', name: 'Undo', quick: true }]);
+  assert.equal(quick.stdout.trim(), 'tapped button "Undo" as soon as it was there');
+
+  const plain = await controlWithDriverAnswer(['tap', '--role', 'button', '--name', 'Undo'], { frame: [243, 709, 53, 27] });
+  assert.deepEqual(plain.steps, [{ do: 'tap', role: 'button', name: 'Undo' }]);
+  assert.equal(plain.stdout.trim(), 'tapped button "Undo" at 243,709 53 x 27');
+});
+
+test('file prints the bytes and is in the transcript; an absent file exits 3 with nothing on stdout', async () => {
+  const there = await controlWithDriverAnswer(['file'], {});
+  assert.equal(there.code, 0);
+  assert.equal(there.stdout, INBOX);
+  assert.match(fs.readFileSync(TRANSCRIPT, 'utf8'), /  agent  file \{\} -> printed Inbox\.md: 24 bytes, sha256 [0-9a-f]{12}\n/);
+
+  const absent = await controlWithDriverAnswer(['file', '--trash'], {});
+  assert.equal(absent.code, 3);
+  assert.equal(absent.stdout, '');
+  assert.match(fs.readFileSync(TRANSCRIPT, 'utf8'), /  agent  file \{"trash":true\} -> FAILED: Trash\.md is absent\n/);
+});
+
+test('a snapshot that is not saved is in the transcript', async () => {
+  const tree = { role: 'application', name: 'Plaintask', frame: [0, 0, 402, 874], children: [{ role: 'button', name: 'New task', frame: [326, 708, 56, 57] }] };
+  const { code, stdout } = await controlWithDriverAnswer(['snapshot'], { tree, window: [0, 0, 402, 874] });
+  assert.equal(code, 0);
+  assert.match(stdout, /\n  button "New task" \(326,708 56 x 57\)\n$/);
+  assert.match(fs.readFileSync(TRANSCRIPT, 'utf8'), /  agent  snapshot \{\} -> printed a tree of 2 elements\n/);
 });
 
 test('a file the build writes into a source folder, which git ignores, does not make the app stale', () => {
