@@ -157,8 +157,7 @@ test('coming back to the app shows what the files hold now', { timeout: 60000 },
 test('the app is given its place on the device and no way to pick a folder', () => {
   const read = path => readFileSync(new URL('../apps/mobile/' + path, import.meta.url), 'utf8');
   const config = JSON.parse(read('src-tauri/tauri.conf.json'));
-  const group = 'group.$(PRODUCT_BUNDLE_IDENTIFIER)';
-  assert.match(read('src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements'), new RegExp('<key>com\\.apple\\.security\\.application-groups</key>\\s*<array>\\s*<string>' + group.replace(/[$()]/g, '\\$&') + '</string>\\s*</array>'));
+  assert.match(read('src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements'), /<key>com\.apple\.security\.application-groups<\/key>\s*<array>\s*<string>group\.\$\(PRODUCT_BUNDLE_IDENTIFIER\)<\/string>\s*<\/array>/);
   const project = read('src-tauri/gen/apple/project.yml');
   assert.match(project, /entitlements:\n\s+path: plaintask-mobile_iOS\/plaintask-mobile_iOS\.entitlements\n\s+properties:\n\s+com\.apple\.security\.application-groups: \[group\.\$\(PRODUCT_BUNDLE_IDENTIFIER\)\]/);
   assert.ok(project.includes('PRODUCT_BUNDLE_IDENTIFIER: ' + config.identifier + '\n'), 'project.yml and tauri.conf.json should name one bundle identifier');
