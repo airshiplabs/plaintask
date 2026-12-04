@@ -1,5 +1,7 @@
 # Plaintask
 
+**Made by agents, for agents.** Plaintask exists so agents can manage tasks as fully as people do: through the `plaintask` command, its MCP server or the Markdown files. Nothing is built for it until we have answered: how will an agent use this?
+
 A task app that keeps your tasks in plain Markdown files, in a folder you pick. Free and open source under the [MIT License](LICENSE).
 
 Plaintask Pro adds sync across devices. Sync is a paid service; the app itself stays free and its code stays here.
