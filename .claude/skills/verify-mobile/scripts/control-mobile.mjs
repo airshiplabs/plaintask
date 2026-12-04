@@ -469,7 +469,7 @@ const commands = {
     console.log(out);
   },
   async foreground(run) {
-    const { out } = await drive(run, 'foreground', { do: 'activate' }, answer => 'the app is in front again; window ' + box(answer.window) + ' points');
+    const { out } = await drive(run, 'foreground', { do: 'activate' }, () => 'the app is in front again');
     console.log(out);
   },
   async tap(run, flags) {
