@@ -2,12 +2,13 @@ use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, WindowEvent};
 
 const INBOX: &str = "Inbox.md";
 const TASKS: &str = "Tasks.md";
 const TRASH: &str = "Trash.md";
 const TASK_FOLDER: &str = "Tasks";
+const CAME_TO_FRONT: &str = "window.dispatchEvent(new Event('focus'))";
 
 #[derive(Default)]
 struct TaskFolder(Mutex<Option<PathBuf>>);
@@ -122,6 +123,13 @@ async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<(), S
 pub fn run() {
     tauri::Builder::default()
         .manage(TaskFolder::default())
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                if let Some(page) = window.get_webview_window(window.label()) {
+                    let _ = page.eval(CAME_TO_FRONT);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash])
         .run(tauri::generate_context!())
         .expect("Plaintask could not start");
