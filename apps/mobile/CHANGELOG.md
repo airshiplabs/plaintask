@@ -14,8 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text follows the iOS text size setting ([#97])
 - Tap a task to open its card: rename it, plan it for today or set its repeat ([#125])
 - A phone can set a task's when and due days: tap the task, then its When or Due icon. ([#128])
+- The app shows changes to its files when it comes back to the front ([#114])
+
+### Changed
+
+- The app keeps its task files on the device and no longer asks for a folder ([#114])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
+[#114]: https://github.com/airshiplabs/plaintask/pull/114
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
