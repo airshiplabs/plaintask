@@ -13,5 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An iPhone layout: a tab bar, Browse for Anytime and Trash, and a sheet for new tasks ([#97])
 - Text follows the iOS text size setting ([#97])
 
+### Fixed
+
+- Toasts, dialogs and the Trash question fit every iPad window size, and no field zooms the page ([#118])
+
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
+[#118]: https://github.com/airshiplabs/plaintask/pull/118
