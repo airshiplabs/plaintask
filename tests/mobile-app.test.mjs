@@ -145,3 +145,18 @@ test('an iPad keeps the sidebar and the desktop header, with no tab bar', { time
   assert.equal(await page.evaluate(SHOWS('.pt-view-h--large')), false);
   assert.equal(await page.evaluate(TEXT('[data-head] .pt-btn')).then(label => label?.startsWith('New task')), true);
 });
+
+test('a tap on a task opens its card, a tap elsewhere closes it, and a tap on a checkbox still completes its task', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n- [ ] Call mum\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Call mum']);
+  await tap(page, '[data-list] li:nth-child(1) .pt-task__title');
+  assert.equal(await page.poll('document.querySelector("[data-list] .app__card") !== null'), true, 'a tap should open the card');
+  assert.equal(await page.evaluate('document.activeElement === document.querySelector("[data-list] input.app__rename")'), true, 'the title field should have the keyboard');
+  assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the card should not make the page scroll sideways');
+
+  await tap(page, '.pt-view-h--large h2');
+  assert.equal(await page.poll('document.querySelector("[data-list] .app__card") === null'), true, 'a tap elsewhere should close the card');
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk\n- [ ] Call mum\n', 'an unchanged title is not written');
+  await tap(page, '[data-list] li:nth-child(2) .pt-check');
+  assert.match(await page.poll('window.__disk.inbox', text => text.includes('[x]')), /^- \[ \] Buy milk\n- \[x\] Call mum done:/, 'the checkbox should complete its task and leave the title alone');
+});

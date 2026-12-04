@@ -19,7 +19,7 @@ export const GROUPS: readonly ShortcutGroup[] = [
   ] },
   { title: 'On the focused task', shortcuts: [
     { keys: ['Space'], does: 'Complete the task' },
-    { keys: ['Return'], does: 'Rename the task' },
+    { keys: ['Return'], does: 'Open the task to rename, plan or repeat it' },
     { keys: ['T'], does: 'Plan for Today, or take that plan away' },
     { keys: ['R'], does: 'Set how the task repeats' },
     { keys: ['Delete'], does: 'Move the task to Trash' },

@@ -148,6 +148,15 @@ function daysHTML(mode: RepeatMode, days: readonly string[], month: string): str
   return '';
 }
 
+/** The lines a task's card shows under its title field: its plan with the button T has, its due day, and how it repeats
+    with the button R has. `plan` is what T would do to it. */
+const cardHTML = (when: string, plan: string, due: { label: string; soon: boolean } | null, repeat: string) =>
+  '<div class="app__card" role="group" aria-label="Details">' +
+  '<div class="app__card-line">' + P.icon('today') + '<span>' + esc(when) + '</span><span data-card-plan>' + P.Button({ label: plan, variant: 'ghost', kbd: 'T' }) + '</span></div>' +
+  (due ? '<div class="app__card-line">' + P.icon('upcoming') + '<span' + (due.soon ? ' class="pt-due-soon"' : '') + '>' + esc(due.label) + '</span></div>' : '') +
+  '<div class="app__card-line">' + P.icon('repeat') + '<span>' + esc(repeat) + '</span><span data-card-repeat>' + P.Button({ label: 'Repeat…', variant: 'ghost', kbd: 'R' }) + '</span></div>' +
+  '</div>';
+
 const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
 
 const isList = (id: string | undefined): id is ListId => LISTS.includes(id as ListId);
@@ -438,8 +447,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** Moves the session on by one event, and returns it as it was. */
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
   let renamed: HTMLElement | null = null;   // the row whose title is a field or is saving, while s.rename is not 'none'
-  /** The title field open now: drop() takes it away with no save, keep() puts the old title back. */
-  let field: { drop(): void; keep(): void } | null = null;
+  /** The task's card open now, with its title field: drop() takes it away with no save, keep() puts the old title back,
+      settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays. */
+  let field: { drop(): void; keep(): void; settle(): Promise<HTMLElement | undefined> } | null = null;
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
   let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
@@ -811,11 +821,16 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const atMidnight = () => { newDay(); setTimeout(atMidnight, untilMidnight(new Date()) + 1000); };
   setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
-  function startRename(li: HTMLElement) {
+  /** Return on a row, a double-click on its title, or a tap on a phone: opens the task's card in the row. Its title is a field
+      holding the words and tags; under it are the task's plan, due day and repeat, with the buttons T and R have.
+      Return, or the keyboard leaving the card, saves the title; Escape keeps the old one. False when the card cannot open. */
+  function startRename(li: HTMLElement): boolean {
     const task = rows.taskOf(li), id = task?.id, file = fileOf(shown);
-    if (shown === 'trash' || !can(s, 'startRename') || !task || !id) return;
+    if (shown === 'trash' || !can(s, 'startRename') || !task || !id) return false;
     const opened = [id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
-    const at = rows.indexOf(li), label = $('.pt-task__title', li);
+    const at = rows.indexOf(li), label = $('.pt-task__title', li), row = $('.pt-task', li), body = $('.pt-task__body', li);
+    const today = localDate(new Date());
+    const plan = shown === 'inbox' ? 'Move to Today' : planTask(file, task, today).removes ? 'Remove plan' : 'Plan for today';
     const input = document.createElement('input');
     input.className = 'app__rename';
     input.value = opened;
@@ -823,16 +838,25 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     input.setAttribute('aria-label', 'Rename: ' + id.title);
     label.hidden = true;
     label.after(input);
+    body.insertAdjacentHTML('beforeend', cardHTML(task.when === undefined ? 'No day planned' : whenLabel(task.when, day), plan,
+      task.due === undefined ? null : { label: dueLabel(task.due, day), soon: dueSoon(task.due, day) },
+      task.repeat === undefined ? 'Doesn\'t repeat' : repeatLabel(task.repeat)));
+    const card = $('.app__card', body);
+    row.classList.add('is-card');
     renamed = li;
     go('startRename');
     input.focus({ preventScroll: true });
     input.select();
 
     let settled = false;
+    const listening = new AbortController();
     const drop = () => {
       settled = true;   // before the field leaves the page, so the blur that may cause does not save it
       field = null;
+      listening.abort();
       input.remove();
+      card.remove();
+      row.classList.remove('is-card');
       label.hidden = false;
     };
     const keep = (returnFocus: boolean) => {
@@ -840,34 +864,47 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       go('keepRename');
       if (returnFocus) check(li).focus({ preventScroll: true });
     };
-    field = { drop, keep: () => keep(false) };
-    const save = async (byKey: boolean) => {
-      if (settled) return;
+    const save = async (byKey: boolean): Promise<HTMLElement | undefined> => {
+      if (settled) return undefined;
       const title = cleanTitle(input.value);
       const named = titleOf(title) !== '';
-      if (!named && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake($('.pt-task', li)); return; }
-      if (!named || title === opened) { keep(byKey); return; }
+      if (!named && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake(row); input.focus(); return undefined; }
+      if (!named || title === opened) { keep(byKey); return li; }
       settled = true;
       field = null;
+      listening.abort();
       go('saveRename');
       try {
         const saved = await edit(rename(file, id, title));
         go('renameSaved');
-        if (!saved) return;
+        if (!saved) return undefined;
         showTasks(saved);
-        const renamed = byKey ? rows.reveal(at) : undefined;
-        if (renamed) check(renamed).focus({ preventScroll: true });
+        const renamed = byKey ? rows.reveal(at) : rows.row(at);
+        if (renamed && byKey) check(renamed).focus({ preventScroll: true });
+        return renamed;
       } catch (e) {
         go('renameFailed');
         await failed(e);
+        return undefined;
       }
     };
-    input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); void save(true); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keep(true); }
-    });
-    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
-    input.addEventListener('blur', () => { void save(false); });
+    field = { drop, keep: () => keep(false), settle: () => save(true) };
+    const on = { signal: listening.signal };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save(true); } }, on);
+    body.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keep(true); } }, on);
+    input.addEventListener('input', () => input.removeAttribute('aria-invalid'), on);
+    // A click on the card keeps the keyboard in the title field: WebKit gives a clicked button no focus, so the field would lose it to nothing.
+    card.addEventListener('mousedown', e => { e.preventDefault(); }, on);
+    body.addEventListener('focusout', e => { if (!(e.relatedTarget instanceof Node && body.contains(e.relatedTarget))) void save(false); }, on);
+    return true;
+  }
+
+  /** A button on the open card: saves the title as Return does, then plans the task or opens its Repeat dialog. */
+  async function fromCard(does: 'plan' | 'repeat') {
+    const li = await field?.settle();
+    if (!li) return;
+    if (does === 'plan') void planForToday(li);
+    else openRepeat(li);
   }
 
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
@@ -890,7 +927,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
     else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
     else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
-    else if (rowOf(e.target) && !e.target.closest('input')) check(rowOf(e.target)!).focus();
+    else if (e.target.closest('.app__card')) { if (e.target.closest('[data-card-plan]')) void fromCard('plan'); else if (e.target.closest('[data-card-repeat]')) void fromCard('repeat'); }
+    // On a phone a tap on a row opens its card, as a double-click does with a mouse.
+    else if (rowOf(e.target) && !e.target.closest('input')) { if (!(phone && startRename(rowOf(e.target)!))) check(rowOf(e.target)!).focus(); }
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
     else if (e.target.closest('[data-tabs] .pt-fab')) { if (s.composer === 'open') closeComposer(); else openComposer(); }
