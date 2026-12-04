@@ -2,8 +2,8 @@
 import {
   add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
-  repeatRule, restore, sameTexts, save, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
-  type Change, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
+  repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
+  type Change, type Dates, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
@@ -105,6 +105,18 @@ const REPEAT =
   '<div class="pt-composer__actions app__repeat-actions">' +
   '<span data-repeat-stop>' + P.Button({ label: 'Don\'t repeat', variant: 'ghost' }) + '</span>' +
   '<span data-repeat-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
+  P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
+/** The dates dialog: a day field for `when` and one for `due`. An empty field has no day. */
+const DATES =
+  '<form class="app__repeat-body" data-dates-form novalidate>' +
+  '<h2 class="app__repeat-task" data-dates-task></h2>' +
+  '<div class="app__repeat-panel">' +
+  '<div class="app__repeat-line"><label class="app__repeat-label" for="dates-when">When</label>' +
+  '<input class="pt-input app__repeat-until" id="dates-when" name="when" type="date" max="9999-12-31"></div>' +
+  '<div class="app__repeat-line"><label class="app__repeat-label" for="dates-due">Due</label>' +
+  '<input class="pt-input app__repeat-until" id="dates-due" name="due" type="date" max="9999-12-31"></div></div>' +
+  '<div class="pt-composer__actions app__repeat-actions">' +
+  '<span data-dates-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
   P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
 const NOT_A_COUNT = 'Enter a whole number from 1 to 999.';
 const NOT_A_DAY = 'Enter the last day it repeats.';
@@ -360,6 +372,66 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     } catch (e) { await failed(e); }
   }
   keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
+  const datesDialog = $<HTMLDialogElement>('[data-dates]');
+  datesDialog.innerHTML = DATES;
+  const datesForm = $<HTMLFormElement>('[data-dates-form]', datesDialog);
+  const datesWhen = $<HTMLInputElement>('#dates-when', datesForm), datesDue = $<HTMLInputElement>('#dates-due', datesForm);
+  let dating: HTMLElement | null = null;   // the row the open dates dialog is for
+  /** The day a field shows for a `when` or `due`: a date-time shows its day, `someday` shows none. */
+  const dayOf = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
+  /** Right-click on a row. */
+  function openDates(li: HTMLElement) {
+    const task = rows.taskOf(li);
+    if (!task || shown === 'trash' || s.rename !== 'none') return;
+    dating = li;
+    $('[data-dates-task]', datesDialog).textContent = task.title;
+    datesWhen.value = dayOf(task.when);
+    datesDue.value = dayOf(task.due);
+    datesDialog.showModal();
+    datesWhen.focus();
+  }
+  function closeDates(save: boolean) {
+    const li = dating;
+    dating = null;
+    datesDialog.close();
+    if (!li) return;
+    if (li.isConnected) check(li).focus({ preventScroll: true });
+    if (!save) return;
+    const task = rows.taskOf(li);
+    if (!task) return;
+    // A field left as it opened changes nothing, so a time or `someday` it could not show stays.
+    const dates: { when?: string | null; due?: string | null } = {};
+    if (datesWhen.value !== dayOf(task.when)) dates.when = datesWhen.value || null;
+    if (datesDue.value !== dayOf(task.due)) dates.due = datesDue.value || null;
+    if (dates.when !== undefined || dates.due !== undefined) void saveDates(li, task, dates);
+  }
+  datesDialog.addEventListener('click', e => {
+    const at = e.target instanceof Element ? e.target : null;
+    if (e.target === datesDialog || at?.closest('[data-dates-cancel]')) closeDates(false);
+  });
+  datesDialog.addEventListener('cancel', e => { e.preventDefault(); closeDates(false); });
+  datesForm.addEventListener('submit', e => { e.preventDefault(); closeDates(true); });
+
+  /** Writes the task's new `when` and `due`. An Inbox task given a `when` moves to Tasks.md, as T does; Undo puts it back. */
+  async function saveDates(li: HTMLElement, task: Task, dates: Dates) {
+    const from = shown, at = rows.indexOf(li), today = localDate(new Date());
+    const change = schedule(fileOf(from), task, dates);
+    const run = async (edited: Change) => { const saved = await edit(edited); return saved && { docs: saved, listed: showTasks(saved) }; };
+    try {
+      const done = await run(change.apply);
+      if (!done) return;
+      const now = change.lands(done.docs, day);
+      if (shown === from) {
+        const index = now === from ? done.listed.findIndex(other => rowKey(other) === rowKey(task)) : Math.min(at, done.listed.length - 1);
+        const next = rows.reveal(index);
+        if (next) check(next).focus({ preventScroll: true });
+      }
+      const said = now !== from ? 'Moved to ' + TITLE[now] + ': '
+        : dates.when !== undefined && dates.due !== undefined ? 'Dates set: '
+        : dates.when !== undefined ? scheduledLine('when', dates.when, today) : scheduledLine('due', dates.due ?? null, today);
+      P.toast(toasts, said + task.title, 'Undo', () => { run(change.undo).catch(failed); });
+    } catch (e) { await failed(e); }
+  }
 
   let text: Texts | null = null;    // the files as last read or written; null while no list is shown
   let s = initial;                  // the session: what shows, the form, a rename (session.ts)
@@ -850,7 +922,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   document.addEventListener('keydown', e => {
     if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
-    if (repeatDialog.open) return;
+    if (repeatDialog.open || datesDialog.open) return;
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
@@ -877,7 +949,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   document.addEventListener('keyup', hint);
   window.addEventListener('blur', () => { nav.classList.remove('is-hinting'); });
 
-  document.addEventListener('contextmenu', e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
+  document.addEventListener('contextmenu', e => {
+    if (e.target instanceof HTMLInputElement) return;
+    e.preventDefault();
+    const li = rowOf(e.target);
+    if (li) openDates(li);
+  });
 
   window.addEventListener('focus', () => { newDay(); if (can(s, 'focus')) { go('focus'); void load(); } });
 

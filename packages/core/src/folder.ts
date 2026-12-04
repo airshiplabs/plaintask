@@ -229,6 +229,52 @@ export function planForToday(file: FileId, task: Task, today: string): Plan {
   return { apply, undo, removes, lands };
 }
 
+/** A task's new `when` and `due`: a date sets the field, null removes it, and a field left out stays as it is. */
+export interface Dates { readonly when?: string | null; readonly due?: string | null }
+
+export interface Schedule {
+  /** Sets the fields. An Inbox task given a `when` also moves to the end of Tasks.md with an id (docs/file-format.md 6.1),
+      as planning it for today does; an Inbox task given only a `due` stays in the Inbox. */
+  readonly apply: Change;
+  /** Takes `apply` back: a moved task returns to the lines it left, and the task gets its old `when` and `due`. Use it
+      only after `apply` has run. */
+  readonly undo: Change;
+  /** The list the task is in once `apply` is saved. */
+  lands(docs: Docs, today: string): ListId;
+}
+
+/** Setting the `when` and `due` of an open task of `file`, as the task is now. */
+export function schedule(file: FileId, task: Task, dates: Dates): Schedule {
+  const moves = file === 'inbox' && typeof dates.when === 'string';
+  const set = (doc: Doc, id: TaskId, next: Dates): Doc => {
+    const timed = next.when === undefined ? doc : setWhen(doc, id, next.when);
+    return next.due === undefined ? timed : setDue(timed, id, next.due);
+  };
+  const old: Dates = { when: task.when ?? null, due: task.due ?? null };
+  let ref = task.ref, place: Place | null = null;
+  const apply: Change = docs => {
+    if (!moves) return inFile(file, doc => set(doc, task.id, dates))(docs);
+    ref ??= newRef(docs);
+    const taken = take(setRef(set(docs.inbox, task.id, dates), task.id, ref), task.id);
+    place = taken.place;
+    return { ...docs, inbox: taken.doc, tasks: put(docs.tasks, taken.lines, null) };
+  };
+  const undo: Change = docs => {
+    if (!moves) return inFile(file, doc => set(doc, task.id, old))(docs);
+    const moved = tasks(docs.tasks).find(other => other.ref === ref);
+    if (!moved) throw new Error('"' + task.title + '" is no longer in ' + FILE_NAME.tasks + '.');
+    const taken = take(set(docs.tasks, moved.id, old), moved.id);
+    return { ...docs, inbox: put(docs.inbox, taken.lines, place), tasks: taken.doc };
+  };
+  const lands = (docs: Docs, day: string): ListId => {
+    const home: LiveFile = moves || file === 'tasks' ? 'tasks' : 'inbox';
+    const changed = moves ? openTasks(docs.tasks).find(other => other.ref === ref)
+      : openTasks(docs[home]).find(other => other.id.title === task.id.title && other.id.occurrence === task.id.occurrence);
+    return changed ? listOf(home, changed, day) : home === 'inbox' ? 'inbox' : 'anytime';
+  };
+  return { apply, undo, lands };
+}
+
 export interface Deletion {
   /** The task's lines move to the end of Trash.md with `from`, `deleted:<today>` and an id. */
   readonly apply: Change;

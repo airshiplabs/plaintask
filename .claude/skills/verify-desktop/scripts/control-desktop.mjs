@@ -29,8 +29,9 @@ const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, d
   doctor                         read-only health check; exit 0 when the run is worth driving
   cleanup                        stop what this run started, delete its scratch state, keep its evidence
 
-  click  <target> [--double] [--expect <css>] [--screenshot <name>]
-                                 real mouse events at the centre of the element; --screenshot writes evidence/<name>.png
+  click  <target> [--double | --right] [--expect <css>] [--screenshot <name>]
+                                 real mouse events at the centre of the element, with the right button for --right;
+                                 --screenshot writes evidence/<name>.png
                                  in the same command and prints how long after the click it was taken; --expect fails
                                  unless a visible element matches the selector within 500 ms of the click
   fill   <target> --value <text> click the field, select all, type the text
@@ -91,7 +92,7 @@ const TARGET = { role: 'value', name: 'value', selector: 'value', text: 'value',
 const SPEC = {
   launch: { flags: { inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value' } },
   doctor: {}, cleanup: {}, refocus: {}, reload: {},
-  click: { flags: { ...TARGET, double: 'bool', expect: 'value', screenshot: 'value' } },
+  click: { flags: { ...TARGET, double: 'bool', right: 'bool', expect: 'value', screenshot: 'value' } },
   fill: { flags: { ...TARGET, value: 'value' } },
   type: { args: 1 },
   scroll: { args: 1 },
@@ -496,10 +497,10 @@ async function daemon(launchFile) {
     });
     if (!at.size) throw new Refusal(describe(flags) + ' has no size on screen, so a person cannot click it');
     if (!at.hit) throw new Refusal('the centre of ' + describe(flags) + ' is covered by ' + at.over + ', so a click would not reach it');
-    const point = { x: at.x, y: at.y, button: 'left' };
+    const point = { x: at.x, y: at.y, button: flags.right ? 'right' : 'left' };
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     for (let count = 1; count <= (flags.double ? 2 : 1); count++) {
-      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, buttons: 1, clickCount: count });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, buttons: flags.right ? 2 : 1, clickCount: count });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, clickCount: count });
     }
     return Math.round(at.x) + ',' + Math.round(at.y);
@@ -557,7 +558,7 @@ async function daemon(launchFile) {
       if (file) { await sleep(350); fs.writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); }
       const took = Date.now() - clicked;
       await settle();
-      return (flags.double ? 'double-clicked ' : 'clicked ') + describe(flags) + ' at ' + at + (flags.expect !== undefined ? '\nthen found: ' + flags.expect : '') + (file ? '\nsaved: ' + file + ' (taken within ' + took + ' ms of the click)' : '');
+      return (flags.double ? 'double-clicked ' : flags.right ? 'right-clicked ' : 'clicked ') + describe(flags) + ' at ' + at + (flags.expect !== undefined ? '\nthen found: ' + flags.expect : '') + (file ? '\nsaved: ' + file + ' (taken within ' + took + ' ms of the click)' : '');
     },
     async fill(flags) {
       if (flags.value === undefined) throw new Refusal('fill needs --value <text>');

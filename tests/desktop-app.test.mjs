@@ -1705,6 +1705,69 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'and writes nothing');
 });
 
+const DATES_OPEN = 'document.querySelector("[data-dates]").open';
+const rightClickRow = title => `[...document.querySelectorAll("[data-list] li[data-row]")].find(li => li.querySelector(".pt-task__title").textContent === ${js(title)}).querySelector(".pt-task").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`;
+const DATES_FIELDS = '(f => [f.when.value, f.due.value])(document.querySelector("[data-dates-form]"))';
+const setDates = (when, due) => `(f => { ${when === undefined ? '' : `f.when.value = ${js(when)};`} ${due === undefined ? '' : `f.due.value = ${js(due)};`} })(document.querySelector("[data-dates-form]"))`;
+const DATES_OK = 'document.querySelector("[data-dates-form]").requestSubmit()';
+const shortDay = date => new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+
+test('a right-click on a row opens its dates; a When day moves an Inbox task out of the Inbox, a Due day leaves it, and Undo takes each back', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  assert.equal(await page.evaluate(rightClickRow('Buy milk')), false, 'the right-click is the app\'s, not the web page menu');
+  assert.equal(await page.evaluate(DATES_OPEN), true);
+  assert.equal(await page.evaluate(TEXT('[data-dates] h2')), 'Buy milk', 'the task\'s title is the heading');
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[when]', 'the keyboard starts on When');
+  assert.deepEqual(await page.evaluate(DATES_FIELDS), ['', ''], 'a task with no dates opens with empty fields');
+  await page.evaluate(setDates(IN_A_WEEK));
+  await page.evaluate(DATES_OK);
+  const moved = await page.poll('window.__disk.tasks', text => text.includes('Buy milk'));
+  assert.match(moved, new RegExp('- \\[ \\] Sort the shed\\n- \\[x\\] Mow the lawn done:' + YESTERDAY + '\\n- \\[ \\] Buy milk when:' + IN_A_WEEK + ' \\^[a-z0-9]{6}\\n  - \\[ \\] oat\\n$'),
+    'the task and its lines go to the end of Tasks.md with the day and an id');
+  assert.equal(await page.evaluate('window.__disk.inbox'), INBOX.replace('- [ ] Buy milk\n  - [ ] oat\n', ''));
+  assert.equal(await page.evaluate(DATES_OPEN), false);
+  assert.equal((await page.poll(TOAST, toasts => toasts.length > 0)).at(-1), 'Moved to Upcoming: Buy milk');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  const ref = /\^([a-z0-9]{6})/.exec(moved)[1];
+  assert.equal(await page.poll('window.__disk.inbox', text => text.includes('Buy milk')), INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`),
+    'Undo puts the task back where it was; the id stays, as after T');
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS);
+
+  await page.poll(ROWS, rows => rows.length === 3);
+  await page.evaluate(rightClickRow('Book flights'));
+  assert.deepEqual(await page.evaluate(DATES_FIELDS), [TOMORROW, ''], 'the fields show the task\'s dates');
+  await page.evaluate(setDates(undefined, IN_A_WEEK));
+  await page.evaluate(DATES_OK);
+  const inbox = INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`);
+  assert.equal(await page.poll('window.__disk.inbox', text => text.includes('due:')), inbox.replace(`when:${TOMORROW}`, `when:${TOMORROW} due:${IN_A_WEEK}`),
+    'a Due day keeps the task in the Inbox');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'))).at(-1), 'Due ' + shortDay(IN_A_WEEK) + ': Book flights');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll('window.__disk.inbox', text => !text.includes('due:')), inbox);
+
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(rightClickRow('Renew passport'));
+  assert.deepEqual(await page.evaluate(DATES_FIELDS), [YESTERDAY, ''], 'a day with a time shows its day');
+  await page.evaluate(DATES_OK);
+  assert.equal(await page.evaluate(DATES_OPEN), false);
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'OK with the fields as they opened keeps the time and writes nothing');
+  await page.evaluate(rightClickRow('Renew passport'));
+  await page.evaluate(setDates(''));
+  await page.evaluate(DATES_OK);
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('T09:00')), TASKS.replace(`Renew passport when:${YESTERDAY}T09:00`, 'Renew passport'), 'an emptied field removes the day');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.includes('Renew'))).at(-1), 'Moved to Anytime: Renew passport');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('T09:00')), TASKS);
+
+  await page.poll(ROWS, rows => rows.length === 3);
+  await page.evaluate(rightClickRow('Call the tiler'));
+  await page.evaluate(setDates(IN_A_WEEK, IN_A_WEEK));
+  await page.evaluate(click('[data-dates-cancel] button'));
+  assert.equal(await page.evaluate(DATES_OPEN), false, 'Cancel closes the dialog');
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'and writes nothing');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call the tiler', 'the keyboard goes back to the row');
+});
+
 const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
 
 test('the repeat dialog ends a rule on a date or after a number of times, and opens on the end a task has', { timeout: 60000 }, async t => {

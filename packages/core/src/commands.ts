@@ -1,15 +1,22 @@
 // commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles.md 8).
 // Each returns what happened, in the app's words; the caller says it, and says what to do when nothing could be done.
-import { repeatLabel } from './dates.ts';
+import { repeatLabel, shortDate } from './dates.ts';
 import {
   add as addChange, added, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, listsOf, LISTS, parseAll, planForToday, readFiles,
-  rename, reopen, repeatChange, restore, save, TITLE, trash,
+  rename, reopen, repeatChange, restore, save, schedule, TITLE, trash,
   type Change, type Docs, type FileId, type ListId, type OpenList, type Storage,
 } from './folder.ts';
 import { cleanTitle, titleOf, type Task } from './inbox.ts';
 
-export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'repeat' | 'delete' | 'restore';
-export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore'];
+export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore';
+export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore'];
+
+/** What setting a task's `when` or `due` says, before the task's title: `Planned for Thu 10 Dec: `, `Due Fri 1 Jan 2027: `,
+    and for null `Plan removed: ` or `Due date removed: `. */
+export function scheduledLine(field: 'when' | 'due', date: string | null, today: string): string {
+  if (field === 'when') return date === null ? 'Plan removed: ' : 'Planned for ' + shortDate(date, today) + ': ';
+  return date === null ? 'Due date removed: ' : 'Due ' + shortDate(date, today) + ': ';
+}
 /** Where an action looks for the task it takes: open tasks, completed ones, the Trash, or the tasks planned for today. */
 export type Among = 'open' | 'completed' | 'trash' | 'planned';
 
@@ -104,8 +111,9 @@ export async function emptyTrashIn(storage: Storage): Promise<string> {
   return 'Trash is empty';
 }
 
-/** Does `action` to the task `text` names. `value` is the new title for rename, which must have words (titleOf), and the
-    rule for repeat, which must pass isRepeatRule, or null to stop it repeating. Rejects with FolderGone when the folder
+/** Does `action` to the task `text` names. `value` is the new title for rename, which must have words (titleOf), the
+    rule for repeat, which must pass isRepeatRule, or null to stop it repeating, and the day for when and due, which must
+    pass isDate, or null to remove it. Rejects with FolderGone when the folder
     is gone. */
 export async function changeTask(storage: Storage, action: Action, text: string, today: string, value: string | null = null): Promise<Outcome> {
   const docs = await docsOf(storage);
@@ -140,6 +148,13 @@ export async function changeTask(storage: Storage, action: Action, text: string,
       pending: named(open.filter(one => !repeatsSo(one)), text), settled: named(open.filter(repeatsSo), text),
       said: value === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(value).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ',
       change: one => repeatChange(one.file, one.task, value).apply, among: 'open',
+    });
+  }
+  if (action === 'when' || action === 'due') {
+    const setSo = (one: Found) => (one.task[action] ?? null) === value;
+    return act(storage, {
+      pending: named(open.filter(one => !setSo(one)), text), settled: named(open.filter(setSo), text),
+      said: scheduledLine(action, value, today), change: one => schedule(one.file, one.task, { [action]: value }).apply, among: 'open',
     });
   }
   const plans = open.map(one => ({ one, plan: planForToday(one.file, one.task, today) }));
