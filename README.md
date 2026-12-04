@@ -2,6 +2,8 @@
 
 **Your tasks, open to your agents.** Plaintask is for people who want their agents to work with their tasks. You use the app; your agents use the `plaintask` command, its MCP server or the Markdown files. Every feature works both ways.
 
+Plaintask is a to-do list and a todo list kept in plain Markdown files.
+
 A task app that keeps your tasks in plain Markdown files, in a folder you pick. Free and open source under the [MIT License](LICENSE).
 
 Plaintask Pro adds sync across devices. Sync is a paid service; the app itself stays free and its code stays here.
