@@ -18,14 +18,20 @@ viewport?.addEventListener('scroll', keyboard);
 const root = document.documentElement;
 const tokenPx = (name: string) => parseFloat(getComputedStyle(root).getPropertyValue(name));
 const systemText = document.body.appendChild(Object.assign(document.createElement('span'), { className: 'app__system-text' }));
-const followSystemTextSize = () => {
-  const scale = parseFloat(getComputedStyle(systemText).fontSize) / tokenPx('--root-system-text-size');
-  root.style.fontSize = tokenPx('--root-text-size') * scale + 'px';
+const moveSidebarMarkToShownList = () => {
   const sidebar = document.querySelector<HTMLElement>('[data-side] .pt-nav');
   if (sidebar) window.Plaintask.moveIndicator(sidebar);
 };
+const followSystemTextSize = () => {
+  const scale = parseFloat(getComputedStyle(systemText).fontSize) / tokenPx('--root-system-text-size');
+  root.style.fontSize = tokenPx('--root-text-size') * scale + 'px';
+  requestAnimationFrame(moveSidebarMarkToShownList);
+};
 followSystemTextSize();
 new ResizeObserver(followSystemTextSize).observe(systemText);
+
+const main = document.querySelector<HTMLElement>('.app__main')!, list = document.querySelector<HTMLElement>('[data-list]')!;
+new ResizeObserver(() => main.style.setProperty('--list-height', list.offsetHeight + 'px')).observe(list);
 
 await mount({
   folder: () => call<string | null>('folder'),

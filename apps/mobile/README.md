@@ -12,6 +12,9 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 - An engine without that font, such as Chrome in the tests, reads the size from `--system-text-size` on `<html>` (`tests/mobile-page.mjs` sets it). With neither, the root stays 16px.
 - At a larger text size a line that cannot fit wraps or stacks by the rules in `packages/design-system/README.md` (Platforms and Type). No text is capped or shrunk.
 - On a touch screen every control takes a touch on at least 48 by 48 points (`size-target`).
+- On a phone a toast sits above the + button, clear of the tab bar, at every text size.
+- On a phone the title and its controls stay in place over the list while the list keeps `size-list-min` (6 rem), or its own height when it is shorter. With less room they scroll away with the list. `src/main.ts` gives the page the list's height as `--list-height`.
+- The Repeat dialog's menus are as wide as their longest choice, a menu wider than the dialog wraps its label, and the weekday buttons wrap under the first one.
 - The tab bar is a tab list: a screen reader hears each tab as a tab, with the shown list's tab as selected. Every other control has the role and name it has in the desktop app.
 - Everything the desktop page does, through the same `Backend`, except the Dock badge, updates, the `plaintask` command's folder, and rereading the files when they change outside the app.
 

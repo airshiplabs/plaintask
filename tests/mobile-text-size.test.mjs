@@ -66,6 +66,7 @@ const SEED = {
 const LIST = id => '[data-tabs] [data-view="' + id + '"], [data-side] [data-view="' + id + '"]';
 const TOUCH_TARGET_PX = 48;
 
+const YEARLY = 'the Repeat dialog, yearly, ending on a date';
 const SCREENS = [
   { name: 'Inbox', reach: async () => {} },
   { name: 'Today', reach: page => tap(page, LIST('today')) },
@@ -91,7 +92,7 @@ const SCREENS = [
     await press(page, 'r');
     await page.evaluate('(mode => { mode.value = "weekly"; mode.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("#repeat-mode"))');
   } },
-  { name: 'the Repeat dialog, yearly, ending on a date', reach: async page => {
+  { name: YEARLY, reach: async page => {
     await page.evaluate('document.querySelector("[data-list] .pt-check").focus()');
     await press(page, 'r');
     await page.evaluate('(mode => { mode.value = "yearly"; mode.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("#repeat-mode"))');
@@ -108,6 +109,78 @@ const SCREENS = [
   } },
 ];
 
+const COVERED_BY_A_TOAST = `(() => {
+  const box = selector => document.querySelector(selector).getBoundingClientRect();
+  const toast = box('.pt-toast');
+  return ['.pt-tabbar', '.pt-fab'].filter(selector => { const other = box(selector); return toast.left < other.right && other.left < toast.right && toast.top < other.bottom && other.top < toast.bottom; });
+})()`;
+
+for (const textSize of [SMALLEST, DEFAULT, LARGEST]) {
+  test('on an iPhone at the text size ' + textSize + ', a toast covers neither the tab bar nor the add button', { timeout: 60000 }, async t => {
+    const page = await openMobile(t, site, IPHONE, { ...SEED, textSize });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await tap(page, '[data-list] .pt-check');
+    await page.poll('!!document.querySelector(".pt-toast button")');
+    assert.deepEqual(await page.evaluate(COVERED_BY_A_TOAST), []);
+  });
+}
+
+const RESTORE_BUTTONS = `[...document.querySelectorAll('[data-list] .pt-restore')].map(restore => {
+  const label = document.createRange();
+  label.selectNode(restore.lastChild);
+  const title = restore.closest('.pt-task').querySelector('.pt-task__title').getBoundingClientRect();
+  const box = restore.getBoundingClientRect();
+  return { lines: new Set([...label.getClientRects()].filter(line => line.width > 0).map(line => Math.round(line.bottom))).size, besideTitle: box.top < title.bottom && box.left >= title.right, underTitle: box.top >= title.bottom };
+})`;
+
+test('in Trash on an iPhone, Restore is one whole line: beside the title at the default text size, under it at the largest', { timeout: 60000 }, async t => {
+  for (const [textSize, place] of [[DEFAULT, { besideTitle: true, underTitle: false }], [LARGEST, { besideTitle: false, underTitle: true }]]) {
+    const page = await openMobile(t, site, IPHONE, { ...SEED, textSize });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await tap(page, '[data-tabs] [data-view="browse"]');
+    await tap(page, '[data-browse] [data-view="trash"]');
+    await page.poll('document.querySelectorAll("[data-list] .pt-restore").length', count => count === 2);
+    assert.deepEqual(await page.evaluate(RESTORE_BUTTONS), [{ lines: 1, ...place }, { lines: 1, ...place }], textSize);
+  }
+});
+
+const LIST_ROOM = `(() => {
+  const root = getComputedStyle(document.documentElement), main = document.querySelector('.app__main'), list = document.querySelector('.app__scroll');
+  return { list: list.clientHeight, holds: list.scrollHeight, least: parseFloat(root.getPropertyValue('--size-list-min')) * parseFloat(root.fontSize), titleScrollsAway: main.scrollHeight > main.clientHeight };
+})()`;
+
+test('on a closed iPhone Duo the list keeps size-list-min, or its own height when it is shorter: the title stays in place over it, and scrolls away with it under the Trash question at the largest text size', { timeout: 60000 }, async t => {
+  const question = SCREENS.find(screen => screen.name === 'Trash with its question');
+  for (const [textSize, reach, titleScrollsAway] of [[DEFAULT, question.reach, false], [LARGEST, async () => {}, false], [LARGEST, question.reach, true]]) {
+    const page = await openMobile(t, site, IPHONE_DUO_CLOSED, { inbox: '- [ ] Buy milk\n', trash: SEED.trash, textSize });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await reach(page);
+    const room = await page.poll(LIST_ROOM, room => room.list >= Math.min(room.least, room.holds) - 1);
+    assert.ok(room.list >= Math.min(room.least, room.holds) - 1, textSize + ': the list is ' + room.list + ' px tall, holds ' + room.holds + ' and keeps at least ' + room.least);
+    assert.equal(room.titleScrollsAway, titleScrollsAway, textSize);
+  }
+});
+
+const A_MENU_LABEL_TOO_WIDE = /^select\.pt-select "[^"]+" shows "/;
+const fitOn = screen => '(' + fit + ')(' + JSON.stringify({ target: TOUCH_TARGET_PX, ...(screen.within && { within: screen.within }) }) + ')';
+async function faultsOn(page, screen, { menusWrap = false } = {}) {
+  let faults = [];
+  await page.poll(fitOn(screen), found => (faults = found.filter(fault => !(menusWrap && A_MENU_LABEL_TOO_WIDE.test(fault)))).length === 0);
+  return faults;
+}
+
+const LINE_WIDE_MENUS = `[...document.querySelectorAll('dialog[open] select')].filter(menu => menu.getBoundingClientRect().width >= menu.parentElement.clientWidth - 1).map(menu => menu.labels[0]?.innerText ?? menu.getAttribute('aria-label'))`;
+
+test('at the largest text size on an iPhone, a Repeat menu whose longest choice is wider than the dialog is as wide as its line and may wrap', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, IPHONE, { ...SEED, textSize: LARGEST });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await SCREENS.find(screen => screen.name === YEARLY).reach(page);
+  const tooWide = (await page.evaluate(fitOn({}))).filter(fault => A_MENU_LABEL_TOO_WIDE.test(fault)).map(fault => fault.split('"')[1]);
+  assert.deepEqual(tooWide, ['Repeat', 'Day', 'Month'], 'precondition: the menus whose longest choice does not fit');
+  assert.deepEqual(await page.evaluate(LINE_WIDE_MENUS), tooWide, 'each such menu takes its whole line');
+  assert.deepEqual(await page.evaluate(`[...new Set([...document.querySelectorAll('dialog[open] select')].map(menu => getComputedStyle(menu).whiteSpace))]`), ['normal']);
+});
+
 for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo', IPHONE_DUO_CLOSED], ['an iPad', IPAD]]) {
   for (const textSize of [SMALLEST, DEFAULT, LARGEST]) {
     test('on ' + device + ' at the text size ' + textSize + ', no screen scrolls sideways, cuts text off, draws text over text or has a control smaller than a touch target', { timeout: 120000 }, async t => {
@@ -117,10 +190,7 @@ for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo',
           const page = await openMobile(t, site, viewport, { ...SEED, textSize });
           await page.poll(ROWS, rows => rows.length > 0);
           await screen.reach(page);
-          const options = { target: TOUCH_TARGET_PX, ...(screen.within && { within: screen.within }) };
-          let faults = [];
-          await page.poll('(' + fit + ')(' + JSON.stringify(options) + ')', found => (faults = found).length === 0);
-          assert.deepEqual(faults, []);
+          assert.deepEqual(await faultsOn(page, screen, { menusWrap: textSize === LARGEST }), []);
         });
       }
     });

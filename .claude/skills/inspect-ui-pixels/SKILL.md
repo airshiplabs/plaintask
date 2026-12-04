@@ -110,7 +110,7 @@ Capture the phone shell and the sidebar layout (`--viewport 1032x1376 --insets 3
 
 - The page runs in Chrome at 880 x 620 px. The app's WKWebView draws text with other glyph shapes and widths. For a change to type or to anything sized by its text, look at the real window too: the `checking-desktop-app` skill.
 - A narrower or shorter window (the app allows 640 x 400) is not captured.
-- The mobile page is measured in Chrome with stand-ins for the safe-area insets and the iOS text size. Only three text sizes were measured in the app, in the iOS Simulator: `large` (root 16px), `accessibility-extra-large` (root 37.65px) and `accessibility-extra-extra-extra-large` (root 49.88px); the other sizes use iOS's published body sizes. The on-screen keyboard is not there, so the sheet above it is not captured: use the `verify-mobile` skill's simulator tier.
+- The mobile page is measured in Chrome with stand-ins for the safe-area insets and the iOS text size. Only five text sizes were measured in the app, in the iOS Simulator: `extra-small` (root 13.18px), `large` (root 16px), `accessibility-medium` (root 26.35px), `accessibility-extra-large` (root 37.65px) and `accessibility-extra-extra-extra-large` (root 49.88px); the other sizes use iOS's published body sizes. The on-screen keyboard is not there, so the sheet above it is not captured: use the `verify-mobile` skill's simulator tier.
 - A hover look is captured only after a `click` leaves the mouse on the element. There is no hover without a click.
 - Margins are not checked against the tokens: an `auto` margin computes to any length.
 - An element is matched between captures by its place in the page (`li.pt-collapse:2`). Adding a row above it makes every row below read as changed.

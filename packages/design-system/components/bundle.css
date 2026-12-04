@@ -186,14 +186,18 @@
   .pt-task { padding-block: 13px; }
   .pt-tab, .pt-back, .pt-nav-item, .pt-input, .pt-select, .pt-toast { min-height: var(--size-target); }
   .pt-trash-btn { opacity: 1; }
-  .pt-btn, .pt-toast button { position: relative; }
+  .pt-btn, .pt-toast button, .pt-back { position: relative; }
   .pt-btn::after, .pt-check::after, .pt-toast button::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, var(--size-target)); height: max(100%, var(--size-target)); transform: translate(-50%, -50%); }
   .pt-task > .pt-check::after { left: calc(50% + (var(--size-target) - var(--size-check)) / 2 - var(--space-3)); }
 }
-.pt-root:is([data-platform="ios"], [data-platform="android"]) :is(.pt-view-h h2, .pt-nav-item > span, .pt-tab > span, .pt-empty > *, .pt-toast > span, .pt-btn) { min-width: 0; overflow-wrap: anywhere; }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) :is(.pt-view-h h2, .pt-nav-item > span:not(.pt-badge), .pt-tab > span, .pt-empty > *, .pt-toast > span, .pt-btn) { min-width: 0; overflow-wrap: anywhere; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-view-h h2 { hyphens: auto; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-toast > span { white-space: normal; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-empty { grid-template-columns: minmax(0, 1fr); }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-task:has(.pt-restore) { display: flex; flex-wrap: wrap; }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-task:has(.pt-restore) > .pt-task__body { flex: 1 1 50%; }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-task:has(.pt-restore) > .pt-task__side { flex: none; margin-left: auto; }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-restore { overflow-wrap: normal; }
 /* Android: the current tab's icon sits in a pill, and back is an arrow with no label. */
 .pt-root[data-platform="android"] .pt-tab[aria-selected="true"] .pt-icon { width: 56px; height: 30px; padding: 3px 16px; border-radius: var(--radius-pill); background: var(--accent-soft); transform: none; box-sizing: border-box; }
 .pt-root[data-platform="android"] .pt-tab .pt-icon { width: 56px; height: 30px; padding: 3px 16px; box-sizing: border-box; }

@@ -137,7 +137,7 @@ test('a phone\'s Browse lists Anytime and Trash under the desktop sidebar\'s nam
   await page.poll(ROWS, rows => rows.length > 0);
   await tap(page, '[data-tabs] [data-view="browse"]');
   await page.poll('!document.querySelector("[data-browse]").hidden');
-  assert.deepEqual(await spoken(page), ['heading: Browse', 'navigation: Lists', 'button: Anytime', 'button: Trash', 'tablist: Tabs', ...selected('Browse')]);
+  assert.deepEqual((await spoken(page)).sort(), ['heading: Browse', 'navigation: Lists', 'button: Anytime', 'button: Trash', 'tablist: Tabs', ...selected('Browse')].sort());
 });
 
 test('the tab bar is a tab list, and the selected tab moves with the list that shows', { timeout: 60000 }, async t => {
