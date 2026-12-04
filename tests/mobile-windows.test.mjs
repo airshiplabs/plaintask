@@ -370,6 +370,51 @@ test('in a narrow window the hardware keys act on the phone layout', { timeout: 
   }
 });
 
+const ROW_KEY_TITLES = ['Buy milk', 'Call Sam', 'Oil the gate', 'Pay rent', 'Sweep the path', 'Water plants'];
+const LOCAL_DATE = `(d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date())`;
+const SPACE_KEY = { key: ' ', code: 'Space', text: ' ', windowsVirtualKeyCode: 32 };
+const withoutIds = text => text.replace(/ \^[a-z0-9]{6}$/gm, '');
+
+test('the row keys write the same bytes in the narrowest window and in a full-screen one', { timeout: 180000 }, async t => {
+  for (const size of [[375, 486], [1032, 1376]]) {
+    const at = size.join(' x ') + ': ';
+    const page = await openApp(t, size, { inbox: ROW_KEY_TITLES.map(title => '- [ ] ' + title + '\n').join('') });
+    await page.poll(ROWS, rows => rows.length === ROW_KEY_TITLES.length);
+    const today = await page.evaluate(LOCAL_DATE);
+    const disk = async (file, ok) => withoutIds(await page.poll('window.__disk.' + file, ok));
+
+    await page.evaluate(focusRow('Buy milk'));
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...SPACE_KEY });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...SPACE_KEY });
+    assert.match(await disk('inbox', text => text.includes('[x]')), new RegExp('^- \\[x\\] Buy milk done:' + today + '$', 'm'), at + 'Space should tick the task');
+
+    await page.evaluate(focusRow('Call Sam'));
+    await page.evaluate(press('t'));
+    assert.equal(await disk('tasks', text => text.includes('Call Sam')), '- [ ] Call Sam when:' + today + '\n', at + 'T should plan the task for today');
+
+    await page.evaluate(focusRow('Oil the gate'));
+    await page.evaluate(press('Enter'));
+    assert.equal(await page.poll('document.activeElement.closest("li[data-row]") && document.activeElement.localName'), 'input', at + 'Return should open the title for renaming');
+    await page.evaluate('(f => { f.value = "Oil the hinge"; f.dispatchEvent(new Event("input", { bubbles: true })); })(document.activeElement)');
+    await page.evaluate(press('Enter'));
+    assert.match(await disk('inbox', text => text.includes('hinge')), /^- \[ \] Oil the hinge$/m, at + 'Return should save the new title');
+
+    await page.evaluate(focusRow('Pay rent'));
+    await page.evaluate(press('r'));
+    assert.equal(await page.poll(REPEAT_OPEN), true, at + 'R should open the Repeat dialog');
+    await page.evaluate('document.querySelector("[data-repeat-form]").requestSubmit()');
+    assert.match(await disk('inbox', text => text.includes('repeat:')), /^- \[ \] Pay rent repeat:weekly$/m, at + 'OK should write the rule');
+
+    await page.evaluate(focusRow('Sweep the path'));
+    await page.evaluate(press('Delete'));
+    assert.equal(await disk('trash', text => text.includes('Sweep')), '- [ ] Sweep the path from:Inbox.md deleted:' + today + '\n', at + 'Delete should move the task to Trash');
+    await page.evaluate(focusRow('Water plants'));
+    await page.evaluate(press('Backspace'));
+    assert.equal(await disk('trash', text => text.includes('Water')), '- [ ] Sweep the path from:Inbox.md deleted:' + today + '\n- [ ] Water plants from:Inbox.md deleted:' + today + '\n', at + 'Backspace should move the task to Trash');
+    assert.equal(await page.evaluate('window.__disk.inbox'), '- [x] Buy milk done:' + today + '\n- [ ] Oil the hinge\n- [ ] Pay rent repeat:weekly\n', at + 'Inbox.md after every key');
+  }
+});
+
 test('in a narrow window N adds nothing from Browse, where the add button is hidden', { timeout: 180000 }, async t => {
   const page = await openApp(t, [375, 486], DISK);
   await page.poll(ROWS, rows => rows.length > 0);
