@@ -41,7 +41,9 @@ on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 2
   cleanup                        stop what this run started, delete its scratch state, keep its evidence
   delete-simulators              delete the simulators named $VERIFY_SIM_PREFIX-iphone, -duo and -ipad
 
-  tap    <target> | --at <x>,<y> a real touch at the centre of the element, or at a point of the screen in points
+  tap    <target> [--quick] | --at <x>,<y>
+                                 a real touch at the centre of the element, or at a point of the screen in points;
+                                 --quick taps as soon as the element is there, for a control that goes by itself, such as Undo on a toast
   wait   <target> [--gone] [--timeout <ms>]   until the target is there (or gone); default 10000 ms
   type   <text>                  hardware keyboard text into whatever has the keyboard
   press  <key> [--mod meta,ctrl,alt,shift]
@@ -85,7 +87,7 @@ const SPEC = {
   simulator: { args: 1 }, build: {}, doctor: {}, cleanup: {}, 'delete-simulators': {},
   launch: { flags: { device: 'value', inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', 'text-size': 'value', theme: 'value' } },
   relaunch: { flags: { 'no-folder': 'bool' } },
-  tap: { flags: { ...TARGET, at: 'value' } },
+  tap: { flags: { ...TARGET, at: 'value', quick: 'bool' } },
   wait: { flags: { ...TARGET, gone: 'bool', timeout: 'value' } },
   type: { args: 1 },
   press: { args: 1, flags: { mod: 'value' } },
@@ -333,6 +335,7 @@ async function launch(run, flags) {
   simctl('install', sim.udid, APP);
   simctl('ui', sim.udid, 'appearance', theme);
   simctl('ui', sim.udid, 'content_size', textSize);
+  simctl('spawn', sim.udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true');
   quietly(() => simctl('status_bar', sim.udid, 'override', '--time', '9:41', '--batteryState', 'charged', '--batteryLevel', '100', '--wifiBars', '3', '--cellularBars', '4'));
   const bookmark = execFileSync('swift', [join(SCRIPTS, 'bookmark.swift'), folder], { encoding: 'utf8' }).trim();
 
@@ -376,7 +379,8 @@ async function cleanup(run, quiet = false) {
       quietly(() => simctl('status_bar', info.udid, 'clear'));
     }
     fs.rmSync(p.scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    say('stopped run "' + run + '" and removed ' + p.scratch + (info ? '. The simulator ' + info.simulator + ' stays booted.' : ''));
+    const booted = info && quietly(() => findSimulator(info.simulator))?.state === 'Booted';
+    say('stopped run "' + run + '" and removed ' + p.scratch + (info ? '. The simulator ' + info.simulator + (booted ? ' stays booted.' : ' is not booted.') : ''));
   }
   const kept = fs.existsSync(p.evidence) ? fs.readdirSync(p.evidence).sort() : [];
   say('evidence kept: ' + p.evidence + (kept.length ? '\n' + kept.map(name => '  ' + name).join('\n') : ' (empty)'));
@@ -396,6 +400,7 @@ async function doctor(run) {
   check(appIsCurrent(), appIsCurrent() ? 'no app source changed since the build' : 'app source changed after the build: cleanup and launch again');
   lines.push(...stateLines(run, info, pong.window).map(line => '      ' + line), '      evidence ' + p.evidence);
   lines.push(bad ? 'NOT HEALTHY: ' + bad + ' check(s) failed. Run cleanup, then launch.' : 'healthy');
+  record(run, 'agent  doctor -> ' + lines.at(-1));
   console.log(lines.join('\n'));
   process.exit(bad ? 1 : 0);
 }
@@ -428,8 +433,8 @@ const commands = {
   async tap(run, flags) {
     const at = flags.at?.split(',').map(Number);
     if (at && (at.length !== 2 || at.some(n => !Number.isFinite(n) || n < 0) || Object.keys(flags).length > 1)) die('--at is <x>,<y> in points from the top left of the screen, with no other target');
-    const { out } = await drive(run, 'tap ' + JSON.stringify(flags), at ? { do: 'tap', at } : { do: 'tap', ...target(flags) },
-      answer => at ? 'tapped the point ' + at.join(',') : 'tapped ' + describe(flags) + ' at ' + box(answer.frame));
+    const { out } = await drive(run, 'tap ' + JSON.stringify(flags), at ? { do: 'tap', at } : { do: 'tap', ...target(flags), ...(flags.quick && { quick: true }) },
+      answer => at ? 'tapped the point ' + at.join(',') : 'tapped ' + describe(flags) + (flags.quick ? ' as soon as it was there' : ' at ' + box(answer.frame)));
     console.log(out);
   },
   async wait(run, flags) {
@@ -475,9 +480,15 @@ const commands = {
   async snapshot(run, flags) {
     const file = flags.save === undefined ? null : evidence(run, flags.save, '.snapshot.txt');
     const answer = await step(run, { do: 'tree', springboard: Boolean(flags.springboard) });
-    if (answer.refused ?? answer.failed) die('control-mobile failed: ' + (answer.refused ?? answer.failed), 2);
-    const out = [...stateLines(run, readRun(run), answer.window), '--- accessibility tree' + (flags.springboard ? ' of SpringBoard' : '') + ' ---', ...treeLines(answer.tree)].join('\n');
-    if (file) { fs.writeFileSync(file, out + '\n'); record(run, 'agent  snapshot ' + JSON.stringify(flags) + ' -> saved: ' + file); }
+    const problem = answer.refused ?? answer.failed;
+    if (problem !== undefined) {
+      record(run, 'agent  snapshot ' + JSON.stringify(flags) + ' -> FAILED: ' + problem.split('\n')[0]);
+      die('control-mobile failed: ' + problem, 2);
+    }
+    const tree = treeLines(answer.tree);
+    const out = [...stateLines(run, readRun(run), answer.window), '--- accessibility tree' + (flags.springboard ? ' of SpringBoard' : '') + ' ---', ...tree].join('\n');
+    if (file) fs.writeFileSync(file, out + '\n');
+    record(run, 'agent  snapshot ' + JSON.stringify(flags) + ' -> ' + (file ? 'saved: ' + file : 'printed a tree of ' + tree.length + ' elements'));
     console.log(out + (file ? '\nsaved: ' + file : ''));
   },
   async audit(run, flags) {
@@ -498,8 +509,16 @@ const commands = {
     const info = readRun(run), files = taskFiles(info.folder);
     const source = flags.tasks ? files.tasks : flags.trash ? files.trash : files.inbox, name = flags.tasks ? 'Tasks.md' : flags.trash ? 'Trash.md' : 'Inbox.md';
     if (flags.path) { console.log(source); return; }
-    if (!fs.existsSync(source)) die(name + ' is absent from ' + info.folder, 3);
-    if (flags.save === undefined) { process.stdout.write(fs.readFileSync(source)); return; }
+    if (!fs.existsSync(source)) {
+      record(run, 'agent  file ' + JSON.stringify(flags) + ' -> FAILED: ' + name + ' is absent');
+      die(name + ' is absent from ' + info.folder, 3);
+    }
+    if (flags.save === undefined) {
+      const bytes = fs.readFileSync(source);
+      record(run, 'agent  file ' + JSON.stringify(flags) + ' -> printed ' + name + ': ' + bytes.length + ' bytes, sha256 ' + sha(bytes).slice(0, 12));
+      process.stdout.write(bytes);
+      return;
+    }
     const copy = evidence(run, flags.save, '.' + name);
     fs.copyFileSync(source, copy);
     const line = 'saved: ' + copy + ' (' + fs.statSync(copy).size + ' bytes, sha256 ' + sha(fs.readFileSync(copy)).slice(0, 12) + ')';
