@@ -65,22 +65,26 @@ Proved on duo, 2026-12-03 (iPhone Duo, iOS 27.2, closed, 466 x 678 points):
 
 Failing on duo, 2026-12-03, `duo-fold`: not run. The simulator tool answered `The user did not respond to the access request for "pt95-duo-duo (iOS 27.2)"` to `set_posture` and to `posture` four times in 46 minutes, so the hinge did not move. Cause: the tool asks a person for access to each new simulator, and nobody answered.
 
+Failing on duo, 2026-12-04, `duo-fold`: not run. The simulator tool answered `The user did not respond to the access request for "pt95-duof-duo (iOS 27.2)"` at 10:31, and at 10:42 `The user has not granted Claude access`.
+
 Failing on duo, 2026-12-03, a turn of the closed Duo: `control-mobile rotate landscapeLeft` printed `rotated to landscapeLeft; window 0,0 466 x 678 points`, and the snapshot and the picture were the upright ones. Cause: not known. The simulator tool's `rotate` was not tried, for the reason above.
 
-Page tier only, `switch-row-and-scroll`, `switch-rename`, `switch-repeat`, `switch-shortcuts`, and every sub-feature above at the Duo's two sizes (466 x 678 and 951 x 669 px) and the iPhone's (402 x 874 and 874 x 402 px): `control-desktop` has no command that changes the size of an open page, so the checks are the tests of `tests/mobile-app.test.mjs`, which resize the page in headless Chrome. Run `node --experimental-strip-types --test tests/mobile-app.test.mjs`. On 2026-12-03 it printed `# tests 21`, `# pass 21`, `# fail 0`, with these among them:
+Page tier only, `switch-row-and-scroll`, `switch-rename`, `switch-repeat`, `switch-shortcuts`, and every sub-feature above at the Duo's two sizes (466 x 678 and 951 x 669 px) and the iPhone's (402 x 874 and 874 x 402 px): `control-desktop` has no command that changes the size of an open page, so the checks are the tests of `tests/mobile-app.test.mjs`, which resize the page in headless Chrome. Run `node --experimental-strip-types --test tests/mobile-app.test.mjs`. On 2026-12-04, under Node 24, it printed `ℹ tests 24`, `ℹ pass 24`, `ℹ fail 0`, with these among them:
 
-- `ok 8 - a half-typed title typed in the sheet stays in the open form, with its caret, when the screen unfolds and folds again`
-- `ok 9 - a half-typed title typed in the sidebar layout stays in the open form, with its caret, when the screen folds and unfolds again`
-- `ok 10 - the sidebar highlights the open list after the screen unfolds`
-- `ok 11 - unfolding from the Browse screen shows every row of the list that was open before it`
-- `ok 12 - the open list stays open through an unfold and a fold, Anytime and Trash from Browse too`
-- `ok 13 - a title that wraps on the closed screen gives its lines back when the screen unfolds and takes them again when it folds, and a row still folds away over time`
-- `ok 14 - the selected row and the place the list is scrolled to stay through an unfold, a fold and a turn on its side`
-- `ok 15 - a half-typed new name for a task stays in its field, unsaved, through an unfold and a fold`
-- `ok 16 - the question Empty Trash asks stays, with the keyboard on Cancel, through an unfold and a fold`
-- `ok 17 - an open Repeat dialog keeps its task and its choices through an unfold and a fold`
-- `ok 18 - the open keyboard shortcuts dialog keeps its search through an unfold and a fold`
-- `ok 20 - the closed iPhone Duo keeps a strip at its right for the clock: the tabs, the add button and the new-task form stay clear of it`
+- `a half-typed title typed in the sheet stays in the open form, with its caret, when the screen unfolds and folds again`
+- `a half-typed title typed in the sidebar layout stays in the open form, with its caret, when the screen folds and unfolds again`
+- `the sidebar highlights the open list after the screen unfolds`
+- `unfolding from the Browse screen shows every row of the list that was open before it`
+- `the open list stays open through an unfold and a fold, Anytime and Trash from Browse too`
+- `a title that wraps on the closed screen gives its lines back when the screen unfolds and takes them again when it folds, and a row still folds away over time`
+- `the selected row and the place the list is scrolled to stay through an unfold, a fold and a turn on its side`
+- `a list scrolled to its end stays at its end through an unfold, a fold and a turn on its side`
+- `a list scrolled to its end in the same frame its height changed stays at its end through a fold and an unfold`
+- `a half-typed new name for a task stays in its field, unsaved, through an unfold and a fold`
+- `the question Empty Trash asks stays, with the keyboard on Cancel, through an unfold and a fold`
+- `an open Repeat dialog keeps its task and its choices through an unfold and a fold`
+- `the open keyboard shortcuts dialog keeps its search through an unfold and a fold`
+- `the closed iPhone Duo keeps a strip at its right for the clock: the tabs, the add button and the new-task form stay clear of it`
 
 The page tier does not show WKWebView, the hinge or the on-screen keyboard. In Chrome a `1fr` row follows its title's lines with or without the app's rule for it, so test 13 passes there either way; the iPhone run above is the check of that rule.
 
@@ -88,7 +92,7 @@ The page tier does not show WKWebView, the hinge or the on-screen keyboard. In C
 
 - The picture of a turned iPhone comes out upright, 1206 x 2622 pixels, with the page on its side. Turn it a quarter turn to the left to read it (`sips -r 270 <file> --out <copy>`).
 - `setting appearance dark` changes the colours over about half a second. A `screenshot` in the next command catches the page between the two: run a `wait` first.
-- On its side, an iPhone's on-screen keyboard and its bar leave 120 points of the screen. Right after a turn the new-task field can be under the bar; the first typed key scrolls it clear. Read the field with `page`, not from a picture.
+- On its side, an iPhone's on-screen keyboard and its bar leave 120 points of the screen. Right after a turn the new-task field can be under the bar; the first typed key scrolls it clear. Focusing the field without `preventScroll` does not help: on 2026-12-04 the field read `rect [170, 208]` with `visualViewport` 110 points high and the list at `scrollTop` 0. Read the field with `page`, not from a picture.
 - After `press ArrowLeft` in the sheet, in two of two runs the snapshot held the sheet 94 points lower, with `Cancel` and `Add task` under the keyboard's bar, until the next turn. Six opens of the sheet with no arrow key did not show it. Cause: not known.
 - A tap leaves the touch's point "hovered". After a turn the sidebar item now under that point shows the hover ground: in one picture `Today` had it while `Trash` was open. It is not the highlight.
 - The Browse screen is not kept: after a turn to the sidebar layout and back, the list that was open before Browse shows.
