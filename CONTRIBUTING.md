@@ -5,10 +5,9 @@ Pull requests from anyone are welcome. There is no CLA and no DCO sign-off: by o
 ## Before you open a pull request
 
 1. Open an issue first for a large change, so we can agree on the approach.
-2. Name the branch `<type>--<description>`, such as `fix--toast-timing` (no `/`).
-3. Write each commit message, and the PR title, in [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). The `commit-msg` hook and the `Commit messages` check enforce it.
-4. Run `pnpm test` and `pnpm -r typecheck`. Run `pnpm --filter @plaintask/desktop check:rust` if you touched `apps/desktop/src-tauri`.
-5. For a user-facing change, add a line to `apps/desktop/CHANGELOG.md` under `[Unreleased]` (format in `.claude/skills/keep-a-changelog/FORMAT.md`).
+2. Write each commit message, and the PR title, in [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). The `commit-msg` hook and the `Commit messages` check enforce it.
+3. Run `pnpm test` and `pnpm -r typecheck`. Run `pnpm --filter @plaintask/desktop check:rust` if you touched `apps/desktop/src-tauri`.
+4. For a user-facing change, add a line to `apps/desktop/CHANGELOG.md` under `[Unreleased]` (format in `.claude/skills/keep-a-changelog/FORMAT.md`).
 
 ## Review
 
