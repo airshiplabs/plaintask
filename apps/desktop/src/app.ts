@@ -847,7 +847,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   let scrolledToEnd = false, scrollerHeight = scroll.clientHeight;
   if (phone) {
     scroll.addEventListener('scroll', () => {
-      if (scroll.clientHeight === scrollerHeight) scrolledToEnd = scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
+      const atEnd = scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
+      if (atEnd || scroll.clientHeight === scrollerHeight) scrolledToEnd = atEnd;
     }, { passive: true });
     new ResizeObserver(() => {
       scrollerHeight = scroll.clientHeight;

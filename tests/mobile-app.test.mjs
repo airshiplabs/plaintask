@@ -324,6 +324,24 @@ test('a list scrolled to its end stays at its end through an unfold, a fold and 
   }
 });
 
+test('a list scrolled to its end in the same frame its height changed stays at its end through a fold and an unfold', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_OPEN, { inbox: lines(titles(60)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  const heights = await page.evaluate(`(s => new Promise(scrolled => {
+    const before = s.clientHeight;
+    document.querySelector('[data-head]').style.paddingBottom = '40px';
+    s.addEventListener('scroll', () => scrolled([before, s.clientHeight]), { once: true });
+    s.scrollTop = s.scrollHeight;
+  }))(document.querySelector('[data-scroll]'))`);
+  assert.notEqual(heights[0], heights[1], 'precondition: the list did not change height in the frame it scrolled');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+
+  for (const size of [DUO_CLOSED, DUO_OPEN]) {
+    await resize(page, size);
+    assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'at ' + size.join(' x '));
+  }
+});
+
 test('a half-typed new name for a task stays in its field, unsaved, through an unfold and a fold', { timeout: 60000 }, async t => {
   const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
   await page.poll(ROWS, rows => rows.length === 2);
