@@ -1,9 +1,3 @@
-// fit.mjs - what a page shows that does not fit: a sideways scroll, text cut off or drawn over other text, a field whose
-// label or hint is wider than the field, and a control that takes a touch on less than a touch target. `fit` runs in the page, in
-// Chrome or in a WKWebView: evaluate '(' + fit + ')(' + JSON.stringify(options) + ')'.
-
-/** Runs in the page. `within` limits the check to one part of the page, such as the toasts; `target` is the least width
-    and height in px of the area where a touch reaches a control, 0 to skip that check. Resolves with one line per fault. */
 export function fit({ within = 'body', target = 0 } = {}) {
   const SLACK = 1;
   const round = n => Math.round(n * 10) / 10;
