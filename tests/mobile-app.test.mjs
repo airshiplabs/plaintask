@@ -159,7 +159,6 @@ const NEW_TASK_FORM = `(f => ({ in: f.closest('[data-sheet]') ? 'sheet' : 'list'
   focused: document.activeElement === f, caret: [f.selectionStart, f.selectionEnd],
   behindReachable: !document.querySelector('main').inert && !document.querySelector('[data-tabs]').inert }))(document.querySelector('#composer-title'))`;
 
-/** Changes the page's size and waits until it shows the layout for that width. */
 async function resize(page, [width, height]) {
   await page.resize(width, height);
   await page.evaluate('new Promise(requestAnimationFrame)');
