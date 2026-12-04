@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, State};
@@ -55,8 +55,29 @@ fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
 }
 
 fn write_file(folder: &Path, name: &str, text: &str) -> Result<(), String> {
+    let target = folder.join(name);
+    if target.exists() {
+        refuse_unless_writable(&target, name)?;
+    }
     let temp = folder.join(format!(".{name}.plaintask-tmp"));
-    fs::write(&temp, text).and_then(|()| fs::rename(&temp, folder.join(name))).map_err(|e| format!("Could not save {name}: {e}"))
+    let replace = || -> io::Result<()> {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&temp, &target)
+    };
+    replace().map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        format!("Could not save {name}: {e}")
+    })
+}
+
+fn refuse_unless_writable(target: &Path, name: &str) -> Result<(), String> {
+    match fs::OpenOptions::new().write(true).open(target) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => Err(format!("{name} is read-only or locked, so Plaintask will not change it.")),
+        Err(e) => Err(format!("Could not save {name}: {e}")),
+    }
 }
 
 #[tauri::command]
@@ -109,6 +130,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     struct Scratch(PathBuf);
 
@@ -188,6 +210,33 @@ mod tests {
         assert_eq!(read_file(&folder.0, TASKS), Ok(Some(text.to_string())));
         write_file(&folder.0, TASKS, "").unwrap();
         assert_eq!(fs::read(folder.0.join("Tasks.md")).unwrap(), b"");
+    }
+
+    #[test]
+    fn a_read_only_file_is_refused_by_name_and_keeps_its_bytes_and_its_mode() {
+        let folder = Scratch::new("read-only-file");
+        let path = folder.0.join(INBOX);
+        fs::write(&path, "- [ ] Buy milk\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+        let refused = write_file(&folder.0, INBOX, "- [ ] Buy milk\n- [ ] Call the tiler\n");
+        assert_eq!(refused, Err("Inbox.md is read-only or locked, so Plaintask will not change it.".to_string()));
+        assert_eq!(fs::read(&path).unwrap(), b"- [ ] Buy milk\n");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o444);
+        assert_eq!(names(&folder.0), ["Inbox.md"]);
+    }
+
+    #[test]
+    fn a_write_to_a_read_only_folder_fails_and_leaves_the_file_and_the_folder_as_they_were() {
+        let folder = Scratch::new("read-only-folder");
+        let path = folder.0.join(INBOX);
+        fs::write(&path, "- [ ] Buy milk\n").unwrap();
+        fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o555)).unwrap();
+        let refused = write_file(&folder.0, INBOX, "- [ ] Buy milk\n- [ ] Call the tiler\n");
+        fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = refused.unwrap_err();
+        assert!(error.starts_with("Could not save Inbox.md: "), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), b"- [ ] Buy milk\n");
+        assert_eq!(names(&folder.0), ["Inbox.md"]);
     }
 
     #[test]
