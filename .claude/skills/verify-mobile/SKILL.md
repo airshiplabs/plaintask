@@ -40,7 +40,7 @@ The helper names its simulators `<prefix>-<class>` and touches no other. The pre
 .claude/skills/verify-mobile/scripts/control-mobile.mjs simulator <class>
 ```
 
-It reuses the simulator with that name, or creates it on the newest installed runtime that has the device type, then boots it and waits until it has booted. `launch` does the same, so this command is for booting ahead of time. A first boot took 37 to 64 s and a later boot 8 to 78 s. The first `launch --device duo`, which created and booted the simulator, took 5 min 51 s. Keep at most two booted.
+It reuses the simulator with that name, or creates it on the newest installed runtime that has the device type, then boots it and waits until it has booted. `launch` does the same, so this command is for booting ahead of time. A first boot took 37 to 64 s and a later boot 8 to 78 s. A `launch` that also created and booted the simulator took 3 min 6 s for `ipad`, 3 min 55 s and 5 min 10 s for `iphone`, and 5 min 51 s for `duo`. Keep at most two booted.
 
 `control-mobile.mjs delete-simulators` deletes the three simulators with the prefix. Run it when the work is done.
 
@@ -58,7 +58,7 @@ It reuses the simulator with that name, or creates it on the newest installed ru
 2. Builds the app for the simulator (`pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug`) when no build exists or a source file is newer than the last build. A source file is a file under the app's source folders that git does not ignore, so the files the build itself writes there (`Package.resolved`, `.tauri/`) do not count: on a clean checkout `control-mobile.mjs build` printed `app: built in 44 s`, and the next `build` printed `app: current`. 24 to 44 s with a warm Rust cache; the same build takes 2 to 5 min in CI, from nothing. Set `CARGO_TARGET_DIR` to share one Rust build folder between worktrees.
 3. Builds the driver when its sources changed: `xcodegen` makes an Xcode project from `scripts/driver/project.yml` under `.verify/.mobile-driver/`, and `xcodebuild build-for-testing` builds it: 96 s the first time, 13 to 16 s after an edit. The app's own Xcode project is not touched.
 4. Creates the task folder `.verify/<id>/scratch/Tasks` on the Mac and writes the seed `Inbox.md` into it.
-5. Removes the app from the simulator and installs the new build, so the app starts with no remembered folder. Sets the appearance, the text size and a fixed status bar (9:41, full battery).
+5. Removes the app from the simulator and installs the new build, so the app starts with no remembered folder. Sets the appearance, the text size and a fixed status bar (9:41, full battery). Marks the keyboard's slide-to-type introduction as seen (`DidShowContinuousPathIntroduction` in the simulator's `com.apple.keyboard.preferences`), so it does not cover the keys the first time the keyboard shows.
 6. Starts the driver: one `xcodebuild test-without-building` process that stays alive for the run and takes one step at a time.
 7. Launches the app with the launch argument `-taskFolderBookmark <bookmark>`, which the app reads as its remembered folder, and waits until the page has drawn a button.
 
@@ -92,7 +92,7 @@ The task folder is on the Mac's disk, so `Inbox.md`, `Tasks.md` and `Trash.md` a
 .claude/skills/verify-mobile/scripts/control-mobile.mjs doctor --run <id>
 ```
 
-Read-only. Run it first whenever a command fails in a way you did not expect. It exits 0 and ends with `healthy`, or exits 1 and ends with `NOT HEALTHY`. It checks that the simulator is booted, the driver process is alive and answers, the app is in front, the task folder exists and no app source changed since the build. It also prints the window size, the three files' sizes and hashes, the text size and the appearance.
+It changes nothing but the transcript, which gets one line. Run it first whenever a command fails in a way you did not expect. It exits 0 and ends with `healthy`, or exits 1 and ends with `NOT HEALTHY`. It checks that the simulator is booted, the driver process is alive and answers, the app is in front, the task folder exists and no app source changed since the build. It also prints the window size, the three files' sizes and hashes, the text size and the appearance.
 
 ## Drive
 
@@ -121,7 +121,7 @@ Roles and names in this app:
 | A task's title | `--role staticText --name "<title>"` |
 | A row's Move to Trash button | `--role button --name "Move to Trash: <title>"` |
 | Restore on a Trash row | `--role button --name "Restore: <title>"` |
-| Undo in a toast | `--role button --name "Undo"` |
+| Undo in a toast | `--role button --name "Undo"`, tapped with `tap --quick` |
 | The list's heading | `--role staticText --name "Inbox"`, `"Today"` and so on |
 | An empty state | `--role staticText --name "Inbox zero"`, `"Trash is empty"` |
 | Empty Trash and its question | `--role button --name "Empty Trash"`, `--role staticText --name "Delete 1 task forever?"`, `--role button --name "Delete forever"` |
@@ -130,7 +130,9 @@ Roles and names in this app:
 ### Timing
 
 - `tap` waits up to 5 s for its target, then fails. It then waits, up to 3 s, until the target's frame is the same in two reads 0.2 s apart, so a control that is still moving is not tapped where it was. `wait <target>` waits 10 s, or `--timeout <ms>`. After a step that changes the screen, run `wait` for the thing the next step needs.
-- A ticked row stays for about 1 s and a toast for 5 s. To prove Undo, make the tap on `Undo` the next command after the tap that shows the toast: a `file` or `screenshot` between them can use up the 5 s.
+- `tap --quick <target>` taps as soon as the target is there. It skips the wait for the frame to settle and the check that the target is hittable, and prints `tapped <target> as soon as it was there`. Use it for a control that goes by itself, such as `Undo` on a toast, and for nothing else.
+- A ticked row stays for about 1 s and a toast for 5 s. To prove Undo, make `tap --role button --name "Undo" --quick` the next command after the tap that shows the toast: a `file` or `screenshot` between them can use up the 5 s. On an iPad simulator with nothing else running, the time from the first tap's line in the transcript to the `Undo` line was 2.2 to 2.7 s with `--quick` (three tries) and 3.0 and 3.3 s without it.
+- On a busy Mac the tap on `Undo` can miss the toast: in one run of another session it returned 22 s after a tick and 15 s after a delete. The command then exits 1 with `no element matches button "Undo"` or `button "Undo" is not hittable`, or exits 2 with `no matches found`. That is a miss by the harness, and it says nothing about the app. The first tap was saved, so the files are no longer the baseline: run `cleanup`, `launch` again and run the recipe again. Report each miss with its two transcript lines. Call Undo broken only when the transcript holds `tapped button "Undo"` and the file is not what it was.
 - The driver finds an element in 15 to 400 ms. One command, with Node's start and XCUITest's wait for the app to be idle, took 1 to 3 s in the proved runs.
 - A step the driver does not answer in time exits 2. The helper marks that step abandoned, so the driver skips it if it has not started it. A step it had started still finishes: run `doctor` and `snapshot` before the next step.
 - The driver stops by itself after 20 min with no step. `doctor` then reports it; run `cleanup` and `launch` again.
@@ -147,6 +149,8 @@ Roles and names in this app:
 - `press` prints `pressed <key> on the hardware keyboard` and exits 0 when the key was sent, whether or not the app acted on it. Follow each `press` with a `wait`, a `snapshot` or a `file | cmp` for what the key should have done.
 - `type $'\n'` and `press Enter` are the same key.
 - After a `press` or `type` that takes the keyboard out of the field (Tab, or Command with the number of the list on screen), tap the field again before the next key.
+- A `press <n> --mod meta` printed `pressed` and the list did not change one time in six in one run and one time in eight in another. The `wait` after it exits 1 and the form is still open. Tap the field, press the key again, and report the miss.
+- After a `press` with Command the sidebar can stay as it is while Command is held: each item shows its key, such as `⌘1`, in place of its count, so `button "Inbox 3"` reads `button "Inbox"`. It was seen after `press 5 --mod meta`, and not after `press 3 --mod meta` or six `press 2 --mod meta` before it. It stayed through later taps and Command presses. `--contains "Inbox"` matches in both states. A key with no Command typed into a field brings the counts back: `tap --role button --name "New task N"`, `type "Ab"`, `press Escape`.
 
 Checked on the iPad simulator on 2026-12-03, with the new-task field focused and `Abcd` typed: `press Backspace` left `value="Abc"`, `press ArrowLeft` then `type "X"` left `value="AbXc"`, `press Escape` closed the form, and `press Enter` on a typed title added the task. `docs/feature-map/mobile/hardware-keyboard.md` has the commands and their output.
 
@@ -155,6 +159,10 @@ Checked on the iPad simulator on 2026-12-03, with the new-task field focused and
 `type` and `press` are a hardware keyboard to iOS. On a simulator that hides the on-screen keyboard when a hardware keyboard is used, the first typed key takes the on-screen keyboard down, and in the phone layout the new-task sheet then moves to the bottom of the screen. `snapshot` shows which holds: the line `keyboard (0,590 402 x 226)` is the on-screen keyboard on the screen, and a `y` at or past the screen's height is the keyboard off the screen.
 
 A simulator that `launch` or `simulator` has just created shows the on-screen keyboard while a field has focus: there is nothing to set. No shell command changes the setting. The simulator tool does, once the simulator has a stored setting: find it with `ToolSearch`, `select:mcp__Claude_Code_iOS_Simulator__control`, and call it with `action: "set_keyboard"`, `device: "<prefix>-<class>"` and `state: "show"` or `"hide"`. On a newly created simulator it changes nothing and answers `hasn't stored an on-screen keyboard setting yet, so it was left as it is`.
+
+The simulator tool asks the person at the Mac to allow each simulator the first time it is used on it. With nobody there the call ends with `The user did not respond to the access request` and the tool does not ask again for ten minutes: the keyboard setting and the iPhone Duo's hinge then stay as they are.
+
+The first time the keyboard shows on a new simulator, iOS covers its keys with an introduction to slide-to-type. A tap on a key then prints `tapped` and does nothing: on 2026-12-03 `tap --role button --name "return"` printed `tapped button "return" at 301,759 99 x 54` and the `wait --gone` for the field exited 1. `launch` marks the introduction as seen before the app starts, so it does not show in a run: on a simulator that `launch` had just created, the same `tap` added the task. If `snapshot` holds `other [id="UIContinuousPathIntroductionView"]`, run `tap --role button --name "Continue"`.
 
 The on-screen keyboard's keys are in the tree under the `keyboard` line: a letter is `--role key --name "Q"` and Return is `--role button --name "return"`. A tap on one is the path of a person with no keyboard attached.
 
@@ -172,7 +180,7 @@ The on-screen keyboard's keys are in the tree under the `keyboard` line: a lette
 
 No shell command moves the hinge. Move it with the simulator tool between two driver steps:
 
-1. Find the tool: `ToolSearch` with `select:mcp__Claude_Code_iOS_Simulator__control`.
+1. Find the tool: `ToolSearch` with `select:mcp__Claude_Code_iOS_Simulator__control`. It needs a person at the Mac to allow the simulator: see "The on-screen keyboard".
 2. `control-mobile.mjs launch --device duo --run <id>`. The Duo boots closed, with the outer screen lit: `launch` prints `window: 0,0 466 x 678 points` and the page shows the phone shell.
 3. Call the tool with `action: "set_posture"`, `device: "<prefix>-duo"` and `state: "open"`, `"half_open"` (with `angle`, 1 to 179) or `"closed"`. Its answer names the lit screen's size in points.
 4. Check which screen is lit: the tool's `action: "posture"` reports the state, the angle and the lit screen. `control-mobile.mjs snapshot` prints the app's window size: 466 x 678 on the outer screen, 951 x 669 on the inner one. After a move, `wait` for a control of the layout you expect before the next `tap`: after `closed` the tool can answer while the inner screen is still lit.
@@ -192,7 +200,7 @@ Evidence goes to `.verify/<id>/evidence/`. `.verify/` is in `.gitignore`. A name
 .claude/skills/verify-mobile/scripts/control-mobile.mjs file --save <name> --run <id>         # evidence/<name>.Inbox.md, a byte copy
 ```
 
-The helper also writes `evidence/transcript.log`: one timestamped line for each drive and evidence command with its result.
+The helper also writes `evidence/transcript.log`: one timestamped line with the result for each drive and evidence command and each `doctor`, whether or not it saved a file. `file --path` and `cleanup` write no line.
 
 A snapshot is ten state lines, then the accessibility tree with each element's role, name, marks and frame in points:
 
@@ -242,6 +250,8 @@ application "Plaintask" (0,0 402 x 874)
   ```
 
   `cmp` prints nothing and exits 0 when the bytes match. A recipe whose expected bytes are wrong exits 1 here; a recipe that names a control that is not on screen exits 1 at its `tap` or `wait`.
+- The exit status of `file | cmp` is `cmp`'s. When the file is absent `file` exits 3 and prints nothing, so `file --trash | cmp - /dev/null` exits 0 for an absent `Trash.md` as it does for an empty one. To prove a file is absent, run `file` alone and check that it exits 3. In a script, `set -o pipefail` makes that pipe exit 3.
+- `wait --gone` passes for a target that was never on the screen, a misspelled name included: `wait --role staticText --name "Trash is emptyy" --gone` exits 0. Use `--gone` only on a target that a `wait` or a `tap` found earlier in the run, with the name copied from that command.
 - A feature with several entry points (a tap and a key) is proved once per entry point.
 - State the tier and the device class of each proof. A page-tier proof says the page is right in Chrome. It says nothing about WKWebView, the on-screen keyboard or the Rust file layer.
 - A step that fails is reported as failed, with the command and its output. Do not change the step until it passes.
@@ -252,7 +262,7 @@ application "Plaintask" (0,0 402 x 874)
 .claude/skills/verify-mobile/scripts/control-mobile.mjs cleanup --run <id>
 ```
 
-- Stops the run's driver and terminates the app and the driver's runner in the simulator. The simulator stays booted.
+- Stops the run's driver and terminates the app and the driver's runner in the simulator. It does not shut the simulator down: its first line ends with `stays booted.`, or with `is not booted.` when the simulator was shut down before it ran.
 - Clears the status bar override.
 - Deletes `.verify/<id>/scratch/`. Keeps `.verify/<id>/evidence/` and lists it.
 

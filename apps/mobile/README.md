@@ -54,14 +54,14 @@ Simulator tier: the built app in the iOS Simulator. Needs the setup above and `b
 | --- | --- | --- |
 | Create and boot a simulator (`iphone`, `duo` or `ipad`) | `.claude/skills/verify-mobile/scripts/control-mobile.mjs simulator <class>` | 37 to 64 s the first time, 8 to 78 s after; the iPhone Duo took 5 min 51 s the first time, with its launch |
 | Build the app and the driver | `control-mobile.mjs build` | 24 s with a warm Rust cache, 5 to 10 min from nothing; the driver 96 s the first time |
-| Install, seed a task folder under `.verify/<id>/`, launch | `control-mobile.mjs launch --device <class> --run <id>` | 20 to 84 s once built |
+| Install, seed a task folder under `.verify/<id>/`, launch | `control-mobile.mjs launch --device <class> --run <id>` | 20 to 84 s once built; 3 to 6 min when it also creates the simulator |
 | Tap, type, press a key, rotate, read the tree, take a picture | `control-mobile.mjs tap`, `type`, `press`, `rotate`, `snapshot`, `screenshot`, each with `--run <id>` | 1 to 3 s each |
 | Apple's accessibility audit of the screen | `control-mobile.mjs audit --run <id>` | 3 to 5 s |
 | Compare a file with the bytes you expect | `control-mobile.mjs file --run <id> \| cmp - <file>` | under 1 s |
 | Stop | `control-mobile.mjs cleanup --run <id>` | 5 to 7 s |
 | Delete the simulators it made | `control-mobile.mjs delete-simulators` | 5 s |
 
-`launch` does the first three steps itself when they are not done. The simulators are named `plaintask-verify-<class>`; set `VERIFY_SIM_PREFIX` for another prefix. The iPhone Duo's hinge and the on-screen keyboard's show or hide setting are moved with the simulator tool, not a shell command: the skill has the steps.
+`launch` does the first three steps itself when they are not done. The simulators are named `plaintask-verify-<class>`; set `VERIFY_SIM_PREFIX` for another prefix. The iPhone Duo's hinge and the on-screen keyboard's show or hide setting are moved with the simulator tool, not a shell command: the skill has the steps. The tool needs a person at the Mac to allow each simulator once.
 
 ## Layout
 

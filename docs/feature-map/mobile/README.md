@@ -75,7 +75,7 @@ Launch a run on it:
 - `Inbox.md` is the desktop map's baseline file, 116 bytes. Inbox shows three rows in this order: `Buy milk`, `Call mum`, `Water plants`.
 - Today shows `Pay rent`, Upcoming `Book flights`, Anytime `Paint the fence`.
 - Trash shows `Rake the leaves` and `Old rope` under one day heading.
-- In the sidebar layout the sidebar reads `Inbox 3` and `Today 1`.
+- In the sidebar layout the sidebar reads `Inbox 3` and `Today 1`. After a `press` with Command on the simulator tier the counts can be gone from the names: see Gotchas in [Hardware keyboard](./hardware-keyboard.md).
 - `launch` exits 0 and its last line starts with `ready:`. Then run `control-mobile doctor`. It ends with `healthy`.
 - A phone-layout run that types needs the on-screen keyboard shown. A newly created simulator shows it: see "The on-screen keyboard" in `verify-mobile`.
 - Give each agent its own run ids and its own simulator prefix (`VERIFY_SIM_PREFIX`). One simulator takes one run at a time.
@@ -100,7 +100,7 @@ Target a control by its role and name. The simulator tier reads the names VoiceO
 | Row title | `--role staticText --name "<title>"` | `--text "<title>"` |
 | Row Move to Trash button | `--role button --name "Move to Trash: <title>"` | The same |
 | Restore on a Trash row | `--role button --name "Restore: <title>"` | The same |
-| Undo in a toast | `--role button --name "Undo"` | The same |
+| Undo in a toast | `--role button --name "Undo"`, tapped with `tap --quick` | `--role button --name "Undo"` |
 | List heading | `--role staticText --name "Inbox"` and so on | `--role heading --name "Inbox"` |
 | Empty state | `--role staticText --name "Trash is empty"` and so on | `--text "Trash is empty"` |
 | Empty Trash | `--role button --name "Empty Trash"`, `--role staticText --name "Delete <n> tasks forever?"`, `--role button --name "Delete forever"` | The same, with `--text` for the question |
@@ -125,7 +125,10 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - After every step that can write, compare `Inbox.md`, `Tasks.md` and `Trash.md` on the Mac's disk byte for byte with the expected text: `control-mobile file | cmp - <file>`, with `--tasks` or `--trash` for the other two. `cmp` prints nothing and exits 0 on a match.
 - A task that is deleted or moved gets a random id, ` ^` and six characters, and Undo keeps it. Compare with the id stripped: `control-mobile file | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <file>`.
 - A step that must not write is proved by the three files being byte for byte what they were.
+- The exit status of `control-mobile file | cmp` is `cmp`'s. An absent file prints nothing, so `cmp - /dev/null` exits 0 for an absent file as for an empty one. Prove absence with `control-mobile file` alone: it exits 3.
+- `control-mobile wait --gone` exits 0 for a name that was never on the screen, a misspelled one included. Use it only on a target an earlier `wait` or `tap` found, with the name copied from that command.
 - `tap` fails at once when its target is not on screen: run `control-mobile wait <target>` after each step that changes the screen. A ticked row stays for about 1 s and a toast for about 5 s.
+- Tap `Undo` with `control-mobile tap --role button --name "Undo" --quick`, as the next command after the tap that shows the toast. On a busy Mac the tap can come after the toast has gone and exit 1 or 2. That is a miss by the harness: run `cleanup`, `launch` and the recipe again, and report the miss. "Timing" in `verify-mobile` has the rule.
 - Save proof with `control-mobile snapshot --save <name>` (state lines and the accessibility tree), `control-mobile screenshot <name>`, `control-mobile audit --save <name>` and `control-mobile file --save <name>`. They go to `.verify/<id>/evidence/` with `transcript.log`. An existing evidence file is never overwritten.
 - State the tier and the device class of each proof. A page-tier proof says the page is right in Chrome: it does not show WKWebView, the on-screen keyboard or the Rust file layer.
 - A step that fails is reported as failed, with the command and its output. Do not change the step until it passes. A bullet marked `Failing` stays in the file until a pass proves it.
@@ -138,7 +141,7 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - [Complete a task and Undo](./complete-task.md) covers a tap on the checkbox and Undo.
 - [Delete a task and Undo](./delete-task.md) covers the row's Move to Trash button and Undo.
 - [View Trash, restore and empty it](./view-trash.md) covers Restore and Empty Trash.
-- [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved: typing, Return, Backspace, the Left arrow, Escape and Command with a number. The simulator tier cannot send a key while no text field has the keyboard, so the rest has a page-tier check or none.
+- [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved: typing, Return, Backspace, the Left arrow, Escape and Command with a number. The simulator tier cannot send a key while no text field has the keyboard, so each of the rest has a page-tier check.
 
 ## Not mapped
 

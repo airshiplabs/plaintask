@@ -103,6 +103,10 @@ final class Driver: XCTestCase {
         return ["frame": [at[0], at[1], 0, 0]]
       }
       let element = try one(step)
+      if step["quick"] as? Bool ?? false {
+        element.tap()
+        return [:]
+      }
       var held = element.frame
       let settleBy = Date().addingTimeInterval(Driver.frameSettleWait)
       while Date() < settleBy {
