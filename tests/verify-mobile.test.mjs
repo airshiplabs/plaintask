@@ -116,10 +116,10 @@ test('background and foreground are driver steps, each in the transcript', async
   const away = await controlWithDriverAnswer(['background'], {});
   assert.deepEqual([away.code, away.stdout.trim()], [0, 'pressed Home: the app is off the screen and still running']);
   const back = await controlWithDriverAnswer(['foreground'], { window: [0, 0, 402, 874] });
-  assert.deepEqual([back.code, back.stdout.trim()], [0, 'the app is in front again; window 0,0 402 x 874 points']);
+  assert.deepEqual([back.code, back.stdout.trim()], [0, 'the app is in front again']);
   const transcript = fs.readFileSync(TRANSCRIPT, 'utf8');
   assert.match(transcript, /  agent  background -> pressed Home: the app is off the screen and still running\n/);
-  assert.match(transcript, /  agent  foreground -> the app is in front again; window 0,0 402 x 874 points\n/);
+  assert.match(transcript, /  agent  foreground -> the app is in front again\n/);
 });
 
 test('foreground exits 1 with the driver\'s reason when the app is not running', async () => {

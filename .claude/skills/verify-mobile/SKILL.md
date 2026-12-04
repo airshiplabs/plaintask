@@ -199,7 +199,7 @@ The on-screen keyboard's keys are in the tree under the `keyboard` line: a lette
 | `setting text-size <size>` | The Dynamic Type size. The page reads it when it loads: run `relaunch` after it. At `accessibility-extra-large` `control-mobile.mjs page 'getComputedStyle(document.documentElement).fontSize'` printed `37.64706px`, and at `large` `16px` |
 | `relaunch` | Terminates the app and launches it again. The task folder keeps its files |
 | `background` | Presses the Home button and waits until the app is off the screen. The app keeps running. It prints `pressed Home: the app is off the screen and still running` |
-| `foreground` | Brings the app back to the front, as a tap on its icon does, and prints the window's size. The page then reads the three files again. It exits 1 when the app is not running |
+| `foreground` | Brings the app back to the front, as a tap on its icon does. The page then reads the three files again. It prints `the app is in front again`, and exits 1 when the app is not running. On the iPad the driver read the window as 516 x 688 points right after it, half of its 1032 x 1376, so the command prints no size: `wait` for a control before the next `tap` |
 
 ### The iPhone Duo's hinge
 
