@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - End a repeating task on a date or after a number of times, with Ends in the Repeat dialog ([#92])
 - A Close button on the Keyboard shortcuts list, for screens with no Escape key ([#104])
+- Right-click a task to set the day to do it and the day it is due ([#124])
 
 ### Fixed
 
@@ -157,6 +158,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#104]: https://github.com/airshiplabs/plaintask/pull/104
 [#105]: https://github.com/airshiplabs/plaintask/pull/105
 [#106]: https://github.com/airshiplabs/plaintask/pull/106
+[#124]: https://github.com/airshiplabs/plaintask/pull/124
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
