@@ -850,10 +850,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       const atEnd = scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
       if (atEnd || scroll.clientHeight === scrollerHeight) scrolledToEnd = atEnd;
     }, { passive: true });
-    new ResizeObserver(() => {
+    const keepEnd = () => {
       scrollerHeight = scroll.clientHeight;
       if (scrolledToEnd) scroll.scrollTop = scroll.scrollHeight;
-    }).observe(scroll);
+    };
+    new ResizeObserver(keepEnd).observe(scroll);
+    addEventListener('resize', keepEnd);
   }
   phone?.narrow.addEventListener('change', () => {
     const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
