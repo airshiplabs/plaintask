@@ -35,6 +35,7 @@ export const RUNS = {
 export const READS = {
   'tests/pre-commit-hook.test.mjs': ['apps/desktop/CHANGELOG.md', 'apps/desktop/moved-tags.json'],
   'tests/design-system.test.mjs': ['packages/design-system/'],
+  'tests/feature-map-commands.test.mjs': ['docs/feature-map/', 'apps/cli/src/cli.ts'],
   'tests/repo-rules.test.mjs': ['docs/cli-principles.md', 'apps/cli/src/', 'packages/core/src/', 'packages/design-system/components/', 'apps/desktop/src/', 'specs/'],
   'tests/stand-in-commands.test.mjs': ['apps/desktop/src-tauri/src/main.rs', 'apps/desktop/src/main.ts', 'apps/desktop/src/about-main.ts', 'apps/mobile/src-tauri/src/lib.rs', 'apps/mobile/src/main.ts', 'tests/desktop-app.test.mjs', '.claude/skills/verify-desktop/scripts/control-desktop.mjs', '.claude/skills/exploratory-qa/scripts/harness.mjs'],
   'apps/desktop/build.mjs': ['apps/desktop/src/index.html', 'apps/desktop/src/app.css', 'apps/desktop/src/about.html', 'apps/desktop/src/about.css', 'apps/desktop/src-tauri/icons/icon.png', 'packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'],
