@@ -62,6 +62,7 @@ await app.close();                 // writes $OUT/evidence/demo.mp4
 - A lookup by role matches part of a name and also finds buttons in the closed new-task form. Pass `exact: true`, and look inside the region that holds the button.
 - After a key pressed with Command, release it with `page.keyboard.up('Meta')`, or the sidebar goes on showing its key hints.
 - Run the script without cutting its output: a failed lookup prints its reason at the top of the error.
+- `say()` reads Inbox.md when it is called. After a click that saves, wait for the save (`await page.waitForTimeout(600)`, or poll the file) before `say()`, or the strip shows the old file under the new subtitle.
 
 **Real window.** A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) needs the `checking-desktop-app` skill. Screenshot the real window there.
 
@@ -72,6 +73,8 @@ Open every picture and watch the video once. Drop any claim in the PR body that 
 An agent watches the video as a contact sheet: `ffmpeg -v error -i demo.mp4 -vf "fps=1/3,scale=600:-1,tile=3x2" -frames:v 1 sheet.png`, then open `sheet.png`. Each tile must show the subtitle's claim.
 
 ## 5. Attach it
+
+- Before you open the PR, check that the upload can run: `gh api graphql -f query='{viewer{login}}'`. The attach skill needs GitHub GraphQL, and some hosts, such as Claude Code cloud sessions, refuse it with HTTP 403. When it is refused, ask the user once, before the PR opens, which route to take: commit the files to the PR branch and link them, or send them to the user to drag into the PR. Do not open the PR without evidence and report the gap afterwards.
 
 Use the `bostonaholic:attaching-pr-screenshots` skill to upload the files into one `## Screenshots` section of the PR body. Name each picture by what it shows ("Before: ...", "After: ..."). Do not add a `- [ ]` box for the evidence.
 

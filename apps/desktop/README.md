@@ -73,6 +73,8 @@ Run from the repo root.
 
 Tests: `tests/inbox.test.ts` (file rules), `tests/dates.test.ts` (Today's rule and date wording), `tests/desktop-app.test.mjs` (the built page in headless Chrome, with the Rust commands replaced by a folder held in memory), `tests/spec-desktop-session.test.mjs` (`session.ts` against its TLA+ spec, see `specs/README.md`; needs Java, and skips outside CI without it), and the `#[cfg(test)]` modules in `src-tauri/src/`.
 
+On Linux, `tests/desktop-app.test.mjs` and `control-desktop` need `CHROME` set: they default to the macOS Chrome path. Where they run as root, as in a cloud container, Chromium will not start without `--no-sandbox`, so point `CHROME` at a two-line script that runs the Chromium binary with `--no-sandbox "$@"`. The feature-map recipes write dates with BSD `date -v+7d`; GNU `date` takes `-d +7days`.
+
 ## File rules
 
 - A task is a line that starts at the left margin with `- [ ] ` or `- [x] `, has a title, and is not inside front matter, a fenced code block (```` ``` ```` or `~~~`) or an HTML comment (`<!--` … `-->`) that starts a line. A block counts only once it closes: an unclosed fence or `<!--` hides nothing. A task line never closes a comment. Every other line is kept as it is and never shown: headings, notes, front matter, code blocks, comments, indented subtasks.
