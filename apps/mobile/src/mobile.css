@@ -1,15 +1,51 @@
+.app__system-text { position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; width: 1em; height: 1em; font-size: var(--system-text-size, var(--root-system-text-size)); font: -apple-system-body; transition: none; }
+.is-resizing-text *, .is-resizing-text *::before, .is-resizing-text *::after { transition-property: none !important; }
+
 .app { padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); box-sizing: border-box; }
+
+.pt-view-h, .pt-view-h > div, .app__confirm { flex-wrap: wrap; }
+.pt-view-h > .pt-btn { min-width: min-content; }
+
+.app__keys-head { padding-inline-end: var(--size-target); }
+.app__keys-found { columns: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-shortcut-column)), 1fr)); column-gap: var(--space-6); align-content: start; }
+.app__keys-found p { grid-column: 1 / -1; }
+.app__keys :is(h2, h3, li > span, p) { min-width: 0; overflow-wrap: anywhere; }
+.app__keys-found li { display: flex; flex-wrap: wrap; }
+.app__keys-found .app__keys-key { flex: none; flex-wrap: wrap; min-width: min(var(--size-shortcut-keys), (100% - var(--size-shortcut-column)) * 999); max-width: min(100%, max(var(--size-shortcut-keys), (var(--size-shortcut-column) - 100%) * 999)); }
+.app__keys-key + span { flex: 1 1 max(var(--size-shortcut-column) - var(--size-shortcut-keys) - var(--space-3), (var(--size-shortcut-column) - 100%) * 999); }
+
+.app__repeat-head, .app__repeat-line { flex-wrap: wrap; }
+.app__repeat-label { width: auto; min-width: var(--repeat-label); }
+.app__repeat-head .app__repeat-label { width: auto; min-width: calc(var(--repeat-label) + var(--space-4)); }
+.app__repeat-of { width: auto; min-width: var(--space-4); }
+.app__repeat-weekdays { padding-inline-start: calc(var(--repeat-label) + 2 * var(--space-1)); }
+.app__repeat-weekdays .app__repeat-label { margin-inline-start: calc(-1 * (var(--repeat-label) + 2 * var(--space-1))); }
+.app__repeat .pt-input, .app__repeat .pt-select, .app__repeat .pt-btn, .app__repeat-weekday { height: auto; min-height: var(--size-target); }
+.app__repeat .pt-input, .app__repeat .pt-btn { min-width: min-content; }
+.app__repeat-weekday { width: auto; min-width: var(--size-target); padding: 0 var(--space-1); }
+.app__repeat-body, .app__repeat-panel, .app__repeat-days { grid-template-columns: minmax(0, 1fr); }
+.app__repeat { max-width: none; }
+.app__repeat .pt-select, .app__repeat .app__repeat-until { width: auto; min-width: 0; max-width: 100%; }
+.app__repeat .pt-select { white-space: normal; overflow-wrap: anywhere; }
+.app__repeat-actions { bottom: min(0px, (100vh - var(--size-pinned-min)) * 999); }
+.app__repeat-actions .pt-btn--primary { width: auto; min-width: calc(var(--size-target) + var(--space-4)); }
+.app__repeat .app__repeat-count { min-width: calc(var(--size-count-digits) + var(--space-5)); }
+.app__repeat-days [data-day-remove] { width: var(--size-target); }
+.app__repeat-next > span, .app__repeat-body .pt-error { line-height: inherit; }
+.app__repeat-next > [data-repeat-next] { min-width: 0; flex: 1 1 var(--size-text-min); overflow-wrap: anywhere; }
 
 /* A wide screen (iPad) keeps the desktop's sidebar. */
 @media (min-width: 600px) {   /* breakpoint-compact */
   .app__tabs, .app__sheet, .app__browse { display: none; }
+  .app { grid-template-columns: fit-content(var(--size-sidebar-max)) 1fr; }
+  .app__side .pt-sidebar { width: auto; min-width: var(--size-sidebar); }
 }
 
 /* A narrow screen (iPhone, iPad split view): a tab bar under the list, the add button above it, the form in a bottom sheet. */
 @media (max-width: 599px) {   /* breakpoint-compact */
-  .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding-bottom: 0; }
+  .app { position: relative; grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding-bottom: 0; }
   .app__side { display: none; }
-  .app__main { grid-template-rows: auto 1fr; }
+  .app__main { grid-template-rows: auto minmax(min(var(--size-list-min), var(--list-height, 0px)), 1fr); overflow-y: auto; }
   .app__composer { display: none; }
   .app__main > [hidden] { display: none; }
   .app__browse { padding: 0 var(--space-3); }
@@ -19,11 +55,11 @@
   .app__tabs .pt-fab { position: absolute; right: 20px; bottom: calc(100% + 20px); z-index: 4; }
   .app__sheet { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
   /* The on-screen keyboard covers the bottom of the screen: main.ts measures it, and the open sheet sits on top of it. */
-  .app__sheet .pt-sheet { pointer-events: auto; bottom: var(--keyboard, 0px); padding-bottom: max(var(--space-4), calc(var(--inset-bottom) - var(--keyboard, 0px))); }
+  .app__sheet .pt-sheet { pointer-events: auto; bottom: var(--keyboard, 0px); padding-bottom: max(var(--space-4), calc(var(--inset-bottom) - var(--keyboard, 0px))); max-height: calc(100% - var(--keyboard, 0px) - var(--inset-top)); overflow-y: auto; }
   /* The add button floats over the list's end: the last row can scroll clear of it, and a row brought into view stops above it. */
   .app__list { padding-bottom: calc(var(--size-fab) + 40px); }
   .app__scroll { scroll-padding-bottom: calc(var(--size-fab) + 40px); }
   .app__sheet .pt-composer { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
-  .app__toasts { bottom: calc(var(--inset-bottom) + 96px); }
+  .app__toasts { position: absolute; grid-area: 1 / 1 / 2 / 2; bottom: calc(var(--size-fab) + var(--space-6) + var(--space-2)); max-height: calc(100% - var(--size-fab) - 2 * (var(--space-6) + var(--space-2))); }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
 }

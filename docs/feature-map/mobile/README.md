@@ -14,13 +14,13 @@ An iPhone, a closed iPhone Duo, and an iPad window dragged under 600 points.
 
 | Region | Holds |
 | --- | --- |
-| Large title (top) | The heading `Inbox`, `Today`, `Upcoming`, `Browse`, `Anytime` or `Trash`. Over `Anytime` and `Trash`, the button `Back to Browse`. In Trash, the button `Empty Trash` under the title while Trash holds a task; a tap turns it into the question `Delete <n> tasks forever?` with the buttons `Cancel` and `Delete forever`. |
-| List (middle) | The task rows, the list's empty state, or a notice with one button. Each row is 48 points tall and has a checkbox named `Complete: <title>`, the title, and a button named `Move to Trash: <title>` that always shows. A Trash row has the button `Restore: <title>` in place of the checkbox. |
+| Large title (top) | Stays in place over the list while the list keeps 6 rem of height; at a text size that leaves less, it scrolls away with the list. The heading `Inbox`, `Today`, `Upcoming`, `Browse`, `Anytime` or `Trash`. Over `Anytime` and `Trash`, the button `Back to Browse`. In Trash, the button `Empty Trash` under the title while Trash holds a task; a tap turns it into the question `Delete <n> tasks forever?` with the buttons `Cancel` and `Delete forever`. |
+| List (middle) | The task rows, the list's empty state, or a notice with one button. Each row is at least 48 points tall and has a checkbox named `Complete: <title>`, the title, and a button named `Move to Trash: <title>` that always shows. A Trash row has the button `Restore: <title>` in place of the checkbox; at a text size where it needs more than half the row it stands under the title. |
 | Browse screen | Two items: `Anytime` and `Trash`. |
 | + button (bottom right, over the tab bar) | The button `New task`. It is not there in Browse and Trash. |
 | New-task sheet (bottom, above the on-screen keyboard) | Closed until `New task` is tapped. A field labelled `Task` with the placeholder `e.g. Call the tiler`, and the buttons `Cancel` and `Add task`. |
-| Tab bar (bottom) | A navigation region named `Tabs` with four tabs: `Inbox`, `Today`, `Upcoming` and `Browse`. A tab carries no count. |
-| Toasts (above the tab bar) | Messages that stay for 5 s each. `Completed: <title>` and `Moved to Trash: <title>` have the button `Undo`. |
+| Tab bar (bottom) | A tab list named `Tabs` with four tabs: `Inbox`, `Today`, `Upcoming` and `Browse`. The tab of the list on screen is the selected one; in Anytime and Trash it is `Browse`. A tab carries no count. At a text size where four tabs do not fit in a row they stand in two rows of two, then in one column. |
+| Toasts (above the + button) | Messages that stay for 5 s each. `Completed: <title>` and `Moved to Trash: <title>` have the button `Undo`. |
 
 ### Sidebar layout: a window 600 points wide or more
 
@@ -87,7 +87,7 @@ Target a control by its role and name. The simulator tier reads the names VoiceO
 
 | Thing | Simulator tier (`control-mobile`) | Page tier (`control-desktop`) |
 | --- | --- | --- |
-| Tab (phone layout) | `--role button --name "Inbox"`, `"Today"`, `"Upcoming"`, `"Browse"` | The same |
+| Tab (phone layout) | `--role button --name "Inbox"`, `"Today"`, `"Upcoming"`, `"Browse"`. The tab of the list on screen has the state `[selected]` | `--role tab --name "Inbox"` and so on |
 | Browse item (phone layout) | `--role button --name "Anytime"`, `"Trash"` | The same |
 | Back from Anytime or Trash (phone layout) | `--role button --name "Back to Browse"` | The same |
 | + button (phone layout) | `--role button --name "New task"` | The same |
@@ -142,6 +142,8 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - [Complete a task and Undo](./complete-task.md) covers a tap on the checkbox and Undo.
 - [Delete a task and Undo](./delete-task.md) covers the row's Move to Trash button and Undo.
 - [View Trash, restore and empty it](./view-trash.md) covers Restore and Empty Trash.
+- [Text size](./text-size.md) covers the iOS text size setting from the smallest size to the largest accessibility size, a change while the app is in front, and what wraps at the largest size.
+- [Accessibility tree](./accessibility.md) covers each control's role and name, the selected tab, Apple's accessibility audit and VoiceOver.
 - [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved with `control-mobile`: typing, Return, Backspace, the Left arrow, Escape and Command with a number. `control-mobile` sends no key while no text field has the keyboard. The new-task key, the shortcuts list and the row keys are proved on the iPad simulator with the simulator tool's `text` and `press_key`, after one touch in the app and the tool's `set_keyboard` with `hide`; each has a page-tier check too. Command with a number while no field has the keyboard has a page-tier check only: neither tool can send it.
 
 ## Not mapped
@@ -149,5 +151,5 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 These work in the app and have no recipe here yet. The desktop file of the same name describes each.
 
 - Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), driven with the simulator tool.
-- Rotation, the iPad's narrow windows, the iPhone Duo's two screens, Dynamic Type sizes and dark appearance as recipes. `verify-mobile` has the commands for each.
+- Rotation, the iPad's narrow windows, the iPhone Duo's two screens and dark appearance as recipes. `verify-mobile` has the commands for each.
 - Choosing the task folder. The app on `main` asks for a folder with the Files picker the first time it opens. That picker is going away: the three files will live on the device in the app's own storage, in the desktop app's layout and format. The `storage` part of issue #95 removes the picker. Until then every recipe starts with the folder chosen by `launch`, and no recipe drives the picker.

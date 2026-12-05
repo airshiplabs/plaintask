@@ -108,7 +108,7 @@ Roles and names in this app:
 
 | Element | Target |
 | --- | --- |
-| A tab (phone shell) | `--role button --name "Inbox"`, `"Today"`, `"Upcoming"`, `"Browse"` |
+| A tab (phone shell) | `--role button --name "Inbox"`, `"Today"`, `"Upcoming"`, `"Browse"`. `snapshot` marks the tab of the list on screen `[selected]` |
 | A Browse item (phone shell) | `--role button --name "Anytime"`, `"Trash"` |
 | Back from Anytime or Trash (phone shell) | `--role button --name "Back to Browse"` |
 | The + button (phone shell) | `--role button --name "New task"` |
@@ -198,7 +198,7 @@ The on-screen keyboard's keys are in the tree under the `keyboard` line: a lette
 | `rotate portrait\|landscapeLeft\|landscapeRight\|portraitUpsideDown` | Turns the device and prints the window's new size: on the iPad, `rotated to landscapeLeft; window 0,0 1376 x 1032 points` |
 | `window --min <points> --max <points>` | iPad: drags the window's resize handle (SpringBoard's `resize-grabber`) until the window's width is in that range, in up to 8 drags. The handle does not land on an exact width. On the iPad Pro 13-inch it stopped at 375, 605 and 1032 points: `--min 340 --max 420` printed `window 329,0 375 x 1376 points after 1 drag(s) of the resize handle` and the page showed the phone shell, and `--min 900 --max 1100` put it back at 1032. A range that holds none of the three exits 1 after 8 drags and prints the widths it saw |
 | `setting appearance light\|dark` | The appearance. iOS fades to it, so the command returns 1.5 s after it set it, and prints `appearance is now dark`. A `screenshot` as the next command was byte for byte the one taken 4 s later; with no such wait, a screenshot 0.4 s after the change showed the fade half done |
-| `setting text-size <size>` | The Dynamic Type size. The page reads it when it loads: run `relaunch` after it. At `accessibility-extra-large` `control-mobile.mjs page 'getComputedStyle(document.documentElement).fontSize'` printed `37.64706px`, and at `large` `16px` |
+| `setting text-size <size>` | The Dynamic Type size. The page follows it while the app is in front, with no `relaunch`. `control-mobile.mjs page 'getComputedStyle(document.documentElement).fontSize'` printed `13.176471px` at `extra-small`, `16px` at `large`, `26.352942px` at `accessibility-medium`, `37.64706px` at `accessibility-extra-large` and `49.882355px` at `accessibility-extra-extra-extra-large` |
 | `relaunch [--no-folder]` | Terminates the app and launches it again, with the folder chosen or not. The task folder keeps its files |
 
 ### The iPhone Duo's hinge

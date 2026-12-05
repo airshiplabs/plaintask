@@ -30,7 +30,7 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '' } = {}
 const TEXT = selector => `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`;
 const SHOWS = selector => `(e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')(document.querySelector(${JSON.stringify(selector)}))`;
 const ROWS = '[...document.querySelectorAll("[data-list] .pt-task__title")].map(e => e.textContent)';
-const CURRENT_TAB = 'document.querySelector(".pt-tab[aria-current=true]")?.dataset.view ?? null';
+const CURRENT_TAB = 'document.querySelector(".pt-tab[aria-selected=true]")?.dataset.view ?? null';
 const SHEET_OPEN = 'document.querySelector("[data-sheet]").classList.contains("is-open")';
 
 /** A real click at the middle of the element, so whatever covers it gets the click instead. */

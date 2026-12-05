@@ -1,4 +1,4 @@
-<!-- @dsCard group="Input" height=150 -->
+<!-- @dsCard group="Input" height=230 -->
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Field</title>
@@ -10,7 +10,8 @@
 var P = window.Plaintask;
 document.getElementById('s').innerHTML = P.Field({ id: 'f1', name: 'title', label: 'Task', placeholder: 'e.g. Call the tiler' }) +
   P.Field({ id: 'f2', name: 'when', label: 'When', options: [['0', 'Today', true], ['1', 'Tomorrow'], ['someday', 'Someday']] }) +
-  '<div>' + P.Field({ id: 'f3', name: 'bad', label: 'Task', invalid: true }) + '<p class="pt-error">Give the task a name first.</p></div>';
+  '<div>' + P.Field({ id: 'f3', name: 'bad', label: 'Task', invalid: true }) + '<p class="pt-error">Give the task a name first.</p></div>' +
+  '<div style="width:96px">' + P.Field({ id: 'f4', name: 'narrow', label: 'Task', placeholder: 'e.g. Call the tiler' }).replace('<label class="pt-field"', '<label class="pt-field" data-hint-under').replace('</label>', '<span class="pt-field__hint" aria-hidden="true">e.g. Call the tiler</span></label>') + '</div>';
 </script>
 </body>
 </html>
