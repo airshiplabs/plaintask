@@ -13,5 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An iPhone layout: a tab bar, Browse for Anytime and Trash, and a sheet for new tasks ([#97])
 - Text follows the iOS text size setting ([#97])
 
+### Fixed
+
+- Folding, unfolding or turning the screen keeps a half-typed title, the open list and open dialogs ([#111])
+- The closed iPhone Duo keeps the tabs, the add button and the form clear of its clock ([#111])
+- The new-task form stays above the keyboard after the screen turns, folds or unfolds ([#111])
+
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
+[#111]: https://github.com/airshiplabs/plaintask/pull/111
