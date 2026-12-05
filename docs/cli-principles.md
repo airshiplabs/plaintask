@@ -157,15 +157,16 @@ Each feature, and where it is in each of the three. A pull request that changes 
 | Add a task to a list | `N` in that list | `plaintask add <title> [--to <list>]` | `add_task`, `title` and `list` |
 | Complete a task | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
 | Reopen a task | Undo after a tick | `plaintask reopen <text>` | `change_task`, action `reopen` |
-| Rename a task | `Enter` or double-click | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
-| Plan a task for today | `T` | `plaintask plan <text>` | `change_task`, action `plan` |
-| Remove a task's plan for today | `T` on a task planned for today | `plaintask unplan <text>` | `change_task`, action `unplan` |
+| See a task's plan, due day and repeat | Its card: `Enter`, double-click, or a tap on a phone | `plaintask list <list>`, which shows each task's fields | `list_tasks`, which shows each task's fields |
+| Rename a task | The title field of its card: `Enter`, double-click, or a tap on a phone | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
+| Plan a task for today | `T`, or `Plan for today` on its card | `plaintask plan <text>` | `change_task`, action `plan` |
+| Remove a task's plan for today | `T` on a task planned for today, or `Remove plan` on its card | `plaintask unplan <text>` | `change_task`, action `unplan` |
 | Plan a task for a day | Right-click its row, `When`, then `OK` | `plaintask when <text> <date>` | `change_task`, action `when`, with `date` |
 | Remove a task's plan for a day | Right-click its row, empty `When`, then `OK` | `plaintask when <text> none` | `change_task`, action `when`, `date` `none` |
 | Give a task a due date | Right-click its row, `Due`, then `OK` | `plaintask due <text> <date>` | `change_task`, action `due`, with `date` |
 | Remove a task's due date | Right-click its row, empty `Due`, then `OK` | `plaintask due <text> none` | `change_task`, action `due`, `date` `none` |
 | Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `change_task`, action `rename`, with the tags to keep in `title` |
-| Make a task repeat | `R`, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
+| Make a task repeat | `R`, or `Repeat…` on its card, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
 | End a repeat on a day, or after a number of times | `R`, then `Ends`: `on date` or `after`, then `OK` | `plaintask repeat <text> <rule>/until-<date>` or `<rule>/<n>x` | `change_task`, action `repeat`, with `rule` ending `/until-<date>` or `/<n>x` |
 | Remove a repeat's end | `R`, then `Ends`: `never`, then `OK` | `plaintask repeat <text> <rule>`, the rule with no end | `change_task`, action `repeat`, with the `rule` with no end |
 | Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | `change_task`, action `repeat`, `rule` `never` |

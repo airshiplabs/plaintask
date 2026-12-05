@@ -32,7 +32,7 @@ test('a search finds a group\'s shortcuts by the group\'s title', () => {
 });
 
 test('every word of a search must be in the shortcut', () => {
-  assert.deepEqual(does('rename return'), ['Rename the task']);
+  assert.deepEqual(does('rename return'), ['Open the task to rename, plan or repeat it']);
   assert.deepEqual(does('rename today'), []);
 });
 
