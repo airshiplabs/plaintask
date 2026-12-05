@@ -279,7 +279,7 @@ const SAFE_AREAS = [
   { name: 'iPhone landscape', size: [874, 402], insets: { top: 0, left: 62, bottom: 21, right: 62 } },
   { name: 'iPad window', size: [1032, 768], insets: { top: 24, left: 0, bottom: 20, right: 0 } },
 ];
-const SPACE_PX = `Object.fromEntries(['--space-4', '--space-6', '--size-toast-gap'].map(name => {
+const SPACE_PX = `Object.fromEntries(['--space-2', '--space-4', '--space-6', '--size-toast-gap'].map(name => {
   const probe = document.body.appendChild(document.createElement('div'));
   probe.style.width = 'var(' + name + ')';
   const px = parseFloat(getComputedStyle(probe).width);
@@ -287,7 +287,7 @@ const SPACE_PX = `Object.fromEntries(['--space-4', '--space-6', '--size-toast-ga
   return [name, px];
 }))`;
 const near = (a, b) => Math.abs(a - b) <= 0.5;
-const ON_SCREEN_KEYBOARD_PX = 200;
+const ON_SCREEN_KEYBOARD_PX = 200, SHORT = 480;
 
 test('the shortcuts and Repeat dialogs sit inside the safe area and above the on-screen keyboard', { timeout: 180000 }, async t => {
   for (const { name, size: [width, height], insets } of SAFE_AREAS) {
@@ -313,7 +313,8 @@ test('the shortcuts and Repeat dialogs sit inside the safe area and above the on
       const repeat = await page.evaluate(BOX('[data-repeat]'));
       const marginTop = await page.evaluate('parseFloat(getComputedStyle(document.querySelector("[data-repeat]")).marginTop)');
       assert.ok(near(repeat.top, insets.top + marginTop), at + 'the Repeat dialog should start its top margin below the top inset: ' + JSON.stringify(repeat));
-      assert.ok(repeat.bottom <= floor - px['--space-4'] + 0.5, at + 'the Repeat dialog should end space-4 above the keyboard and the bottom inset: ' + JSON.stringify(repeat));
+      const gap = height < SHORT ? '--space-2' : '--space-4';
+      assert.ok(repeat.bottom <= floor - px[gap] + 0.5, at + 'the Repeat dialog should end ' + gap.slice(2) + ' above the keyboard and the bottom inset: ' + JSON.stringify(repeat));
       assert.ok(near(repeat.left - insets.left, width - insets.right - repeat.right), at + 'the Repeat dialog should sit centred between the side insets: ' + JSON.stringify(repeat));
     }
   }
@@ -386,10 +387,13 @@ test('on a phone the Repeat dialog puts the label of each line of a panel above 
 const REPEAT_MODES = ['after', 'daily', 'weekly', 'monthly', 'yearly'];
 const chooseMode = mode => `(menu => { menu.value = ${JSON.stringify(mode)}; menu.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#repeat-mode'))`;
 const ADD_A_DAY = 'document.querySelector("[data-repeat] [data-day-add]")?.click()';
-const ENDS_ON_A_DATE = `(menu => { menu.value = 'until'; menu.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#repeat-ends'))`;
+const REPEAT_ENDS = ['never', 'until', 'left'];
+const chooseEnds = ends => `(menu => { menu.value = ${JSON.stringify(ends)}; menu.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#repeat-ends'))`;
+const ENDS_ON_A_DATE = chooseEnds('until');
+const IPHONE_SE_ZOOMED = [320, 568];
 
 test('the Repeat dialog fits a phone-width window in every mode', { timeout: 180000 }, async t => {
-  for (const size of [[375, 667], [402, 874], [599, 486]]) {
+  for (const size of [IPHONE_SE_ZOOMED, [375, 667], [402, 874], [599, 486]]) {
     const page = await openApp(t, size, DISK);
     await page.poll(ROWS, rows => rows.length > 0);
     await page.evaluate(focusRow('Buy milk'));
@@ -418,6 +422,87 @@ test('the Repeat dialog fits the narrowest sidebar window with side insets in ev
       await page.evaluate(ENDS_ON_A_DATE);
       assert.deepEqual(await page.evaluate(FAULTS), [], size.join(' x ') + ', ' + mode);
     }
+  }
+});
+
+const REPEAT_FULL_WIDTH_FROM = 640, WIDTHS_APART_ONCE_FULL_WIDTH = 16;
+const REPEAT_FAULTS_IN_EVERY_MODE = `(() => {
+  const choose = (menu, value) => { menu.value = value; menu.dispatchEvent(new Event('change', { bubbles: true })); };
+  const found = [];
+  for (const mode of ${JSON.stringify(REPEAT_MODES)}) {
+    choose(document.querySelector('#repeat-mode'), mode);
+    document.querySelector('[data-repeat] [data-day-add]')?.click();
+    choose(document.querySelector('#repeat-ends'), 'until');
+    for (const fault of ${FAULTS}) found.push(mode + ': ' + fault);
+  }
+  return found;
+})()`;
+
+test('at every window width from 320 to 640, and at every 16th up to 1376 where the Repeat dialog keeps one width, the dialog has nothing cut off or scrolling sideways in any mode', { timeout: 300000 }, async t => {
+  const page = await openApp(t, [NARROWEST_WINDOW, 900], DISK);
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(focusRow('Buy milk'));
+  await page.evaluate(press('r'));
+  assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+  const found = [], dialogWidths = new Set();
+  for (let width = NARROWEST_WINDOW; width <= WIDEST_IPAD_WINDOW; width += width < REPEAT_FULL_WIDTH_FROM ? 1 : WIDTHS_APART_ONCE_FULL_WIDTH) {
+    await resize(page, [width, 900]);
+    for (const fault of await page.evaluate(REPEAT_FAULTS_IN_EVERY_MODE)) found.push(width + ': ' + fault);
+    if (width >= REPEAT_FULL_WIDTH_FROM) dialogWidths.add(await page.evaluate('document.querySelector("[data-repeat]").offsetWidth'));
+  }
+  assert.deepEqual(found, []);
+  assert.equal(dialogWidths.size, 1, 'precondition: from ' + REPEAT_FULL_WIDTH_FROM + ' wide the dialog should keep one width, so the widths skipped hold nothing new: ' + [...dialogWidths]);
+});
+
+const PHONES_ON_THEIR_SIDE = [[852, 393], [874, 402]], INSETS_ON_ITS_SIDE = { top: 0, left: 62, bottom: 21, right: 62 };
+const REPEAT_HIDDEN_BELOW = '(dialog => dialog.scrollHeight - dialog.clientHeight)(document.querySelector("[data-repeat]"))';
+const BOTTOM_OF_NEXT_AND_TOP_OF_BUTTONS = `[document.querySelector('[data-repeat] .app__repeat-next').getBoundingClientRect().bottom, document.querySelector('[data-repeat] .app__repeat-actions').getBoundingClientRect().top]`;
+
+test('on a phone on its side the Repeat dialog shows every line above its buttons with nothing to scroll to, in every mode before a day is added', { timeout: 180000 }, async t => {
+  for (const size of PHONES_ON_THEIR_SIDE) for (const insets of [undefined, INSETS_ON_ITS_SIDE]) {
+    const page = await openApp(t, size, { ...DISK, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(focusRow('Buy milk'));
+    await page.evaluate(press('r'));
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    for (const mode of REPEAT_MODES) for (const ends of REPEAT_ENDS) {
+      const at = size.join(' x ') + (insets ? ' with insets' : '') + ', ' + mode + ', ends ' + ends;
+      await page.evaluate(chooseMode(mode));
+      await page.evaluate(chooseEnds(ends));
+      assert.deepEqual(await page.evaluate(FAULTS), [], at);
+      assert.equal(await page.evaluate(REPEAT_HIDDEN_BELOW), 0, at + ': the dialog should hold all of its lines without scrolling');
+      const [nextBottom, buttonsTop] = await page.evaluate(BOTTOM_OF_NEXT_AND_TOP_OF_BUTTONS);
+      assert.ok(nextBottom <= buttonsTop + 0.5, at + ': the Next line should end above the row of buttons: ' + nextBottom + ' and ' + buttonsTop);
+    }
+  }
+});
+
+const R_KEY = { key: 'r', code: 'KeyR', windowsVirtualKeyCode: 82, text: 'r' }, TAB_KEY = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }, ESCAPE_KEY = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 };
+async function strike(page, key) {
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+}
+const NOTE_EACH_MENU_THAT_TAKES_THE_KEYBOARD = `window.__menusFocused = []; document.addEventListener('focusin', e => { if (e.target instanceof HTMLSelectElement) window.__menusFocused.push(e.target.id); })`;
+const HAS_THE_KEYBOARD = '(el => el.matches("[data-repeat]") ? "the Repeat dialog" : el.id ? "#" + el.id : el.localName)(document.activeElement)';
+const REPEAT_FOCUS_RING = 'getComputedStyle(document.querySelector("[data-repeat]")).outlineStyle';
+
+test('R opens the Repeat dialog with the keyboard on the dialog and on no menu, since iOS opens a menu that takes the keyboard', { timeout: 180000 }, async t => {
+  for (const size of [[1032, 1376], [375, 1376]]) {
+    const at = size.join(' x ') + ': ';
+    const page = await openApp(t, size, DISK);
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(NOTE_EACH_MENU_THAT_TAKES_THE_KEYBOARD);
+    await page.evaluate(focusRow('Buy milk'));
+    await strike(page, R_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    assert.equal(await page.evaluate(HAS_THE_KEYBOARD), 'the Repeat dialog', at + 'the keyboard should start on the dialog');
+    assert.deepEqual(await page.evaluate('window.__menusFocused'), [], at + 'no menu should take the keyboard while the dialog opens');
+    assert.equal(await page.evaluate(REPEAT_FOCUS_RING), 'none', at + 'the dialog should draw no focus ring around itself');
+    await strike(page, TAB_KEY);
+    assert.equal(await page.poll(HAS_THE_KEYBOARD, has => has === '#repeat-mode'), '#repeat-mode', at + 'Tab should move the keyboard to the dialog\'s first control');
+    await strike(page, ESCAPE_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, at + 'Escape should close the dialog');
+    assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', at + 'the keyboard should go back to the task\'s row');
   }
 });
 

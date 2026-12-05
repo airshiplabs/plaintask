@@ -7,6 +7,7 @@
 .app__keys-found { min-height: auto; overflow: visible; }
 .app__keys-found section { margin-bottom: 0; padding-bottom: var(--space-5); }
 .app__repeat { max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-6)); max-height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - var(--repeat-top) - var(--space-4)); }
+.app__repeat:focus-visible { outline: none; }
 .app__confirm { margin-left: 0; }
 .app__confirm > .pt-btn { flex: none; }
 .app__repeat-days > .app__repeat-line { flex-wrap: wrap; }
@@ -41,6 +42,8 @@
   .app__repeat { width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-4)); max-width: none; }
   .app__repeat-body { padding: var(--space-4) var(--space-4) 0; }
   .app__repeat-actions { padding-bottom: var(--space-4); }
+  .app__repeat-head { min-width: 0; }
+  .app__repeat-head .pt-select { flex-shrink: 1; min-width: 0; }
   .app__repeat-line { flex-wrap: wrap; row-gap: var(--space-1); }
   .app__repeat-line > .app__repeat-label { flex-basis: 100%; }
   .app__repeat-weekdays .app__repeat-label { margin-inline-end: 0; }
@@ -48,4 +51,12 @@
   .app__repeat-add { margin-left: 0; }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
   .pt-view-h--large > .app__confirm { margin-top: var(--space-2); }
+}
+
+@media (max-height: 479px) {   /* breakpoint-short */
+  .app__repeat { --repeat-top: var(--space-2); max-height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - 2 * var(--space-2)); }
+  .app__repeat-body { gap: var(--space-3); padding-top: var(--space-4); }
+  .app__repeat-panel { gap: var(--space-2); padding-block: var(--space-2); }
+  .app__repeat-actions { margin-top: calc(-1 * var(--space-3)); padding-block: var(--space-3) var(--space-4); }
+  .app__repeat-next { min-height: 0; }
 }

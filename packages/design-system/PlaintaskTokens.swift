@@ -1,7 +1,7 @@
 // Plaintask — generated from tokens.json by build-tokens.mjs. Do not edit.
 // Holds: each colour as 0xRRGGBBAA for light and for dark; spacing, radius and sizes in points; each type size in
 // points at the default text size, with the text style it scales with under Dynamic Type.
-// CSS only, not in this file: shadow-1, shadow-2, shadow-3, breakpoint-compact, inset-top, inset-right, inset-bottom, inset-left, font-sans, font-mono.
+// CSS only, not in this file: shadow-1, shadow-2, shadow-3, breakpoint-compact, breakpoint-short, inset-top, inset-right, inset-bottom, inset-left, font-sans, font-mono.
 
 public struct PlaintaskColor: Equatable, Sendable {
   public let light: UInt32
