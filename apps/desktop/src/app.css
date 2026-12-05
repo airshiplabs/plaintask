@@ -41,7 +41,7 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__rename[aria-invalid="true"] { outline-color: var(--danger); }
 
 /* A task's card: Return, a double-click on the title, or a tap on a phone opens the row into a raised card. The title is the
-   rename field; under it, one line each for the plan, the due day and the repeat, with the buttons T and R have. The row's
+   rename field; under it, one line each for the plan, the due day and the repeat, with buttons that do what T and R do. The row's
    own meta and dates give way to these lines. */
 .pt-task.is-card, .pt-task.is-card:hover, .pt-task.is-card:focus-within { background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); border-radius: var(--radius-lg); }
 /* The title field is a block a whole 20px tall (its line box is 19.6px), so the lines under it start on whole pixels and their icons draw sharp. */
@@ -54,8 +54,6 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__card-line > .pt-icon { flex: none; width: 14px; height: 14px; }
 .app__card-line > span:first-of-type { flex: 1; min-width: 0; }
 .app__card-line .pt-btn { font-size: var(--text-callout); }
-/* A touch screen has no keys to hint at. */
-@media (pointer: coarse) { .app__card .pt-kbd { display: none; } }
 
 /* The keyboard shortcuts dialog, opened with ?. Its padding is on the body inside, so a click on the dialog element itself is a click on the backdrop.
    It takes most of the window and keeps its size, so the search field stays put while the groups under it come and go. */
