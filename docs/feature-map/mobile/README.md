@@ -142,7 +142,7 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - [Complete a task and Undo](./complete-task.md) covers a tap on the checkbox and Undo.
 - [Delete a task and Undo](./delete-task.md) covers the row's Move to Trash button and Undo.
 - [View Trash, restore and empty it](./view-trash.md) covers Restore and Empty Trash.
-- [Turn, fold or resize: the layout switch](./layout-switch.md) covers what stays when the width crosses 600 points: the open list, a half-typed title, the Trash question and the rest. Proved for an iPhone turned on its side and for the closed iPhone Duo. The fold itself needs the simulator tool for the hinge and is not proved.
+- [Turn, fold or resize: the layout switch](./layout-switch.md) covers what stays when the width crosses 600 points: the open list, a half-typed title, the Trash question and the rest. Proved for an iPhone turned on its side and for the iPhone Duo closed, half open and open. The fold needs the simulator tool for the hinge.
 - [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved with `control-mobile`: typing, Return, Backspace, the Left arrow, Escape and Command with a number. `control-mobile` sends no key while no text field has the keyboard. The new-task key, the shortcuts list and the row keys are proved on the iPad simulator with the simulator tool's `text` and `press_key`, after one touch in the app and the tool's `set_keyboard` with `hide`; each has a page-tier check too. Command with a number while no field has the keyboard has a page-tier check only: neither tool can send it.
 
 ## Not mapped
