@@ -160,3 +160,14 @@ test('a tap on a task opens its card, a tap elsewhere closes it, and a tap on a 
   await tap(page, '[data-list] li:nth-child(2) .pt-check');
   assert.match(await page.poll('window.__disk.inbox', text => text.includes('[x]')), /^- \[ \] Buy milk\n- \[x\] Call mum done:/, 'the checkbox should complete its task and leave the title alone');
 });
+
+test('a tap on Dates… in a task\'s card opens the Dates dialog, so a phone can set when and due days', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk']);
+  await tap(page, '[data-list] .pt-task__title');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] [data-card-dates] button');
+  assert.equal(await page.poll('document.querySelector("[data-dates]").open'), true, 'Dates… should open the Dates dialog');
+  assert.equal(await page.evaluate(TEXT('[data-dates] h2')), 'Buy milk', 'the dialog should be headed with the task\'s title');
+  assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the dialog should not make the page scroll sideways');
+});

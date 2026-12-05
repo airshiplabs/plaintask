@@ -148,12 +148,13 @@ function daysHTML(mode: RepeatMode, days: readonly string[], month: string): str
   return '';
 }
 
-/** The lines a task's card shows under its title field: its plan with a button that does what T does, its due day, and how
-    it repeats with a button that does what R does. `plan` is what T would do to it. */
+/** The lines a task's card shows under its title field: its plan with a button that does what T does, its due day with
+    Dates…, which opens the Dates dialog, and how it repeats with a button that does what R does. `plan` is what T would do to it. */
 const cardHTML = (when: string, plan: string, due: { label: string; soon: boolean } | null, repeat: string) =>
   '<div class="app__card" role="group" aria-label="Details">' +
   '<div class="app__card-line">' + P.icon('today') + '<span>' + esc(when) + '</span><span data-card-plan>' + P.Button({ label: plan, variant: 'ghost' }) + '</span></div>' +
-  (due ? '<div class="app__card-line">' + P.icon('upcoming') + '<span' + (due.soon ? ' class="pt-due-soon"' : '') + '>' + esc(due.label) + '</span></div>' : '') +
+  '<div class="app__card-line">' + P.icon('upcoming') + '<span' + (due?.soon ? ' class="pt-due-soon"' : '') + '>' + esc(due ? due.label : 'No due day') + '</span>' +
+  '<span data-card-dates>' + P.Button({ label: 'Dates…', variant: 'ghost' }) + '</span></div>' +
   '<div class="app__card-line">' + P.icon('repeat') + '<span>' + esc(repeat) + '</span><span data-card-repeat>' + P.Button({ label: 'Repeat…', variant: 'ghost' }) + '</span></div>' +
   '</div>';
 
@@ -908,11 +909,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return true;
   }
 
-  /** A button on the open card: saves the title as Return does, then plans the task or opens its Repeat dialog. */
-  async function fromCard(does: 'plan' | 'repeat') {
+  /** A button on the open card: saves the title as Return does, then plans the task or opens its Dates or Repeat dialog. */
+  async function fromCard(does: 'plan' | 'dates' | 'repeat') {
     const li = await field?.settle();
     if (!li) return;
     if (does === 'plan') void planForToday(li);
+    else if (does === 'dates') openDates(li);
     else openRepeat(li);
   }
 
@@ -936,7 +938,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
     else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
     else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
-    else if (e.target.closest('.app__card')) { if (e.target.closest('[data-card-plan]')) void fromCard('plan'); else if (e.target.closest('[data-card-repeat]')) void fromCard('repeat'); }
+    else if (e.target.closest('.app__card')) { if (e.target.closest('[data-card-plan]')) void fromCard('plan'); else if (e.target.closest('[data-card-dates]')) void fromCard('dates'); else if (e.target.closest('[data-card-repeat]')) void fromCard('repeat'); }
     // On a phone a tap on a row opens its card, as a double-click does with a mouse.
     else if (rowOf(e.target) && !e.target.closest('input')) { if (!(phone && startRename(rowOf(e.target)!))) check(rowOf(e.target)!).focus(); }
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }

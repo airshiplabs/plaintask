@@ -9,7 +9,7 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 - No folder chosen: asks for one. "Choose folder" opens the Files app's folder picker. The pick is kept as a bookmark and is still chosen after the app restarts.
 - A window under 600 points wide (the design system's `breakpoint-compact`), such as an iPhone's, gets the phone layout: a tab bar with Inbox, Today, Upcoming and Browse; Browse opens Anytime and Trash, each with "‹ Browse" over its large title; the + button over the tab bar opens the new-task form in a bottom sheet above the keyboard. A wider one, such as a full-screen iPad's, keeps the desktop's sidebar.
 - Text follows the iOS text size setting (Dynamic Type): `src/main.ts` reads the system body size and sets the root font size from it, and the design system's `--text-*` sizes are in rem.
-- A tap on a task opens its card, as a double-click does on the desktop: the title in a field, and its plan, due day and repeat with "Plan for today" and "Repeat…". A tap outside the card closes it and saves a changed title.
+- A tap on a task opens its card, as a double-click does on the desktop: the title in a field, and its plan, due day and repeat with "Plan for today", "Dates…" and "Repeat…". "Dates…" is how a phone sets a task's when and due days, as a right-click does on the desktop. A tap outside the card closes it and saves a changed title.
 - Everything the desktop page does, through the same `Backend`, except the Dock badge, updates, the `plaintask` command's folder, and rereading the files when they change outside the app.
 
 ## Setup

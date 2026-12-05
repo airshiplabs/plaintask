@@ -724,7 +724,7 @@ test('a double-click opens the task\'s card: its plan, due day and repeat under 
   assert.equal(await page.evaluate(`document.activeElement === document.querySelector(${js(RENAME)})`), true, 'the title field should have the keyboard');
   const lines = await page.evaluate(CARD_LINES);
   assert.equal(lines[0], 'No day planned Plan for today');
-  assert.match(lines[1], /^Due soon · /, 'the due day should read as the row does');
+  assert.match(lines[1], /^Due soon · .* Dates…$/, 'the due day should read as the row does');
   assert.equal(lines[2], 'Every 2 weeks Repeat…');
   assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] li:nth-child(1) .pt-task__side")).display'), 'none', 'the card\'s lines take the place of the row\'s dates');
 
@@ -754,12 +754,26 @@ test('the card\'s Repeat… opens the Repeat dialog for the task, and Return on 
   await page.evaluate(press('j'));
   await page.evaluate(press('Enter'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) !== null`), true, 'Return should open the card');
-  assert.deepEqual(await page.evaluate(CARD_LINES), ['No day planned Move to Today', 'Doesn\'t repeat Repeat…'], 'an Inbox task\'s plan button moves it to Today, as T does');
+  assert.deepEqual(await page.evaluate(CARD_LINES), ['No day planned Move to Today', 'No due day Dates…', 'Doesn\'t repeat Repeat…'], 'an Inbox task\'s plan button moves it to Today, as T does');
   await page.evaluate(click(CARD + ' [data-card-repeat] button'));
   assert.equal(await page.poll('document.querySelector("[data-repeat]").open'), true, 'Repeat… should open the Repeat dialog');
   assert.equal(await page.evaluate(TEXT('[data-repeat-task]')), 'Buy milk', 'the dialog should be headed with the task\'s title');
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the card should close');
   assert.deepEqual(await page.evaluate(WRITES), [], 'an unchanged title is not written');
+});
+
+test('the card\'s Dates… saves a changed title first, then opens the Dates dialog headed with it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: '- [ ] Paint the fence\n' });
+  await page.evaluate(click('[data-view="anytime"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Paint the fence'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(renameTo('Paint the gate'));
+  await page.evaluate(click(CARD + ' [data-card-dates] button'));
+  assert.equal(await page.poll('document.querySelector("[data-dates]").open'), true, 'Dates… should open the Dates dialog');
+  assert.equal(await page.evaluate('window.__disk.tasks'), '- [ ] Paint the gate\n', 'the title is saved before the dialog opens');
+  assert.equal(await page.evaluate(TEXT('[data-dates] h2')), 'Paint the gate', 'the dialog should be headed with the saved title');
+  assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the card should close');
 });
 
 test('a saved title that draws the row the same, such as a tag moved before the words, still closes the card', { timeout: 60000 }, async t => {

@@ -1,6 +1,6 @@
 # Set a task's dates
 
-A person right-clicks a row to open the dialog `Dates`, headed with the task's title. It has two day fields: `When`, the day the person plans to do the task, and `Due`, the day it must be done by. `OK` writes them as the fields `when:<day>` and `due:<day>` on the task's line (docs/file-format.md 5.5); an emptied field removes its field. Any day is taken, past or future. A `When` day on an Inbox task moves its lines from `Inbox.md` to the end of `Tasks.md` with an id, as `T` does, so it shows in Today, Upcoming or Anytime by its dates (docs/file-format.md 6.1). A `Due` day alone leaves an Inbox task in the Inbox. Every change has `Undo`.
+A person right-clicks a row, or presses `Dates…` on its card ([Open a task's card](./task-card.md)), to open the dialog `Dates`, headed with the task's title. It has two day fields: `When`, the day the person plans to do the task, and `Due`, the day it must be done by. `OK` writes them as the fields `when:<day>` and `due:<day>` on the task's line (docs/file-format.md 5.5); an emptied field removes its field. Any day is taken, past or future. A `When` day on an Inbox task moves its lines from `Inbox.md` to the end of `Tasks.md` with an id, as `T` does, so it shows in Today, Upcoming or Anytime by its dates (docs/file-format.md 6.1). A `Due` day alone leaves an Inbox task in the Inbox. Every change has `Undo`.
 
 ## Use cases
 
@@ -10,7 +10,7 @@ A person right-clicks a row to open the dialog `Dates`, headed with the task's t
 
 ## Sub-features
 
-- `dates-open` opens the dialog `Dates` on a right-click (or Control-click) on an open task's row. Its heading is the task's title, the keyboard is on `When`, and the fields show the task's days, empty for none. A `when` with a time shows its day; `when:someday` shows an empty field. Trash rows open nothing.
+- `dates-open` opens the dialog `Dates` on a right-click (or Control-click) on an open task's row. Its heading is the task's title, the keyboard is on `When`, and the fields show the task's days, empty for none. A `when` with a time shows its day; `when:someday` shows an empty field. Trash rows open nothing. `Dates…` on a task's card saves a changed title first, then opens the same dialog.
 - `dates-when` `OK` with a new `When` day writes `when:<day>`. On an Inbox task the lines move to the end of `Tasks.md` with an id; the toast reads `Moved to Upcoming: <title>` (or `Today`, `Anytime`). On a task that stays in its list the toast reads `Planned for <short date>: <title>`.
 - `dates-due` `OK` with a new `Due` day writes `due:<day>` and leaves an Inbox task in `Inbox.md`. The toast reads `Due <short date>: <title>`, or `Moved to Today: <title>` when the day puts a `Tasks.md` task in Today.
 - `dates-both` `OK` with both days changed writes both; a task that stays in its list gets the toast `Dates set: <title>`.
@@ -21,7 +21,8 @@ A person right-clicks a row to open the dialog `Dates`, headed with the task's t
 
 ## How to get to it (user POV)
 
-- Right-click, or Control-click, a task's row. There is no key or button.
+- Right-click, or Control-click, a task's row.
+- Open the task's card and press `Dates…`. On a phone, tap the task, then `Dates…`.
 - Click `Undo` on the toast the change shows.
 - The `plaintask when` and `plaintask due` commands and the MCP tool `change_task`, actions `when` and `due`, do the same from outside the app.
 
