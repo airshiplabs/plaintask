@@ -44,6 +44,8 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
    rename field; under it, one line each for the plan, the due day and the repeat, with the buttons T and R have. The row's
    own meta and dates give way to these lines. */
 .pt-task.is-card, .pt-task.is-card:hover, .pt-task.is-card:focus-within { background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); border-radius: var(--radius-lg); }
+/* The title field is a block a whole 20px tall (its line box is 19.6px), so the lines under it start on whole pixels and their icons draw sharp. */
+.pt-task.is-card .app__rename { display: block; height: 20px; }
 /* The row's fold wrapper clips what overflows it, so the card's shadow is drawn inside its padding. */
 .pt-collapse > :has(> .pt-task.is-card) { padding-block: var(--space-2); }
 .pt-task.is-card .pt-task__meta, .pt-task.is-card .pt-task__side { display: none; }
