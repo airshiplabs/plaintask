@@ -557,6 +557,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showTasks(parseAll(fresh), drawn);
   });
   const failed = (e: unknown) => { toast(reason(e)); return load(true); };
+  const failedAfter = (said: HTMLElement) => (e: unknown) => { if (e instanceof FolderGone) dismiss(said); return failed(e); };
 
   /** Saves one change, waits until no edit or read is left in the queue, and resolves with the files as they then are: this
       change and every one asked for while it waited, such as a tick clicked while a rename was saving. A caller draws that,
@@ -676,10 +677,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const started = performance.now();
     P.complete($('.pt-task', li), leave(li, from));
     const done = completion(file, task, localDate(new Date()));
-    P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file, done.undo); });
+    const said = P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file, done.undo); });
     // Draws the list from the saved file, which holds what another editor changed since the last read. With no such
     // change the file's open tasks are the rows on screen less the ticked one, and rows.show() then changes nothing.
-    edit(done.apply).then(saved => { if (saved) showTasks(saved); }).catch(failed);
+    edit(done.apply).then(saved => { if (saved) showTasks(saved); }).catch(failedAfter(said));
     performance.measure('plaintask:tick', { start: started });
   }
 
@@ -691,8 +692,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const file = fileOf(from);
     P.trash($('.pt-task', li), leave(li, from));
     const deleted = trashTask(file, task, localDate(new Date()));
-    P.toast(toasts, 'Moved to Trash: ' + task.title, 'Undo', () => { void undo(li, task.id, file, deleted.undo); });
-    edit(deleted.apply).then(saved => { if (saved) showTasks(saved); }).catch(failed);
+    const said = P.toast(toasts, 'Moved to Trash: ' + task.title, 'Undo', () => { void undo(li, task.id, file, deleted.undo); });
+    edit(deleted.apply).then(saved => { if (saved) showTasks(saved); }).catch(failedAfter(said));
   }
 
   /** Restore on a Trash row. Moves the task's lines to the end of the list it was deleted from. */
