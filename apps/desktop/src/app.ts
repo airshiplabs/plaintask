@@ -574,7 +574,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showTasks(parseAll(fresh), drawn);
   });
   const failed = (e: unknown) => { toast(reason(e)); return load(true); };
-  const failedAfter = (said: HTMLElement) => (e: unknown) => { if (e instanceof FolderGone) dismiss(said); return failed(e); };
+  const failedAfter = (said: HTMLElement) => (e: unknown) => { dismiss(said); return failed(e); };
 
   /** Saves one change, waits until no edit or read is left in the queue, and resolves with the files as they then are: this
       change and every one asked for while it waited, such as a tick clicked while a rename was saving. A caller draws that,

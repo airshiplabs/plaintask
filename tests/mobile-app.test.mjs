@@ -11,8 +11,12 @@ before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mo
 
 const PHONE = [402, 874], TABLET = [1032, 1376];
 
-function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null } = {}) {
-  const standIn = `window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, gone: false, calls: [] })};
+const IOS_DEFAULT_BODY_PX = 17;
+const iosBodyTextIs = px => `(font => Object.defineProperty(CSSStyleDeclaration.prototype, 'font', { ...font, set(value) { if (value === '-apple-system-body') this.fontSize = '${px}px'; else font.set.call(this, value); } }))(Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'font'));`;
+
+function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null, inboxWriteError = null, bodyPx = null } = {}) {
+  const standIn = `${bodyPx === null ? '' : iosBodyTextIs(bodyPx)}
+    window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, inboxWriteError, gone: false, calls: [] })};
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
       const disk = window.__disk;
       disk.calls.push(command);
@@ -21,7 +25,7 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folde
       if (command === 'read_inbox') return disk.gone ? null : disk.inbox;
       if (command === 'read_tasks') return disk.gone ? null : disk.tasks;
       if (command === 'read_trash') return disk.gone ? null : disk.trash;
-      if (command === 'write_inbox') { disk.inbox = args.text; return null; }
+      if (command === 'write_inbox') { if (disk.inboxWriteError) throw disk.inboxWriteError; disk.inbox = args.text; return null; }
       if (command === 'write_tasks') { disk.tasks = args.text; return null; }
       if (command === 'write_trash') { disk.trash = args.text; return null; }
       throw new Error('the page asked for a command the app does not have: ' + command);
@@ -118,6 +122,10 @@ const WRITES = 'window.__disk.calls.filter(c => c.startsWith("write_")).length';
 const TOASTS = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving) > span")].map(e => e.textContent)';
 const FOLDER_GONE = 'Your task folder cannot be found';
 const READS = 'window.__disk.calls.filter(c => c === "read_inbox").length';
+const READ_ONLY = 'Inbox.md is read-only or locked, so Plaintask will not change it.';
+const STAYING = '[...document.querySelectorAll("[data-list] li:not([data-leaving]) .pt-task__title")].map(e => e.textContent)';
+const TOAST_TEXT_CUT_OFF = '[...document.querySelectorAll("[data-toasts] .pt-toast > span")].filter(s => s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight).map(s => s.textContent)';
+const EDITS = [['tick', '.pt-check', 'Completed: Buy milk'], ['delete', '[aria-label="Move to Trash: Buy milk"]', 'Moved to Trash: Buy milk']];
 
 for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
   test(`a first launch on ${device} opens the Inbox with its empty state and asks for no folder`, { timeout: 60000 }, async t => {
@@ -137,7 +145,7 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
     assert.deepEqual(await page.evaluate(ROWS), []);
   });
 
-  for (const [edit, control, success] of [['tick', '.pt-check', 'Completed: Buy milk'], ['delete', '[aria-label="Move to Trash: Buy milk"]', 'Moved to Trash: Buy milk']]) {
+  for (const [edit, control, success] of EDITS) {
     test(`a ${edit} on ${device} after its task folder is deleted shows that the folder cannot be found, with no toast that says it worked, and writes nothing`, { timeout: 60000 }, async t => {
       const page = await openApp(t, size, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
       assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
@@ -154,6 +162,20 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
       assert.deepEqual(await page.evaluate(NOTICE), [FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.'], 'the notice should stay when the app comes back');
       assert.equal(await page.evaluate(WRITES), 0, 'nothing should be written');
       assert.equal(await page.evaluate('window.__disk.calls.filter(c => c === "folder").length'), 1, 'the folder is opened, and so made again, at a launch only');
+    });
+  }
+
+  for (const [edit, control, success] of EDITS) {
+    test(`a ${edit} on ${device} that a read-only file refuses says why in a toast whose text is whole, with no toast that says it worked, and puts the row back`, { timeout: 60000 }, async t => {
+      const inbox = '- [ ] Buy milk\n- [ ] Call the tiler\n';
+      const page = await openApp(t, size, { inbox, inboxWriteError: READ_ONLY, bodyPx: IOS_DEFAULT_BODY_PX });
+      assert.equal(await page.poll('getComputedStyle(document.documentElement).fontSize', root => root === '16px'), '16px', 'precondition: the page is not at the text size iOS starts with');
+      assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
+      await page.evaluate(`document.querySelector('[data-list] li ${control}').click()`);
+      assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length === 1 && toasts[0] !== success), [READ_ONLY], 'the toast that said it worked should go when the save fails');
+      assert.deepEqual(await page.evaluate(TOAST_TEXT_CUT_OFF), [], 'the reason should show whole');
+      assert.deepEqual(await page.poll(STAYING, rows => rows.length === 2), ['Buy milk', 'Call the tiler']);
+      assert.equal(await page.evaluate('window.__disk.inbox'), inbox, 'Inbox.md should keep its bytes');
     });
   }
 }

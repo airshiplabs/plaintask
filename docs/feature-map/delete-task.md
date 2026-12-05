@@ -11,7 +11,7 @@ Delete or Backspace on a focused row, or the row's `Move to Trash: <title>` butt
 - `delete-focus-next` — the keyboard moves to the row below, or above when none is below. Covered by: desktop-app.test.mjs "Delete on a row moves its lines to the end of Trash.md"
 - `delete-tasks-file` — a task of Today, Upcoming or Anytime leaves `Tasks.md` with `from:Tasks.md`, keeping `when`, `due`, `repeat` and tags. Covered by: desktop-app.test.mjs "Backspace and the row's Move to Trash button delete a task of Tasks.md"
 - `delete-repeating` — a task with `repeat` gets no next copy. Covered by: folder.test.ts "a deleted Tasks.md task keeps its fields and its id, and a repeating one gets no next copy"
-- `delete-write-failure` — a failed save shows the reason; the row and counts come back and no file is changed. Covered by: desktop-app.test.mjs "a delete that cannot be saved says why, puts the row back"
+- `delete-write-failure` — a failed save shows the reason and takes away the `Moved to Trash:` toast with its `Undo`; the row and counts come back and no file is changed. Covered by: desktop-app.test.mjs "a delete that cannot be saved says why, puts the row back"
 - `delete-not-in-trash` — Delete and Backspace do nothing in Trash (`trash-keys-ignored`). Covered by: desktop-app.test.mjs "Trash shows the deleted tasks under one heading per day"
 
 ## Gotchas
