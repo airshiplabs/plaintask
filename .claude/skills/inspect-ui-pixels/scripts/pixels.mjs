@@ -158,10 +158,7 @@ const shared = (a, b) => { const x = a.key.split(' > '), y = b.key.split(' > ');
  *   column   two marks, one above the other, whose left or right edges are 2px or less apart but not equal
  *   row      two marks side by side in one painted box whose centres are 0.5px to 3px apart
  *   sibling  children of one parent with the same tag and class that differ in padding, type or radius, or whose gaps differ
- *   token    a padding, gap, radius, font size or colour that tokens.css does not hold. Margins are not checked: an `auto` margin computes to any length.
- *            A layout with a `page` (the mobile app's page) is also checked against the inset, size and breakpoint tokens: a padding may be its side's
- *            safe-area inset, alone or added to a space token; font sizes are scaled by the page's root size; a control on a touch screen is at
- *            least size-target on each side; an icon is a size-icon token; a width in a media query is a breakpoint token
+ *   token    a padding, gap, radius, font size or colour that tokens.css does not hold. Margins are not checked: an `auto` margin computes to any length
  *   motion   an element whose animation loops without end, so it never holds still
  */
 export function audit(layout, tokens) {
