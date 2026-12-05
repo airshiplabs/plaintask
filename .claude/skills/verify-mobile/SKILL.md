@@ -145,9 +145,8 @@ Roles and names in this app:
 `type <text>` and `press <key>` send the keys of a hardware keyboard through XCUITest.
 
 - Both need a text field that has the keyboard, such as the new-task field after a tap on `New task`. XCUITest sends a key only to an element that has the keyboard. A row's checkbox with the focus ring does not have it.
-- With no such field, `press` exits 1 with `nothing in the app has the keyboard, and XCUITest sends a key only to an element that has it. Tap a text field first.`, and `type` exits 2 with `Failed to synthesize event: Neither element nor any descendant has keyboard focus`. The run stays healthy. So this tier cannot drive a key the page takes with no field focused: `N`, `?`, the row keys, and Command with a number from a list. The page tier can.
+- With no such field, `press` exits 1 with `nothing in the app has the keyboard, and XCUITest sends a key only to an element that has it. Tap a text field first.`, and `type` exits 2 with `Failed to synthesize event: Neither element nor any descendant has keyboard focus`. The run stays healthy. So `control-mobile` cannot drive a key the page takes with no field focused: `N`, `?`, the row keys, and Command with a number from a list. The simulator tool sends each of them but Command with a number: see "Keys with no field focused". The page tier sends every one.
 - With the app not running in front, `press` exits 1 with `the app is not running in front, so no key was sent. Run `doctor`.`
-- The simulator tool's `text` and `press_key` actions (find it with `ToolSearch`, `select:mcp__Claude_Code_iOS_Simulator__control`) send keys under the same limit. On 2026-12-04 on the iPad simulator, with the new-task field focused, `text` with `Order tiles` and `press_key` with `return` added the task, and `press_key` with `delete` took one character from the field. With nothing focused and with a row's checkbox focused, in the full-screen window and in a 375 point one, `text` with `n`, `t`, `r`, `j`, `k`, a space and `?`, and `press_key` with `return` and `delete`, each answered `Typed 1 characters` or `Pressed <key>`, and the page got no `keydown`: the tree and the three files stayed as they were. The on-screen keyboard was set to show, and the tool could not change that: see "The on-screen keyboard". The tool sends no key with Command.
 - `press` takes one character, or `Enter`, `Escape`, `Space`, `Tab`, `Backspace`, `ArrowUp`, `ArrowDown`, `ArrowLeft` or `ArrowRight`. `--mod meta,ctrl,alt,shift` goes with a character, `Space` or an arrow.
 - `press` exits 1 for a key the driver cannot send: `Delete`, `Home`, `End`, and `Enter`, `Escape`, `Tab` or `Backspace` with a modifier. On Xcode 27.2 XCUITest's `typeKey` sent nothing for these, or the modifier alone, so the driver refuses them.
 - `press` prints `pressed <key> on the hardware keyboard` and exits 0 when the key was sent, whether or not the app acted on it. Follow each `press` with a `wait`, a `snapshot` or a `file | cmp` for what the key should have done.
@@ -158,11 +157,33 @@ Roles and names in this app:
 
 Checked on the iPad simulator on 2026-12-03, with the new-task field focused and `Abcd` typed: `press Backspace` left `value="Abc"`, `press ArrowLeft` then `type "X"` left `value="AbXc"`, `press Escape` closed the form, and `press Enter` on a typed title added the task. `docs/feature-map/mobile/hardware-keyboard.md` has the commands and their output.
 
+### Keys with no field focused
+
+The page takes `N`, `?` and the row keys (`J`, `K`, Return, `T`, `R`, Space, Delete) while no text field has the keyboard, and `press` refuses them. Send them with the simulator tool: find it with `ToolSearch`, `select:mcp__Claude_Code_iOS_Simulator__control`, and pass `device: "<prefix>-<class>"`. Its `text` action types the characters of `text`, and its `press_key` action presses `return`, `up`, `down`, `forward_delete`, or `delete`, which the page gets as Backspace. It has no Escape and sends no key with Command.
+
+The page gets the tool's keys only after both of these, in either order:
+
+1. One touch in the app after `launch`: `tap` on a tab or a sidebar item.
+2. The tool's `set_keyboard` action with `state: "hide"`. It answers `The on-screen keyboard of ... already stays hidden`. Call it after each `launch`, and again after each `press` or `type` of `control-mobile`: until that call the page gets none of the tool's keys. A tap, and a field that the tool's own Return closed, need no new call. On a simulator booted under two minutes before, the call failed two times with `set_keyboard failed: Error: Failed to spawn xcrun (via disclaimer): /Applications/Claude.app/Contents/Helpers/disclaimer exited with code 143: Child process terminated with signal 15: Terminated`; a third call under a minute later answered. Call it until it answers.
+
+The tool answers `Typed 1 characters` or `Pressed <key>` whether or not the page got the key. Send one key per call, then check it with `snapshot`, `wait` or `file | cmp`. A key that changes nothing means a step is missing: call `set_keyboard` and send it again.
+
+Seen on the iPad simulator on 2026-12-04, in a 375 point window and in the 1032 point one:
+
+- As the first step after `launch`, `text` with `j` changed nothing, and nothing again after `set_keyboard`. After `tap --role button --name "Inbox"` the same key gave `switch "Complete: Buy milk" [value="0", focused]`.
+- On another `launch`, after the tap and before `set_keyboard`, `j` changed nothing; after the call it gave the first row the keyboard.
+- After `press Escape`, `?` sent two times changed nothing; after `set_keyboard` it opened the shortcuts list. After `type "Ab"` into the new-task field and the tool's `return`, `j` changed nothing; after `set_keyboard` it gave the first row the keyboard.
+- With both steps done: `n` opened the new-task form, `?` the shortcuts list, `j` and `k`, and `press_key` with `down` and `up`, moved the keyboard between rows, `press_key` with `return` opened `textField "Rename: Buy milk"`, `r` opened the Repeat form, `t` wrote `when:` to `Tasks.md`, a space wrote `- [x] ... done:`, and `press_key` with `delete` and with `forward_delete` wrote the line to `Trash.md`. `docs/feature-map/mobile/hardware-keyboard.md` has each key's output.
+- A `?` sent as the next call after the `press_key` `return` that added a task changed nothing, two times of two. A key sent after one `snapshot` got to the page, three times of three.
+- With the new-task field focused the tool's keys reach the page as `type`'s do: `text` with `Order tiles` and `press_key` with `return` added the task.
+
+Command with a number while no field has the keyboard cannot be sent on this tier by either tool. Its proof is the page tier's.
+
 ### The on-screen keyboard
 
 `type` and `press` are a hardware keyboard to iOS. On a simulator that hides the on-screen keyboard when a hardware keyboard is used, the first typed key takes the on-screen keyboard down, and in the phone layout the new-task sheet then moves to the bottom of the screen. `snapshot` shows which holds: the line `keyboard (0,590 402 x 226)` is the on-screen keyboard on the screen, and a `y` at or past the screen's height is the keyboard off the screen.
 
-A simulator that `launch` or `simulator` has just created shows the on-screen keyboard while a field has focus: there is nothing to set. No shell command changes the setting. The simulator tool does, once the simulator has a stored setting: find it with `ToolSearch`, `select:mcp__Claude_Code_iOS_Simulator__control`, and call it with `action: "set_keyboard"`, `device: "<prefix>-<class>"` and `state: "show"` or `"hide"`. On a newly created simulator it changes nothing and answers `hasn't stored an on-screen keyboard setting yet, so it was left as it is`.
+A simulator that `launch` or `simulator` has just created shows the on-screen keyboard while a field has focus: there is nothing to set. No shell command changes the setting. The simulator tool does, once the simulator has a stored setting: find it with `ToolSearch`, `select:mcp__Claude_Code_iOS_Simulator__control`, and call it with `action: "set_keyboard"`, `device: "<prefix>-<class>"` and `state: "show"` or `"hide"`. On a simulator with no stored setting it changes nothing and answers `hasn't stored an on-screen keyboard setting yet, so it was left as it is`: a newly created simulator on 2026-12-03, and the shared iPad simulator in one session on 2026-12-04. Later that day the same iPad simulator answered `already stays hidden` to each `hide` that did not fail, 13 calls in two sessions; what stored the setting in between is not known. With `hide` the call is also the second step of "Keys with no field focused".
 
 The simulator tool asks the person at the Mac to allow each simulator the first time it is used on it. With nobody there the call ends with `The user did not respond to the access request` and the tool does not ask again for ten minutes: the keyboard setting and the iPhone Duo's hinge then stay as they are.
 
@@ -288,7 +309,7 @@ Each run id has its own task folder, driver process and evidence folder under `.
 ## What this tier does not show
 
 - A real device: the launch-argument folder, the status bar and the simulator's keyboard are the simulator's. The Files folder picker, iCloud Drive folders, a file not yet downloaded and file coordination with another app are not covered.
-- A real hardware keyboard. `press` and `type` send XCUITest's keys to a simulator that was booted without the Simulator app's window, and only while a text field has the keyboard. The simulator tool's keys reached the page only then too. Whether a keyboard attached to an iPad sends a key to the page with no field focused is not checked.
+- A real hardware keyboard. `press` and `type` send XCUITest's keys to a simulator that was booted without the Simulator app's window, and only while a text field has the keyboard. The simulator tool's keys reach the page with no field focused only after a touch in the app and its `set_keyboard` call. Whether a keyboard attached to a real iPad sends a key to the page with no field focused is not checked.
 - VoiceOver's speech. The tree holds the names and roles VoiceOver reads; `audit` checks them. Reading order by ear is not checked.
 - The hinge's fold in the page: at half open the page reports no viewport segments.
 - Pixels to the token: use the page tier and `inspect-ui-pixels`.
