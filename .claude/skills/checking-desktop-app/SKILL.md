@@ -9,6 +9,7 @@ description: Check a change to the desktop app (apps/desktop) in its real macOS 
 
 ## Before you start
 
+- This check needs a Mac with a screen. A session on another host, such as a Linux cloud container, cannot run it: say so once, write it as a plain bullet in the PR body (not a `- [ ]` box), and leave the choice to merge without it to the user.
 - The screen must be unlocked and awake. macOS paints no new window while it is locked, so a launch looks hung and a request to control the app is refused.
 - A build from this repo and the app in `~/Applications` share the identifier `com.airshiplabs.plaintask`. They share one container and one remembered folder, so typing into a build under that identifier writes to the person's own `Inbox.md`. Never check with that identifier.
 - Before you ask for control of the copy, tell the person in the chat which app you will ask for and what you will do in it. The request reaches them as a system prompt with no other context.
