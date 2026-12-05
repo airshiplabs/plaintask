@@ -662,7 +662,7 @@ test('a tick that cannot be saved says why and puts the row back unticked', { ti
   const page = await openApp(t, { inbox: THREE, writeError: 'Could not save /Users/test/Tasks/Inbox.md: Permission denied' });
   assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
   await page.evaluate(tick(0));
-  assert.ok((await page.poll(TOAST, toasts => toasts.length > 1)).includes('Could not save /Users/test/Tasks/Inbox.md: Permission denied'));
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length === 1 && toasts[0] !== 'Completed: Buy milk'), ['Could not save /Users/test/Tasks/Inbox.md: Permission denied'], 'the toast that said the tick worked should go, with its Undo');
   assert.deepEqual(await page.evaluate(STAYING), ['Buy milk', 'Call mum', 'Water plants']);
   assert.equal(await page.evaluate('document.querySelector("[data-list] .pt-check").getAttribute("aria-checked")'), 'false');
   assert.equal(await page.evaluate(TEXT('[data-badge="inbox"]')), '3');
@@ -2121,7 +2121,7 @@ test('a delete that cannot be saved says why, puts the row back and leaves the f
   const page = await openLists(t, { inboxWriteError: 'Could not save /Users/test/Tasks/Inbox.md: Permission denied' });
   await page.evaluate(press('j'));
   await page.evaluate(press('Delete'));
-  assert.ok((await page.poll(TOASTS, toasts => toasts.length === 2)).includes('Could not save /Users/test/Tasks/Inbox.md: Permission denied'));
+  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length === 1 && !toasts[0].startsWith('Moved to Trash:')), ['Could not save /Users/test/Tasks/Inbox.md: Permission denied'], 'the toast that said the delete worked should go, with its Undo');
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES);
   assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
   assert.deepEqual([await page.evaluate('window.__disk.inbox'), await page.evaluate('window.__disk.trash')], [INBOX, ''], 'Trash.md is put back as it was');
