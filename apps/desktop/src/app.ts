@@ -214,6 +214,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const composer = $('[data-composer]');
   $('div', composer).innerHTML = COMPOSER;
   const form = $<HTMLFormElement>('form', composer), input = $<HTMLInputElement>('input', form), error = $('.pt-error', form);
+  let lastFocusedInForm: HTMLElement = input;
+  form.addEventListener('focusin', e => { lastFocusedInForm = e.target as HTMLElement; });
 
   const keys = $<HTMLDialogElement>('[data-keys]');
   keys.innerHTML = KEYS;
@@ -532,6 +534,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     go('openComposer');
     input.value = '';
     clearError();
+    showComposer();
+  }
+  function showComposer() {
     if (shell && narrow()) {
       $('.pt-sheet', shell.sheet).append(form);
       shell.fab.setAttribute('aria-expanded', 'true');
@@ -559,6 +564,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (returnFocus) shell.fab.focus({ preventScroll: true });
     } else if (returnFocus) head.querySelector<HTMLElement>('.pt-btn')?.focus({ preventScroll: true });
     if (restartWaits) restartForUpdate();
+  }
+  function moveComposerToLayout() {
+    const caret = [input.selectionStart, input.selectionEnd, input.selectionDirection ?? undefined] as const;
+    const focused = lastFocusedInForm;
+    hideComposer(false);
+    showComposer();
+    input.setSelectionRange(...caret);
+    if (focused !== input) focused.focus({ preventScroll: true });
   }
   function clearError() {
     error.textContent = '';
@@ -831,10 +844,27 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (e.target.closest('.pt-btn--ghost')?.closest('form') === form) closeComposer();
   });
 
+  let scrolledToEnd = false, scrollerHeight = scroll.clientHeight;
+  if (phone) {
+    scroll.addEventListener('scroll', () => {
+      const atEnd = scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
+      if (atEnd || scroll.clientHeight === scrollerHeight) scrolledToEnd = atEnd;
+    }, { passive: true });
+    const keepEnd = () => {
+      scrollerHeight = scroll.clientHeight;
+      if (scrolledToEnd) scroll.scrollTop = scroll.scrollHeight;
+    };
+    new ResizeObserver(keepEnd).observe(scroll);
+    addEventListener('resize', keepEnd);
+  }
   phone?.narrow.addEventListener('change', () => {
-    closeComposer(false);
+    const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
+    if (s.composer === 'open') moveComposerToLayout();
     browsing &&= narrow();
+    P.moveIndicator(nav);
     showHeader(text !== null);
+    rows.fit();
+    if (focusedInHeader !== null) [...head.querySelectorAll<HTMLElement>('.pt-btn')].find(button => button.textContent === focusedInHeader)?.focus({ preventScroll: true });
   });
 
   document.addEventListener('focusin', e => {

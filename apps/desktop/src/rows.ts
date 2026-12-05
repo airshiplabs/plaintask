@@ -45,6 +45,8 @@ export interface Rows {
   beside(li: Element): HTMLElement | undefined;
   /** Takes a row out of the list, and shows the empty state when no row is left. False when the row was not listed. */
   drop(li: Element): boolean;
+  /** Draws the rows the scroll view has room for now: after it shows again, or changes height with no change to the window's size. */
+  fit(): void;
 }
 
 /** The first i with tops[i] > y. */
@@ -195,5 +197,6 @@ export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: T
       render();
       return true;
     },
+    fit: render,
   };
 }
