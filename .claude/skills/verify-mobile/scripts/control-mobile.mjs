@@ -2,7 +2,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -27,6 +27,8 @@ const APP_SOURCES = ['apps/mobile/src', 'apps/mobile/build.mjs', 'apps/mobile/sr
 const LAUNCH_WAIT = Number(process.env.VERIFY_LAUNCH_WAIT) || 240000;
 const STEP_WAIT = Number(process.env.VERIFY_STEP_WAIT) || 90000;
 const PAGE_WAIT = Math.max(30, LAUNCH_WAIT / 8000);
+const QUICK_TAP_WRITE_WAIT = 3000;
+const APPEARANCE_FADE = 1500;
 
 const USAGE = `control-mobile.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 simulators are named $VERIFY_SIM_PREFIX-<class>; the prefix is "plaintask-verify" when the variable is unset
@@ -43,7 +45,8 @@ on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 2
 
   tap    <target> [--quick] | --at <x>,<y>
                                  a real touch at the centre of the element, or at a point of the screen in points;
-                                 --quick taps as soon as the element is there, for a control that goes by itself, such as Undo on a toast
+                                 --quick taps as soon as the element is there, for a control that goes by itself and writes a file, such as Undo on a toast;
+                                 it exits 1 unless the element then goes and a file of the task folder is written
   wait   <target> [--gone] [--timeout <ms>]   until the target is there (or gone); default 10000 ms
   type   <text>                  hardware keyboard text into whatever has the keyboard
   press  <key> [--mod meta,ctrl,alt,shift]
@@ -290,6 +293,27 @@ function treeLines(node, depth = 0, lines = [], focus = (leaves => leaves.length
   return lines;
 }
 
+const writesTo = folder => Object.values(taskFiles(folder)).flatMap(path => { const at = quietly(() => fs.statSync(path).mtimeMs); return at === null ? [] : [{ name: basename(path), at }]; });
+
+async function quickTap(run, flags) {
+  const said = 'tap ' + JSON.stringify(flags), folder = readRun(run).folder;
+  const miss = (line, code = 1) => { record(run, 'agent  ' + said + ' -> FAILED: ' + line.split('\n')[0]); die(line, code); };
+  const answer = await step(run, { do: 'tap', ...target(flags), quick: true });
+  if (answer.refused !== undefined) miss(answer.refused);
+  if (answer.failed !== undefined) miss('control-mobile failed: ' + answer.failed, 2);
+  const earlier = writesTo(folder).filter(file => file.at < answer.began).map(file => file.at);
+  const sent = earlier.length ? 'The touch was sent ' + Math.round(answer.began - Math.max(...earlier)) + ' to ' + Math.round(answer.ended - Math.max(...earlier)) + ' ms after the last write to the task folder'
+    : 'The task folder had no write before the touch';
+  let written;
+  for (const end = Date.now() + QUICK_TAP_WRITE_WAIT; !(written = writesTo(folder).find(file => file.at >= answer.began)) && Date.now() < end; await sleep(50));
+  if (!written) miss('the tap on ' + describe(flags) + ' did not land: no file of the task folder was written in the ' + QUICK_TAP_WRITE_WAIT + ' ms after it. ' + sent
+    + (answer.gone ? ', and the target has gone from the screen.' : ', and the target is still on the screen.'));
+  if (!answer.gone) miss('the tap on ' + describe(flags) + ' is not proved to have landed: ' + written.name + ' was written after it, but the target is still on the screen.');
+  const out = 'tapped ' + describe(flags) + ' as soon as it was there, and ' + written.name + ' was written ' + Math.round(written.at - answer.began) + ' ms after the touch began';
+  record(run, 'agent  ' + said + ' -> ' + out);
+  console.log(out);
+}
+
 function fileLine(name, path) {
   const bytes = fs.existsSync(path) ? fs.readFileSync(path) : null;
   return name + ': ' + (bytes ? bytes.length + ' bytes, sha256 ' + sha(bytes).slice(0, 12) : 'absent');
@@ -433,8 +457,9 @@ const commands = {
   async tap(run, flags) {
     const at = flags.at?.split(',').map(Number);
     if (at && (at.length !== 2 || at.some(n => !Number.isFinite(n) || n < 0) || Object.keys(flags).length > 1)) die('--at is <x>,<y> in points from the top left of the screen, with no other target');
-    const { out } = await drive(run, 'tap ' + JSON.stringify(flags), at ? { do: 'tap', at } : { do: 'tap', ...target(flags), ...(flags.quick && { quick: true }) },
-      answer => at ? 'tapped the point ' + at.join(',') : 'tapped ' + describe(flags) + (flags.quick ? ' as soon as it was there' : ' at ' + box(answer.frame)));
+    if (flags.quick) return quickTap(run, flags);
+    const { out } = await drive(run, 'tap ' + JSON.stringify(flags), at ? { do: 'tap', at } : { do: 'tap', ...target(flags) },
+      answer => at ? 'tapped the point ' + at.join(',') : 'tapped ' + describe(flags) + ' at ' + box(answer.frame));
     console.log(out);
   },
   async wait(run, flags) {
@@ -472,6 +497,7 @@ const commands = {
       console.log('text size is now ' + value + '. The page reads it when it loads: run `relaunch`.');
     } else if (name === 'appearance' && ['light', 'dark'].includes(value)) {
       simctl('ui', info.udid, 'appearance', value);
+      await sleep(APPEARANCE_FADE);
       fs.writeFileSync(paths(run).runFile, JSON.stringify({ ...info, theme: value }, null, 2));
       console.log('appearance is now ' + value);
     } else die('setting takes text-size <size> or appearance light|dark. Sizes: ' + TEXT_SIZES.join(' '));
