@@ -342,6 +342,20 @@ test('a list scrolled to its end in the same frame its height changed stays at i
   }
 });
 
+test('a list scrolled to its end stays at its end when ten folds and unfolds come before the page draws once', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(60)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop = s.scrollHeight; }))(document.querySelector("[data-scroll]"))');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+
+  const tenSizes = Array.from({ length: 10 }, (_, i) => i % 2 ? DUO_CLOSED : DUO_OPEN);
+  for (const sizes of [tenSizes, [...tenSizes, DUO_OPEN]]) {
+    const last = sizes.at(-1);
+    await Promise.all(sizes.map(([width, height]) => page.resize(width, height)));
+    assert.equal(await page.poll(`innerWidth === ${last[0]} && ${SCROLL_END}`, left => left === 0), 0, 'after ' + sizes.length + ' sizes ending at ' + last.join(' x '));
+  }
+});
+
 test('a half-typed new name for a task stays in its field, unsaved, through an unfold and a fold', { timeout: 60000 }, async t => {
   const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
   await page.poll(ROWS, rows => rows.length === 2);
@@ -445,6 +459,28 @@ test('the closed iPhone Duo keeps a strip at its right for the clock: the tabs, 
   const sheet = await page.evaluate(BOX('.pt-sheet')), form = await page.evaluate(BOX('.pt-sheet form'));
   assert.deepEqual([sheet.left, sheet.right], [0, DUO_CLOSED[0]], 'the sheet\'s ground should still reach both edges of the screen');
   assert.deepEqual([form.left, form.right], [side, edge - side], 'the form should keep space-4 from the screen\'s left edge and from the strip');
+});
+
+const IPAD_NARROW_WINDOW = [375, 1376];
+const appSaysKeyboardCovers = px => `dispatchEvent(new CustomEvent('plaintask:keyboard', { detail: ${px} }))`;
+const SHEET_BUTTONS = '[...document.querySelectorAll(".pt-sheet .pt-composer__actions .pt-btn")].map(button => (r => ({ label: button.innerText, top: r.top, bottom: r.bottom }))(button.getBoundingClientRect()))';
+
+test('the new-task sheet sits on what the app says the keyboard covers, so Cancel and Add task are above the keyboard\'s bar and above its keys', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: the sheet did not open');
+  assert.equal(await page.poll(BOX('.pt-sheet'), sheet => sheet.bottom === DUO_CLOSED[1]).then(sheet => sheet.bottom), DUO_CLOSED[1], 'precondition: with no keyboard the sheet should end at the screen\'s end');
+
+  for (const [size, covered, what] of [[DUO_CLOSED, 68, 'the keyboard\'s bar alone'], [IPAD_NARROW_WINDOW, 348, 'the keys in a narrow iPad window'], [DUO_CLOSED, 0, 'no keyboard']]) {
+    await resize(page, size);
+    await page.evaluate(appSaysKeyboardCovers(covered));
+    const keyboardTop = size[1] - covered;
+    assert.equal(await page.poll(BOX('.pt-sheet'), sheet => sheet.bottom === keyboardTop).then(sheet => sheet.bottom), keyboardTop, 'the sheet should end where ' + what + ' begins');
+    const buttons = await page.evaluate(SHEET_BUTTONS);
+    assert.deepEqual(buttons.map(button => button.label), ['Cancel', 'Add task'], 'precondition: the sheet holds both buttons');
+    for (const button of buttons) assert.ok(button.top >= 0 && button.bottom <= keyboardTop, button.label + ' should be whole above ' + what + ': it runs from ' + button.top + ' to ' + button.bottom + ', and the keyboard begins at ' + keyboardTop);
+  }
 });
 
 const LANDSCAPE_INSETS = { top: 20, right: 62, bottom: 21, left: 62 };
