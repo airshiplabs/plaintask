@@ -61,14 +61,35 @@ test('a wait that passes is in the transcript', async () => {
 });
 
 test('tap --quick asks the driver for a tap with no settle wait, and a plain tap does not', async () => {
-  const quick = await controlWithDriverAnswer(['tap', '--role', 'button', '--name', 'Undo', '--quick'], {});
+  const began = Date.now() - 400;
+  fs.utimesSync(join(FOLDER, 'Inbox.md'), new Date(began + 150), new Date(began + 150));
+  const quick = await controlWithDriverAnswer(['tap', '--role', 'button', '--name', 'Undo', '--quick'], { began, ended: began + 300, gone: true });
   assert.equal(quick.code, 0);
   assert.deepEqual(quick.steps, [{ do: 'tap', role: 'button', name: 'Undo', quick: true }]);
-  assert.equal(quick.stdout.trim(), 'tapped button "Undo" as soon as it was there');
+  assert.equal(quick.stdout.trim(), 'tapped button "Undo" as soon as it was there, and Inbox.md was written 150 ms after the touch began');
 
   const plain = await controlWithDriverAnswer(['tap', '--role', 'button', '--name', 'Undo'], { frame: [243, 709, 53, 27] });
   assert.deepEqual(plain.steps, [{ do: 'tap', role: 'button', name: 'Undo' }]);
   assert.equal(plain.stdout.trim(), 'tapped button "Undo" at 243,709 53 x 27');
+});
+
+test('tap --quick exits 1 when no file was written after the touch, as when a toast went before the touch came', async () => {
+  const began = Date.now();
+  fs.utimesSync(join(FOLDER, 'Inbox.md'), new Date(began - 5280), new Date(began - 5280));
+  const late = await controlWithDriverAnswer(['tap', '--role', 'button', '--name', 'Undo', '--quick'], { began, ended: began + 250, gone: true });
+  assert.equal(late.code, 1);
+  assert.equal(late.stdout, '');
+  assert.equal(late.stderr.trim(), 'the tap on button "Undo" did not land: no file of the task folder was written in the 3000 ms after it. '
+    + 'The touch was sent 5280 to 5530 ms after the last write to the task folder, and the target has gone from the screen.');
+  assert.match(fs.readFileSync(TRANSCRIPT, 'utf8'), /  agent  tap \{"role":"button","name":"Undo","quick":true\} -> FAILED: the tap on button "Undo" did not land: /);
+});
+
+test('tap --quick exits 1 when a file was written but the target stayed on the screen', async () => {
+  const began = Date.now() - 400;
+  fs.utimesSync(join(FOLDER, 'Inbox.md'), new Date(began + 150), new Date(began + 150));
+  const stayed = await controlWithDriverAnswer(['tap', '--role', 'button', '--name', 'Undo', '--quick'], { began, ended: began + 300, gone: false });
+  assert.equal(stayed.code, 1);
+  assert.equal(stayed.stderr.trim(), 'the tap on button "Undo" is not proved to have landed: Inbox.md was written after it, but the target is still on the screen.');
 });
 
 test('file prints the bytes and is in the transcript; an absent file exits 3 with nothing on stdout', async () => {

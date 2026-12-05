@@ -24,6 +24,7 @@ final class Driver: XCTestCase {
   ]
   private static let idleLimit: TimeInterval = 1200
   private static let frameSettleWait: TimeInterval = 3
+  private static let quickTapGoneWait: TimeInterval = 2
 
   private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
   private var bundle = ""
@@ -104,8 +105,17 @@ final class Driver: XCTestCase {
       }
       let element = try one(step)
       if step["quick"] as? Bool ?? false {
+        let matches = try query(step)
+        let had = matches.count
+        let began = Date()
         element.tap()
-        return [:]
+        let ended = Date()
+        var gone = matches.count < had
+        while !gone && Date().timeIntervalSince(ended) < Driver.quickTapGoneWait {
+          Thread.sleep(forTimeInterval: 0.1)
+          gone = matches.count < had
+        }
+        return ["began": milliseconds(began), "ended": milliseconds(ended), "gone": gone]
       }
       var held = element.frame
       let settleBy = Date().addingTimeInterval(Driver.frameSettleWait)
@@ -142,6 +152,9 @@ final class Driver: XCTestCase {
         flags.insert(flag)
       }
       guard app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists else {
+        guard app.state == .runningForeground else {
+          throw Refusal(message: "the app is not running in front, so no key was sent. Run `doctor`.")
+        }
         throw Refusal(message: "nothing in the app has the keyboard, and XCUITest sends a key only to an element that has it. Tap a text field first.")
       }
       if let typed = Driver.typedKeys[name], flags.isEmpty {
@@ -226,6 +239,10 @@ final class Driver: XCTestCase {
     }
     guard count == 1 else { throw Refusal(message: "\(count) elements match \(describe(step)). Add --nth <n> (from 1).") }
     return found.firstMatch
+  }
+
+  private func milliseconds(_ date: Date) -> Double {
+    (date.timeIntervalSince1970 * 1000).rounded()
   }
 
   private func frame(_ rect: CGRect) -> [Double] {
