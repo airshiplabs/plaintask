@@ -15,12 +15,14 @@ An iPhone, a closed iPhone Duo, and an iPad window dragged under 600 points.
 | Region | Holds |
 | --- | --- |
 | Large title (top) | The heading `Inbox`, `Today`, `Upcoming`, `Browse`, `Anytime` or `Trash`. Over `Anytime` and `Trash`, the button `Back to Browse`. In Trash, the button `Empty Trash` under the title while Trash holds a task; a tap turns it into the question `Delete <n> tasks forever?` with the buttons `Cancel` and `Delete forever`. |
-| List (middle) | The task rows, the list's empty state, or a notice with one button. Each row is 48 points tall and has a checkbox named `Complete: <title>`, the title, and a button named `Move to Trash: <title>` that always shows. A Trash row has the button `Restore: <title>` in place of the checkbox. |
+| List (middle) | The task rows, the list's empty state, or a notice with one button. Each row is 48 points tall and has a checkbox named `Complete: <title>` and the title, which is a button named by the title. A tap on the title opens the task's card in the row's place: see [Open a task's card](./task-card.md). A Trash row has the button `Restore: <title>` in place of the checkbox, and its title is text: it has no card. |
+| Card (in the list, one at a time) | The checkbox, the title in a field named `Rename: <title>`, the task's tags and dates, and the buttons `Today: <title>`, `Repeat: <title>` and `Move to Trash: <title>`. |
 | Browse screen | Two items: `Anytime` and `Trash`. |
 | + button (bottom right, over the tab bar) | The button `New task`. It is not there in Browse and Trash. |
 | New-task sheet (bottom, above the on-screen keyboard) | Closed until `New task` is tapped. A field labelled `Task` with the placeholder `e.g. Call the tiler`, and the buttons `Cancel` and `Add task`. |
-| Tab bar (bottom) | A navigation region named `Tabs` with four tabs: `Inbox`, `Today`, `Upcoming` and `Browse`. A tab carries no count. |
-| Toasts (above the tab bar) | Messages that stay for 5 s each. `Completed: <title>` and `Moved to Trash: <title>` have the button `Undo`. |
+| Tab bar (bottom) | A navigation region named `Tabs` with four tabs: `Inbox`, `Today`, `Upcoming` and `Browse`. `Inbox` and `Today` carry the count of their open tasks, blank at zero, and the count ends the tab's name: `Inbox 3`, `Today 1`, or `Today` at zero. |
+| Toasts (above the tab bar) | Messages that stay for 5 s each. `Completed: <title>`, `Moved to Trash: <title>`, `Moved to Today: <title>`, `Moved to Anytime: <title>`, `Plan removed: <title>`, `Planned for today: <title>`, `Repeats <rule>: <title>` and `Stopped repeating: <title>` have the button `Undo`. |
+| Repeat dialog (over the list) | Opened by `Repeat: <title>` in a card. Its heading is the task's title. See [Repeat a task](./repeat-task.md). |
 
 ### Sidebar layout: a window 600 points wide or more
 
@@ -30,7 +32,7 @@ A full-screen iPad and an open iPhone Duo. It is the desktop window: see "The ap
 | --- | --- |
 | Top strip | The status bar. No traffic lights and no window drag. |
 | Sidebar | The same five items and counts. |
-| Rows | 48 points tall, and `Move to Trash: <title>` always shows. |
+| Rows | 48 points tall. The title is a button that opens the task's card, as in the phone layout, and the row has no `Move to Trash` button: that is in the card. |
 | Dock icon | None. The app sets no badge. |
 | About and Settings windows | None. The task folder's path shows nowhere. |
 | Update offer | None. |
@@ -52,7 +54,7 @@ In every feature file, `control-mobile <command>` stands for this, run from the 
 
 and `control-desktop <command>` for `.claude/skills/verify-desktop/scripts/control-desktop.mjs <command> --run <id>`. `<id>` names one run. The feature files leave `--run <id>` out.
 
-A recipe is proved per device class: `iphone` (iPhone 18 Pro, phone layout) and `ipad` (iPad Pro 13-inch, sidebar layout). Each proved bullet names the class, the date and what each command printed. A bullet proved on one class says nothing about the other.
+A recipe is proved per device class: `iphone` (iPhone 18 Pro, phone layout) and `ipad` (an iPad Pro in the sidebar layout: the 13-inch the harness creates, or the 11-inch). Each proved bullet names the class, the date, the device and window it ran on, and what each command printed. A bullet proved on one class says nothing about the other.
 
 ## Baseline folder
 
@@ -75,7 +77,7 @@ Launch a run on it:
 - `Inbox.md` is the desktop map's baseline file, 116 bytes. Inbox shows three rows in this order: `Buy milk`, `Call mum`, `Water plants`.
 - Today shows `Pay rent`, Upcoming `Book flights`, Anytime `Paint the fence`.
 - Trash shows `Rake the leaves` and `Old rope` under one day heading.
-- In the sidebar layout the sidebar reads `Inbox 3` and `Today 1`. After a `press` with Command on the simulator tier the counts can be gone from the names: see Gotchas in [Hardware keyboard](./hardware-keyboard.md).
+- The sidebar, and the tab bar of the phone layout, read `Inbox 3` and `Today 1`. After a `press` with Command on the simulator tier the counts can be gone from the names: see Gotchas in [Hardware keyboard](./hardware-keyboard.md).
 - `launch` exits 0 and its last line starts with `ready:`. Then run `control-mobile doctor`. It ends with `healthy`.
 - A phone-layout run that types needs the on-screen keyboard shown. A newly created simulator shows it: see "The on-screen keyboard" in `verify-mobile`.
 - Give each agent its own run ids and its own simulator prefix (`VERIFY_SIM_PREFIX`). One simulator takes one run at a time.
@@ -87,7 +89,7 @@ Target a control by its role and name. The simulator tier reads the names VoiceO
 
 | Thing | Simulator tier (`control-mobile`) | Page tier (`control-desktop`) |
 | --- | --- | --- |
-| Tab (phone layout) | `--role button --name "Inbox"`, `"Today"`, `"Upcoming"`, `"Browse"` | The same |
+| Tab (phone layout) | `--role button --contains "Inbox"`, `--contains "Today"`: the name ends with the count, as in `Inbox 3`. `--name "Upcoming"`, `"Browse"` | `--role button --name "Inbox 3"` and so on |
 | Browse item (phone layout) | `--role button --name "Anytime"`, `"Trash"` | The same |
 | Back from Anytime or Trash (phone layout) | `--role button --name "Back to Browse"` | The same |
 | + button (phone layout) | `--role button --name "New task"` | The same |
@@ -97,8 +99,14 @@ Target a control by its role and name. The simulator tier reads the names VoiceO
 | Add, Cancel | `--role button --name "Add task"`, `"Cancel"` | The same |
 | A key of the on-screen keyboard | `--role key --name "Q"`, `--role button --name "return"` | None: Chrome has no on-screen keyboard |
 | Row checkbox | `--role switch --name "Complete: <title>"`, value `0` or `1` | `--role checkbox --name "Complete: <title>"` |
-| Row title | `--role staticText --name "<title>"` | `--text "<title>"` |
-| Row Move to Trash button | `--role button --name "Move to Trash: <title>"` | The same |
+| Row title, which opens the card | `--role button --name "<title>"` | The same; its `aria-expanded` is `false` |
+| Card title field | `--role textView --name "Rename: <title>"`; its value is the title, then the tags | `--role textbox --name "Rename: <title>"` |
+| Card Today button | `--role switch --name "Today: <title>"`, value `1` while the task is planned for today | `--role button --name "Today: <title>"`, with `aria-pressed` |
+| Card Repeat button | `--role button --name "Repeat: <title>"` | The same |
+| Card Move to Trash button | `--role button --name "Move to Trash: <title>"` | The same |
+| Repeat dialog: the menus | `--role other --name "Repeat" --nth 2`, `--role other --name "Ends" --nth 2`: the first match is the label. An open menu's items are buttons: `"daily"`, `"on date"`, `"after"`, `"never"` | `--role combobox --name "Repeat"`, `"Ends"` |
+| Repeat dialog: the rest | `--role any --name "Last day"`, `--role textField --name "Times"`, `--role button --name "OK"`, `"Cancel"`, `"Don't repeat"` | The same names |
+| Trash row title | `--role staticText --name "<title>"` | `--text "<title>"` |
 | Restore on a Trash row | `--role button --name "Restore: <title>"` | The same |
 | Undo in a toast | `--role button --name "Undo"`, tapped with `tap --quick` | `--role button --name "Undo"` |
 | List heading | `--role staticText --name "Inbox"` and so on | `--role heading --name "Inbox"` |
@@ -140,7 +148,11 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - [View the lists](./view-lists.md) covers Inbox, Today, Upcoming, Anytime and Trash in both layouts.
 - [Add a task](./add-task.md) covers the + button, the sheet and the header button.
 - [Complete a task and Undo](./complete-task.md) covers a tap on the checkbox and Undo.
-- [Delete a task and Undo](./delete-task.md) covers the row's Move to Trash button and Undo.
+- [Open a task's card](./task-card.md) covers a tap on a row's title, the card's controls, closing it and one card at a time.
+- [Rename a task](./rename-task.md) covers the card's title field: Return, Escape, a tap outside, and a tag added and removed.
+- [Plan a task for today](./view-today.md) covers the card's `Today` button in Inbox and in Today, and the counts on the tabs and the sidebar.
+- [Repeat a task](./repeat-task.md) covers the card's `Repeat` button and the dialog: a schedule, an end on a day and after a number of times, no end, `Don't repeat`, the row's label and a tick.
+- [Delete a task and Undo](./delete-task.md) covers the card's Move to Trash button and Undo.
 - [View Trash, restore and empty it](./view-trash.md) covers Restore and Empty Trash.
 - [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved with `control-mobile`: typing, Return, Backspace, the Left arrow, Escape and Command with a number. `control-mobile` sends no key while no text field has the keyboard. The new-task key, the shortcuts list and the row keys are proved on the iPad simulator with the simulator tool's `text` and `press_key`, after one touch in the app and the tool's `set_keyboard` with `hide`; each has a page-tier check too. Command with a number while no field has the keyboard has a page-tier check only: neither tool can send it.
 
@@ -148,6 +160,5 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 
 These work in the app and have no recipe here yet. The desktop file of the same name describes each.
 
-- Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), driven with the simulator tool.
 - Rotation, the iPad's narrow windows, the iPhone Duo's two screens, Dynamic Type sizes and dark appearance as recipes. `verify-mobile` has the commands for each.
 - Choosing the task folder. The app on `main` asks for a folder with the Files picker the first time it opens. That picker is going away: the three files will live on the device in the app's own storage, in the desktop app's layout and format. The `storage` part of issue #95 removes the picker. Until then every recipe starts with the folder chosen by `launch`, and no recipe drives the picker.

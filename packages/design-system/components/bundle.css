@@ -10,7 +10,7 @@
 .pt-root ul { list-style: none; margin: 0; padding: 0; }
 /* :where() keeps these two resets weaker than any component rule, so a button's own color and a checkbox's own radius win. */
 :where(.pt-root) button, :where(.pt-root) input, :where(.pt-root) select { font: inherit; color: inherit; }
-:where(.pt-root) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+:where(.pt-root) :focus-visible, :where(.pt-card__grow:focus-within) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 .pt-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pt-kbd { font: 500 var(--text-tag) var(--font-mono); padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
 .pt-btn .pt-kbd { min-width: 17px; margin-left: auto; text-align: center; }
@@ -84,6 +84,26 @@
 .pt-collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--d-3) var(--ease-out), opacity var(--d-3); }
 .pt-collapse > * { overflow: hidden; min-height: 0; }
 .pt-collapse.is-leaving { grid-template-rows: 0fr; opacity: 0; }
+.pt-task--expands { position: relative; }
+.pt-task__open { -webkit-tap-highlight-color: transparent; display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.pt-task__open::after { content: ""; position: absolute; inset: 0 0 0 calc(var(--size-check) + 2 * var(--space-3)); }
+
+.pt-task.pt-card, .pt-task.pt-card:hover, .pt-task.pt-card:focus-within { background: var(--surface); }
+.pt-card { row-gap: 0; border-radius: var(--radius-lg); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-1); }
+.pt-collapse:not(.is-leaving):has(> div > .pt-card) > div { overflow: visible; }
+.pt-card__grow { position: relative; display: grid; }
+.pt-card__grow::after { content: attr(data-text) " "; visibility: hidden; }
+.pt-card__grow::after, .pt-card__title { grid-area: 1 / 1; min-width: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pt-card__title { position: relative; display: block; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); resize: none; overflow: hidden; }
+.pt-card__title:focus-visible { outline: none; }
+.pt-card__grow:has([aria-invalid="true"]) { outline-color: var(--danger); }
+.pt-card__more { grid-column: 2 / -1; }
+.pt-card__actions { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-3); }
+.pt-card__today[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.pt-card__today[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.pt-card__repeat { min-width: 0; }
+.pt-card__repeat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-card__trash { margin-left: auto; }
 
 /* GroupHeader */
 .pt-group-h { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; padding: var(--space-4) var(--space-3) var(--space-1); font-size: var(--text-callout); font-weight: 600; color: var(--ink); }
@@ -113,10 +133,11 @@
 
 /* TabBar (mobile: iOS, Android) */
 .pt-tabbar { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); padding: 6px 0 max(8px, var(--inset-bottom)); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(12px); }
-.pt-tab { border: 0; background: none; display: grid; justify-items: center; gap: 2px; font-size: var(--text-tab-label); color: var(--muted); padding: 4px 0; cursor: pointer; }
+.pt-tab { position: relative; border: 0; background: none; display: grid; justify-items: center; gap: 2px; font-size: var(--text-tab-label); color: var(--muted); padding: 4px 0; cursor: pointer; }
 .pt-tab .pt-icon { width: var(--size-icon-lg); height: var(--size-icon-lg); transition: transform var(--d-2) var(--ease-spring); }
 .pt-tab[aria-current="true"] { color: var(--accent); }
 .pt-tab[aria-current="true"] .pt-icon { transform: translateY(-1px) scale(1.08); }
+.pt-tab .pt-badge { position: absolute; top: var(--space-1); left: calc(50% + var(--space-3)); min-width: 0; }
 
 /* ViewHeader */
 .pt-view-h { display: flex; align-items: flex-end; gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-2); }
@@ -184,6 +205,9 @@
   .pt-task { padding-block: 13px; }
   .pt-tab, .pt-back, .pt-nav-item { min-height: var(--size-target); }
   .pt-trash-btn { opacity: 1; }
+  .pt-card__grow::before { content: ""; position: absolute; inset: calc((1lh - var(--size-target)) / 2) 0; }
+  .pt-card__actions .pt-btn { min-height: var(--size-target); }
+  .pt-card__trash { min-width: var(--size-target); justify-content: center; }
 }
 /* Android: the current tab's icon sits in a pill, and back is an arrow with no label. */
 .pt-root[data-platform="android"] .pt-tab[aria-current="true"] .pt-icon { width: 56px; height: 30px; padding: 3px 16px; border-radius: var(--radius-pill); background: var(--accent-soft); transform: none; box-sizing: border-box; }

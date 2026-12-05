@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"Toast"}]} */
+/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"TaskCard"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"Toast"}]} */
 // Plaintask components: plain functions that return HTML strings, plus the behaviours that animate them.
 // No framework. Wrap a screen in class="pt-root". Every component reads tokens.css and bundle.css.
 (function () {
@@ -36,7 +36,7 @@
   }
   function Fab(p) { return '<button type="button" class="pt-fab" aria-label="' + esc(p.label || 'New task') + '" aria-expanded="' + !!p.expanded + '">' + icon('plus') + '</button>'; }
   function Checkbox(p) {
-    return '<button type="button" class="pt-check" role="checkbox" aria-checked="' + !!p.checked + '" aria-label="' + (p.checked ? 'Mark not done' : 'Complete') + ': ' + esc(p.label) + '">' + TICK +
+    return '<button type="button" class="pt-check" role="checkbox" aria-checked="' + !!p.checked + '"' + (p.expanded ? ' aria-expanded="true"' : '') + ' aria-label="' + (p.checked ? 'Mark not done' : 'Complete') + ': ' + esc(p.label) + '">' + TICK +
       '<span class="pt-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></button>';
   }
   function Tag(text) { return '<span class="pt-tag">#' + esc(text) + '</span>'; }
@@ -55,10 +55,28 @@
     if (!task.done && !task.trashed && task.due) side.push('<span class="' + (task.dueSoon ? 'pt-due-soon' : '') + '">' + esc(task.due) + '</span>');
     if (task.trashed) side.push('<button type="button" class="pt-btn pt-btn--ghost pt-restore" aria-label="Restore: ' + esc(task.title) + '">' + icon('restore') + 'Restore</button>');
     else if (opts.trashButton) side.push('<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon pt-trash-btn" aria-label="Move to Trash: ' + esc(task.title) + '">' + icon('trash') + '</button>');
-    return '<li class="pt-collapse" data-row="' + esc(task.id) + '"><div><div class="pt-task' + (task.done ? ' is-done' : '') + (task.trashed ? ' is-trashed' : '') + '" data-task="' + esc(task.id) + '">' +
+    var title = '<span class="pt-task__title">' + esc(task.title) + '</span>';
+    return '<li class="pt-collapse" data-row="' + esc(task.id) + '"><div><div class="pt-task' + (task.done ? ' is-done' : '') + (task.trashed ? ' is-trashed' : '') + (opts.expands ? ' pt-task--expands' : '') + '" data-task="' + esc(task.id) + '">' +
       (task.trashed ? '<span class="pt-check-slot" aria-hidden="true"></span>' : Checkbox({ checked: task.done, label: task.title })) +
-      '<div class="pt-task__body"><span class="pt-task__title">' + esc(task.title) + '</span>' + (meta.length ? '<span class="pt-task__meta">' + meta.join('') + '</span>' : '') + '</div>' +
+      '<div class="pt-task__body">' + (opts.expands ? '<button type="button" class="pt-task__open" aria-expanded="false">' + title + '</button>' : title) + (meta.length ? '<span class="pt-task__meta">' + meta.join('') + '</span>' : '') + '</div>' +
       '<div class="pt-task__side">' + side.join('') + '</div></div></div></li>';
+  }
+  function TaskCard(task, opts) {
+    opts = opts || {};
+    var name = esc(task.title), field = esc(task.field || task.title);
+    var meta = (task.tags || []).map(Tag);
+    var side = [];
+    if (opts.showWhen && task.when) side.push('<span>' + esc(task.when) + '</span>');
+    if (task.due) side.push('<span class="' + (task.dueSoon ? 'pt-due-soon' : '') + '">' + esc(task.due) + '</span>');
+    return '<li class="pt-collapse" data-row="' + esc(task.id) + '"><div><div class="pt-task pt-card" data-task="' + esc(task.id) + '">' +
+      Checkbox({ label: task.title, expanded: true }) +
+      '<div class="pt-task__body"><label class="pt-card__grow" data-text="' + field + '"><textarea class="pt-card__title" rows="1" autocomplete="off" aria-label="Rename: ' + name + '">' + field + '</textarea></label>' + (meta.length ? '<span class="pt-task__meta">' + meta.join('') + '</span>' : '') + '</div>' +
+      '<div class="pt-task__side">' + side.join('') + '</div>' +
+      '<div class="pt-collapse pt-card__more' + (opts.folded ? ' is-leaving' : '') + '"><div><div class="pt-card__actions">' +
+      '<button type="button" class="pt-btn pt-card__today" aria-pressed="' + !!opts.today + '" aria-label="Today: ' + name + '">' + icon('today') + 'Today</button>' +
+      '<button type="button" class="pt-btn pt-card__repeat" aria-label="Repeat: ' + name + '"' + (task.repeat ? ' title="' + esc(task.repeat) + '"' : '') + '>' + icon('repeat') + '<span>' + esc(task.repeat || 'Repeat') + '</span></button>' +
+      '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon pt-card__trash" aria-label="Move to Trash: ' + name + '">' + icon('trash') + '</button>' +
+      '</div></div></div></div></div></li>';
   }
   function GroupHeader(p) { return '<h3 class="pt-group-h">' + esc(p.label) + (p.note ? ' <small>' + esc(p.note) + '</small>' : '') + '</h3>'; }
   function EmptyState(p) { return '<div class="pt-empty" role="status"><span class="pt-empty__mark">' + TICK + '</span><strong>' + esc(p.title) + '</strong><span>' + esc(p.body) + '</span></div>'; }
@@ -69,7 +87,7 @@
       (p.sections || []).map(function (s) { return '<h3 class="pt-nav-h">' + esc(s.label) + '</h3>' + s.items.map(item).join(''); }).join('') + '</div></nav>';
   }
   function TabBar(p) {
-    return '<nav class="pt-tabbar" aria-label="Tabs">' + p.tabs.map(function (t) { return '<button type="button" class="pt-tab" data-view="' + esc(t.id) + '" aria-current="' + !!t.current + '">' + icon(t.icon) + '<span>' + esc(t.label) + '</span></button>'; }).join('') + '</nav>';
+    return '<nav class="pt-tabbar" aria-label="Tabs">' + p.tabs.map(function (t) { return '<button type="button" class="pt-tab" data-view="' + esc(t.id) + '" aria-current="' + !!t.current + '">' + icon(t.icon) + '<span>' + esc(t.label) + '</span>' + (t.count === undefined ? '' : Badge(t.count, t.id)) + '</button>'; }).join('') + '</nav>';
   }
   function ViewHeader(p) {
     if (p.large) return '<header class="pt-view-h pt-view-h--large">' + (p.back ? '<button type="button" class="pt-back" aria-label="Back to ' + esc(p.back) + '">' + icon('back', 'pt-icon pt-icon--apple') + icon('arrow-back', 'pt-icon pt-icon--android') + '<span>' + esc(p.back) + '</span></button>' : '') + '<h2>' + esc(p.title) + '</h2>' + (p.subtitle ? '<p>' + esc(p.subtitle) + '</p>' : '') + '</header>';
@@ -117,6 +135,17 @@
       if (onCommit) onCommit();
     }, 380);
   }
+  function openCard(card, onDone) {
+    var more = card.querySelector('.pt-card__more');
+    void getComputedStyle(more).gridTemplateRows; more.classList.remove('is-leaving');
+    if (onDone) setTimeout(onDone, 380);
+  }
+  function closeCard(card, onDone) {
+    var more = card.querySelector('.pt-card__more');
+    more.inert = true; card.querySelector('.pt-card__title').inert = true; more.classList.add('is-leaving');
+    setTimeout(onDone, 380);
+  }
+  function growCardTitle(title) { title.parentNode.dataset.text = title.value; }
   function enter(row) { restart(row, 'is-entering'); }
   function bump(badge) { restart(badge, 'is-bumping'); }
   // Slides the sidebar's indicator under the item with aria-current="true".
@@ -160,9 +189,9 @@
 
   window.Plaintask = {
     icon: icon, esc: esc,
-    Button: Button, Fab: Fab, Checkbox: Checkbox, TaskRow: TaskRow, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
+    Button: Button, Fab: Fab, Checkbox: Checkbox, TaskRow: TaskRow, TaskCard: TaskCard, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
     Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, Toast: Toast,
-    complete: complete, trash: trash, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
+    complete: complete, trash: trash, openCard: openCard, closeCard: closeCard, growCardTitle: growCardTitle, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
     platform: platform, shortcut: shortcut
   };
 })();

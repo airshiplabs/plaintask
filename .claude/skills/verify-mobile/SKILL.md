@@ -108,7 +108,7 @@ Roles and names in this app:
 
 | Element | Target |
 | --- | --- |
-| A tab (phone shell) | `--role button --name "Inbox"`, `"Today"`, `"Upcoming"`, `"Browse"` |
+| A tab (phone shell) | `--role button --contains "Inbox"`, `--contains "Today"`: the name ends with the count, as in `Inbox 3`. `--name "Upcoming"`, `"Browse"` |
 | A Browse item (phone shell) | `--role button --name "Anytime"`, `"Trash"` |
 | Back from Anytime or Trash (phone shell) | `--role button --name "Back to Browse"` |
 | The + button (phone shell) | `--role button --name "New task"` |
@@ -118,8 +118,8 @@ Roles and names in this app:
 | Add and Cancel in the form | `--role button --name "Add task"`, `--role button --name "Cancel"` |
 | A key of the on-screen keyboard | `--role key --name "Q"`, `--role button --name "return"` |
 | A task's checkbox | `--role switch --name "Complete: <title>"`; its value is `0` or `1` |
-| A task's title | `--role staticText --name "<title>"` |
-| A row's Move to Trash button | `--role button --name "Move to Trash: <title>"` |
+| A task's title, which opens its card | `--role button --name "<title>"`. A Trash row's title is `--role staticText --name "<title>"` |
+| The card's controls | `--role textView --name "Rename: <title>"`, `--role switch --name "Today: <title>"`, `--role button --name "Repeat: <title>"`, `--role button --name "Move to Trash: <title>"` |
 | Restore on a Trash row | `--role button --name "Restore: <title>"` |
 | Undo in a toast | `--role button --name "Undo"`, tapped with `tap --quick` |
 | The list's heading | `--role staticText --name "Inbox"`, `"Today"` and so on |
@@ -245,9 +245,8 @@ application "Plaintask" (0,0 402 x 874)
   window (0,0 402 x 874)
     webView (0,0 402 x 874)
       ...
-          switch "Complete: Buy milk" [value="0"] (16,166 22 x 22)
-          staticText "Buy milk" (50,167 61 x 20)
-          button "Move to Trash: Buy milk" (354,165 24 x 24)
+          switch "Complete: Buy milk" [value="0"] (24,167 22 x 22)
+          button "Buy milk" (58,168 308 x 20)
 ```
 
 - Marks in brackets: `value="..."`, `placeholder="..."`, `id="..."`, `focused`, `selected`, `disabled`. `focused` shows only while one element has the keyboard.

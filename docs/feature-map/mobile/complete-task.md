@@ -14,7 +14,7 @@ A tap on a row's checkbox ticks the task: the row folds away after about a secon
 
 ## How to get to it (user POV)
 
-- Both layouts: tap the checkbox at the left of the row. Only the box is the target: a tap elsewhere on the row moves the keyboard to its checkbox and ticks nothing.
+- Both layouts: tap the checkbox at the left of the row. Only the box is the target: a tap elsewhere on the row opens the task's card and ticks nothing. The card has the same checkbox.
 - Hardware keyboard: Space on the focused row. See [Hardware keyboard](./hardware-keyboard.md).
 
 ## Driving it on the mobile tiers

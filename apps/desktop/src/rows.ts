@@ -45,6 +45,7 @@ export interface Rows {
   beside(li: Element): HTMLElement | undefined;
   /** Takes a row out of the list, and shows the empty state when no row is left. False when the row was not listed. */
   drop(li: Element): boolean;
+  redraw(li: Element): HTMLElement | undefined;
 }
 
 /** The first i with tops[i] > y. */
@@ -194,6 +195,13 @@ export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: T
       rows.splice(rows.indexOf(row), 1);
       render();
       return true;
+    },
+    redraw(li) {
+      const row = of(li);
+      if (!row || row.leaving) return undefined;
+      forget(row);
+      render();
+      return row.el ?? undefined;
     },
   };
 }

@@ -6,12 +6,15 @@ export interface ButtonProps { label: string; variant?: 'primary' | 'ghost' | 'd
 export declare function Button(props: ButtonProps): string;
 export interface FabProps { label?: string; expanded?: boolean }
 export declare function Fab(props: FabProps): string;
-export interface CheckboxProps { label: string; checked?: boolean }
+export interface CheckboxProps { label: string; checked?: boolean; expanded?: boolean }
 export declare function Checkbox(props: CheckboxProps): string;
 /** Dates arrive as display text: when "Today", due "Due Fri". */
 export interface Task { id: string; title: string; project?: string; tags?: string[]; repeat?: string; when?: string; due?: string; dueSoon?: boolean; done?: boolean; doneLabel?: string; trashed?: boolean }
-export interface TaskRowProps { showProject?: boolean; showWhen?: boolean; trashButton?: boolean }
+export interface TaskRowProps { showProject?: boolean; showWhen?: boolean; trashButton?: boolean; expands?: boolean }
 export declare function TaskRow(task: Task, opts?: TaskRowProps): string;
+export interface CardTask { id: string; title: string; field?: string; tags?: string[]; repeat?: string; when?: string; due?: string; dueSoon?: boolean }
+export interface TaskCardProps { showWhen?: boolean; today?: boolean; folded?: boolean }
+export declare function TaskCard(task: CardTask, opts?: TaskCardProps): string;
 export declare function Tag(text: string): string;
 export declare function Badge(count: number, key?: string): string;
 export interface GroupHeaderProps { label: string; note?: string }
@@ -21,7 +24,7 @@ export declare function EmptyState(props: EmptyStateProps): string;
 export interface NavItem { id: string; label: string; icon?: IconName; count?: number; current?: boolean; kbd?: string }
 export interface SidebarProps { items: NavItem[]; sections?: { label: string; items: NavItem[] }[] }
 export declare function Sidebar(props: SidebarProps): string;
-export interface TabBarProps { tabs: { id: string; label: string; icon: IconName; current?: boolean }[] }
+export interface TabBarProps { tabs: { id: string; label: string; icon: IconName; current?: boolean; count?: number }[] }
 export declare function TabBar(props: TabBarProps): string;
 export interface ViewHeaderProps { title: string; subtitle?: string; large?: boolean; back?: string; action?: ButtonProps }
 export declare function ViewHeader(props: ViewHeaderProps): string;
@@ -38,6 +41,9 @@ export declare function icon(name: IconName, className?: string): string;
 export declare function complete(row: HTMLElement, onCommit?: () => void): void;
 /** Folds a row out at once (no tick); pair with a "Moved to Trash" toast and Undo. */
 export declare function trash(row: HTMLElement, onCommit?: () => void): void;
+export declare function openCard(card: HTMLElement, onDone?: () => void): void;
+export declare function closeCard(card: HTMLElement, onDone: () => void): void;
+export declare function growCardTitle(title: HTMLTextAreaElement): void;
 export declare function enter(row: HTMLElement): void;
 export declare function bump(badge: HTMLElement): void;
 export declare function moveIndicator(nav: HTMLElement): void;

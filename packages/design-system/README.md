@@ -19,8 +19,8 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 | macOS | Sidebar, inline Composer | SF Pro; ⌘ shortcuts; traffic lights over the sidebar's top-left |
 | Windows | Sidebar, inline Composer | Segoe UI Variable; Ctrl shortcuts; caption buttons top-right; contrast themes |
 | Linux | Sidebar, inline Composer | The desktop's UI font (Adwaita Sans or Cantarell on GNOME, Noto Sans on KDE); Ctrl shortcuts; window controls on the side the desktop puts them |
-| iOS | TabBar + Browse, Fab, Sheet | SF Pro; "‹ Browse" back button; home-indicator inset |
-| Android | TabBar + Browse, Fab, Sheet | Roboto; arrow back button and the system back gesture; pill behind the current tab; 48dp targets |
+| iOS | TabBar + Browse, Fab, Sheet, TaskCard | SF Pro; "‹ Browse" back button; home-indicator inset |
+| Android | TabBar + Browse, Fab, Sheet, TaskCard | Roboto; arrow back button and the system back gesture; pill behind the current tab; 48dp targets |
 
 - Set `data-platform` on `.pt-root` to `macos`, `windows`, `linux`, `ios` or `android`. The app knows its platform; `Plaintask.platform()` guesses from the user agent for web builds and previews.
 - The colors and the cobalt accent stay the same on every platform. Do not take the system accent color.
@@ -61,10 +61,10 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 ## Space, shape, depth
 
 - Spacing steps `space-1` to `space-6` (4 to 32px). Task rows pad 9px × `space-3` with a mouse, 13px on touch screens to reach `size-target`.
-- Radius: `radius-sm` icon buttons and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB.
+- Radius: `radius-sm` icon buttons and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card, open task card and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB.
 - Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab` and `size-icon`; on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
 - Safe areas: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` are the space a phone keeps for its status bar, notch and home indicator, and 0 elsewhere. Pad by them; do not write `env(safe-area-inset-…)` in a component.
-- Shadows only on things that float: `shadow-1` resting, `shadow-2` composer and toasts, `shadow-3` sheets and windows. Rows and the sidebar have none.
+- Shadows only on things that float: `shadow-1` resting (the open task card), `shadow-2` composer and toasts, `shadow-3` sheets and windows. Rows and the sidebar have none.
 
 ## Tokens in Swift and Kotlin
 
@@ -94,6 +94,7 @@ Motion has three durations and two curves, defined in `components/bundle.css`: `
 - Complete: pop 1.18× → tick draws → 6-dot burst (520ms) → title struck left to right → hold 620ms → row folds to zero height (380ms).
 - Move to Trash: the row folds away at once (380ms), with no tick or strike.
 - Add: the new row drops 8px into place on an `accent-soft` flash (460ms), on every device that shows it.
+- Open a task card (mobile): the actions unfold under the title over `--d-3` on `--ease-out` and the rows below slide down; closing folds them away the same way. The title does not move.
 - Navigate: the sidebar indicator slides to the new item; the list rises 6px into view (desktop) or slides 24px in from the right for a pushed view (mobile).
 - Count change: the badge grows 1.35× and flashes accent once.
 - Error: the form shakes 4px twice (320ms).
@@ -107,17 +108,18 @@ Motion has three durations and two curves, defined in `components/bundle.css`: `
 - Mobile back (iOS edge swipe, Android back gesture or button) closes an open sheet first, then leaves a pushed view.
 - Focus ring: 2px solid `accent`, 2px offset (5.7:1 or more on every surface in both themes).
 - Hidden UI (closed composer, closed sheet) is `inert`, so Tab never lands in it.
+- Mobile: a tap on a task's title area opens its TaskCard in place, one at a time. The card is where touch renames, plans for today, repeats and deletes; a collapsed row keeps only its checkbox. A tap outside the card, or Return in its title field, saves and closes it; Escape closes it without saving.
 - Every completion and every move to Trash offers Undo for 5 s.
 - Haptics on mobile: a light tap when a task completes (iOS light impact, Android click). Nothing else vibrates.
 
 ## Trash
 
 - Moving a task to Trash takes it out of every list and puts it in Trash, newest first, grouped by the day it was deleted.
-- Each row's "Move to Trash" button shows on hover or keyboard focus with a mouse, and stays visible on touch screens.
+- Each row's "Move to Trash" button shows on hover or keyboard focus with a mouse, and stays visible on touch screens. On mobile the button is in the task's card, not on the collapsed row.
 - Trash rows have no checkbox; Restore puts the task back where it was.
 - The Trash view's header action is "Empty Trash" (ghost). It asks first in place, "Delete 3 tasks forever?", with a `danger` "Delete forever" button and Cancel. This is the one action without Undo.
 - Trash never empties on its own; nothing counts down. Tasks leave Trash only through Restore or Empty Trash.
-- Trash has no count badge.
+- Trash has no count badge. The Inbox and Today counts show in the sidebar and, on mobile, on their tabs.
 
 ## Iconography
 

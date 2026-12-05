@@ -52,6 +52,17 @@ const CASES = [
   { name: 'Fab icon', html: '<button class="pt-fab"><svg class="pt-icon"></svg></button>', target: 'svg', want: { width: 'var(--size-icon-fab)', height: 'var(--size-icon-fab)' } },
   { name: 'Back label', html: '<button class="pt-back">Browse</button>', want: { 'font-size': 'var(--text-headline)' } },
   { name: 'Back icon', html: '<button class="pt-back"><svg class="pt-icon"></svg>Browse</button>', target: 'svg', want: { width: 'var(--size-icon-back)', height: 'var(--size-icon-back)' } },
+  { name: 'Row title button', html: '<div class="pt-task pt-task--expands"><button class="pt-task__open"><span class="pt-task__title">Call Sam</span></button></div>', target: 'button', want: { 'background-color': 'transparent', 'font-size': 'var(--text-body)' } },
+  { name: 'Card', html: '<div class="pt-task pt-card"></div>', want: { 'background-color': 'var(--surface)', 'border-radius': 'var(--radius-lg)' } },
+  { name: 'Card title field', html: '<div class="pt-task pt-card"><textarea class="pt-card__title"></textarea></div>', target: 'textarea', want: { color: 'var(--ink)', 'background-color': 'transparent', 'font-size': 'var(--text-body)' } },
+  { name: 'Card title field, focused', focus: true, html: '<div class="pt-task pt-card"><label class="pt-card__grow"><textarea class="pt-card__title"></textarea></label></div>', target: 'textarea', want: { color: 'var(--ink)', 'background-color': 'transparent', 'outline-style': 'none' } },
+  { name: 'Card title ring', focus: 'textarea', html: '<div class="pt-task pt-card"><label class="pt-card__grow"><textarea class="pt-card__title"></textarea></label></div>', target: 'label', want: { 'outline-style': 'solid', 'outline-width': '2px', 'outline-offset': '2px', 'outline-color': 'var(--accent)', 'border-radius': 'var(--radius-sm)' } },
+  { name: 'Card title ring, no title', focus: 'textarea', html: '<div class="pt-task pt-card"><label class="pt-card__grow"><textarea class="pt-card__title" aria-invalid="true"></textarea></label></div>', target: 'label', want: { 'outline-style': 'solid', 'outline-color': 'var(--danger)', 'border-radius': 'var(--radius-sm)' } },
+  { name: 'Card title, not focused', html: '<div class="pt-task pt-card"><label class="pt-card__grow"><textarea class="pt-card__title"></textarea></label></div>', target: 'label', want: { 'outline-style': 'none' } },
+  { name: 'Card actions', html: '<div class="pt-card__actions"></div>', want: { 'column-gap': 'var(--space-2)', 'padding-top': 'var(--space-3)' } },
+  { name: 'Card Today, pressed', html: '<button class="pt-btn pt-card__today" aria-pressed="true">Today</button>', want: { color: 'var(--on-accent)', 'background-color': 'var(--accent)', 'border-radius': 'var(--radius-md)' } },
+  { name: 'Card Today, not pressed', html: '<button class="pt-btn pt-card__today" aria-pressed="false">Today</button>', want: { color: 'var(--ink)', 'background-color': 'var(--surface-2)' } },
+  { name: 'Tab count', html: '<button class="pt-tab"><span>Inbox</span><span class="pt-badge">3</span></button>', target: '.pt-badge', want: { color: 'var(--muted)', 'font-size': 'var(--text-caption)', top: 'var(--space-1)' } },
 ];
 
 // Runs in the page: renders each case in .pt-root and reads each property from the component and from a bare probe
@@ -69,12 +80,13 @@ async function measure(cases) {
     host.innerHTML = c.html;
     root.replaceChildren(host);
     const el = c.target ? host.querySelector(c.target) : host.firstElementChild;
-    if (c.focus) el.focus();
+    const focused = typeof c.focus === 'string' ? host.querySelector(c.focus) : el;
+    if (c.focus) focused.focus();
     const probe = document.createElement('div');
     root.append(probe);
     for (const [prop, value] of Object.entries(c.want)) {
       probe.style.setProperty(prop, value);
-      out.push({ name: c.name, prop, value, focusVisible: !c.focus || el.matches(':focus-visible'),
+      out.push({ name: c.name, prop, value, focusVisible: !c.focus || focused.matches(':focus-visible'),
         got: getComputedStyle(el).getPropertyValue(prop), want: getComputedStyle(probe).getPropertyValue(prop) });
     }
   }
