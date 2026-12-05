@@ -68,11 +68,20 @@ for (const rust of [DESKTOP, MOBILE]) {
 }
 
 const WRAPPER = 'invoke<T>(command, args)';
+const DEFINITIONS = ['import { invoke }', 'const call ='];
 const DEPTH = { '(': 1, '[': 1, '{': 1, ')': -1, ']': -1, '}': -1 };
 
-function commandCalls(source) {
-  return [...source.matchAll(/\b(?:call|invoke)(?:<[^()]*>)?\(/g)].map(found => {
-    const start = found.index + found[0].length;
+function afterTypeArgument(source, at) {
+  let depth = 0;
+  if (source[at] === '<') do depth += source[at] === '<' ? 1 : source[at] === '>' && source[at - 1] !== '=' ? -1 : 0; while (++at < source.length && depth > 0);
+  while (/\s/.test(source[at])) at++;
+  return at;
+}
+
+function commandMentions(source) {
+  return [...source.matchAll(/\b(?:call|invoke)\b\s*/g)].map(found => {
+    const start = afterTypeArgument(source, found.index + found[0].length) + 1;
+    if (source[start - 1] !== '(') return { mention: source.slice(source.lastIndexOf('\n', found.index) + 1, start).trim() };
     let end = start;
     for (let depth = 0; end < source.length && !(depth === 0 && (source[end] === ',' || source[end] === ')')); end++) depth += DEPTH[source[end]] ?? 0;
     return { text: source.slice(found.index, source.indexOf(')', end) + 1), names: [...source.slice(start, end).matchAll(/['"`]([^'"`]+)['"`]/g)].map(([, name]) => name) };
@@ -80,7 +89,9 @@ function commandCalls(source) {
 }
 
 test(`${MOBILE} registers every command the mobile page calls`, () => {
-  const calls = commandCalls(read('apps/mobile/src/main.ts'));
+  const mentions = commandMentions(read('apps/mobile/src/main.ts'));
+  const calls = mentions.filter(found => found.names);
+  assert.deepEqual(mentions.filter(found => !found.names).map(found => found.mention), DEFINITIONS, 'apps/mobile/src/main.ts must use call and invoke only by calling them: this test does not read a call made under another name');
   const unread = calls.filter(call => !call.names.length).map(call => call.text);
   assert.deepEqual(unread, [WRAPPER], 'apps/mobile/src/main.ts must name each command as a literal string in the first argument of call() or invoke(); the one call that takes a variable is the wrapper');
   const registered = rustCommands(MOBILE);
