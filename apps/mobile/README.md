@@ -61,7 +61,7 @@ Simulator tier: the built app in the iOS Simulator. Needs the setup above and `b
 | Stop | `control-mobile.mjs cleanup --run <id>` | 5 to 7 s |
 | Delete the simulators it made | `control-mobile.mjs delete-simulators` | 5 s |
 
-`launch` does the first three steps itself when they are not done. The simulators are named `plaintask-verify-<class>`; set `VERIFY_SIM_PREFIX` for another prefix. The iPhone Duo's hinge and the on-screen keyboard's show or hide setting are moved with the simulator tool, not a shell command: the skill has the steps. The tool needs a person at the Mac to allow each simulator once.
+`launch` does the first three steps itself when they are not done. The simulators are named `plaintask-verify-<class>`; set `VERIFY_SIM_PREFIX` for another prefix. The iPhone Duo's hinge and the on-screen keyboard's show or hide setting are moved with the simulator tool, not a shell command, and a key pressed while no text field has the keyboard is sent with it: the skill has the steps. The tool needs a person at the Mac to allow each simulator once.
 
 ## Layout
 
