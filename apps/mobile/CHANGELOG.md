@@ -9,9 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A test build of the iPhone and iPad app that opens a task folder from the Files app ([#97])
+- A test build of the iPhone and iPad app ([#97])
 - An iPhone layout: a tab bar, Browse for Anytime and Trash, and a sheet for new tasks ([#97])
 - Text follows the iOS text size setting ([#97])
+- The app shows changes to its files when it comes back to the front ([#114])
+
+### Changed
+
+- The app keeps its task files on the device and no longer asks for a folder ([#114])
+
+### Fixed
+
+- A read-only task file is left as it is, and the app says so ([#114])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
+[#114]: https://github.com/airshiplabs/plaintask/pull/114

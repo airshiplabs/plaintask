@@ -28,8 +28,7 @@ textSize();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) textSize(); });
 
 await mount({
-  folder: () => call<string | null>('folder'),
-  chooseFolder: () => call<string | null>('choose_folder'),
+  folder: () => call<string>('folder'),
   cliFolder: async () => null,
   read: file => call<string | null>({ inbox: 'read_inbox', tasks: 'read_tasks', trash: 'read_trash' }[file]),
   write: (file, text) => call<void>({ inbox: 'write_inbox', tasks: 'write_tasks', trash: 'write_trash' }[file], { text }),

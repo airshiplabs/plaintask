@@ -42,7 +42,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: rustup target add aarch64-apple-ios-sim
+      - run: rustup component add clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/mobile/src-tauri
+      - run: pnpm --filter @plaintask/mobile check:rust
       - run: pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug

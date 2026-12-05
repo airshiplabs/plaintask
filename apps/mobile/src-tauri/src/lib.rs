@@ -1,27 +1,50 @@
 use std::fs;
-use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::io::{self, ErrorKind, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, State};
-use tauri_plugin_folder::FolderExt;
+use tauri::{AppHandle, Manager, State, WindowEvent};
 
 const INBOX: &str = "Inbox.md";
 const TASKS: &str = "Tasks.md";
 const TRASH: &str = "Trash.md";
+const TASK_FOLDER: &str = "Tasks";
+const CAME_TO_FRONT: &str = "window.dispatchEvent(new Event('focus'))";
 
 #[derive(Default)]
 struct TaskFolder(Mutex<Option<PathBuf>>);
 
 impl TaskFolder {
-    fn set(&self, folder: Option<PathBuf>) {
-        *self.0.lock().expect("the task folder lock was poisoned") = folder;
+    fn set(&self, folder: PathBuf) {
+        *self.0.lock().expect("the task folder lock was poisoned") = Some(folder);
     }
     fn get(&self) -> Result<PathBuf, String> {
-        self.0.lock().expect("the task folder lock was poisoned").clone().ok_or_else(|| "No task folder is chosen yet.".to_string())
+        self.0.lock().expect("the task folder lock was poisoned").clone().ok_or_else(|| "The task folder is not open.".to_string())
     }
 }
 
-fn read_file(folder: PathBuf, name: &str) -> Result<Option<String>, String> {
+fn app_group(identifier: &str) -> String {
+    format!("group.{identifier}")
+}
+
+#[cfg(target_os = "ios")]
+fn shared_container(group: &str) -> Option<PathBuf> {
+    use objc2_foundation::{NSFileManager, NSString};
+    NSFileManager::defaultManager().containerURLForSecurityApplicationGroupIdentifier(&NSString::from_str(group))?.to_file_path()
+}
+
+#[cfg(not(target_os = "ios"))]
+fn shared_container(_group: &str) -> Option<PathBuf> {
+    None
+}
+
+fn open_task_folder(group: &str, container: Option<PathBuf>) -> Result<PathBuf, String> {
+    let container = container.ok_or_else(|| format!("iOS gave Plaintask no shared storage for {group}, so it cannot keep tasks on this device."))?;
+    let folder = container.join(TASK_FOLDER);
+    fs::create_dir_all(&folder).map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
+    Ok(folder)
+}
+
+fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
     if !folder.is_dir() {
         return Ok(None);
     }
@@ -32,63 +55,237 @@ fn read_file(folder: PathBuf, name: &str) -> Result<Option<String>, String> {
     }
 }
 
-fn write_file(folder: PathBuf, name: &str, text: &str) -> Result<(), String> {
-    let temp = folder.join(format!(".{name}.plaintask-tmp"));
-    fs::write(&temp, text).and_then(|()| fs::rename(&temp, folder.join(name))).map_err(|e| format!("Could not save {name}: {e}"))
-}
-
-#[tauri::command]
-async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
-    let recalled = app.folder().recall().map_err(|e| e.to_string())?;
-    state.set(recalled.as_ref().map(PathBuf::from));
-    Ok(recalled)
-}
-
-#[tauri::command]
-async fn choose_folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
-    let picked = app.folder().pick().map_err(|e| e.to_string())?;
-    if picked.is_some() {
-        state.set(picked.as_ref().map(PathBuf::from));
+fn write_file(folder: &Path, name: &str, text: &str) -> Result<(), String> {
+    let target = folder.join(name);
+    if target.exists() {
+        refuse_unless_writable(&target, name)?;
     }
-    Ok(picked)
+    let temp = folder.join(format!(".{name}.plaintask-tmp"));
+    let replace = || -> io::Result<()> {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&temp, &target)
+    };
+    replace().map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        format!("Could not save {name}: {e}")
+    })
+}
+
+fn refuse_unless_writable(target: &Path, name: &str) -> Result<(), String> {
+    match fs::OpenOptions::new().write(true).open(target) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => Err(format!("{name} is read-only or locked, so Plaintask will not change it.")),
+        Err(e) => Err(format!("Could not save {name}: {e}")),
+    }
+}
+
+#[tauri::command]
+async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<String, String> {
+    let group = app_group(&app.config().identifier);
+    let folder = open_task_folder(&group, shared_container(&group))?;
+    state.set(folder.clone());
+    Ok(folder.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
 async fn read_inbox(state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
-    read_file(state.get()?, INBOX)
+    read_file(&state.get()?, INBOX)
 }
 
 #[tauri::command]
 async fn write_inbox(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
-    write_file(state.get()?, INBOX, &text)
+    write_file(&state.get()?, INBOX, &text)
 }
 
 #[tauri::command]
 async fn read_tasks(state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
-    read_file(state.get()?, TASKS)
+    read_file(&state.get()?, TASKS)
 }
 
 #[tauri::command]
 async fn write_tasks(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
-    write_file(state.get()?, TASKS, &text)
+    write_file(&state.get()?, TASKS, &text)
 }
 
 #[tauri::command]
 async fn read_trash(state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
-    read_file(state.get()?, TRASH)
+    read_file(&state.get()?, TRASH)
 }
 
 #[tauri::command]
 async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
-    write_file(state.get()?, TRASH, &text)
+    write_file(&state.get()?, TRASH, &text)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_folder::init())
         .manage(TaskFolder::default())
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash])
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                if let Some(page) = window.get_webview_window(window.label()) {
+                    let _ = page.eval(CAME_TO_FRONT);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash])
         .run(tauri::generate_context!())
         .expect("Plaintask could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("plaintask-mobile-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).expect("the scratch folder could not be made");
+            Scratch(path)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder).expect("the folder could not be listed").map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn the_app_group_is_the_bundle_identifier_after_group() {
+        assert_eq!(app_group("com.example.tasks"), "group.com.example.tasks");
+    }
+
+    #[test]
+    fn the_task_folder_is_made_inside_the_shared_container() {
+        let container = Scratch::new("container");
+        let folder = open_task_folder("group.com.example.tasks", Some(container.0.clone())).unwrap();
+        assert_eq!(folder, container.0.join("Tasks"));
+        assert!(folder.is_dir());
+        assert_eq!(names(&folder), Vec::<String>::new(), "opening the folder writes no file");
+        assert_eq!(read_file(&folder, INBOX), Ok(Some(String::new())), "a new folder is an empty Inbox");
+    }
+
+    #[test]
+    fn opening_the_task_folder_again_keeps_its_files() {
+        let container = Scratch::new("reopen");
+        let folder = open_task_folder("group.com.example.tasks", Some(container.0.clone())).unwrap();
+        fs::write(folder.join(INBOX), "- [ ] Buy milk\n").unwrap();
+        assert_eq!(open_task_folder("group.com.example.tasks", Some(container.0.clone())), Ok(folder.clone()));
+        assert_eq!(fs::read(folder.join(INBOX)).unwrap(), b"- [ ] Buy milk\n");
+    }
+
+    #[test]
+    fn no_shared_container_is_an_error_that_names_the_group_and_no_other_folder_is_used() {
+        let error = open_task_folder("group.com.example.tasks", None).unwrap_err();
+        assert!(error.contains("group.com.example.tasks"), "{error}");
+        assert!(TaskFolder::default().get().is_err(), "with no folder open, a read or a write is refused");
+    }
+
+    #[test]
+    fn a_container_that_cannot_hold_the_folder_is_an_error() {
+        let container = Scratch::new("blocked");
+        let file = container.0.join("not-a-folder");
+        fs::write(&file, "").unwrap();
+        let error = open_task_folder("group.com.example.tasks", Some(file.clone())).unwrap_err();
+        assert!(error.starts_with(&format!("Could not make {}", file.join("Tasks").display())), "{error}");
+    }
+
+    #[test]
+    fn the_three_files_have_the_desktop_names() {
+        assert_eq!([INBOX, TASKS, TRASH], ["Inbox.md", "Tasks.md", "Trash.md"]);
+    }
+
+    #[test]
+    fn a_write_puts_the_exact_bytes_in_the_named_file_and_leaves_no_other_file() {
+        let folder = Scratch::new("write");
+        let text = "# Inbox\r\n\n- [ ] Café ☕ when:2026-12-02 #home\n  a note\n- [x] Done done:2026-12-01";
+        write_file(&folder.0, TASKS, text).unwrap();
+        assert_eq!(fs::read(folder.0.join("Tasks.md")).unwrap(), text.as_bytes());
+        assert_eq!(names(&folder.0), ["Tasks.md"]);
+        assert_eq!(read_file(&folder.0, TASKS), Ok(Some(text.to_string())));
+        write_file(&folder.0, TASKS, "").unwrap();
+        assert_eq!(fs::read(folder.0.join("Tasks.md")).unwrap(), b"");
+    }
+
+    #[test]
+    fn a_read_only_file_is_refused_by_name_and_keeps_its_bytes_and_its_mode() {
+        let folder = Scratch::new("read-only-file");
+        let path = folder.0.join(INBOX);
+        fs::write(&path, "- [ ] Buy milk\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+        let refused = write_file(&folder.0, INBOX, "- [ ] Buy milk\n- [ ] Call the tiler\n");
+        assert_eq!(refused, Err("Inbox.md is read-only or locked, so Plaintask will not change it.".to_string()));
+        assert_eq!(fs::read(&path).unwrap(), b"- [ ] Buy milk\n");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o444);
+        assert_eq!(names(&folder.0), ["Inbox.md"]);
+    }
+
+    #[test]
+    fn a_write_to_a_read_only_folder_fails_and_leaves_the_file_and_the_folder_as_they_were() {
+        let folder = Scratch::new("read-only-folder");
+        let path = folder.0.join(INBOX);
+        fs::write(&path, "- [ ] Buy milk\n").unwrap();
+        fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o555)).unwrap();
+        let refused = write_file(&folder.0, INBOX, "- [ ] Buy milk\n- [ ] Call the tiler\n");
+        fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = refused.unwrap_err();
+        assert!(error.starts_with("Could not save Inbox.md: "), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), b"- [ ] Buy milk\n");
+        assert_eq!(names(&folder.0), ["Inbox.md"]);
+    }
+
+    #[test]
+    fn a_missing_file_reads_as_empty_and_a_missing_container_as_gone() {
+        let folder = Scratch::new("read");
+        assert_eq!(read_file(&folder.0, TRASH), Ok(Some(String::new())));
+        let in_missing_container = folder.0.join("Container").join("Tasks");
+        assert_eq!(read_file(&in_missing_container, TRASH), Ok(None));
+        assert!(!folder.0.join("Container").exists());
+    }
+
+    #[test]
+    fn a_task_folder_deleted_while_the_app_runs_reads_as_gone_and_is_not_made_again_until_the_next_launch() {
+        let container = Scratch::new("deleted");
+        let folder = open_task_folder("group.com.example.tasks", Some(container.0.clone())).unwrap();
+        fs::write(folder.join(INBOX), "- [ ] Buy milk\n").unwrap();
+        fs::remove_dir_all(&folder).unwrap();
+        for name in [INBOX, TASKS, TRASH] {
+            assert_eq!(read_file(&folder, name), Ok(None), "{name}");
+        }
+        assert!(write_file(&folder, INBOX, "- [ ] Call the tiler\n").is_err());
+        assert_eq!(names(&container.0), Vec::<String>::new(), "a read or a write should not make the folder again");
+        assert_eq!(open_task_folder("group.com.example.tasks", Some(container.0.clone())), Ok(folder.clone()));
+        assert_eq!(read_file(&folder, INBOX), Ok(Some(String::new())), "the next launch makes the folder again, empty");
+        assert_eq!(names(&folder), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_file_that_is_not_text_is_refused_with_its_name() {
+        let folder = Scratch::new("not-text");
+        fs::write(folder.0.join(INBOX), [0xff, 0xfe, b'-']).unwrap();
+        let error = read_file(&folder.0, INBOX).unwrap_err();
+        assert!(error.starts_with("Could not open Inbox.md: "), "{error}");
+    }
+
+    #[test]
+    fn a_write_to_a_missing_folder_fails_and_makes_nothing() {
+        let container = Scratch::new("missing");
+        let folder = container.0.join("Tasks");
+        let error = write_file(&folder, INBOX, "- [ ] Buy milk\n").unwrap_err();
+        assert!(error.starts_with("Could not save Inbox.md: "), "{error}");
+        assert!(!folder.exists());
+    }
 }
