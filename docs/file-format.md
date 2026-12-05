@@ -348,7 +348,7 @@ The Inbox view is `Inbox.md` line for line: every open task in the file shows in
 
 `Tasks.md` holds tasks that have left the Inbox and are in no project. It follows section 5. A root with no `Tasks.md` has none; a reader MUST NOT create the file until a writer puts a task in it.
 
-- A writer that takes a task out of the Inbox and does not put it in a project moves its lines to the end of `Tasks.md`, and adds an id if it has none (section 5.7). Planning an Inbox task for today is such a move: the writer also sets `when` to the current date.
+- A writer that takes a task out of the Inbox and does not put it in a project moves its lines to the end of `Tasks.md`, and adds an id if it has none (section 5.7). Planning an Inbox task for today is such a move: the writer also sets `when` to the current date. Giving an Inbox task a `when` of any day is such a move too. Giving it only a `due` is not: the task stays in `Inbox.md`.
 - A writer that moves a task between two files writes the file that gains the task first, so that a failure between the two writes leaves the task in both files and never in neither.
 
 ## 7. Trash

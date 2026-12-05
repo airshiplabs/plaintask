@@ -3,7 +3,7 @@
 // Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles.md holds the rules.
 import { createInterface } from 'node:readline';
 import {
-  ACTIONS, addTask, changeTask, FolderGone, isRepeatRule, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf,
+  ACTIONS, addTask, changeTask, FolderGone, isDate, isRepeatRule, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf,
   type Action, type Among, type ListId, type OpenList, type Storage,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
@@ -47,13 +47,15 @@ const TOOLS = [
     name: 'change_task',
     title: 'Change a task',
     description: 'Change one task. done completes it (a repeating task writes its next copy), plan plans it for today, '
-      + 'unplan removes that plan, delete moves it to the Trash, restore brings it back. Each can be undone with another action.',
+      + 'unplan removes that plan, when plans it for a day (an Inbox task moves out of the Inbox), due gives it a due date, '
+      + 'delete moves it to the Trash, restore brings it back. Each can be undone with another action.',
     inputSchema: {
       type: 'object',
       properties: {
         task: string('Any part of the task\'s title.'),
         action: { type: 'string', enum: ACTIONS },
         title: string('rename only: the new title. A #tag left out of it is removed.'),
+        date: string('when and due only: the day, YYYY-MM-DD, or none to remove it.'),
         rule: string('repeat only: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d (10 days after completion), or never to stop. '
           + 'A rule may end: weekly/until-2027-06-30 (last day), daily/5x (5 times, this one included).'),
       },
@@ -86,6 +88,7 @@ const NO_MATCH: Readonly<Record<Among, (text: string) => string>> = {
 };
 
 const NO_FOLDER = 'No task folder is set. Set one with task_folder, action "set", or choose one in the Plaintask app.';
+const NOT_A_DAY = (date: string) => '"' + date + '" is not a date. Use YYYY-MM-DD, such as 2027-01-15, or none to remove it.';
 const NOT_A_RULE = (rule: string) => '"' + rule + '" is not a repeat rule. Use one such as daily, weekly, 2w, weekly@mon,thu, monthly@1,lastfri, weekly/until-2027-06-30, daily/5x or after-10d, or never to stop.';
 
 interface ToolResult { readonly content: readonly { type: 'text'; text: string }[]; readonly isError?: true }
@@ -144,6 +147,12 @@ async function changeTool(args: Args, storage: Storage, today: string): Promise<
     if (rule === undefined) return refused('repeat needs rule, such as weekly, or never to stop.');
     value = rule === 'never' ? null : rule;
     if (value !== null && !isRepeatRule(value)) return refused(NOT_A_RULE(value));
+  }
+  if (action === 'when' || action === 'due') {
+    const date = field(args, 'date');
+    if (date === undefined) return refused(action + ' needs date: YYYY-MM-DD, or none to remove it.');
+    value = date === 'none' ? null : date;
+    if (value !== null && !isDate(value)) return refused(NOT_A_DAY(value));
   }
   const outcome = await changeTask(storage, action, task, today, value);
   if (outcome.kind === 'done') return said(outcome.line);

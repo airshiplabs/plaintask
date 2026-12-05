@@ -92,6 +92,9 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__repeat-actions .pt-btn--primary { width: 64px; justify-content: center; }
 .app__repeat-body .pt-error { margin: 0; line-height: 20px; }
 .app__repeat-body .pt-error:empty { display: none; }
+/* The dates dialog, opened by right-clicking a row: the task's title, then its When and Due days. It is the repeat dialog's shell. */
+.app__dates .app__repeat-until { width: 192px; }
+.app__dates .app__repeat-actions { justify-content: flex-end; }
 .app__repeat-days { display: grid; gap: var(--space-2); }
 .app__repeat-days:empty { display: none; }
 .app__repeat-days [data-day-remove] { width: 36px; padding: 0; justify-content: center; margin-left: auto; }

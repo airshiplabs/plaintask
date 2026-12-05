@@ -53,7 +53,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'repeat', 'delete', 'restore', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -267,6 +267,33 @@ test('plan moves an Inbox task to Today, plans a task of another list, and unpla
   assert.deepEqual(cli('list', 'anytime'), ok('- Pay rent\n- Read a book\n'));
 });
 
+test('when plans a task for a day, moving an Inbox task out of the Inbox; due sets a due date and leaves it where it is (5, 14)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  assert.deepEqual(cli('when', 'milk', '2999-03-01'), ok('Planned for Fri 1 Mar 2999: Buy milk\n'));
+  assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Call the tiler #home\n- [x] Water the plants done:2026-11-30\n');
+  assert.match(bytes().tasks, /- \[ \] File taxes due:2026-01-01 #admin\n- \[ \] Buy milk when:2999-03-01 \^[a-z0-9]{6}\n$/);
+  assert.deepEqual(cli('list', 'upcoming'), ok('- Book flights when:2999-01-01\n- Buy milk when:2999-03-01\n'));
+  assert.deepEqual(cli('when', 'flights', '2999-04-01'), ok('Planned for Mon 1 Apr 2999: Book flights\n'));
+  assert.match(bytes().tasks, /^- \[ \] Pay rent when:2026-01-01\n- \[ \] Book flights when:2999-04-01\n/);
+  assert.deepEqual(cli('when', 'rent', '2020-01-01'), ok('Planned for Wed 1 Jan 2020: Pay rent\n'), 'a past day is taken: the task is in Today');
+  assert.deepEqual(cli('when', 'rent', 'none'), ok('Plan removed: Pay rent\n'));
+  assert.match(bytes().tasks, /^- \[ \] Pay rent\n/);
+
+  assert.deepEqual(cli('due', 'tiler', '2999-03-01'), ok('Due Fri 1 Mar 2999: Call the tiler\n'));
+  assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Call the tiler #home due:2999-03-01\n- [x] Water the plants done:2026-11-30\n');
+  assert.deepEqual(cli('list', 'inbox', '--json').out, JSON.stringify([{ title: 'Call the tiler', due: '2999-03-01', tags: ['home'] }], null, 2) + '\n');
+  assert.deepEqual(cli('due', 'taxes', 'none'), ok('Due date removed: File taxes\n'));
+  assert.match(bytes().tasks, /- \[ \] File taxes #admin\n/);
+
+  const before = bytes();
+  for (const [command, date] of [['when', '2999-02-30'], ['due', 'tomorrow'], ['when', 'someday']]) {
+    const wrong = cli(command, 'tiler', date);
+    assert.equal(wrong.code, 2, command + ' ' + date);
+    assert.match(wrong.err, new RegExp('^plaintask: "' + date + '" is not a date\\. Use YYYY-MM-DD, such as 2027-01-15, or none to remove it\\.\n'));
+  }
+  assert.deepEqual(bytes(), before);
+});
+
 test('running a command twice is the same as running it once (9)', () => {
   const twice = [
     [['done', 'tiler'], 'Completed: Call the tiler\n'],
@@ -275,6 +302,10 @@ test('running a command twice is the same as running it once (9)', () => {
     [['plan', 'milk'], 'Planned for today: Buy milk\n'],
     [['plan', 'read'], 'Planned for today: Read a book\n'],
     [['unplan', 'rent'], 'Plan removed: Pay rent\n'],
+    [['when', 'milk', '2999-03-01'], 'Planned for Fri 1 Mar 2999: Buy milk\n'],
+    [['when', 'rent', 'none'], 'Plan removed: Pay rent\n'],
+    [['due', 'milk', '2999-03-01'], 'Due Fri 1 Mar 2999: Buy milk\n'],
+    [['due', 'taxes', 'none'], 'Due date removed: File taxes\n'],
     [['repeat', 'rent', 'monthly@1'], 'Repeats monthly on the 1st: Pay rent\n'],
     [['repeat', 'milk', 'after-10d'], 'Repeats 10 days after done: Buy milk\n'],
     [['rename', 'taxes', 'File taxes'], 'Renamed: File taxes\n'],
