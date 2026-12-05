@@ -850,14 +850,18 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
     let settled = false;
     const listening = new AbortController();
-    const drop = () => {
-      settled = true;   // before the field leaves the page, so the blur that may cause does not save it
-      field = null;
-      listening.abort();
+    /** Takes the card away and shows the title again. */
+    const close = () => {
       input.remove();
       card.remove();
       row.classList.remove('is-card');
       label.hidden = false;
+    };
+    const drop = () => {
+      settled = true;   // before the field leaves the page, so the blur that may cause does not save it
+      field = null;
+      listening.abort();
+      close();
     };
     const keep = (returnFocus: boolean) => {
       drop();
@@ -877,6 +881,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       try {
         const saved = await edit(rename(file, id, title));
         go('renameSaved');
+        // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
+        close();
         if (!saved) return undefined;
         showTasks(saved);
         const renamed = byKey ? rows.reveal(at) : rows.row(at);
@@ -884,6 +890,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         return renamed;
       } catch (e) {
         go('renameFailed');
+        close();
         await failed(e);
         return undefined;
       }
