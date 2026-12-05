@@ -1,4 +1,5 @@
-.app__system-text { position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; width: 1em; height: 1em; font-size: var(--system-text-size, var(--root-system-text-size)); font: -apple-system-body; }
+.app__system-text { position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; width: 1em; height: 1em; font-size: var(--system-text-size, var(--root-system-text-size)); font: -apple-system-body; transition: none; }
+.is-resizing-text *, .is-resizing-text *::before, .is-resizing-text *::after { transition-property: none !important; }
 
 .app { padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); box-sizing: border-box; }
 
@@ -25,7 +26,8 @@
 .app__repeat-body, .app__repeat-panel, .app__repeat-days { grid-template-columns: minmax(0, 1fr); }
 .app__repeat { max-width: none; }
 .app__repeat .pt-select, .app__repeat .app__repeat-until { width: auto; min-width: 0; max-width: 100%; }
-.app__repeat .pt-select { white-space: normal; }
+.app__repeat .pt-select { white-space: normal; overflow-wrap: anywhere; }
+.app__repeat-actions { bottom: min(0px, (100vh - var(--size-pinned-min)) * 999); }
 .app__repeat-actions .pt-btn--primary { width: auto; min-width: calc(var(--size-target) + var(--space-4)); }
 .app__repeat .app__repeat-count { min-width: calc(var(--size-count-digits) + var(--space-5)); }
 .app__repeat-days [data-day-remove] { width: var(--size-target); }
@@ -57,7 +59,6 @@
   /* The add button floats over the list's end: the last row can scroll clear of it, and a row brought into view stops above it. */
   .app__list { padding-bottom: calc(var(--size-fab) + 40px); }
   .app__scroll { scroll-padding-bottom: calc(var(--size-fab) + 40px); }
-  .app__sheet .pt-input { text-overflow: ellipsis; }
   .app__sheet .pt-composer { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
   .app__toasts { position: absolute; grid-area: 1 / 1 / 2 / 2; bottom: calc(var(--size-fab) + var(--space-6) + var(--space-2)); max-height: calc(100% - var(--size-fab) - 2 * (var(--space-6) + var(--space-2))); }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }

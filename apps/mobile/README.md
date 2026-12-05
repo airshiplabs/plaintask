@@ -14,7 +14,10 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 - On a touch screen every control takes a touch on at least 48 by 48 points (`size-target`).
 - On a phone a toast sits above the + button, clear of the tab bar, at every text size.
 - On a phone the title and its controls stay in place over the list while the list keeps `size-list-min` (6 rem), or its own height when it is shorter. With less room they scroll away with the list. `src/main.ts` gives the page the list's height as `--list-height`.
-- The Repeat dialog's menus are as wide as their longest choice, a menu wider than the dialog wraps its label, and the weekday buttons wrap under the first one.
+- The Repeat dialog's menus are as wide as their longest choice. A menu that would be wider than the dialog wraps its label and grows by a line, and a word wider than the menu breaks inside the word. The weekday buttons wrap under the first one.
+- The Repeat dialog's buttons stay at its bottom edge while its lines scroll in a window at least `size-pinned-min` (16 rem) tall. In a shorter one they scroll with the lines.
+- A field's hint (`e.g. Call the tiler`, `e.g. today`) stands under the field once it is wider than the field: `src/main.ts` measures each one when its field's width or the text size changes.
+- With Reduce Motion on, a text size change gives every text its new size in one step: `src/main.ts` turns transitions off for that one style update. Without that, each level of the page would get the size one frame after the level above it.
 - The tab bar is a tab list: a screen reader hears each tab as a tab, with the shown list's tab as selected. Every other control has the role and name it has in the desktop app.
 - Everything the desktop page does, through the same `Backend`, except the Dock badge, updates, the `plaintask` command's folder, and rereading the files when they change outside the app.
 

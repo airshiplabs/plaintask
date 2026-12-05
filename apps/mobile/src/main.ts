@@ -28,9 +28,14 @@ const keepHeaderButtonWholePixelsWide = () => {
   button.style.width = '';
   button.style.width = Math.ceil(button.getBoundingClientRect().width) + 'px';
 };
+let showEachHintUnderItsFieldWhenWiderThanIt = () => {};
 const followSystemTextSize = () => {
   const scale = parseFloat(getComputedStyle(systemText).fontSize) / tokenPx('--root-system-text-size');
+  root.classList.add('is-resizing-text');
   root.style.fontSize = tokenPx('--root-text-size') * scale + 'px';
+  void root.offsetHeight;
+  root.classList.remove('is-resizing-text');
+  showEachHintUnderItsFieldWhenWiderThanIt();
   requestAnimationFrame(() => {
     keepHeaderButtonWholePixelsWide();
     moveSidebarMarkToShownList();
@@ -54,3 +59,21 @@ await mount({
   restartForUpdate: async () => {},
   onFolderChanged: async () => {},
 }, { narrow: matchMedia(`(max-width: ${BREAKPOINT_COMPACT_PX - 1}px)`) });
+
+const hinted = [...document.querySelectorAll<HTMLInputElement>('.pt-field > .pt-input[placeholder]')].map(input => {
+  const under = input.parentElement!.appendChild(Object.assign(document.createElement('span'), { className: 'pt-field__hint', textContent: input.placeholder }));
+  under.setAttribute('aria-hidden', 'true');
+  return { input, under };
+});
+showEachHintUnderItsFieldWhenWiderThanIt = () => {
+  for (const { input, under } of hinted) {
+    const field = input.parentElement!, style = getComputedStyle(input), room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    field.setAttribute('data-hint-under', '');
+    const hint = document.createRange();
+    hint.selectNodeContents(under);
+    const lines = new Set([...hint.getClientRects()].map(line => Math.round(line.top)));
+    field.toggleAttribute('data-hint-under', lines.size !== 1 || hint.getBoundingClientRect().width > room);
+  }
+};
+const fieldWidths = new ResizeObserver(showEachHintUnderItsFieldWhenWiderThanIt);
+for (const { input } of hinted) fieldWidths.observe(input);

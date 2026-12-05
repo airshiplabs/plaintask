@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { fit } from './fit.mjs';
-import { buildPage, DEFAULT, IPAD, IPHONE, IPHONE_DUO_CLOSED, LARGEST, openMobile, press, ROOT_PX, ROWS, setTextSize, SMALLEST, tap, TEXT_SIZES } from './mobile-page.mjs';
+import { buildPage, DEFAULT, IPAD, IPHONE, IPHONE_DUO_CLOSED, IPHONE_SE_ZOOMED, LARGEST, openMobile, press, ROOT_PX, ROWS, setTextSize, SMALLEST, tap, TEXT_SIZES } from './mobile-page.mjs';
 
 let site;
 before(() => { site = buildPage('mobile', 'mobile-text-size'); });
@@ -39,6 +39,26 @@ test('a text size changed while the app is in front changes the page with no rel
   assert.ok(near(await page.poll(ROOT_PX, px => near(px, rootFor(LARGEST))), rootFor(LARGEST)), 'the root should follow the larger size');
   await page.evaluate(setTextSize(DEFAULT));
   assert.equal(await page.poll(ROOT_PX, px => px === 16), 16, 'and follow it back');
+});
+
+const TITLE_PX = 'parseFloat(getComputedStyle(document.querySelector(".pt-task__title")).fontSize)';
+const TITLE_AT_DEFAULT_PX = 14;
+const titleFor = name => TITLE_AT_DEFAULT_PX * TEXT_SIZES[name] / TEXT_SIZES[DEFAULT];
+const RECORD_ANIMATED_FONT_SIZES = `window.__animatedFontSizes = [];
+  document.addEventListener('transitionrun', e => { if (e.propertyName === 'font-size') window.__animatedFontSizes.push(e.target.className || e.target.localName); })`;
+const TWO_FRAMES = 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';
+
+test('with Reduce Motion on, a task title has its size as soon as the root has, at launch and after a change, and no font size is animated', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, IPHONE, { inbox: '- [ ] Buy milk\n', textSize: LARGEST });
+  await page.poll(ROWS, rows => rows.length > 0);
+  assert.ok(await page.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'), 'precondition: the page is not told to reduce motion');
+  assert.ok(near(await page.evaluate(TITLE_PX), titleFor(LARGEST)), 'at launch a title is ' + await page.evaluate(TITLE_PX) + ' px, not ' + titleFor(LARGEST));
+  await page.evaluate(RECORD_ANIMATED_FONT_SIZES);
+  await page.evaluate(setTextSize(SMALLEST));
+  await page.poll(ROOT_PX, px => near(px, rootFor(SMALLEST)));
+  assert.ok(near(await page.evaluate(TITLE_PX), titleFor(SMALLEST)), 'after the change a title is ' + await page.evaluate(TITLE_PX) + ' px, not ' + titleFor(SMALLEST));
+  await page.evaluate(TWO_FRAMES);
+  assert.deepEqual(await page.evaluate('window.__animatedFontSizes'), []);
 });
 
 test('on an iPad the mark of the shown list stays on its sidebar item when the text size changes', { timeout: 60000 }, async t => {
@@ -139,6 +159,11 @@ const SCREENS = [
     await press(page, 'r');
     await page.poll('document.querySelector("[data-repeat]").open');
   } },
+  { name: 'the Repeat dialog of a task that repeats', reach: async page => {
+    await page.evaluate('document.querySelectorAll("[data-list] .pt-check")[1].focus()');
+    await press(page, 'r');
+    await page.poll('!document.querySelector("[data-repeat-stop]").hidden');
+  } },
   { name: 'the Repeat dialog, weekly', reach: async page => {
     await page.evaluate('document.querySelector("[data-list] .pt-check").focus()');
     await press(page, 'r');
@@ -213,35 +238,69 @@ test('on a closed iPhone Duo the list keeps size-list-min, or its own height whe
   }
 });
 
-const A_MENU_LABEL_TOO_WIDE = /^select\.pt-select "[^"]+" shows "/;
-const A_HINT_TOO_WIDE = /^input\.pt-input "[^"]+" hints "/;
 const fitOn = screen => '(' + fit + ')(' + JSON.stringify({ target: TOUCH_TARGET_PX, ...(screen.within && { within: screen.within }) }) + ')';
-async function faultsOn(page, screen, { menusWrap = false, hintsEndInDots = false } = {}) {
-  let faults = [];
-  await page.poll(fitOn(screen), found => (faults = found.filter(fault => !(menusWrap && A_MENU_LABEL_TOO_WIDE.test(fault)) && !(hintsEndInDots && A_HINT_TOO_WIDE.test(fault)))).length === 0);
-  return faults;
-}
+const faultsOn = (page, screen) => page.poll(fitOn(screen), faults => faults.length === 0);
 
-const LINE_WIDE_MENUS = `[...document.querySelectorAll('dialog[open] select')].filter(menu => menu.getBoundingClientRect().width >= menu.parentElement.clientWidth - 1).map(menu => menu.labels[0]?.innerText ?? menu.getAttribute('aria-label'))`;
+const MENU = label => `[...document.querySelectorAll('dialog[open] select')].find(menu => (menu.labels[0]?.innerText ?? menu.getAttribute('aria-label')) === ${JSON.stringify(label)})`;
+const heightShowing = (label, choice) => `(menu => { menu.selectedIndex = [...menu.options].findIndex(option => option.label === ${JSON.stringify(choice)}); return menu.clientHeight; })(${MENU(label)})`;
 
-test('at the largest text size on an iPhone, a Repeat menu whose longest choice is wider than the dialog is as wide as its line and may wrap', { timeout: 60000 }, async t => {
-  const page = await openMobile(t, site, IPHONE, { ...SEED, textSize: LARGEST });
+test('at the largest text size on a 320 pt phone, a Repeat menu grows by a line for a choice wider than it, and breaks a word wider than it inside the word', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, IPHONE_SE_ZOOMED, { ...SEED, textSize: LARGEST });
   await page.poll(ROWS, rows => rows.length > 0);
   await SCREENS.find(screen => screen.name === YEARLY).reach(page);
-  const tooWide = (await page.evaluate(fitOn({}))).filter(fault => A_MENU_LABEL_TOO_WIDE.test(fault)).map(fault => fault.split('"')[1]);
-  assert.deepEqual(tooWide, ['Repeat', 'Day', 'Month'], 'precondition: the menus whose longest choice does not fit');
-  assert.deepEqual(await page.evaluate(LINE_WIDE_MENUS), tooWide, 'each such menu takes its whole line');
-  assert.deepEqual(await page.evaluate(`[...new Set([...document.querySelectorAll('dialog[open] select')].map(menu => getComputedStyle(menu).whiteSpace))]`), ['normal']);
+  for (const [label, short, long] of [['Repeat', 'daily', 'after completion'], ['Day', 'day', 'Wednesday'], ['Month', 'May', 'September']]) {
+    const oneLine = await page.evaluate(heightShowing(label, short)), wrapped = await page.evaluate(heightShowing(label, long));
+    assert.ok(wrapped > 1.5 * oneLine, label + ' is ' + oneLine + ' px tall showing "' + short + '" and ' + wrapped + ' px showing "' + long + '"');
+  }
+  assert.deepEqual(await page.evaluate(fitOn({})), []);
+  await page.evaluate(MENU('Day') + '.style.whiteSpace = "nowrap"');
+  const cut = (await page.evaluate(fitOn({}))).filter(fault => fault.startsWith('select.pt-select "Day" shows "Wednesday"'));
+  assert.equal(cut.length, 1, 'precondition: the fit check reports a menu that keeps a choice wider than it on one line');
 });
 
-test('at the largest text size on an iPhone, the new-task field\'s hint ends in an ellipsis when it is wider than the field', { timeout: 60000 }, async t => {
-  const page = await openMobile(t, site, IPHONE, { ...SEED, textSize: LARGEST });
+const PINNED_BUTTONS = `(() => {
+  const dialog = document.querySelector('[data-repeat]'), buttons = document.querySelector('.app__repeat-actions');
+  const root = getComputedStyle(document.documentElement);
+  dialog.scrollTop = 0;
+  return { scrolls: dialog.scrollHeight > dialog.clientHeight + 1, pinned: buttons.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().bottom + 1, windowRem: innerHeight / parseFloat(root.fontSize), leastRem: parseFloat(root.getPropertyValue('--size-pinned-min')) };
+})()`;
+
+test('the Repeat dialog\'s buttons stay at its bottom edge while its lines scroll in a window at least size-pinned-min tall, and scroll with the lines in a shorter one', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, IPHONE_SE_ZOOMED, SEED);
+  await page.poll(ROWS, rows => rows.length > 0);
+  await SCREENS.find(screen => screen.name === 'the Repeat dialog of a task that repeats').reach(page);
+  for (const [textSize, pinned] of [['accessibility-large', true], ['accessibility-extra-large', false], [LARGEST, false]]) {
+    await page.evaluate(setTextSize(textSize));
+    await page.poll(ROOT_PX, px => near(px, rootFor(textSize)));
+    const buttons = await page.evaluate(PINNED_BUTTONS);
+    assert.ok(buttons.scrolls, 'precondition: at ' + textSize + ' the dialog holds no more than it shows');
+    assert.equal(buttons.windowRem >= buttons.leastRem, pinned, 'precondition: at ' + textSize + ' the window is ' + buttons.windowRem + ' rem tall and size-pinned-min is ' + buttons.leastRem);
+    assert.equal(buttons.pinned, pinned, textSize);
+  }
+});
+
+const NEW_TASK_HINT = `(() => {
+  const field = document.querySelector('[name="title"]'), under = field.closest('.pt-field').querySelector('.pt-field__hint');
+  const text = document.createRange();
+  text.selectNodeContents(under);
+  const lines = [...text.getClientRects()], sheet = field.closest('.pt-sheet').getBoundingClientRect();
+  return { inField: getComputedStyle(field, '::placeholder').opacity !== '0', underField: lines.length > 0 && lines.every(line => line.top >= field.getBoundingClientRect().bottom && line.left >= sheet.left && line.right <= sheet.right), says: under.textContent };
+})()`;
+const IN_FIELD = { inField: true, underField: false, says: 'e.g. Call the tiler' }, UNDER_FIELD = { inField: false, underField: true, says: 'e.g. Call the tiler' };
+const sameAs = want => got => JSON.stringify(got) === JSON.stringify(want);
+
+test('on a 320 pt phone the new-task field\'s hint is drawn in the field while it fits there, and stands whole under the field once it is wider than the field', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, IPHONE_SE_ZOOMED, SEED);
   await page.poll(ROWS, rows => rows.length > 0);
   await SCREENS.find(screen => screen.name === 'the new-task form').reach(page);
-  await page.evaluate(`document.querySelector('[name="title"]').placeholder += ' and the plumber'`);
-  const hint = (await page.evaluate(fitOn({}))).filter(fault => A_HINT_TOO_WIDE.test(fault));
-  assert.equal(hint.length, 1, 'precondition: the hint is wider than the field');
-  assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('[name="title"]')).textOverflow`), 'ellipsis');
+  assert.deepEqual(await page.poll(NEW_TASK_HINT, sameAs(IN_FIELD)), IN_FIELD, DEFAULT);
+  await page.evaluate(setTextSize(LARGEST));
+  assert.deepEqual(await page.poll(NEW_TASK_HINT, sameAs(UNDER_FIELD)), UNDER_FIELD, LARGEST);
+  assert.deepEqual(await page.evaluate(fitOn({})), []);
+  const field = (await page.axTree()).filter(node => !node.ignored && node.role?.value === 'textbox').map(node => node.name?.value);
+  assert.deepEqual(field, ['Task'], 'the hint under the field is not part of the field\'s name');
+  await page.evaluate(setTextSize(DEFAULT));
+  assert.deepEqual(await page.poll(NEW_TASK_HINT, sameAs(IN_FIELD)), IN_FIELD, 'back at ' + DEFAULT);
 });
 
 test('on an iPhone the Inbox fits at each of the system text sizes', { timeout: 120000 }, async t => {
@@ -263,9 +322,27 @@ for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo',
           const page = await openMobile(t, site, viewport, { ...SEED, textSize });
           await page.poll(ROWS, rows => rows.length > 0);
           await screen.reach(page);
-          assert.deepEqual(await faultsOn(page, screen, { menusWrap: textSize === LARGEST, hintsEndInDots: textSize === LARGEST }), []);
+          assert.deepEqual(await faultsOn(page, screen), []);
         });
       }
     });
   }
+}
+
+for (const [device, viewport] of [['an iPhone SE with Display Zoom', IPHONE_SE_ZOOMED], ['an iPhone', IPHONE], ['a closed iPhone Duo', IPHONE_DUO_CLOSED], ['an iPad', IPAD]]) {
+  test('on ' + device + ', as the text size goes through each of the 12 system sizes, no screen scrolls sideways, cuts text off, draws text over text or has a control smaller than a touch target', { timeout: 600000 }, async t => {
+    const phone = viewport[0] < 600;
+    for (const screen of SCREENS.filter(s => phone || !s.phoneOnly)) {
+      await t.test(screen.name, async t => {
+        const page = await openMobile(t, site, viewport, { ...SEED, textSize: SMALLEST });
+        await page.poll(ROWS, rows => rows.length > 0);
+        await screen.reach(page);
+        for (const textSize of Object.keys(TEXT_SIZES)) {
+          await page.evaluate(setTextSize(textSize));
+          await page.poll(ROOT_PX, px => near(px, rootFor(textSize)));
+          assert.deepEqual(await faultsOn(page, screen), [], textSize);
+        }
+      });
+    }
+  });
 }

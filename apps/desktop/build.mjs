@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // build.mjs - the desktop app's front end into dist/: src/main.ts, src/about-main.ts and src/settings-main.ts bundled, the shells copied,
 // and the design system's three files copied unchanged (tokens.css, bundle.css, bundle.js).
-//   node apps/desktop/build.mjs [folder]     into that folder in place of dist/
+//   node apps/desktop/build.mjs
 import { build } from 'esbuild';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';

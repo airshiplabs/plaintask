@@ -69,9 +69,25 @@ export function fit({ within = 'body', target = 0 } = {}) {
     ruler.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
     const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const across = text => ruler.measureText(text).width;
-    const label = e.localName === 'select' ? [...e.options].map(o => o.label).reduce((widest, text) => (across(text) > across(widest) ? text : widest), '') : e.value || e.placeholder;
-    const wide = across(label);
-    if (e.type !== 'date' && wide > room + SLACK) faults.push(named(e) + (e.localName === 'input' && !e.value ? ' hints "' : ' shows "') + label + '", ' + round(wide) + ' px wide, in ' + round(room) + ' px');
+    if (e.localName === 'select') {
+      const wraps = !['nowrap', 'pre'].includes(style.whiteSpace), chosen = e.selectedIndex;
+      for (const choice of e.options) {
+        if (across(choice.label) <= room + SLACK) continue;
+        if (!wraps) { faults.push(named(e) + ' shows "' + choice.label + '", ' + round(across(choice.label)) + ' px wide, on one line in ' + round(room) + ' px'); continue; }
+        e.selectedIndex = choice.index;
+        const wrapped = document.body.appendChild(Object.assign(document.createElement('div'), { textContent: choice.label }));
+        Object.assign(wrapped.style, { position: 'fixed', top: 0, left: 0, visibility: 'hidden', width: room + 'px', font: style.font, letterSpacing: style.letterSpacing, whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap, wordBreak: style.wordBreak });
+        const holds = e.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        if (wrapped.scrollWidth > room + SLACK) faults.push(named(e) + ' shows "' + choice.label + '", which has a word ' + wrapped.scrollWidth + ' px wide, in ' + round(room) + ' px');
+        else if (wrapped.offsetHeight > holds + SLACK) faults.push(named(e) + ' shows "' + choice.label + '" on lines ' + wrapped.offsetHeight + ' px tall in all, in ' + round(holds) + ' px');
+        wrapped.remove();
+      }
+      e.selectedIndex = chosen;
+    } else if (e.type !== 'date') {
+      const hint = !e.value, label = e.value || e.placeholder, wide = across(label);
+      const drawn = !hint || getComputedStyle(e, '::placeholder').opacity !== '0';
+      if (drawn && wide > room + SLACK) faults.push(named(e) + (hint ? ' hints "' : ' shows "') + label + '", ' + round(wide) + ' px wide, in ' + round(room) + ' px');
+    }
     if (parseFloat(style.fontSize) * 1.15 > e.clientHeight + SLACK) faults.push(named(e) + ' is ' + e.clientHeight + ' px tall for ' + style.fontSize + ' text');
   }
 

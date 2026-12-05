@@ -8,7 +8,7 @@ export function buildPage(app, testFile) {
   return site;
 }
 
-export const IPHONE = [393, 852], IPHONE_DUO_CLOSED = [466, 678], IPAD = [834, 1194];
+export const IPHONE_SE_ZOOMED = [320, 568], IPHONE = [393, 852], IPHONE_DUO_CLOSED = [466, 678], IPAD = [834, 1194];
 
 export const TEXT_SIZES = { 'extra-small': 14, small: 15, medium: 16, large: 17, 'extra-large': 19, 'extra-extra-large': 21, 'extra-extra-extra-large': 23,
   'accessibility-medium': 28, 'accessibility-large': 33, 'accessibility-extra-large': 40, 'accessibility-extra-extra-large': 47, 'accessibility-extra-extra-extra-large': 53 };
