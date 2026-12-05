@@ -143,12 +143,12 @@ Keep implementation details out of the map. Name only user paths, handles, requi
 - [Delete a task and Undo](./delete-task.md) covers the row's Move to Trash button and Undo.
 - [View Trash, restore and empty it](./view-trash.md) covers Restore and Empty Trash.
 - [iPad window sizes](./ipad-windows.md) covers Full Screen Apps, a tiled window, the narrowest window, Slide Over and Stage Manager, and what must fit in each.
-- [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved: typing, Return, Backspace, the Left arrow, Escape and Command with a number. The simulator tier cannot send a key while no text field has the keyboard, with `control-mobile` or with the simulator tool, so each of the rest has a page-tier check.
+- [Hardware keyboard](./hardware-keyboard.md) covers the keys of a keyboard attached to an iPad: the new-task key, the row keys, Command with a number, the shortcuts list and Escape. The keys of the new-task field are proved with `control-mobile`: typing, Return, Backspace, the Left arrow, Escape and Command with a number. `control-mobile` sends no key while no text field has the keyboard. The new-task key, the shortcuts list and the row keys are proved on the iPad simulator with the simulator tool's `text` and `press_key`, after one touch in the app and the tool's `set_keyboard` with `hide`; each has a page-tier check too. Command with a number while no field has the keyboard has a page-tier check only: neither tool can send it.
 
 ## Not mapped
 
 These work in the app and have no recipe here yet. The desktop file of the same name describes each.
 
-- Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), not driven.
+- Rename a task by touch. It has not been driven on a simulator. Rename by Return is in [Hardware keyboard](./hardware-keyboard.md), driven with the simulator tool.
 - Rotation, the iPhone Duo's two screens, Dynamic Type sizes and dark appearance as recipes. `verify-mobile` has the commands for each.
 - Choosing the task folder. The app on `main` asks for a folder with the Files picker the first time it opens. That picker is going away: the three files will live on the device in the app's own storage, in the desktop app's layout and format. The `storage` part of issue #95 removes the picker. Until then every recipe starts with the folder chosen by `launch`, and no recipe drives the picker.
