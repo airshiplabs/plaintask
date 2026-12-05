@@ -21,7 +21,7 @@ const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the p
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
 
 const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 
@@ -52,6 +52,7 @@ const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, d
   external --append <line> | --from <file> | --remove   change Inbox.md as another editor would
   external --move-folder | --return-folder              move the task folder away, as Finder would, or put it back
   refocus                        send the window a blur and a focus event, as switching back to the app does
+  menu   <label>                 pick a choice from the task menu the last right-click on a row opened, such as "When…"
   reload                         load the page again, as a relaunch of the app does
 
   <target> is one of:  --role <role> [--name <accessible name>]  |  --selector <css>  |  --text <exact text>
@@ -92,6 +93,7 @@ const TARGET = { role: 'value', name: 'value', selector: 'value', text: 'value',
 const SPEC = {
   launch: { flags: { inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value' } },
   doctor: {}, cleanup: {}, refocus: {}, reload: {},
+  menu: { args: 1 },
   click: { flags: { ...TARGET, double: 'bool', right: 'bool', expect: 'value', screenshot: 'value' } },
   fill: { flags: { ...TARGET, value: 'value' } },
   type: { args: 1 },
@@ -262,7 +264,7 @@ async function doctor(run) {
 async function daemon(launchFile) {
   const opts = JSON.parse(fs.readFileSync(launchFile, 'utf8')), p = paths(opts.run);
   const state = { chosen: opts.chosen, panel: opts.panel, fail: { read: null, write: null, folder: null }, dock: null,
-    calls: Object.fromEntries(COMMANDS.map(c => [c, 0])), inFlight: 0, lastCall: 0, consoleErrors: [] };
+    calls: Object.fromEntries(COMMANDS.map(c => [c, 0])), inFlight: 0, lastCall: 0, consoleErrors: [], listeners: {}, menu: null };
   const token = randomBytes(16).toString('hex');
   const transcript = join(p.evidence, 'transcript.log');
   const record = line => fs.appendFileSync(transcript, new Date().toISOString() + '  ' + line + '\n');
@@ -281,7 +283,8 @@ async function daemon(launchFile) {
     if (command === 'cli_folder') return null;   // the command has no folder, so the plain request for one shows
     if (command === 'set_badge') { state.dock = args.count; return null; }
     if (command === 'ready' || command === 'first_frame') return null;
-    if (command === 'plugin:event|listen') return args.handler;   // no update or folder events are sent
+    if (command === 'plugin:event|listen') { state.listeners[args.event] = args.handler; return args.handler; }   // only task-menu is ever sent
+    if (command === 'task_menu') { state.menu = args.choices; return null; }
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
     if (!state.chosen) throw 'No task folder is chosen yet.';
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
@@ -315,7 +318,7 @@ async function daemon(launchFile) {
   }
 
   // @tauri-apps/api/event's listen calls transformCallback for the handler's id, then invokes plugin:event|listen.
-  const STAND_IN = '<script>let nextCallback = 1; window.__TAURI_INTERNALS__ = { transformCallback: () => nextCallback++, invoke: async (command, args) => {' +
+  const STAND_IN = '<script>let nextCallback = 1; window.__callbacks = {}; window.__TAURI_INTERNALS__ = { transformCallback: callback => { const id = nextCallback++; window.__callbacks[id] = callback; return id; }, invoke: async (command, args) => {' +
     ' const answer = await (await fetch("/__tauri/" + encodeURIComponent(command), { method: "POST", body: JSON.stringify(args ?? {}) })).json();' +
     ' if (!answer.ok) throw answer.error; return answer.value; } };</script>\n';
   const body = req => new Promise((res, rej) => { let text = ''; req.on('data', d => { text += d; }); req.on('end', () => res(text)); req.on('error', rej); });
@@ -670,6 +673,18 @@ async function daemon(launchFile) {
       await settle();
       const top = await evaluate('document.querySelector("[data-scroll]").scrollTop');
       return 'turned the wheel ' + dy + ' px over the task list: it moved from ' + Math.round(at.top) + ' to ' + Math.round(top) + ' px';
+    },
+    async menu(_, [label]) {
+      const choices = (state.menu ?? []).filter(Boolean);
+      if (!choices.length) throw new Refusal('no task menu is open: right-click a row first, with click --right');
+      const choice = choices.find(c => c.label === label);
+      if (!choice) throw new Refusal('the menu has no "' + label + '". It has: ' + choices.map(c => c.label).join(', '));
+      const handler = state.listeners['task-menu'];
+      if (handler === undefined) throw new Refusal('the page is not listening for the task menu');
+      state.menu = null;
+      await evaluate('window.__callbacks[' + handler + ']({ event: "task-menu", id: ' + handler + ', payload: ' + JSON.stringify(choice.id) + ' }), true');
+      await settle();
+      return 'picked "' + label + '" from the task menu';
     },
     async refocus() {
       // Headless Chrome under focus emulation never fires a real window focus event, so these two are made in the page.

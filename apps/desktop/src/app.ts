@@ -29,7 +29,13 @@ export interface Backend extends Storage {
   /** Starts listening for a task folder changed from outside this window: a folder opened with the app, as
       `plaintask link` does, or one chosen in the Settings window. `changed` runs once it is the task folder. */
   onFolderChanged(changed: () => void): Promise<void>;
+  /** Shows a task's menu at the pointer: each choice by its label, and null as a line between two groups. */
+  showMenu(choices: readonly (MenuChoice | null)[]): Promise<void>;
+  /** Starts listening for the menu's choices. `chosen` gets the id of each one the person picks. */
+  onMenu(chosen: (id: string) => void): Promise<void>;
 }
+
+export interface MenuChoice { readonly id: string; readonly label: string }
 
 /** The phone layout, which only the mobile app mounts with. While `narrow` matches, a tab bar takes the sidebar's place,
     Browse opens Anytime and Trash, and the add button opens the new-task form in a bottom sheet. */
@@ -106,18 +112,6 @@ const REPEAT =
   '<div class="pt-composer__actions app__repeat-actions">' +
   '<span data-repeat-stop>' + P.Button({ label: 'Don\'t repeat', variant: 'ghost' }) + '</span>' +
   '<span data-repeat-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
-  P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
-/** The dates dialog: a day field for `when` and one for `due`. An empty field has no day. */
-const DATES =
-  '<form class="app__repeat-body" data-dates-form novalidate>' +
-  '<h2 class="app__repeat-task" data-dates-task></h2>' +
-  '<div class="app__repeat-panel">' +
-  '<div class="app__repeat-line"><label class="app__repeat-label" for="dates-when">When</label>' +
-  '<input class="pt-input app__repeat-until" id="dates-when" name="when" type="date" max="9999-12-31"></div>' +
-  '<div class="app__repeat-line"><label class="app__repeat-label" for="dates-due">Due</label>' +
-  '<input class="pt-input app__repeat-until" id="dates-due" name="due" type="date" max="9999-12-31"></div></div>' +
-  '<div class="pt-composer__actions app__repeat-actions">' +
-  '<span data-dates-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
   P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
 const NOT_A_COUNT = 'Enter a whole number from 1 to 999.';
 const NOT_A_DAY = 'Enter the last day it repeats.';
@@ -388,46 +382,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     } catch (e) { await failed(e); }
   }
   keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
-  const datesDialog = $<HTMLDialogElement>('[data-dates]');
-  datesDialog.innerHTML = DATES;
-  const datesForm = $<HTMLFormElement>('[data-dates-form]', datesDialog);
-  const datesWhen = $<HTMLInputElement>('#dates-when', datesForm), datesDue = $<HTMLInputElement>('#dates-due', datesForm);
-  let dating: HTMLElement | null = null;   // the row the open dates dialog is for
   /** The day a field shows for a `when` or `due`: a date-time shows its day, `someday` shows none. */
   const dayOf = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
-  /** Right-click on a row. */
-  function openDates(li: HTMLElement) {
-    const task = rows.taskOf(li);
-    if (!task || shown === 'trash' || s.rename !== 'none') return;
-    dating = li;
-    $('[data-dates-task]', datesDialog).textContent = task.title;
-    datesWhen.value = dayOf(task.when);
-    datesDue.value = dayOf(task.due);
-    datesDialog.showModal();
-    datesWhen.focus();
-  }
-  function closeDates(save: boolean) {
-    const li = dating;
-    dating = null;
-    datesDialog.close();
-    if (!li) return;
-    if (li.isConnected) check(li).focus({ preventScroll: true });
-    if (!save) return;
-    const task = rows.taskOf(li);
-    if (!task) return;
-    // A field left as it opened changes nothing, so a time or `someday` it could not show stays.
-    const dates: { when?: string | null; due?: string | null } = {};
-    if (datesWhen.value !== dayOf(task.when)) dates.when = datesWhen.value || null;
-    if (datesDue.value !== dayOf(task.due)) dates.due = datesDue.value || null;
-    if (dates.when !== undefined || dates.due !== undefined) void saveDates(li, task, dates);
-  }
-  datesDialog.addEventListener('click', e => {
-    const at = e.target instanceof Element ? e.target : null;
-    if (e.target === datesDialog || at?.closest('[data-dates-cancel]')) closeDates(false);
-  });
-  datesDialog.addEventListener('cancel', e => { e.preventDefault(); closeDates(false); });
-  datesForm.addEventListener('submit', e => { e.preventDefault(); closeDates(true); });
-
   /** Writes the task's new `when` and `due`. An Inbox task given a `when` moves to Tasks.md, as T does; Undo puts it back. */
   async function saveDates(li: HTMLElement, task: Task, dates: Dates) {
     const from = shown, at = rows.indexOf(li), today = localDate(new Date());
@@ -787,6 +743,32 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     } catch (e) { await failed(e); }
   }
 
+  /** The row a menu opened from a right-click is for, until the person picks a choice or opens another. */
+  let menuFor: HTMLElement | null = null;
+  function openMenu(li: HTMLElement) {
+    if (!rows.taskOf(li) || (s.rename !== 'none' && li === renamed)) return;
+    check(li).focus({ preventScroll: true });
+    menuFor = li;
+    const choices: (MenuChoice | null)[] = shown === 'trash' ? [{ id: 'restore', label: 'Restore' }] : [
+      { id: 'when', label: 'When…' }, { id: 'due', label: 'Due…' }, { id: 'repeat', label: 'Repeat…' }, null,
+      { id: 'rename', label: 'Rename' }, { id: 'complete', label: 'Complete' }, null,
+      { id: 'trash', label: 'Move to Trash' },
+    ];
+    backend.showMenu(choices).catch((e: unknown) => { toast(reason(e)); });
+  }
+  function chooseFromMenu(id: string) {
+    const li = menuFor;
+    menuFor = null;
+    if (!li?.isConnected || !rows.taskOf(li)) return;
+    if (id === 'when' || id === 'due') openDayPicker(li, id);
+    else if (id === 'repeat') openRepeat(li);
+    else if (id === 'rename') startRename(li);
+    else if (id === 'complete') complete(li);
+    else if (id === 'trash') moveToTrash(li);
+    else if (id === 'restore') void restoreTask(li);
+  }
+  await backend.onMenu(chooseFromMenu);
+
   /** A phone's Browse tab, or the back button over a list Browse opened. */
   function openBrowse() {
     closeComposer(false);
@@ -934,6 +916,13 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function clearField(kind: CardKind) {
     if (kind === 'repeat') void fromCard(li => saveRepeat(li, null));
     else void fromCard((li, task) => saveDates(li, task, { [kind]: null }));
+  }
+
+  /** When… or Due… in a row's menu: opens the task's card with that field's day picker open. */
+  function openDayPicker(li: HTMLElement, kind: 'when' | 'due') {
+    if (!startRename(li)) return;
+    const card = $('.app__card', li);
+    openField(kind, card.querySelector<HTMLElement>('[data-chip="' + kind + '"] .pt-chip__open') ?? $<HTMLElement>('[data-card-open="' + kind + '"]', card));
   }
 
   /** The card's day picker for `when` or `due`: Today, then a month of days. It is drawn over the page under the button that opened it. */
@@ -1089,7 +1078,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   document.addEventListener('keydown', e => {
     if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
-    if (repeatDialog.open || datesDialog.open) return;
+    if (repeatDialog.open) return;
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
@@ -1120,7 +1109,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (e.target instanceof HTMLInputElement) return;
     e.preventDefault();
     const li = rowOf(e.target);
-    if (li) openDates(li);
+    if (li) openMenu(li);
   });
 
   window.addEventListener('focus', () => { newDay(); if (can(s, 'focus')) { go('focus'); void load(); } });

@@ -35,6 +35,8 @@ await mount({
   write: (file, text) => call<void>({ inbox: 'write_inbox', tasks: 'write_tasks', trash: 'write_trash' }[file], { text }),
   badge: async () => {},
   onUpdate: async () => {},
+  showMenu: async () => {},
+  onMenu: async () => {},
   installUpdate: async () => {},
   restartForUpdate: async () => {},
   onFolderChanged: async () => {},

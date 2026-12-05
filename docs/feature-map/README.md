@@ -49,8 +49,8 @@ flowchart TD
   zero -- "click 'Today', 'Upcoming' or 'Anytime' in the sidebar" --> today
   today -- "click 'Inbox' in the sidebar" --> rows
   rows -- "T on a row: its lines move from Inbox.md to Tasks.md with when:today" --> rows
-  rows -- "right-click a row, set When: its lines move from Inbox.md to Tasks.md" --> rows
-  today -- "right-click a row, set When or Due: Tasks.md is written" --> today
+  rows -- "right-click a row, When…, pick a day: its lines move from Inbox.md to Tasks.md" --> rows
+  today -- "right-click a row, When… or Due…, pick a day: Tasks.md is written" --> today
   today -- "T on a row, add, tick, rename: Tasks.md is written" --> today
 
   rows -- "window regains focus" --> read
@@ -73,7 +73,7 @@ Every edit (add, complete, Undo, rename) reads `Inbox.md` from disk, changes it 
 8. As a person who plans ahead, I read what is planned for later days in Upcoming and what has no day in Anytime, and press `T` on a task there to do it today. See [View Upcoming](./view-upcoming.md) and [View Anytime](./view-anytime.md).
 9. As a person who forgot a key, I press `?`, type what I want to do, such as `today`, and read the shortcuts for it. See [Keyboard shortcuts list](./keyboard-shortcuts-help.md).
 10. As a person with tasks that come back, I press `R` on a row and pick how it repeats; ticking it writes the next one. See [Repeat a task](./repeat-task.md).
-11. As a person who plans ahead or has a deadline, I right-click a row and set the day I plan to do it and the day it is due. See [Set a task's dates](./set-dates.md).
+11. As a person who plans ahead or has a deadline, I right-click a row, pick `When…` or `Due…`, and pick the day I plan to do it or the day it is due. See [Set a task's dates](./set-dates.md).
 12. As a person who uses the app and the `plaintask` command, I link them once and both work on the same folder. See [Link the command line](./link-cli.md).
 
 ## Feature entry contract
@@ -228,6 +228,7 @@ Both tiers:
 - [Rename a task](./rename-task.md) covers opening the title field by Return and by double-click, saving, the fields a rename keeps, removing a tag, cancelling, a blank title and failed saves.
 - [Keyboard navigation](./keyboard-navigation.md) covers `j`, `k` and the arrow keys, the full key list, and when keys are left alone.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md) covers the dialog `?` opens, its search, closing it, and when `?` is left alone.
+- [Task menu](./task-menu.md) covers the right-click menu on a row, its choices in the lists and in Trash, and what each choice opens or does.
 - [Repeat a task](./repeat-task.md) covers the `R` dialog, its mode menu, every N days, weeks, months or years, named days (weekdays, days of the month, a day of a year), N units after completion, an end on a date or after a number of times, the next dates it shows, removing a repeat, the row's repeat label, and the next copy a tick writes and its Undo.
 - [Link the command line](./link-cli.md) covers the Settings window's `Command line` row, whose `Link` button gives the task folder to the `plaintask` command, and a folder opened with the app.
 - [Check for updates](./check-for-updates.md) covers the daily check, the update toast, the restart that waits for the form, the About window and a real install.

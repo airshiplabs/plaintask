@@ -155,25 +155,25 @@ Each feature, and where it is in each of the three. A pull request that changes 
 | See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | `list_tasks`, `list` |
 | See the Trash | Sidebar, `⌘5` | `plaintask list trash` | `list_tasks`, `list` `trash` |
 | Add a task to a list | `N` in that list | `plaintask add <title> [--to <list>]` | `add_task`, `title` and `list` |
-| Complete a task | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
+| Complete a task | Tick its checkbox, or `Complete` in its row's menu | `plaintask done <text>` | `change_task`, action `done` |
 | Reopen a task | Undo after a tick | `plaintask reopen <text>` | `change_task`, action `reopen` |
 | See a task's plan, due day and repeat | Its card's chips: `Enter`, double-click, or a tap on a phone | `plaintask list <list>`, which shows each task's fields | `list_tasks`, which shows each task's fields |
-| Rename a task | The title field of its card: `Enter`, double-click, or a tap on a phone | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
+| Rename a task | The title field of its card: `Enter`, double-click, `Rename` in its row's menu, or a tap on a phone | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
 | Plan a task for today | `T`, or `Today` in its card's When picker | `plaintask plan <text>` | `change_task`, action `plan` |
 | Remove a task's plan for today | `T` on a task planned for today, or the × on its card's When chip | `plaintask unplan <text>` | `change_task`, action `unplan` |
-| Plan a task for a day | Right-click its row, then `When` and `OK`; or a day in its card's When picker | `plaintask when <text> <date>` | `change_task`, action `when`, with `date` |
-| Remove a task's plan for a day | Right-click its row, then empty `When` and `OK`; or the × on its card's When chip | `plaintask when <text> none` | `change_task`, action `when`, `date` `none` |
-| Give a task a due date | Right-click its row, then `Due` and `OK`; or a day in its card's Due picker | `plaintask due <text> <date>` | `change_task`, action `due`, with `date` |
-| Remove a task's due date | Right-click its row, then empty `Due` and `OK`; or the × on its card's Due chip | `plaintask due <text> none` | `change_task`, action `due`, `date` `none` |
+| Plan a task for a day | Right-click its row, `When…`, then a day; or a day in its card's When picker | `plaintask when <text> <date>` | `change_task`, action `when`, with `date` |
+| Remove a task's plan for a day | The × on its card's When chip | `plaintask when <text> none` | `change_task`, action `when`, `date` `none` |
+| Give a task a due date | Right-click its row, `Due…`, then a day; or a day in its card's Due picker | `plaintask due <text> <date>` | `change_task`, action `due`, with `date` |
+| Remove a task's due date | The × on its card's Due chip | `plaintask due <text> none` | `change_task`, action `due`, `date` `none` |
 | Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `change_task`, action `rename`, with the tags to keep in `title` |
-| Make a task repeat | `R`, or its card's Repeat chip or icon, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
+| Make a task repeat | `R`, `Repeat…` in its row's menu, or its card's Repeat chip or icon, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
 | End a repeat on a day, or after a number of times | `R`, then `Ends`: `on date` or `after`, then `OK` | `plaintask repeat <text> <rule>/until-<date>` or `<rule>/<n>x` | `change_task`, action `repeat`, with `rule` ending `/until-<date>` or `/<n>x` |
 | Remove a repeat's end | `R`, then `Ends`: `never`, then `OK` | `plaintask repeat <text> <rule>`, the rule with no end | `change_task`, action `repeat`, with the `rule` with no end |
 | Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | `change_task`, action `repeat`, `rule` `never` |
 | See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | `repeat:<rule>` in `list_tasks` |
 | Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
-| Delete a task | `Delete`, or the row's Move to Trash button | `plaintask delete <text>` | `change_task`, action `delete` |
-| Restore a deleted task | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
+| Delete a task | `Delete`, the row's Move to Trash button, or `Move to Trash` in its row's menu | `plaintask delete <text>` | `change_task`, action `delete` |
+| Restore a deleted task | `Restore` on its row in Trash or in its row's menu, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.

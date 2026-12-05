@@ -10,6 +10,7 @@ mod update;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
@@ -170,6 +171,29 @@ fn set_badge(window: tauri::WebviewWindow, count: u32) -> Result<(), String> {
     window.set_badge_count((count > 0).then_some(i64::from(count))).map_err(|e| e.to_string())
 }
 
+const TASK_MENU: &str = "task-menu:";
+
+#[derive(serde::Deserialize)]
+struct MenuChoice {
+    id: String,
+    label: String,
+}
+
+/// Shows a task's menu at the pointer. A choice the person picks reaches the page as a `task-menu` event with its id;
+/// a null choice is a separator.
+#[tauri::command]
+fn task_menu(window: tauri::Window, choices: Vec<Option<MenuChoice>>) -> Result<(), String> {
+    let menu = Menu::new(&window).map_err(|e| e.to_string())?;
+    for choice in choices {
+        match choice {
+            Some(choice) => menu.append(&MenuItem::with_id(&window, format!("{TASK_MENU}{}", choice.id), choice.label, true, None::<&str>).map_err(|e| e.to_string())?),
+            None => menu.append(&PredefinedMenuItem::separator(&window).map_err(|e| e.to_string())?),
+        }
+        .map_err(|e| e.to_string())?;
+    }
+    window.popup_menu(&menu).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -192,8 +216,15 @@ fn main() {
             update::start(app.handle());
             Ok(())
         })
-        .on_menu_event(|app, event| about::on_menu_event(app, event.id()))
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .on_menu_event(|app, event| match event.id().as_ref().strip_prefix(TASK_MENU) {
+            Some(choice) => {
+                if let Err(e) = app.emit_to("main", "task-menu", choice) {
+                    eprintln!("plaintask: {e}");
+                }
+            }
+            None => about::on_menu_event(app, event.id()),
+        })
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

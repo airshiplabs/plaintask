@@ -54,6 +54,7 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
       return null;
     }
     if (name === 'set_badge') { dock = args.count; return null; }
+    if (name === 'task_menu') return null;
     if (name === 'ready' || name === 'first_frame') return null;
     if (name === 'plugin:event|listen') return args.handler;   // no update events are sent
     if (name === 'check_for_updates' || name === 'restart_for_update') return null;

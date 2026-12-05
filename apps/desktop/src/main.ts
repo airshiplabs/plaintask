@@ -20,6 +20,8 @@ await mount({
   installUpdate: () => call<void>('check_for_updates'),
   restartForUpdate: () => call<void>('restart_for_update'),
   onFolderChanged: async changed => { await listen('folder-changed', () => changed(), { target: 'main' }); },
+  showMenu: choices => call<void>('task_menu', { choices }),
+  onMenu: async chosen => { await listen<string>('task-menu', e => chosen(e.payload), { target: 'main' }); },
 });
 
 // The window is hidden until the page is drawn. Frames only run once it is visible:
