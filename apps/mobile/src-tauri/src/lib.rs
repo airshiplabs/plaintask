@@ -45,7 +45,7 @@ fn open_task_folder(group: &str, container: Option<PathBuf>) -> Result<PathBuf, 
 }
 
 fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
-    if !folder.is_dir() && fs::create_dir(folder).is_err() {
+    if !folder.is_dir() {
         return Ok(None);
     }
     match fs::read_to_string(folder.join(name)) {
@@ -257,16 +257,19 @@ mod tests {
     }
 
     #[test]
-    fn a_task_folder_deleted_while_the_app_runs_is_made_again_empty_on_the_next_read() {
+    fn a_task_folder_deleted_while_the_app_runs_reads_as_gone_and_is_not_made_again_until_the_next_launch() {
         let container = Scratch::new("deleted");
         let folder = open_task_folder("group.com.example.tasks", Some(container.0.clone())).unwrap();
         fs::write(folder.join(INBOX), "- [ ] Buy milk\n").unwrap();
         fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(read_file(&folder, INBOX), Ok(Some(String::new())));
-        assert!(folder.is_dir());
+        for name in [INBOX, TASKS, TRASH] {
+            assert_eq!(read_file(&folder, name), Ok(None), "{name}");
+        }
+        assert!(write_file(&folder, INBOX, "- [ ] Call the tiler\n").is_err());
+        assert_eq!(names(&container.0), Vec::<String>::new(), "a read or a write should not make the folder again");
+        assert_eq!(open_task_folder("group.com.example.tasks", Some(container.0.clone())), Ok(folder.clone()));
+        assert_eq!(read_file(&folder, INBOX), Ok(Some(String::new())), "the next launch makes the folder again, empty");
         assert_eq!(names(&folder), Vec::<String>::new());
-        write_file(&folder, INBOX, "- [ ] Call the tiler\n").unwrap();
-        assert_eq!(fs::read(folder.join(INBOX)).unwrap(), b"- [ ] Call the tiler\n");
     }
 
     #[test]

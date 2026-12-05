@@ -12,15 +12,15 @@ before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mo
 const PHONE = [402, 874], TABLET = [1032, 1376];
 
 function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null } = {}) {
-  const standIn = `window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, calls: [] })};
+  const standIn = `window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, gone: false, calls: [] })};
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
       const disk = window.__disk;
       disk.calls.push(command);
       if (command === 'folder') { if (disk.folderError) throw disk.folderError; return '/private/var/mobile/Containers/Shared/AppGroup/0000/Tasks'; }
       if (disk.readError && (command === 'read_inbox' || command === 'read_tasks' || command === 'read_trash')) throw disk.readError;
-      if (command === 'read_inbox') return disk.inbox;
-      if (command === 'read_tasks') return disk.tasks;
-      if (command === 'read_trash') return disk.trash;
+      if (command === 'read_inbox') return disk.gone ? null : disk.inbox;
+      if (command === 'read_tasks') return disk.gone ? null : disk.tasks;
+      if (command === 'read_trash') return disk.gone ? null : disk.trash;
       if (command === 'write_inbox') { disk.inbox = args.text; return null; }
       if (command === 'write_tasks') { disk.tasks = args.text; return null; }
       if (command === 'write_trash') { disk.trash = args.text; return null; }
@@ -115,6 +115,9 @@ test('the add button opens the form in a bottom sheet, and Add task writes the t
 const NOTICE = '[...document.querySelectorAll("[data-list] .pt-empty > strong, [data-list] .pt-empty > span:not(.pt-empty__mark)")].map(e => e.textContent)';
 const NOTICE_BUTTONS = 'document.querySelectorAll("[data-list] button, [data-choose]").length';
 const WRITES = 'window.__disk.calls.filter(c => c.startsWith("write_")).length';
+const TOASTS = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving) > span")].map(e => e.textContent)';
+const FOLDER_GONE = 'Your task folder cannot be found';
+const READS = 'window.__disk.calls.filter(c => c === "read_inbox").length';
 
 for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
   test(`a first launch on ${device} opens the Inbox with its empty state and asks for no folder`, { timeout: 60000 }, async t => {
@@ -133,6 +136,26 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
     assert.deepEqual(await page.evaluate('window.__disk.calls'), ['folder'], 'nothing should be read or written');
     assert.deepEqual(await page.evaluate(ROWS), []);
   });
+
+  for (const [edit, control, success] of [['tick', '.pt-check', 'Completed: Buy milk'], ['delete', '[aria-label="Move to Trash: Buy milk"]', 'Moved to Trash: Buy milk']]) {
+    test(`a ${edit} on ${device} after its task folder is deleted shows that the folder cannot be found, with no toast that says it worked, and writes nothing`, { timeout: 60000 }, async t => {
+      const page = await openApp(t, size, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+      assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
+      await page.evaluate('window.__disk.gone = true');
+      await page.evaluate(`document.querySelector('[data-list] li ${control}').click()`);
+      assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), [FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.']);
+      assert.deepEqual(await page.poll(TOASTS, toasts => !toasts.includes(success)), [FOLDER_GONE + '.']);
+      assert.equal(await page.evaluate(NOTICE_BUTTONS), 0, 'the app has no folder to choose');
+      assert.deepEqual(await page.evaluate(ROWS), [], 'an empty list in place of the notice would say the tasks are gone');
+      const reads = await page.poll(READS, now => now >= 3);
+      assert.equal(reads, 3, 'precondition: one read at the start, one before the save and one after it failed');
+      await page.evaluate(CAME_TO_FRONT);
+      assert.equal(await page.poll(READS, now => now > reads), 4, 'coming back should read the folder again');
+      assert.deepEqual(await page.evaluate(NOTICE), [FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.'], 'the notice should stay when the app comes back');
+      assert.equal(await page.evaluate(WRITES), 0, 'nothing should be written');
+      assert.equal(await page.evaluate('window.__disk.calls.filter(c => c === "folder").length'), 1, 'the folder is opened, and so made again, at a launch only');
+    });
+  }
 }
 
 test('a file that cannot be read shows the reason with no folder to choose, and the list once it reads again', { timeout: 60000 }, async t => {
