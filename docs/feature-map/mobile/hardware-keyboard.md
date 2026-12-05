@@ -1,6 +1,6 @@
 # Hardware keyboard
 
-With a keyboard attached to an iPad, the page takes the desktop app's keys in both layouts, the sidebar layout of a wide window and the phone layout of a window under 600 points: one key opens the new-task form, others move between rows, tick, rename, plan, repeat and delete the focused task, and Command with a number shows a list. What each key does is in [Keyboard navigation](../keyboard-navigation.md), [Keyboard shortcuts list](../keyboard-shortcuts-help.md) and the desktop file of each feature. The simulator tier sends a key only while a text field of the page has the keyboard, so it proves the keys of the new-task field. The keys the page takes with no field focused have a page-tier check each.
+With a keyboard attached to an iPad, the page takes the desktop app's keys in both layouts, the sidebar layout of a wide window and the phone layout of a window under 600 points: one key opens the new-task form, others move between rows, tick, rename, plan, repeat and delete the focused task, and Command with a number shows a list. What each key does is in [Keyboard navigation](../keyboard-navigation.md), [Keyboard shortcuts list](../keyboard-shortcuts-help.md) and the desktop file of each feature. `control-mobile press` sends a key only while a text field of the page has the keyboard, so it proves the keys of the new-task field. The simulator tool's `text` and `press_key` got the keys the page takes with no field focused to the page on 2026-12-04, in a 1032 point and in a 375 point window: see `Proved on ipad with the simulator tool` below. Each of those keys has a page-tier check too.
 
 ## Use cases
 
@@ -70,7 +70,7 @@ Lost with a listener in the page, on ipad, 2026-12-04, `keys-list-from-field`: 3
 
 Missed on ipad, 2026-12-03, `keys-list-from-field`: in a run of six `control-mobile press 2 --mod meta` from the field, five were followed by `found after <n> ms: switch "Complete: Pay rent"`. The sixth printed `pressed meta+2 on the hardware keyboard`, and the `wait` printed `switch "Complete: Pay rent" did not appear after 4000 ms` and exited 1; the snapshot held the field `Task`, still open. Another session saw the same one time in eight, and a review's two runs on 2026-12-04 missed 4 presses of 15 and 3 of 24. The cause is not known.
 
-Not driven on the simulator tier: `keys-list`, `keys-new-task`, `keys-shortcuts-list` and `keys-row`. Two senders were tried, `control-mobile press` and the simulator tool, and neither got a key to the page while no text field had the keyboard.
+Not driven on the simulator tier: `keys-list`. For `keys-new-task`, `keys-shortcuts-list` and `keys-row` two senders were tried. `control-mobile press` got no key to the page while no text field had the keyboard. The simulator tool got none in its first run, and each one in its two later runs of the same day; all three runs are below.
 
 With `control-mobile press`, on ipad, 2026-12-03, in the run above, no text field had the keyboard, so the driver sent no key:
 
@@ -87,6 +87,36 @@ With the simulator tool (`mcp__Claude_Code_iOS_Simulator__control`), on ipad, 20
 - The field focused, window 375 points wide: `control-mobile tap --role button --name "New task"`, `text` with `Order tiles` and `press_key` with `return`. `control-mobile wait --role switch --name "Complete: Order tiles"` printed `found after 214 ms`, the listener held `Shift`, the eleven characters and `Enter`, and `Inbox.md` gained `- [ ] Order tiles` as its last line.
 
 The simulator's on-screen keyboard was set to show. The tool's `set_keyboard` with `hide` answered `hasn't stored an on-screen keyboard setting yet, so it was left as it is`, so the same keys were not tried with the simulator set as it is with a hardware keyboard attached. A person at the Mac can change the setting once from the simulator's pane; the tool can set it after that.
+
+Proved on ipad with the simulator tool, 2026-12-04 (iPad Pro 13-inch (M5), iOS 27.2, the app built at commit `0a77c59`), in two later runs on the baseline folder: one in the 1032 x 1376 window, one in a window that `control-mobile window --min 340 --max 420` made `329,0 375 x 1376`. `set_keyboard` with `hide` now answered that the on-screen keyboard already stays hidden. A capture-phase `keydown` listener added with `control-mobile page` recorded each key as `<key>@<the element that had the keyboard>`.
+
+The page got a key with no field focused when two things held: a touch had landed in the app since the launch or the resize, and `set_keyboard` with `hide` had been called since a text field last gave up the keyboard. Without them the page got none:
+
+- As the first step after `launch`, `text` with `j` left the listener at `[]`, in both windows. In the 375 point window five more keys after a `set_keyboard hide`, still before any touch, left it at `[]` too.
+- After the new-task field was closed, with Escape in the 1032 point window and with a tap on `Cancel` in the 375 point one, the next keys left the listener at `[]`, with a row's checkbox focused by a tap as well. After the next `set_keyboard hide` they arrived.
+- One `j` sent right after a tap on the sidebar in the 1032 point window was lost; the `j` after the next `set_keyboard hide` arrived.
+
+With both in place, in the 1032 x 1376 window, sidebar layout:
+
+- Nothing focused: `text` with `j` recorded `j@BODY` and the snapshot held `switch "Complete: Buy milk" [value="0", focused]`. After `document.activeElement.blur()`, `text` with `t`, `r` and a space and `press_key` with `return` and `delete` recorded `["t@BODY","r@BODY"," @BODY","Enter@BODY","Backspace@BODY"]`; the tree was the same as before them and the `cmp` of each of the three files against its baseline file exited 0.
+- `keys-shortcuts-list`: `text` with `?` recorded `["Shift@BODY","?@BODY"]`, and the snapshot held `Keyboard shortcuts, web dialog (32,64 968 x 1260)` with its search field focused. `control-mobile press Escape`, then `gone after 14 ms`. The three `cmp`s exited 0.
+- `keys-new-task`: `text` with `n` recorded `["n@BODY"]`, and the snapshot held `textField "Task" [..., focused] (244,140 764 x 38)`. The three `cmp`s exited 0.
+- `keys-row`, `J` and `K`: `j`, `j`, `k`, `j` moved the keyboard from `Complete: Buy milk` to `Complete: Call mum`, back, and to `Complete: Call mum` again.
+- Return: `press_key` with `return` showed `textField "Rename: Call mum"`; `text` with ` soon` made its value ` Soon`, and `return` wrote `- [ ] Soon` in `Inbox.md` with the indented subtask line kept under it.
+- `R`: recorded `r@Complete: Soon`, and the snapshot held `Repeat, web dialog (236,128 560 x 398)`. Two taps on `Cancel` closed it: the first closed the open menu of `Repeat`.
+- `T`: recorded `t@Complete: Soon`; the toast read `Moved to Today: Soon`, the sidebar `Inbox 2` and `Today 2`, and `Tasks.md` gained `- [ ] Soon when:2026-12-04 ^ksbbwt` and the subtask line. The keyboard moved to `Complete: Water plants`.
+- Space: `Inbox.md` held `- [x] Water plants done:2026-12-04`, and the keyboard moved to `Complete: Buy milk`.
+- Delete: `press_key` with `delete` recorded `Backspace@Complete: Buy milk`; the list read `Inbox zero` and `Trash.md` gained `- [ ] Buy milk from:Inbox.md deleted:2026-12-04 ^wd6xdp`.
+
+With both in place, in the 375 x 1376 window, phone layout, after a tap on the `Inbox` tab:
+
+- Nothing focused: `j` recorded `j@BODY` and focused `Complete: Buy milk`; a second `j` focused `Complete: Call mum`. After the blur, the same five keys recorded `["t@BODY","r@BODY"," @BODY","Enter@BODY","Backspace@BODY"]`, and the three `cmp`s exited 0.
+- `keys-shortcuts-list`: `?` showed the list `(32,64 311 x 1260)`; `control-mobile press Escape`, then `gone after 16 ms`.
+- `keys-new-task`: `n` showed `textField "Task" [..., focused] (16,847 343 x 38)`, the bottom sheet's field.
+- `keys-row`: `j`, `j`, `k`, `j`, then `return`, `soon` and `return` wrote `- [ ] Soon` in `Inbox.md`. `r` recorded `r@Complete: Soon` and showed the Repeat form, closed with two taps on `Cancel`. `t` recorded `t@Complete: Soon`, the toast read `Moved to Today: Soon`, and `Tasks.md` gained `- [ ] Soon when:2026-12-04 ^rrtwm7`. A space wrote `- [x] Water plants done:2026-12-04`.
+- Delete: in the run above, `press_key` with `delete` came straight after the space and recorded `Backspace@Complete: Water plants`, the row just ticked and still leaving the list; `Trash.md` did not change. In a third run in the same window, on an `Inbox.md` of `Buy milk`, `Call the tiler` and a done `Water the plants`: a tap on the `Inbox` tab, `set_keyboard hide`, `text` with `j` (`j@BODY`, the keyboard on `Complete: Buy milk`), then `press_key` with `delete` recorded `Backspace@Complete: Buy milk`. `Inbox.md` was `# Inbox`, a blank line, `- [ ] Call the tiler` and `- [x] Water the plants`; `Trash.md`, absent before, held `- [ ] Buy milk from:Inbox.md deleted:2026-12-04 ^m8qbqd`; and the keyboard was on `Complete: Call the tiler`. `text` with `?` then recorded `Shift@Complete: Call the tiler` and `?@Complete: Call the tiler` and showed the list `(32,64 311 x 1260)`; `control-mobile press Escape`, then `gone after 12 ms: textField "Search shortcuts"`.
+
+Not sent with the simulator tool: Command with a number, since the tool sends no modifier; `N` with a row focused; `?` with a row focused in the 1032 point window; the forward-delete key; and the arrows. The tool's `press_key delete` is Backspace to the page.
 
 Why the driver refuses, from runs of 2026-12-03: sent with XCUITest's `typeKey` while no text field had the keyboard, `2` with Command, `n`, `?`, `j`, `k`, `t` and `r` changed nothing on screen or in the files, and a `keydown` listener added to the page with `control-mobile page` recorded no event. Sent with `typeKey` while the field had it, Backspace, Return and Escape changed nothing, and the listener recorded no event for Delete, Home or End, and only `Shift` for Backspace, Return, Escape and Tab with Shift. The simulators were booted without the Simulator app's window. Whether a keyboard attached to a real iPad sends a key to the page with no field focused is not known: no device was used.
 
@@ -122,7 +152,9 @@ Page tier only, 2026-12-03, every key, in the phone layout and in the sidebar la
 ## Gotchas
 
 - `press` exits 0 when the key was sent and the app does nothing with it. Never read `pressed` as proof.
-- The simulator tier sends a key only while a text field of the page has the keyboard, with `control-mobile press` and with the simulator tool's `text` and `press_key`. Return, Escape and Command with the number of another list close the new-task form, so the key after them has no field.
+- `control-mobile press` sends a key only while a text field of the page has the keyboard. Return, Escape and Command with the number of another list close the new-task form, so the key after them has no field.
+- The simulator tool's `text` and `press_key` reach the page with no field focused only after a touch in the app and a `set_keyboard hide` since a text field last closed. Call `set_keyboard hide` before the first key and again after every form or rename, and read the page's `keydown` listener after each key.
+- A key sent while a ticked row is still leaving the list goes to that row and does nothing: Backspace sent straight after Space recorded `Backspace@Complete: Water plants` and `Trash.md` did not change. Take a snapshot first and send the key once another row has the keyboard.
 - The simulator tool answers `Typed 1 characters` or `Pressed <key>` whether or not the page got the key. Never read that as proof.
 - Command with the number of the list on screen takes the keyboard out of the field and leaves the form open. A tap on `New task N` then does not give it back: tap the field.
 - After `control-mobile press 5 --mod meta` the sidebar stayed as it is while Command is held: each item showed its key, `⌘1` to `⌘5`, in place of its count, and the snapshot held `button "Inbox"` and `button "Today"` where it had held `button "Inbox 1"` and `button "Today 1"`. It stayed through four more Command presses and five taps on `Inbox`. It did not happen after `press 3 --mod meta` or six `press 2 --mod meta` earlier in the run. `--contains "Inbox"` matches in both states. `control-mobile tap --role button --name "New task N"`, `control-mobile type "Ab"` and `control-mobile press Escape` brought the counts back. Whether a keyboard attached to a real iPad leaves the sidebar that way is not known.
