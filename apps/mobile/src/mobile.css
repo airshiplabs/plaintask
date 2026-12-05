@@ -7,13 +7,14 @@
 .app__keys-found { min-height: auto; overflow: visible; }
 .app__keys-found section { margin-bottom: 0; padding-bottom: var(--space-5); }
 .app__repeat { max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-6)); max-height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - var(--repeat-top) - var(--space-4)); }
+.app__confirm { margin-left: 0; }
 .app__confirm > .pt-btn { flex: none; }
 .app__repeat-days > .app__repeat-line { flex-wrap: wrap; }
 
 /* A wide screen (iPad) keeps the desktop's sidebar. */
 @media (min-width: 600px) {   /* breakpoint-compact */
   .app__tabs, .app__sheet, .app__browse { display: none; }
-  .pt-view-h { flex-wrap: wrap; }
+  .pt-view-h { flex-wrap: wrap; justify-content: space-between; }
 }
 
 /* A narrow screen (iPhone, iPad split view): a tab bar under the list, the add button above it, the form in a bottom sheet. */
@@ -46,4 +47,5 @@
   .app__repeat-weekday { flex: 1; width: auto; min-width: 0; }
   .app__repeat-add { margin-left: 0; }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
+  .pt-view-h--large > .app__confirm { margin-top: var(--space-2); }
 }

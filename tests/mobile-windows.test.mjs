@@ -170,6 +170,43 @@ test('in the narrowest sidebar window, Trash asks its question clear of the titl
   }
 });
 
+const NARROWEST_WINDOW = 320, WIDEST_IPAD_WINDOW = 1376, COMPACT = 600;
+const QUESTION_PLACE = `(() => {
+  const title = document.querySelector('[data-head] h2').getBoundingClientRect(), question = document.querySelector('[data-confirm]').getBoundingClientRect();
+  return { onTheTitlesLine: question.top < title.bottom && question.bottom > title.top, titleLeft: title.left, questionLeft: question.left };
+})()`;
+
+async function askToEmptyTrash(t, size) {
+  const page = await openApp(t, size, DISK);
+  await page.evaluate(command('5'));
+  assert.equal(await page.poll(TEXT('[data-head] .pt-btn'), label => label === 'Empty Trash'), 'Empty Trash');
+  const emptyTrash = await page.evaluate(BOX('[data-head] .pt-btn'));
+  await tap(page, '[data-head] .pt-btn');
+  assert.equal(await page.poll(TEXT('[data-confirm] > span')), 'Delete 3 tasks forever?');
+  return { page, emptyTrash };
+}
+
+test('at every window width, Trash asks its question on the title\'s line or on a line of its own that starts at the title\'s left edge', { timeout: 300000 }, async t => {
+  const misplaced = [], ownLine = [];
+  for (const [from, to] of [[NARROWEST_WINDOW, COMPACT - 1], [COMPACT, WIDEST_IPAD_WINDOW]]) {
+    const { page } = await askToEmptyTrash(t, [from, 900]);
+    for (let width = from; width <= to; width++) {
+      await resize(page, [width, 900]);
+      const place = await page.evaluate(QUESTION_PLACE);
+      if (!place.onTheTitlesLine) ownLine.push(width);
+      if (!place.onTheTitlesLine && Math.abs(place.questionLeft - place.titleLeft) > 0.5) misplaced.push(width + ': the question starts at ' + place.questionLeft + ' and the title at ' + place.titleLeft);
+    }
+  }
+  assert.deepEqual(misplaced, []);
+  assert.ok(ownLine.includes(NARROWEST_WINDOW) && ownLine.includes(COMPACT) && !ownLine.includes(WIDEST_IPAD_WINDOW), 'precondition: the sweep should meet both places of the question: ' + ownLine.length + ' widths had it on its own line');
+});
+
+test('on a phone, the question Trash asks starts where its Empty Trash button was', { timeout: 180000 }, async t => {
+  const { page, emptyTrash } = await askToEmptyTrash(t, [402, 874]);
+  const question = await page.evaluate(BOX('[data-confirm]'));
+  assert.deepEqual({ left: question.left, top: question.top }, { left: emptyTrash.left, top: emptyTrash.top });
+});
+
 test('the keyboard shortcuts dialog keeps every group inside itself in a short window and in a narrow one', { timeout: 180000 }, async t => {
   for (const size of [[744, 402], [600, 375], [1032, 320], [375, 486]]) {
     const page = await openApp(t, size, DISK);
