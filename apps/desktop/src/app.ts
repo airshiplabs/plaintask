@@ -136,13 +136,13 @@ function daysHTML(mode: RepeatMode, days: readonly string[], month: string): str
   return '';
 }
 
-/** The lines a task's card shows under its title field: its plan with the button T has, its due day, and how it repeats
-    with the button R has. `plan` is what T would do to it. */
+/** The lines a task's card shows under its title field: its plan with a button that does what T does, its due day, and how
+    it repeats with a button that does what R does. `plan` is what T would do to it. */
 const cardHTML = (when: string, plan: string, due: { label: string; soon: boolean } | null, repeat: string) =>
   '<div class="app__card" role="group" aria-label="Details">' +
-  '<div class="app__card-line">' + P.icon('today') + '<span>' + esc(when) + '</span><span data-card-plan>' + P.Button({ label: plan, variant: 'ghost', kbd: 'T' }) + '</span></div>' +
+  '<div class="app__card-line">' + P.icon('today') + '<span>' + esc(when) + '</span><span data-card-plan>' + P.Button({ label: plan, variant: 'ghost' }) + '</span></div>' +
   (due ? '<div class="app__card-line">' + P.icon('upcoming') + '<span' + (due.soon ? ' class="pt-due-soon"' : '') + '>' + esc(due.label) + '</span></div>' : '') +
-  '<div class="app__card-line">' + P.icon('repeat') + '<span>' + esc(repeat) + '</span><span data-card-repeat>' + P.Button({ label: 'Repeat…', variant: 'ghost', kbd: 'R' }) + '</span></div>' +
+  '<div class="app__card-line">' + P.icon('repeat') + '<span>' + esc(repeat) + '</span><span data-card-repeat>' + P.Button({ label: 'Repeat…', variant: 'ghost' }) + '</span></div>' +
   '</div>';
 
 const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
@@ -771,6 +771,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       task.repeat === undefined ? 'Doesn\'t repeat' : repeatLabel(task.repeat)));
     const card = $('.app__card', body);
     row.classList.add('is-card');
+    // Whole-pixel widths, as the header's button has, so a button's hover fill ends on a pixel edge.
+    for (const button of card.querySelectorAll<HTMLElement>('.pt-btn')) { const width = button.getBoundingClientRect().width; if (width) button.style.width = Math.ceil(width) + 'px'; }
     renamed = li;
     go('startRename');
     input.focus({ preventScroll: true });

@@ -723,9 +723,9 @@ test('a double-click opens the task\'s card: its plan, due day and repeat under 
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) !== null`), true, 'a double-click should open the card');
   assert.equal(await page.evaluate(`document.activeElement === document.querySelector(${js(RENAME)})`), true, 'the title field should have the keyboard');
   const lines = await page.evaluate(CARD_LINES);
-  assert.equal(lines[0], 'No day planned Plan for today T');
+  assert.equal(lines[0], 'No day planned Plan for today');
   assert.match(lines[1], /^Due soon · /, 'the due day should read as the row does');
-  assert.equal(lines[2], 'Every 2 weeks Repeat… R');
+  assert.equal(lines[2], 'Every 2 weeks Repeat…');
   assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] li:nth-child(1) .pt-task__side")).display'), 'none', 'the card\'s lines take the place of the row\'s dates');
 
   await page.evaluate(press('Escape'));
@@ -754,7 +754,7 @@ test('the card\'s Repeat… opens the Repeat dialog for the task, and Return on 
   await page.evaluate(press('j'));
   await page.evaluate(press('Enter'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) !== null`), true, 'Return should open the card');
-  assert.deepEqual(await page.evaluate(CARD_LINES), ['No day planned Move to Today T', 'Doesn\'t repeat Repeat… R'], 'an Inbox task\'s plan button moves it to Today, as T does');
+  assert.deepEqual(await page.evaluate(CARD_LINES), ['No day planned Move to Today', 'Doesn\'t repeat Repeat…'], 'an Inbox task\'s plan button moves it to Today, as T does');
   await page.evaluate(click(CARD + ' [data-card-repeat] button'));
   assert.equal(await page.poll('document.querySelector("[data-repeat]").open'), true, 'Repeat… should open the Repeat dialog');
   assert.equal(await page.evaluate(TEXT('[data-repeat-task]')), 'Buy milk', 'the dialog should be headed with the task\'s title');
