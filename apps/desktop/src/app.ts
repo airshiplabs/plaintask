@@ -5,7 +5,7 @@ import {
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
   type Change, type Dates, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
-import { addDays, addMonths, dayName as fullDay, monthTitle, monthWeeks } from './picker.ts';
+import { addDays, addMonths } from './picker.ts';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
 import { matchShortcuts, type Shortcut, type ShortcutGroup } from './shortcuts.ts';
@@ -158,10 +158,7 @@ const CARD_TOOL: Record<CardKind, string> = { when: 'When', due: 'Due day', repe
     that removes the field; then, at the end, an icon button for each field it has not. */
 const cardHTML = (fields: readonly CardField[]) =>
   '<div class="app__card" role="group" aria-label="Details"><div class="app__card-chips">' +
-  fields.map(field => '<span class="app__chip">' +
-    '<button type="button" class="app__chip-open' + (field.soon ? ' pt-due-soon' : '') + '" data-card-open="' + field.kind + '" aria-label="' + esc(field.name) + '">' +
-    P.icon(CARD_ICON[field.kind]) + '<span>' + esc(field.label) + '</span></button>' +
-    '<button type="button" class="app__chip-clear" data-card-clear="' + field.kind + '" aria-label="' + esc(field.clear) + '">' + P.icon('close') + '</button></span>').join('') +
+  fields.map(field => P.Chip({ key: field.kind, label: field.label, name: field.name, icon: CARD_ICON[field.kind], clear: field.clear, ...(field.soon && { soon: true }) })).join('') +
   '</div><div class="app__card-tools">' +
   (['when', 'due', 'repeat'] as const).filter(kind => !fields.some(field => field.kind === kind)).map(kind =>
     '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__card-tool" data-card-open="' + kind + '" aria-label="' + CARD_TOOL[kind] + '" title="' + CARD_TOOL[kind] + '">' + P.icon(CARD_ICON[kind]) + '</button>').join('') +
@@ -855,7 +852,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const card = $('.app__card', body);
     row.classList.add('is-card');
     // Whole-pixel widths, as the header's button has, so a chip's hover fill ends on a pixel edge.
-    for (const chip of card.querySelectorAll<HTMLElement>('.app__chip')) { const width = chip.getBoundingClientRect().width; if (width) chip.style.width = Math.ceil(width) + 'px'; }
+    for (const chip of card.querySelectorAll<HTMLElement>('.pt-chip')) { const width = chip.getBoundingClientRect().width; if (width) chip.style.width = Math.ceil(width) + 'px'; }
     renamed = li;
     go('startRename');
     input.focus({ preventScroll: true });
@@ -943,7 +940,6 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const picker = document.createElement('div');
   picker.className = 'app__picker';
   picker.hidden = true;
-  picker.setAttribute('role', 'group');
   document.body.append(picker);
   let picking: { kind: 'when' | 'due'; opener: HTMLElement; li: HTMLElement; month: string; chosen: string } | null = null;
   function openPicker(kind: 'when' | 'due', opener: HTMLElement, li: HTMLElement) {
@@ -951,11 +947,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!task) return;
     const chosen = dayOf(task[kind]), today = localDate(new Date());
     picking = { kind, opener, li, month: (chosen || today).slice(0, 7), chosen };
-    picker.setAttribute('aria-label', kind === 'when' ? 'When' : 'Due day');
     drawPicker();
     picker.hidden = false;
     placePicker();
-    $<HTMLElement>('.app__picker-grid [data-pick="' + (chosen || today) + '"]', picker).focus();
+    $<HTMLElement>('.pt-daypicker__grid [data-pick="' + (chosen || today) + '"]', picker).focus();
   }
   /** Takes the picker away. With `back`, the keyboard goes back to the button that opened it. */
   function closePicker(back = false) {
@@ -971,19 +966,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function drawPicker() {
     if (!picking) return;
     drawing = true;
-    const { kind, month, chosen } = picking, today = localDate(new Date());
-    const day = (date: string) => '<button type="button" class="app__picker-day' + (date === today ? ' is-today' : '') + '" data-pick="' + date + '"' +
-      ' aria-label="' + fullDay(date) + '" aria-pressed="' + (date === chosen) + '"' + (date === today ? ' aria-current="date"' : '') + ' tabindex="-1">' + Number(date.slice(8)) + '</button>';
-    picker.innerHTML = '<p class="app__picker-head">' + (kind === 'when' ? 'When' : 'Due') + '</p>' +
-      '<button type="button" class="app__picker-today" data-pick="' + today + '" aria-pressed="' + (chosen === today) + '">' + P.icon('today') + '<span>Today</span>' + (chosen === today ? P.icon('tick') : '') + '</button>' +
-      '<div class="app__picker-month"><button type="button" class="app__picker-step" data-month-step="-1" aria-label="Previous month">' + P.icon('back') + '</button>' +
-      '<span aria-live="polite">' + monthTitle(month) + '</span>' +
-      '<button type="button" class="app__picker-step" data-month-step="1" aria-label="Next month">' + P.icon('chevron') + '</button></div>' +
-      '<div class="app__picker-grid">' + WEEKDAY_NAMES.map(([, short]) => '<span aria-hidden="true">' + short.slice(0, 2) + '</span>').join('') +
-      monthWeeks(month).flat().map(date => (date ? day(date) : '<span></span>')).join('') + '</div>';
-    // One day in the grid takes Tab: the chosen day, else today, else the 1st. The arrow keys move between them.
-    const tab = picker.querySelector<HTMLElement>('.app__picker-grid [aria-pressed="true"]') ?? picker.querySelector<HTMLElement>('.app__picker-grid .is-today') ?? $<HTMLElement>('.app__picker-grid [data-pick]', picker);
-    tab.tabIndex = 0;
+    const { kind, month, chosen } = picking;
+    picker.innerHTML = P.DayPicker({ label: kind === 'when' ? 'When' : 'Due', month, today: localDate(new Date()), ...(chosen && { chosen }) });
     drawing = false;
   }
   /** Puts the picker under its button, or over it where there is no room below, inside the window. */
@@ -1012,14 +996,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       picking.month = addMonths(picking.month, Number(step.dataset.monthStep));
       drawPicker();
       if (back) $<HTMLElement>('[data-month-step="' + step.dataset.monthStep + '"]', picker).focus();
-      else if (!picker.contains(document.activeElement)) $<HTMLElement>('.app__picker-grid [tabindex="0"]', picker).focus();
+      else if (!picker.contains(document.activeElement)) $<HTMLElement>('.pt-daypicker__grid [tabindex="0"]', picker).focus();
     }
   });
   picker.addEventListener('keydown', e => {
     e.stopPropagation();   // the page's own keys, such as j and Return on a row, are not the picker's
     if (!picking) return;
     if (e.key === 'Escape') { e.preventDefault(); closePicker(true); return; }
-    const from = e.target instanceof HTMLElement && e.target.closest('.app__picker-grid') ? e.target.dataset.pick : undefined;
+    const from = e.target instanceof HTMLElement && e.target.closest('.pt-daypicker__grid') ? e.target.dataset.pick : undefined;
     const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     const months = { PageUp: -1, PageDown: 1 }[e.key];
     if (!from || (by === undefined && months === undefined)) return;
@@ -1028,8 +1012,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const day = to;
     picking.month = day.slice(0, 7);
     drawPicker();
-    const next = picker.querySelector<HTMLElement>('.app__picker-grid [data-pick="' + day + '"]') ?? [...picker.querySelectorAll<HTMLElement>('.app__picker-grid [data-pick]')].at(-1)!;
-    for (const other of picker.querySelectorAll<HTMLElement>('.app__picker-grid [data-pick]')) other.tabIndex = other === next ? 0 : -1;
+    const next = picker.querySelector<HTMLElement>('.pt-daypicker__grid [data-pick="' + day + '"]') ?? [...picker.querySelectorAll<HTMLElement>('.pt-daypicker__grid [data-pick]')].at(-1)!;
+    for (const other of picker.querySelectorAll<HTMLElement>('.pt-daypicker__grid [data-pick]')) other.tabIndex = other === next ? 0 : -1;
     next.focus();
   });
   picker.addEventListener('focusout', e => {
@@ -1067,9 +1051,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
     else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
     else if (e.target.closest('.app__card')) {
-      const opens = e.target.closest<HTMLElement>('[data-card-open]'), clears = e.target.closest<HTMLElement>('[data-card-clear]');
-      if (opens) openField(opens.dataset.cardOpen as CardKind, opens);
-      else if (clears) clearField(clears.dataset.cardClear as CardKind);
+      const tool = e.target.closest<HTMLElement>('[data-card-open]'), chip = e.target.closest<HTMLElement>('[data-chip]');
+      if (tool) openField(tool.dataset.cardOpen as CardKind, tool);
+      else if (chip && e.target.closest('.pt-chip__clear')) clearField(chip.dataset.chip as CardKind);
+      else if (chip && e.target.closest('.pt-chip__open')) openField(chip.dataset.chip as CardKind, $('.pt-chip__open', chip));
     }
     // On a phone a tap on a row opens its card, as a double-click does with a mouse.
     else if (rowOf(e.target) && !e.target.closest('input')) { if (!(phone && startRename(rowOf(e.target)!))) check(rowOf(e.target)!).focus(); }

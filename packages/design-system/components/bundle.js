@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"Toast"}]} */
+/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"Toast"},{"name":"Chip"},{"name":"DayPicker"}]} */
 // Plaintask components: plain functions that return HTML strings, plus the behaviours that animate them.
 // No framework. Wrap a screen in class="pt-root". Every component reads tokens.css and bundle.css.
 (function () {
@@ -94,6 +94,39 @@
       '<div class="pt-composer__actions">' + Button({ label: 'Cancel', variant: 'ghost' }) + Button({ label: 'Add task', variant: 'primary', type: 'submit' }) + '</div></form>';
   }
   function Sheet(p) { return '<div class="pt-scrim" data-sheet-close></div><div class="pt-sheet" role="dialog" aria-modal="true" aria-label="' + esc(p.title) + '" inert><h3>' + esc(p.title) + '</h3>' + p.body + '</div>'; }
+  // A field a task has, on its open card: the words open the field's picker or dialog, and the × removes the field.
+  // p: { key, label, name?, icon?, clear, soon? }. `key` is set as data-chip, for the app to tell chips apart.
+  function Chip(p) {
+    return '<span class="pt-chip" data-chip="' + esc(p.key) + '"><button type="button" class="pt-chip__open' + (p.soon ? ' pt-due-soon' : '') + '"' + (p.name ? ' aria-label="' + esc(p.name) + '"' : '') + '>' +
+      (p.icon ? icon(p.icon) : '') + '<span>' + esc(p.label) + '</span></button>' +
+      '<button type="button" class="pt-chip__clear" aria-label="' + esc(p.clear) + '">' + icon('close') + '</button></span>';
+  }
+  // A month of days to pick one from, with Today first. p: { label, month: 'YYYY-MM', today: 'YYYY-MM-DD', chosen?: 'YYYY-MM-DD' }.
+  // Days are buttons with data-pick="YYYY-MM-DD"; the month arrows have data-month-step="-1" and "1". Weeks start on Monday.
+  // One day takes Tab (tabindex 0): the chosen day if it is in the month, else today, else the 1st. The app moves it with the arrow keys.
+  var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function DayPicker(p) {
+    var y = Number(p.month.slice(0, 4)), m = Number(p.month.slice(5, 7)) - 1;
+    var count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7;
+    var two = function (n) { return (n < 10 ? '0' : '') + n; };
+    var days = [];
+    for (var d = 1; d <= count; d++) days.push(p.month + '-' + two(d));
+    var tab = days.indexOf(p.chosen) >= 0 ? p.chosen : days.indexOf(p.today) >= 0 ? p.today : days[0];
+    var cells = [];
+    for (var i = 0; i < lead; i++) cells.push('<span></span>');
+    days.forEach(function (date, n) {
+      var dow = DAY_NAMES[(lead + n + 1) % 7];
+      cells.push('<button type="button" class="pt-daypicker__day' + (date === p.today ? ' is-today' : '') + '" data-pick="' + date + '" aria-label="' + dow + ' ' + (n + 1) + ' ' + MONTH_NAMES[m] + ' ' + y + '"' +
+        ' aria-pressed="' + (date === p.chosen) + '"' + (date === p.today ? ' aria-current="date"' : '') + ' tabindex="' + (date === tab ? 0 : -1) + '">' + (n + 1) + '</button>');
+    });
+    return '<div class="pt-daypicker" role="group" aria-label="' + esc(p.label) + '"><p class="pt-daypicker__head">' + esc(p.label) + '</p>' +
+      '<button type="button" class="pt-daypicker__today" data-pick="' + esc(p.today) + '" aria-pressed="' + (p.chosen === p.today) + '">' + icon('today') + '<span>Today</span>' + (p.chosen === p.today ? icon('tick') : '') + '</button>' +
+      '<div class="pt-daypicker__month"><button type="button" class="pt-daypicker__step" data-month-step="-1" aria-label="Previous month">' + icon('back') + '</button>' +
+      '<span aria-live="polite">' + MONTH_NAMES[m] + ' ' + y + '</span>' +
+      '<button type="button" class="pt-daypicker__step" data-month-step="1" aria-label="Next month">' + icon('chevron') + '</button></div>' +
+      '<div class="pt-daypicker__grid">' + ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(function (n) { return '<span aria-hidden="true">' + n + '</span>'; }).join('') + cells.join('') + '</div></div>';
+  }
   function Toast(p) { return '<div class="pt-toast"><span>' + esc(p.message) + '</span>' + (p.action ? '<button type="button">' + esc(p.action) + '</button>' : '') + '</div>'; }
 
   // ---- behaviour ----
@@ -161,7 +194,7 @@
   window.Plaintask = {
     icon: icon, esc: esc,
     Button: Button, Fab: Fab, Checkbox: Checkbox, TaskRow: TaskRow, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
-    Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, Toast: Toast,
+    Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, Toast: Toast, Chip: Chip, DayPicker: DayPicker,
     complete: complete, trash: trash, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
     platform: platform, shortcut: shortcut
   };

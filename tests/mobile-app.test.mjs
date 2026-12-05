@@ -169,7 +169,7 @@ test('a tap on a task\'s When icon opens a day picker that fits the screen, and 
   await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
   assert.equal(await page.poll('!document.querySelector(".app__picker").hidden'), true, 'When should open the day picker');
   assert.equal(await page.evaluate('(r => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight)(document.querySelector(".app__picker").getBoundingClientRect())'), true, 'the picker should fit the screen');
-  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".app__chip-clear")).opacity'), '1', 'with no hover, a chip\'s × always shows');
-  await tap(page, '.app__picker-today');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".pt-chip__clear")).opacity'), '1', 'with no hover, a chip\'s × always shows');
+  await tap(page, '.pt-daypicker__today');
   assert.match(await page.poll('window.__disk.tasks ?? ""', text => text.includes('Buy milk')), /- \[ \] Buy milk repeat:weekly when:\d{4}-\d{2}-\d{2} \^[a-z0-9]{6}\n/, 'Today should move the task to Today');
 });

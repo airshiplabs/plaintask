@@ -53,36 +53,8 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__card-chips { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); flex: 1; min-width: 0; }
 .app__card-tools { display: flex; gap: var(--space-1); margin-left: auto; }
 .app__card-tool .pt-icon { width: 16px; height: 16px; }
-/* A chip: the field's words, which open its picker, and an × that shows on hover or focus, and always on a touch screen. */
-.app__chip { display: inline-flex; align-items: center; max-width: 100%; border-radius: var(--radius-sm); transition: background var(--d-2); }
-.app__chip:hover, .app__chip:focus-within { background: var(--accent-soft); }
-.app__chip-open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 var(--space-2); border: 0; background: none; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
-.app__chip-open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app__chip-open .pt-icon { flex: none; width: 14px; height: 14px; color: var(--muted); }
-.app__chip-open.pt-due-soon, .app__chip-open.pt-due-soon .pt-icon { color: var(--warn); }
-.app__chip-clear { display: grid; place-items: center; width: 24px; height: 24px; margin-right: 2px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; opacity: 0; }
-.app__chip-clear .pt-icon { width: 12px; height: 12px; }
-.app__chip:hover .app__chip-clear, .app__chip:focus-within .app__chip-clear { opacity: 1; }
-.app__chip-clear:hover { color: var(--ink); }
-@media (hover: none) { .app__chip-clear { opacity: 1; } }
-
-/* The card's day picker, drawn over the page under the chip or icon that opened it: Today, then a month of days. */
-.app__picker { position: fixed; z-index: 20; width: 252px; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2); font-size: var(--text-callout); }
-.app__picker-head { margin: 0 0 var(--space-1); line-height: 20px; text-align: center; color: var(--muted); font-weight: 500; }
-.app__picker-today { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 32px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
-.app__picker-today > span { flex: 1; text-align: left; }
-.app__picker-today .pt-icon { width: 16px; height: 16px; }
-.app__picker-today[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.app__picker-month { display: flex; line-height: 28px; align-items: center; justify-content: space-between; margin: var(--space-1) 0; font-weight: 600; }
-.app__picker-step { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
-.app__picker-step .pt-icon { width: 14px; height: 14px; }
-.app__picker-grid { display: grid; grid-template-columns: repeat(7, 32px); justify-content: space-between; row-gap: 2px; }
-.app__picker-grid > span[aria-hidden] { display: grid; place-items: center; height: 24px; color: var(--muted); font-size: var(--text-tag); font-weight: 600; }
-.app__picker-day { width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
-.app__picker-day.is-today { color: var(--accent); font-weight: 700; }
-.app__picker-day[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.app__picker-today:hover, .app__picker-step:hover, .app__picker-day:hover { background: var(--accent-soft); }
-.app__picker-today[aria-pressed="true"]:hover, .app__picker-day[aria-pressed="true"]:hover { background: var(--accent); }
+/* The card's day picker (the design system's DayPicker), drawn over the page under the chip or icon that opened it, so the row's fold does not clip it. */
+.app__picker { position: fixed; z-index: 20; }
 
 /* The keyboard shortcuts dialog, opened with ?. Its padding is on the body inside, so a click on the dialog element itself is a click on the backdrop.
    It takes most of the window and keeps its size, so the search field stays put while the groups under it come and go. */

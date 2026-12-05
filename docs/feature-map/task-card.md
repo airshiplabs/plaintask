@@ -45,5 +45,6 @@ Preconditions: the run was launched with the seed `Inbox.md` (`Buy milk`, `Call 
 
 - A click outside the open card only closes it. Closing makes the row shorter, so a click on a row below lands elsewhere and does not tick it. Click again.
 - WebKit gives a clicked button no focus, so the card and the picker keep the keyboard where it was while one of their buttons is pressed.
+- The chips and the picker are the design system's `Chip` and `DayPicker` (`packages/design-system/components`); the app draws them with `Plaintask.Chip` and `Plaintask.DayPicker`.
 - The picker is drawn over the page, not inside the row, because the row's fold wrapper clips what overflows it. It closes when the page scrolls or the window resizes.
 - The card shows no key hints. `T` and `R` on a focused row plan the task for today and open the Repeat dialog, and `?` lists them.

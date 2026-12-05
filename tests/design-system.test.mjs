@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { GENERATED, renderKotlin, renderSwift } from '../packages/design-system/build-tokens.mjs';
 import { openSite } from './browser.mjs';
@@ -52,6 +53,15 @@ const CASES = [
   { name: 'Fab icon', html: '<button class="pt-fab"><svg class="pt-icon"></svg></button>', target: 'svg', want: { width: 'var(--size-icon-fab)', height: 'var(--size-icon-fab)' } },
   { name: 'Back label', html: '<button class="pt-back">Browse</button>', want: { 'font-size': 'var(--text-headline)' } },
   { name: 'Back icon', html: '<button class="pt-back"><svg class="pt-icon"></svg>Browse</button>', target: 'svg', want: { width: 'var(--size-icon-back)', height: 'var(--size-icon-back)' } },
+  { name: 'Chip', html: '<span class="pt-chip"><button class="pt-chip__open">Tomorrow</button></span>', target: 'button', want: { color: 'var(--ink)', height: 'var(--size-chip)', 'border-radius': 'var(--radius-sm)' } },
+  { name: 'Chip, focused', focus: true, html: '<span class="pt-chip"><button class="pt-chip__open">Tomorrow</button></span>', target: 'button', want: { 'border-radius': 'var(--radius-sm)' } },
+  { name: 'Chip, due soon', html: '<span class="pt-chip"><button class="pt-chip__open pt-due-soon">Due soon · Mon</button></span>', target: 'button', want: { color: 'var(--warn)' } },
+  { name: 'Chip ×', html: '<span class="pt-chip"><button class="pt-chip__clear"></button></span>', target: 'button', want: { color: 'var(--muted)', 'border-radius': 'var(--radius-sm)' } },
+  { name: 'Day picker', html: '<div class="pt-daypicker"></div>', want: { 'background-color': 'var(--surface)', 'border-radius': 'var(--radius-lg)', width: 'var(--size-day-picker)', 'box-shadow': 'var(--shadow-2)' } },
+  { name: 'Day picker day', html: '<div class="pt-daypicker"><button class="pt-daypicker__day">5</button></div>', target: 'button', want: { color: 'var(--ink)', width: 'var(--size-day)', 'border-radius': 'var(--radius-pill)' } },
+  { name: 'Day picker day, focused', focus: true, html: '<div class="pt-daypicker"><button class="pt-daypicker__day">5</button></div>', target: 'button', want: { 'border-radius': 'var(--radius-pill)' } },
+  { name: 'Day picker today', html: '<div class="pt-daypicker"><button class="pt-daypicker__day is-today">5</button></div>', target: 'button', want: { color: 'var(--accent)' } },
+  { name: 'Day picker day, chosen', html: '<div class="pt-daypicker"><button class="pt-daypicker__day" aria-pressed="true">5</button></div>', target: 'button', want: { color: 'var(--on-accent)', 'background-color': 'var(--accent)' } },
 ];
 
 // Runs in the page: renders each case in .pt-root and reads each property from the component and from a bare probe
@@ -209,4 +219,30 @@ test('a token the Swift and Kotlin files cannot hold stops the generator and nam
   for (const [name, changed] of Object.entries(unheld)) {
     for (const render of [renderSwift, renderKotlin]) assert.throws(() => render(changed), new RegExp(name));
   }
+});
+
+test('DayPicker draws a month Monday first, marks today and the chosen day, and gives one day the Tab key', () => {
+  const window = {};
+  runInNewContext(readDesignSystem('components/bundle.js'), { window, navigator: { userAgent: '', platform: '' } });
+  const html = window.Plaintask.DayPicker({ label: 'Due', month: '2026-12', today: '2026-12-05', chosen: '2026-12-11' });
+  const days = [...html.matchAll(/data-pick="([\d-]+)"/g)].map(match => match[1]);
+  assert.equal(days[0], '2026-12-05', 'Today comes first');
+  assert.deepEqual(days.slice(1), Array.from({ length: 31 }, (_, i) => '2026-12-' + String(i + 1).padStart(2, '0')));
+  const blanks = html.split('pt-daypicker__grid">')[1].split('<button')[0].match(/<span><\/span>/g)?.length ?? 0;
+  assert.equal(blanks, 1, 'December 2026 starts on a Tuesday, after one blank');
+  assert.match(html, /data-pick="2026-12-11" aria-label="Friday 11 December 2026" aria-pressed="true" tabindex="0"/);
+  assert.match(html, /is-today" data-pick="2026-12-05" aria-label="Saturday 5 December 2026" aria-pressed="false" aria-current="date" tabindex="-1"/);
+  assert.equal([...html.matchAll(/tabindex="0"/g)].length, 1, 'one day takes Tab');
+  assert.match(html, /<span aria-live="polite">December 2026<\/span>/);
+  const leap = window.Plaintask.DayPicker({ label: 'When', month: '2028-02', today: '2026-12-05' });
+  assert.equal([...leap.matchAll(/pt-daypicker__day/g)].length, 29, 'a leap year');
+  assert.match(leap, /data-pick="2028-02-01"[^>]*tabindex="0"/, 'with no chosen day or today in the month, the 1st takes Tab');
+});
+
+test('Chip names its words and its ×, and marks a due day that is soon', () => {
+  const window = {};
+  runInNewContext(readDesignSystem('components/bundle.js'), { window, navigator: { userAgent: '', platform: '' } });
+  const html = window.Plaintask.Chip({ key: 'due', label: 'Due soon · Mon', name: 'Due soon · Mon', icon: 'upcoming', clear: 'Remove due day', soon: true });
+  assert.match(html, /^<span class="pt-chip" data-chip="due"><button type="button" class="pt-chip__open pt-due-soon" aria-label="Due soon · Mon">/);
+  assert.match(html, /<button type="button" class="pt-chip__clear" aria-label="Remove due day">/);
 });

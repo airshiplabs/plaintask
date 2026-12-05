@@ -52,6 +52,9 @@ public enum PlaintaskTokens {
   public static let sizeIconBack: Double = 20
   public static let sizeHeaderLarge: Double = 92
   public static let sizeGrabber: Double = 36
+  public static let sizeChip: Double = 28
+  public static let sizeDay: Double = 32
+  public static let sizeDayPicker: Double = 252
   public static let textLargeTitle = PlaintaskTextSize(points: 32, scalesWith: .largeTitle)
   public static let textViewTitle = PlaintaskTextSize(points: 30, scalesWith: .title)
   public static let textTitle = PlaintaskTextSize(points: 22, scalesWith: .title2)

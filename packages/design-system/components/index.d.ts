@@ -33,6 +33,12 @@ export interface SheetProps { title: string; body: string }
 export declare function Sheet(props: SheetProps): string;
 export interface ToastProps { message: string; action?: string }
 export declare function Toast(props: ToastProps): string;
+/** A field a task has, on its open card. `key` is set as `data-chip`; `name` is the words button's accessible name; `clear` names the × button. */
+export interface ChipProps { key: string; label: string; name?: string; icon?: IconName; clear: string; soon?: boolean }
+export declare function Chip(props: ChipProps): string;
+/** A month of days, Monday first, with Today above it. `month` is `YYYY-MM`; `today` and `chosen` are `YYYY-MM-DD`. */
+export interface DayPickerProps { label: string; month: string; today: string; chosen?: string }
+export declare function DayPicker(props: DayPickerProps): string;
 
 export declare function icon(name: IconName, className?: string): string;
 export declare function complete(row: HTMLElement, onCommit?: () => void): void;

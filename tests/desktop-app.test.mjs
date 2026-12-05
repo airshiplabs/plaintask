@@ -713,11 +713,11 @@ test('a double-click on a title edits it, and Escape leaves the task as it was',
 });
 
 const CARD = '[data-list] .app__card';
-const CHIPS = `[...document.querySelectorAll(${js(CARD + ' .app__chip-open')})].map(chip => chip.getAttribute('aria-label'))`;
+const CHIPS = `[...document.querySelectorAll(${js(CARD + ' .pt-chip__open')})].map(chip => chip.getAttribute('aria-label'))`;
 const TOOLS = `[...document.querySelectorAll(${js(CARD + ' .app__card-tool')})].map(tool => tool.getAttribute('aria-label'))`;
 const PICKER_OPEN = '!document.querySelector(".app__picker").hidden';
 /** Clicks a day in the open picker, a month on when the day is in the next one. */
-const pickDay = date => `(() => { const picker = document.querySelector(".app__picker"), day = () => picker.querySelector(".app__picker-grid [data-pick='${date}']");
+const pickDay = date => `(() => { const picker = document.querySelector(".app__picker"), day = () => picker.querySelector(".pt-daypicker__grid [data-pick='${date}']");
   if (!day()) picker.querySelector("[data-month-step='1']").click(); day().click(); })()`;
 
 test('a double-click opens the task\'s card: a chip for each field it has, an icon for each it has not, and Escape closes it', { timeout: 60000 }, async t => {
@@ -729,7 +729,7 @@ test('a double-click opens the task\'s card: a chip for each field it has, an ic
   assert.equal(await page.evaluate(`document.activeElement === document.querySelector(${js(RENAME)})`), true, 'the title field should have the keyboard');
   assert.deepEqual(await page.evaluate(CHIPS), ['Due soon · Tomorrow', 'Repeat: Every 2 weeks'], 'the due day reads as the row does');
   assert.deepEqual(await page.evaluate(TOOLS), ['When'], 'a field the task has not is an icon');
-  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(${js(CARD + ' .app__chip-clear')})].map(x => x.getAttribute('aria-label'))`), ['Remove due day', 'Stop repeating']);
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(${js(CARD + ' .pt-chip__clear')})].map(x => x.getAttribute('aria-label'))`), ['Remove due day', 'Stop repeating']);
   assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] li:nth-child(1) .pt-task__side")).display'), 'none', 'the card\'s chips take the place of the row\'s dates');
 
   await page.evaluate(press('Escape'));
@@ -763,7 +763,7 @@ test('the day picker moves by arrow keys, and Escape closes it back to its butto
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Paint the fence'], 'precondition: the task did not show');
   await page.evaluate(doubleClick('[data-list] .pt-task__title'));
   await page.poll(`document.querySelector(${js(CARD)}) !== null`);
-  await page.evaluate(click(CARD + ' [data-card-open="due"]'));
+  await page.evaluate(click(CARD + ' [data-chip="due"] .pt-chip__open'));
   assert.equal(await page.poll(PICKER_OPEN), true);
   assert.equal(await page.evaluate('document.activeElement.dataset.pick'), IN_A_WEEK, 'the keyboard starts on the task\'s day, marked as chosen');
   assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-pressed")'), 'true');
@@ -773,7 +773,7 @@ test('the day picker moves by arrow keys, and Escape closes it back to its butto
   assert.equal(await page.evaluate(PICKER_OPEN), true, 'the page\'s own keys do nothing in the picker');
   await page.evaluate(press('Escape'));
   assert.equal(await page.evaluate(PICKER_OPEN), false, 'Escape closes the picker');
-  assert.equal(await page.evaluate('document.activeElement.dataset.cardOpen'), 'due', 'the keyboard goes back to the chip');
+  assert.equal(await page.evaluate('document.activeElement.closest("[data-chip]")?.dataset.chip'), 'due', 'the keyboard goes back to the chip');
   await page.evaluate(press('Escape'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) === null`), true, 'a second Escape closes the card');
   assert.deepEqual(await page.evaluate(TASK_WRITES), [], 'nothing should be written');
@@ -785,7 +785,7 @@ test('a chip\'s × removes its field, and the card closes', { timeout: 60000 }, 
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Paint the fence'], 'precondition: the task did not show');
   await page.evaluate(doubleClick('[data-list] .pt-task__title'));
   await page.poll(`document.querySelector(${js(CARD)}) !== null`);
-  await page.evaluate(click(CARD + ' [data-card-clear="due"]'));
+  await page.evaluate(click(CARD + ' [data-chip="due"] .pt-chip__clear'));
   assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('due:')), '- [ ] Paint the fence repeat:2w\n');
   assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Due date removed: Paint the fence']);
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the card should close');
@@ -813,7 +813,7 @@ test('Today in the picker moves an Inbox task to Today, as T does', { timeout: 6
   await page.poll(`document.querySelector(${js(CARD)}) !== null`);
   await page.evaluate(click(CARD + ' [data-card-open="when"]'));
   await page.poll(PICKER_OPEN);
-  await page.evaluate(click('.app__picker-today'));
+  await page.evaluate(click('.pt-daypicker__today'));
   assert.match(await page.poll('window.__disk.tasks', text => text.includes('Buy milk')), new RegExp('- \\[ \\] Buy milk when:' + TODAY + ' \\^[a-z0-9]{6}\\r?\\n'));
   assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Moved to Today: Buy milk']);
 });
