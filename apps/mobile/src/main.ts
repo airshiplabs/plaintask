@@ -10,16 +10,21 @@ if (!breakpointCompact) throw new Error('tokens.css has no --breakpoint-compact'
 const narrow = matchMedia(`(width < ${breakpointCompact})`);
 
 const viewport = window.visualViewport;
+let coveredAsTheAppSays: number | undefined;
 const keyboard = () => {
   if (!viewport) return;
-  const covered = Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop);
+  const covered = coveredAsTheAppSays ?? Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop);
   document.documentElement.style.setProperty('--keyboard', covered + 'px');
 };
 const showFocusedField = () => {
   const field = document.activeElement;
   if (!viewport || !(field instanceof HTMLInputElement) || field.closest('.app__sheet')) return;
-  const fieldEndOnPage = field.getBoundingClientRect().bottom + scrollY;
-  scrollTo(0, Math.max(0, fieldEndOnPage - viewport.height));
+  const room = coveredAsTheAppSays === undefined ? viewport.height : document.documentElement.clientHeight - coveredAsTheAppSays;
+  const fieldBox = field.getBoundingClientRect(), form = field.form?.getBoundingClientRect();
+  const buttons = field.form?.querySelector('.pt-composer__actions')?.getBoundingClientRect();
+  const spare = buttons ? room - (buttons.bottom - fieldBox.top) : -1;
+  const lastShown = form && buttons && spare >= 0 ? Math.min(form.bottom, buttons.bottom + spare / 2) : fieldBox.bottom;
+  scrollTo(0, Math.max(0, lastShown + scrollY - room));
 };
 const measureKeyboardAgain = () => {
   const field = document.activeElement;
@@ -43,7 +48,8 @@ const waitForQuiet = () => {
 addEventListener('resize', () => { windowResized = true; waitForQuiet(); });
 viewport?.addEventListener('resize', () => { keyboard(); showFocusedField(); waitForQuiet(); });
 viewport?.addEventListener('scroll', () => { keyboard(); waitForQuiet(); });
-document.addEventListener('transitionend', e => { if (e.target instanceof Node && e.target.contains(document.activeElement)) showFocusedField(); });
+addEventListener('plaintask:keyboard', e => { coveredAsTheAppSays = (e as CustomEvent<number>).detail; keyboard(); showFocusedField(); waitForQuiet(); });
+document.addEventListener('transitionend',e => { if (e.target instanceof Node && e.target.contains(document.activeElement)) showFocusedField(); });
 
 const DEFAULT_BODY_PX = 17, REM_PX = 16;
 const textSize = () => {

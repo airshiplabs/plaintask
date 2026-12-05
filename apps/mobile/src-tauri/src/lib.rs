@@ -87,6 +87,7 @@ async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<(), S
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_folder::init())
+        .plugin(tauri_plugin_screen::init())
         .manage(TaskFolder::default())
         .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash])
         .run(tauri::generate_context!())

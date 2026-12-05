@@ -2411,6 +2411,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-folder",
+ "tauri-plugin-screen",
 ]
 
 [[package]]
@@ -3425,6 +3426,14 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tauri-plugin-screen"
+version = "0.1.0"
+dependencies = [
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]
