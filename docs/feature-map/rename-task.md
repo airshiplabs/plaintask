@@ -1,6 +1,6 @@
 # Rename a task
 
-A person opens a task's title in a field in its place, by Return on the focused row or a double-click on the title. Return or leaving the field saves the new title. Escape keeps the old one. The field holds the title's words, then the task's tags, such as `Order floor tiles #call`. A save changes the line's words and tags to match the text: a tag deleted from the field is removed from the line. The box, the tick, the fields (`when`, `due`, `repeat`, `done`, `cancelled`), a last `^id`, the spacing around the title and the line ending stay. A title with no words is not saved.
+A person opens a task's title in a field in its place, by Return on the focused row or a double-click on the title. The field is the title of the task's card ([Open a task's card](./task-card.md)). Return or leaving the field saves the new title. Escape keeps the old one. The field holds the title's words, then the task's tags, such as `Order floor tiles #call`. A save changes the line's words and tags to match the text: a tag deleted from the field is removed from the line. The box, the tick, the fields (`when`, `due`, `repeat`, `done`, `cancelled`), a last `^id`, the spacing around the title and the line ending stay. A title with no words is not saved.
 
 ## Use cases
 

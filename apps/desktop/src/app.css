@@ -40,6 +40,21 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__rename { font: inherit; color: var(--ink); background: transparent; border: 0; padding: 0; margin: 0; width: 100%; min-width: 0; }
 .app__rename[aria-invalid="true"] { outline-color: var(--danger); }
 
+/* A task's card: Return, a double-click on the title, or a tap on a phone opens the row into a raised card. The title is the
+   rename field; under it, one line each for the plan, the due day and the repeat, with buttons that do what T and R do. The row's
+   own meta and dates give way to these lines. */
+.pt-task.is-card, .pt-task.is-card:hover, .pt-task.is-card:focus-within { background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); border-radius: var(--radius-lg); }
+/* The title field is a block a whole 20px tall (its line box is 19.6px), so the lines under it start on whole pixels and their icons draw sharp. */
+.pt-task.is-card .app__rename { display: block; height: 20px; }
+/* The row's fold wrapper clips what overflows it, so the card's shadow is drawn inside its padding. */
+.pt-collapse > :has(> .pt-task.is-card) { padding-block: var(--space-2); }
+.pt-task.is-card .pt-task__meta, .pt-task.is-card .pt-task__side { display: none; }
+.app__card { display: grid; gap: var(--space-1); margin-top: var(--space-3); font-size: var(--text-callout); color: var(--muted); }
+.app__card-line { display: flex; align-items: center; gap: var(--space-2); }
+.app__card-line > .pt-icon { flex: none; width: 14px; height: 14px; }
+.app__card-line > span:first-of-type { flex: 1; min-width: 0; }
+.app__card-line .pt-btn { font-size: var(--text-callout); }
+
 /* The keyboard shortcuts dialog, opened with ?. Its padding is on the body inside, so a click on the dialog element itself is a click on the backdrop.
    It takes most of the window and keeps its size, so the search field stays put while the groups under it come and go. */
 .app__keys { width: calc(100vw - 2 * var(--space-6)); height: calc(100vh - 2 * var(--space-6)); max-width: none; max-height: none; padding: 0; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); overflow: hidden; }
