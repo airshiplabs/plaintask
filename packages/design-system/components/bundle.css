@@ -205,3 +205,32 @@
 @media (prefers-reduced-motion: reduce) {
   .pt-root *, .pt-root *::before, .pt-root *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
 }
+
+/* Chip: a field a task has, on its open card. The words open the field's picker or dialog; the × shows on hover or focus, and always on a touch screen. */
+.pt-chip { display: inline-flex; align-items: center; max-width: 100%; border-radius: var(--radius-sm); transition: background var(--d-2); }
+.pt-chip:hover, .pt-chip:focus-within { background: var(--accent-soft); }
+.pt-chip__open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: var(--size-chip); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.pt-chip__open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-chip__open .pt-icon { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.pt-chip__open.pt-due-soon, .pt-chip__open.pt-due-soon .pt-icon { color: var(--warn); }
+.pt-chip__clear { display: grid; place-items: center; width: 24px; height: 24px; margin-right: 2px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity var(--d-2); }
+.pt-chip__clear .pt-icon { width: 12px; height: 12px; }
+.pt-chip:hover .pt-chip__clear, .pt-chip:focus-within .pt-chip__clear { opacity: 1; }
+.pt-chip__clear:hover { color: var(--ink); }
+@media (hover: none) { .pt-chip__clear { opacity: 1; } }
+
+/* DayPicker: Today, then a month of days, Monday first. It floats, so it has a shadow. */
+.pt-daypicker { box-sizing: border-box; width: var(--size-day-picker); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2); font-size: var(--text-callout); }
+.pt-daypicker__head { margin: 0 0 var(--space-1); line-height: 20px; text-align: center; color: var(--muted); font-weight: 500; }
+.pt-daypicker__today { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: var(--size-day); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.pt-daypicker__today > span { flex: 1; text-align: left; }
+.pt-daypicker__today .pt-icon { width: var(--size-icon); height: var(--size-icon); }
+.pt-daypicker__month { display: flex; align-items: center; justify-content: space-between; margin: var(--space-1) 0; line-height: var(--size-chip); font-weight: 600; }
+.pt-daypicker__step { display: grid; place-items: center; width: var(--size-chip); height: var(--size-chip); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+.pt-daypicker__step .pt-icon { width: 14px; height: 14px; }
+.pt-daypicker__grid { display: grid; grid-template-columns: repeat(7, var(--size-day)); justify-content: space-between; row-gap: 2px; }
+.pt-daypicker__grid > span[aria-hidden] { display: grid; place-items: center; height: 24px; color: var(--muted); font-size: var(--text-tag); font-weight: 600; }
+.pt-daypicker__day { width: var(--size-day); height: var(--size-day); padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.pt-daypicker__day.is-today { color: var(--accent); font-weight: 700; }
+.pt-daypicker__today:hover, .pt-daypicker__step:hover, .pt-daypicker__day:hover { background: var(--accent-soft); }
+.pt-daypicker__today[aria-pressed="true"], .pt-daypicker__day[aria-pressed="true"], .pt-daypicker__today[aria-pressed="true"]:hover, .pt-daypicker__day[aria-pressed="true"]:hover { background: var(--accent); color: var(--on-accent); }

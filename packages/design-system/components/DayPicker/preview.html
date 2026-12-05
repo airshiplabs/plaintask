@@ -1,0 +1,14 @@
+<!-- @dsCard group="Tasks" height=340 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DayPicker</title>
+<style>body { margin: 0; background: var(--bg); } .stage { padding: 16px; }</style>
+</head>
+<body class="pt-root">
+<div class="stage" id="s"></div>
+<script>
+var P = window.Plaintask;
+document.getElementById('s').innerHTML = P.DayPicker({ label: 'When', month: '2026-12', today: '2026-12-05', chosen: '2026-12-11' });
+</script>
+</body>
+</html>

@@ -41,6 +41,9 @@ object PlaintaskTokens {
     const val sizeIconBack: Double = 20.0
     const val sizeHeaderLarge: Double = 92.0
     const val sizeGrabber: Double = 36.0
+    const val sizeChip: Double = 28.0
+    const val sizeDay: Double = 32.0
+    const val sizeDayPicker: Double = 252.0
     const val textLargeTitle: Double = 32.0
     const val textViewTitle: Double = 30.0
     const val textTitle: Double = 22.0

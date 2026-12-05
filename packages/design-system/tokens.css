@@ -79,6 +79,9 @@
   --size-icon-back: 20px;
   --size-header-large: 92px;
   --size-grabber: 36px;
+  --size-chip: 28px;
+  --size-day: 32px;
+  --size-day-picker: 252px;
   --breakpoint-compact: 600px;
   --inset-top: env(safe-area-inset-top, 0px);
   --inset-right: env(safe-area-inset-right, 0px);

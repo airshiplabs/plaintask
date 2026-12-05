@@ -713,20 +713,24 @@ test('a double-click on a title edits it, and Escape leaves the task as it was',
 });
 
 const CARD = '[data-list] .app__card';
-const CARD_LINES = `[...document.querySelectorAll(${js(CARD + ' .app__card-line')})].map(line => line.innerText.replace(/\\s+/g, ' ').trim())`;
+const CHIPS = `[...document.querySelectorAll(${js(CARD + ' .pt-chip__open')})].map(chip => chip.getAttribute('aria-label'))`;
+const TOOLS = `[...document.querySelectorAll(${js(CARD + ' .app__card-tool')})].map(tool => tool.getAttribute('aria-label'))`;
+const PICKER_OPEN = '!document.querySelector(".app__picker").hidden';
+/** Clicks a day in the open picker, a month on when the day is in the next one. */
+const pickDay = date => `(() => { const picker = document.querySelector(".app__picker"), day = () => picker.querySelector(".pt-daypicker__grid [data-pick='${date}']");
+  if (!day()) picker.querySelector("[data-month-step='1']").click(); day().click(); })()`;
 
-test('a double-click opens the task\'s card: its plan, due day and repeat under the title field, and Escape closes it', { timeout: 60000 }, async t => {
+test('a double-click opens the task\'s card: a chip for each field it has, an icon for each it has not, and Escape closes it', { timeout: 60000 }, async t => {
   const page = await openApp(t, { tasks: `- [ ] Paint the fence due:${TOMORROW} repeat:2w\n- [ ] Rake the leaves\n` });
   await page.evaluate(click('[data-view="anytime"]'));
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Paint the fence', 'Rake the leaves'], 'precondition: the two tasks did not show');
   await page.evaluate(doubleClick('[data-list] li:nth-child(1) .pt-task__title'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) !== null`), true, 'a double-click should open the card');
   assert.equal(await page.evaluate(`document.activeElement === document.querySelector(${js(RENAME)})`), true, 'the title field should have the keyboard');
-  const lines = await page.evaluate(CARD_LINES);
-  assert.equal(lines[0], 'No day planned Plan for today');
-  assert.match(lines[1], /^Due soon · /, 'the due day should read as the row does');
-  assert.equal(lines[2], 'Every 2 weeks Repeat…');
-  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] li:nth-child(1) .pt-task__side")).display'), 'none', 'the card\'s lines take the place of the row\'s dates');
+  assert.deepEqual(await page.evaluate(CHIPS), ['Due soon · Tomorrow', 'Repeat: Every 2 weeks'], 'the due day reads as the row does');
+  assert.deepEqual(await page.evaluate(TOOLS), ['When'], 'a field the task has not is an icon');
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(${js(CARD + ' .pt-chip__clear')})].map(x => x.getAttribute('aria-label'))`), ['Remove due day', 'Stop repeating']);
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] li:nth-child(1) .pt-task__side")).display'), 'none', 'the card\'s chips take the place of the row\'s dates');
 
   await page.evaluate(press('Escape'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) === null`), true, 'Escape should close the card');
@@ -735,31 +739,83 @@ test('a double-click opens the task\'s card: its plan, due day and repeat under 
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Paint the fence', 'the keyboard should be back on the row');
 });
 
-test('the card\'s Plan for today saves a changed title first, then plans the task', { timeout: 60000 }, async t => {
+test('the card\'s When opens a day picker on today; a day picked there saves a changed title first, then plans the task for it', { timeout: 60000 }, async t => {
   const page = await openApp(t, { tasks: '- [ ] Paint the fence\n' });
   await page.evaluate(click('[data-view="anytime"]'));
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Paint the fence'], 'precondition: the task did not show');
   await page.evaluate(doubleClick('[data-list] .pt-task__title'));
   await page.poll(`document.querySelector(${js(CARD)}) !== null`);
   await page.evaluate(renameTo('Paint the gate'));
-  await page.evaluate(click(CARD + ' [data-card-plan] button'));
-  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('when:')), `- [ ] Paint the gate when:${TODAY}\n`);
-  assert.deepEqual(await page.evaluate(TOAST), ['Moved to Today: Paint the gate']);
+  await page.evaluate(click(CARD + ' [data-card-open="when"]'));
+  assert.equal(await page.poll(PICKER_OPEN), true, 'When should open the picker');
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TODAY, 'the keyboard starts on today');
+  assert.equal(await page.evaluate(`document.querySelector(${js(CARD)}) !== null`), true, 'the card stays open under the picker');
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('when:')), `- [ ] Paint the gate when:${IN_A_WEEK}\n`);
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Moved to Upcoming: Paint the gate']);
+  assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the card should close');
+  assert.equal(await page.evaluate(PICKER_OPEN), false, 'the picker should close');
+});
+
+test('the day picker moves by arrow keys, and Escape closes it back to its button and then closes the card, with nothing written', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: `- [ ] Paint the fence due:${IN_A_WEEK}\n` });
+  await page.evaluate(click('[data-view="anytime"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Paint the fence'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(click(CARD + ' [data-chip="due"] .pt-chip__open'));
+  assert.equal(await page.poll(PICKER_OPEN), true);
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), IN_A_WEEK, 'the keyboard starts on the task\'s day, marked as chosen');
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-pressed")'), 'true');
+  await page.evaluate(press('ArrowDown'));
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), dayFromToday(14), 'ArrowDown moves a week on, into the next month if it must');
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(PICKER_OPEN), true, 'the page\'s own keys do nothing in the picker');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.evaluate(PICKER_OPEN), false, 'Escape closes the picker');
+  assert.equal(await page.evaluate('document.activeElement.closest("[data-chip]")?.dataset.chip'), 'due', 'the keyboard goes back to the chip');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.poll(`document.querySelector(${js(CARD)}) === null`), true, 'a second Escape closes the card');
+  assert.deepEqual(await page.evaluate(TASK_WRITES), [], 'nothing should be written');
+});
+
+test('a chip\'s × removes its field, and the card closes', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: `- [ ] Paint the fence due:${IN_A_WEEK} repeat:2w\n` });
+  await page.evaluate(click('[data-view="anytime"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Paint the fence'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(click(CARD + ' [data-chip="due"] .pt-chip__clear'));
+  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('due:')), '- [ ] Paint the fence repeat:2w\n');
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Due date removed: Paint the fence']);
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the card should close');
 });
 
-test('the card\'s Repeat… opens the Repeat dialog for the task, and Return on a row opens the card', { timeout: 60000 }, async t => {
+test('the card\'s Repeat opens the Repeat dialog for the task, and Return on a row opens the card', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: THREE });
   assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
   await page.evaluate(press('j'));
   await page.evaluate(press('Enter'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) !== null`), true, 'Return should open the card');
-  assert.deepEqual(await page.evaluate(CARD_LINES), ['No day planned Move to Today', 'Doesn\'t repeat Repeat…'], 'an Inbox task\'s plan button moves it to Today, as T does');
-  await page.evaluate(click(CARD + ' [data-card-repeat] button'));
-  assert.equal(await page.poll('document.querySelector("[data-repeat]").open'), true, 'Repeat… should open the Repeat dialog');
+  assert.deepEqual(await page.evaluate(CHIPS), [], 'a task with no fields has no chips');
+  assert.deepEqual(await page.evaluate(TOOLS), ['When', 'Due day', 'Repeat']);
+  await page.evaluate(click(CARD + ' [data-card-open="repeat"]'));
+  assert.equal(await page.poll('document.querySelector("[data-repeat]").open'), true, 'Repeat should open the Repeat dialog');
   assert.equal(await page.evaluate(TEXT('[data-repeat-task]')), 'Buy milk', 'the dialog should be headed with the task\'s title');
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the card should close');
   assert.deepEqual(await page.evaluate(WRITES), [], 'an unchanged title is not written');
+});
+
+test('Today in the picker moves an Inbox task to Today, as T does', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: THREE });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+  await page.evaluate(doubleClick('[data-list] li:nth-child(1) .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(click(CARD + ' [data-card-open="when"]'));
+  await page.poll(PICKER_OPEN);
+  await page.evaluate(click('.pt-daypicker__today'));
+  assert.match(await page.poll('window.__disk.tasks', text => text.includes('Buy milk')), new RegExp('- \\[ \\] Buy milk when:' + TODAY + ' \\^[a-z0-9]{6}\\r?\\n'));
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Moved to Today: Buy milk']);
 });
 
 test('a saved title that draws the row the same, such as a tag moved before the words, still closes the card', { timeout: 60000 }, async t => {

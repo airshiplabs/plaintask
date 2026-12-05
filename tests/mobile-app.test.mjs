@@ -160,3 +160,16 @@ test('a tap on a task opens its card, a tap elsewhere closes it, and a tap on a 
   await tap(page, '[data-list] li:nth-child(2) .pt-check');
   assert.match(await page.poll('window.__disk.inbox', text => text.includes('[x]')), /^- \[ \] Buy milk\n- \[x\] Call mum done:/, 'the checkbox should complete its task and leave the title alone');
 });
+
+test('a tap on a task\'s When icon opens a day picker that fits the screen, and a tap on a day plans the task for it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk repeat:weekly\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk']);
+  await tap(page, '[data-list] .pt-task__title');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  assert.equal(await page.poll('!document.querySelector(".app__picker").hidden'), true, 'When should open the day picker');
+  assert.equal(await page.evaluate('(r => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight)(document.querySelector(".app__picker").getBoundingClientRect())'), true, 'the picker should fit the screen');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".pt-chip__clear")).opacity'), '1', 'with no hover, a chip\'s × always shows');
+  await tap(page, '.pt-daypicker__today');
+  assert.match(await page.poll('window.__disk.tasks ?? ""', text => text.includes('Buy milk')), /- \[ \] Buy milk repeat:weekly when:\d{4}-\d{2}-\d{2} \^[a-z0-9]{6}\n/, 'Today should move the task to Today');
+});

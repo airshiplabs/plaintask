@@ -21,7 +21,8 @@ A person right-clicks a row to open the dialog `Dates`, headed with the task's t
 
 ## How to get to it (user POV)
 
-- Right-click, or Control-click, a task's row. There is no key or button.
+- Right-click, or Control-click, a task's row.
+- Open the task's card and use its When or Due chip or icon, which opens a day picker that writes the same fields ([Open a task's card](./task-card.md)). On a phone this is the only way, as a phone has no right-click.
 - Click `Undo` on the toast the change shows.
 - The `plaintask when` and `plaintask due` commands and the MCP tool `change_task`, actions `when` and `due`, do the same from outside the app.
 

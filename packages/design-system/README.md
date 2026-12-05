@@ -6,7 +6,7 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 
 ## Principles
 
-- **The list is the product.** Chrome stays out of the way: one ground (`bg`/`surface`), hairlines (`line`) instead of boxes, no cards around rows.
+- **The list is the product.** Chrome stays out of the way: one ground (`bg`/`surface`), hairlines (`line`) instead of boxes, no cards around rows. The one exception is the task open for editing, which rises into a card in its place.
 - **One accent, one meaning.** `accent` (cobalt) marks what you can act on or what is current: the primary button, the checked checkbox, the current list, focus, tags. Never use it for decoration.
 - **Reward the tick.** Completing a task is the moment that gets the most motion: spring pop, tick drawn, six-dot burst, title struck through, row folds away. Everything else moves less.
 - **Show what happened.** Every change that moves a task out of view answers with a toast ("Completed: Order floor tiles · Undo", "Moved to Trash: Rake the leaves · Undo", "Added to Upcoming · Show").
@@ -32,6 +32,7 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 ## Content
 
 - Sentence case everywhere: "New task", "Add task", "Kitchen renovation".
+- A card's icons name their field: "When", "Due day", "Repeat". A chip's × names what it does, verb first: "Remove plan", "Remove due day", "Stop repeating".
 - Buttons start with a verb. Toasts name the task: "Completed: Rake the leaves".
 - Errors say what to do, with no apology: "Give the task a name first."
 - Empty states are a small reward and specific to the list: "All clear for today", "Nothing left on Today. Enjoy the evening."
@@ -45,7 +46,7 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 
 - Ground: `bg` for the desktop window and page; `surface` for the content pane, the mobile screen, sheets and the composer card; `surface-2` for default buttons, kbd hints and hover.
 - Text: `ink` for titles and body, `muted` for meta, dates, counts and labels. Both reach 4.5:1 on `bg`, `surface` and `surface-2` in light and dark.
-- `accent` with `on-accent` on top for fills (primary button, checked checkbox, FAB). `accent-soft` behind accent text (tags), for the current sidebar item, row hover and the add flash.
+- `accent` with `on-accent` on top for fills (primary button, checked checkbox, FAB). `accent-soft` behind accent text (tags), for the current sidebar item, row hover, chip and day hover, and the add flash. The chosen day in the DayPicker is an `accent` fill.
 - `warn` only for due soon and overdue. `danger` only for validation errors and the confirm step of Empty Trash.
 - Dark theme lightens `accent` to `#8a93ff`, so `on-accent` turns near-black there. Never hard-code white on accent.
 - `line` is ink at 9% (10% in dark): pane dividers, tab bar border, input borders.
@@ -61,10 +62,10 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 ## Space, shape, depth
 
 - Spacing steps `space-1` to `space-6` (4 to 32px). Task rows pad 9px × `space-3` with a mouse, 13px on touch screens to reach `size-target`.
-- Radius: `radius-sm` icon buttons and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB.
-- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab` and `size-icon`; on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
+- Radius: `radius-sm` icon buttons, chips and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card, the open task's card, the DayPicker and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB, DayPicker days.
+- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab`, `size-icon`, `size-chip` (a chip's height), `size-day` (a DayPicker day) and `size-day-picker` (its width); on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
 - Safe areas: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` are the space a phone keeps for its status bar, notch and home indicator, and 0 elsewhere. Pad by them; do not write `env(safe-area-inset-…)` in a component.
-- Shadows only on things that float: `shadow-1` resting, `shadow-2` composer and toasts, `shadow-3` sheets and windows. Rows and the sidebar have none.
+- Shadows only on things that float: `shadow-1` resting, `shadow-2` composer, toasts and the DayPicker, `shadow-3` sheets and windows. Rows and the sidebar have none.
 
 ## Tokens in Swift and Kotlin
 
@@ -107,6 +108,10 @@ Motion has three durations and two curves, defined in `components/bundle.css`: `
 - Mobile back (iOS edge swipe, Android back gesture or button) closes an open sheet first, then leaves a pushed view.
 - Focus ring: 2px solid `accent`, 2px offset (5.7:1 or more on every surface in both themes).
 - Hidden UI (closed composer, closed sheet) is `inert`, so Tab never lands in it.
+- A task opens into a card in its row: Return on the focused row, a double-click on its title, or a tap on a phone. The title becomes a field. Under it, a Chip for each of the task's plan, due day and repeat that it has; at the card's end, a ghost icon button for each it has not. A chip's words or an icon open the field's editor; a chip's × removes the field. Return, or the keyboard leaving the card, saves the title; Escape keeps it.
+- Editors on the card act at once and close the card: a picked day is written, with a toast and Undo. A changed title is saved first.
+- Dates are picked in a DayPicker that floats under its chip or icon, not in a dialog. One day in it takes Tab; arrows move a day or a week, PageUp and PageDown a month, Escape returns to the chip or icon. The page's own keys do nothing while it has the keyboard.
+- A control shows no key hint where the same thing has a shortcut on the focused row (`T`, `R`); `?` lists them.
 - Every completion and every move to Trash offers Undo for 5 s.
 - Haptics on mobile: a light tap when a task completes (iOS light impact, Android click). Nothing else vibrates.
 
