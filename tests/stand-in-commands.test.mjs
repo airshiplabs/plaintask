@@ -67,12 +67,24 @@ for (const rust of [DESKTOP, MOBILE]) {
   });
 }
 
+const WRAPPER = 'invoke<T>(command, args)';
+const DEPTH = { '(': 1, '[': 1, '{': 1, ')': -1, ']': -1, '}': -1 };
+
+function commandCalls(source) {
+  return [...source.matchAll(/\b(?:call|invoke)(?:<[^()]*>)?\(/g)].map(found => {
+    const start = found.index + found[0].length;
+    let end = start;
+    for (let depth = 0; end < source.length && !(depth === 0 && (source[end] === ',' || source[end] === ')')); end++) depth += DEPTH[source[end]] ?? 0;
+    return { text: source.slice(found.index, source.indexOf(')', end) + 1), names: [...source.slice(start, end).matchAll(/['"`]([^'"`]+)['"`]/g)].map(([, name]) => name) };
+  });
+}
+
 test(`${MOBILE} registers every command the mobile page calls`, () => {
-  const entry = read('apps/mobile/src/main.ts');
-  const called = [...entry.matchAll(/\bcall<[^>]*>\(([^)]*)\)/g)].flatMap(([, args]) => [...args.matchAll(/'([^']+)'/g)].map(([, name]) => name));
-  assert.ok(called.length, 'apps/mobile/src/main.ts no longer calls its commands as call<type>(\'name\'), so this test reads none: change how it finds them');
+  const calls = commandCalls(read('apps/mobile/src/main.ts'));
+  const unread = calls.filter(call => !call.names.length).map(call => call.text);
+  assert.deepEqual(unread, [WRAPPER], 'apps/mobile/src/main.ts must name each command as a literal string in the first argument of call() or invoke(); the one call that takes a variable is the wrapper');
   const registered = rustCommands(MOBILE);
-  const unknown = called.filter(name => !registered.includes(name));
+  const unknown = calls.flatMap(call => call.names).filter(name => !registered.includes(name));
   assert.deepEqual(unknown, [], `the mobile page calls commands ${MOBILE} does not register, so no stand-in answers them: ${unknown.join(', ')}`);
 });
 
