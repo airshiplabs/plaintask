@@ -82,6 +82,7 @@
   --size-header-large: 92px;
   --size-grabber: 36px;
   --breakpoint-compact: 600px;
+  --breakpoint-short: 480px;
   --inset-top: env(safe-area-inset-top, 0px);
   --inset-right: env(safe-area-inset-right, 0px);
   --inset-bottom: env(safe-area-inset-bottom, 0px);
