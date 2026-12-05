@@ -362,7 +362,12 @@ const REPEAT_LINE_FAULTS = `(() => {
   return faults;
 })()`;
 
-test('on a phone the Repeat dialog puts each label above its fields', { timeout: 180000 }, async t => {
+const REPEAT_HEAD = `(() => {
+  const label = document.querySelector('[data-repeat] .app__repeat-head > .app__repeat-label').getBoundingClientRect(), menu = document.querySelector('#repeat-mode').getBoundingClientRect();
+  return { labelText: document.querySelector('[data-repeat] .app__repeat-head > .app__repeat-label').textContent, besideItsMenu: label.right <= menu.left && label.top >= menu.top && label.bottom <= menu.bottom };
+})()`;
+
+test('on a phone the Repeat dialog puts the label of each line of a panel above its fields, and keeps Repeat beside its menu', { timeout: 180000 }, async t => {
   for (const size of [[375, 667], [402, 874]]) {
     const page = await openApp(t, size, DISK);
     await page.poll(ROWS, rows => rows.length > 0);
@@ -373,6 +378,7 @@ test('on a phone the Repeat dialog puts each label above its fields', { timeout:
       await page.evaluate(chooseMode(mode));
       await page.evaluate(ENDS_ON_A_DATE);
       assert.deepEqual(await page.evaluate(REPEAT_LINE_FAULTS), [], size.join(' x ') + ', ' + mode);
+      assert.deepEqual(await page.evaluate(REPEAT_HEAD), { labelText: 'Repeat', besideItsMenu: true }, size.join(' x ') + ', ' + mode);
     }
   }
 });
