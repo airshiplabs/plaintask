@@ -313,6 +313,12 @@ test('on an iPhone the Inbox fits at each of the system text sizes', { timeout: 
   }
 });
 
+test('at the largest text size in a window 290 pt wide, a row whose date has a word wider than its column breaks the word and stays as wide as the list', { timeout: 60000 }, async t => {
+  const page = await openMobile(t, site, [290, 568], { ...SEED, textSize: LARGEST });
+  await page.poll(ROWS, rows => rows.length > 0);
+  assert.deepEqual(await faultsOn(page, SCREENS[0]), []);
+});
+
 for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo', IPHONE_DUO_CLOSED], ['an iPad', IPAD]]) {
   for (const textSize of [SMALLEST, DEFAULT, LARGEST]) {
     test('on ' + device + ' at the text size ' + textSize + ', no screen scrolls sideways, cuts text off, draws text over text or has a control smaller than a touch target', { timeout: 120000 }, async t => {

@@ -191,7 +191,7 @@
   .pt-btn::after, .pt-check::after, .pt-toast button::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, var(--size-target)); height: max(100%, var(--size-target)); transform: translate(-50%, -50%); }
   .pt-task > .pt-check::after { left: calc(50% + (var(--size-target) - var(--size-check)) / 2 - var(--space-3)); }
 }
-.pt-root:is([data-platform="ios"], [data-platform="android"]) :is(.pt-view-h h2, .pt-nav-item > span:not(.pt-badge), .pt-tab > span, .pt-empty > *, .pt-toast > span, .pt-btn, .pt-tag) { min-width: 0; overflow-wrap: anywhere; }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) :is(.pt-view-h h2, .pt-nav-item > span:not(.pt-badge), .pt-tab > span, .pt-empty > *, .pt-toast > span, .pt-btn, .pt-tag, .pt-task__side) { min-width: 0; overflow-wrap: anywhere; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-view-h h2 { hyphens: auto; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-toast > span { white-space: normal; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-empty { grid-template-columns: minmax(0, 1fr); }
