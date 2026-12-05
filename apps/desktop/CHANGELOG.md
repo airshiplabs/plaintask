@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Close button on the Keyboard shortcuts list, for screens with no Escape key ([#104])
 - Right-click a task to set the day to do it and the day it is due ([#124])
 - Double-click a task or press Return to open its card: rename it, plan it for today or set its repeat ([#125])
-- A task's card has a Dates… button on its due line, which opens the Dates dialog. ([#128])
+- A task's card shows its dates and repeat as chips, and When and Due open a day picker. ([#128])
 
 ### Fixed
 

@@ -5,6 +5,7 @@ import {
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
   type Change, type Dates, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
+import { addDays, addMonths, dayName as fullDay, monthTitle, monthWeeks } from './picker.ts';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
 import { matchShortcuts, type Shortcut, type ShortcutGroup } from './shortcuts.ts';
@@ -148,15 +149,23 @@ function daysHTML(mode: RepeatMode, days: readonly string[], month: string): str
   return '';
 }
 
-/** The lines a task's card shows under its title field: its plan with a button that does what T does, its due day with
-    Dates…, which opens the Dates dialog, and how it repeats with a button that does what R does. `plan` is what T would do to it. */
-const cardHTML = (when: string, plan: string, due: { label: string; soon: boolean } | null, repeat: string) =>
-  '<div class="app__card" role="group" aria-label="Details">' +
-  '<div class="app__card-line">' + P.icon('today') + '<span>' + esc(when) + '</span><span data-card-plan>' + P.Button({ label: plan, variant: 'ghost' }) + '</span></div>' +
-  '<div class="app__card-line">' + P.icon('upcoming') + '<span' + (due?.soon ? ' class="pt-due-soon"' : '') + '>' + esc(due ? due.label : 'No due day') + '</span>' +
-  '<span data-card-dates>' + P.Button({ label: 'Dates…', variant: 'ghost' }) + '</span></div>' +
-  '<div class="app__card-line">' + P.icon('repeat') + '<span>' + esc(repeat) + '</span><span data-card-repeat>' + P.Button({ label: 'Repeat…', variant: 'ghost' }) + '</span></div>' +
-  '</div>';
+type CardKind = 'when' | 'due' | 'repeat';
+/** What a task's card shows of one field: its words, its name for a screen reader, whether it warns, and the × button's name. */
+interface CardField { kind: CardKind; label: string; name: string; soon?: boolean; clear: string }
+const CARD_ICON: Record<CardKind, Parameters<typeof P.icon>[0]> = { when: 'today', due: 'upcoming', repeat: 'repeat' };
+const CARD_TOOL: Record<CardKind, string> = { when: 'When', due: 'Due day', repeat: 'Repeat' };
+/** A task's card under its title field: a chip for each field the task has, which opens that field's picker or dialog, with an ×
+    that removes the field; then, at the end, an icon button for each field it has not. */
+const cardHTML = (fields: readonly CardField[]) =>
+  '<div class="app__card" role="group" aria-label="Details"><div class="app__card-chips">' +
+  fields.map(field => '<span class="app__chip">' +
+    '<button type="button" class="app__chip-open' + (field.soon ? ' pt-due-soon' : '') + '" data-card-open="' + field.kind + '" aria-label="' + esc(field.name) + '">' +
+    P.icon(CARD_ICON[field.kind]) + '<span>' + esc(field.label) + '</span></button>' +
+    '<button type="button" class="app__chip-clear" data-card-clear="' + field.kind + '" aria-label="' + esc(field.clear) + '">' + P.icon('close') + '</button></span>').join('') +
+  '</div><div class="app__card-tools">' +
+  (['when', 'due', 'repeat'] as const).filter(kind => !fields.some(field => field.kind === kind)).map(kind =>
+    '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__card-tool" data-card-open="' + kind + '" aria-label="' + CARD_TOOL[kind] + '" title="' + CARD_TOOL[kind] + '">' + P.icon(CARD_ICON[kind]) + '</button>').join('') +
+  '</div></div>';
 
 const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
 
@@ -449,8 +458,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
   let renamed: HTMLElement | null = null;   // the row whose title is a field or is saving, while s.rename is not 'none'
   /** The task's card open now, with its title field: drop() takes it away with no save, keep() puts the old title back,
-      settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays. */
-  let field: { drop(): void; keep(): void; settle(): Promise<HTMLElement | undefined> } | null = null;
+      settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays,
+      and leave() saves it as the keyboard leaving the card does. */
+  let field: { drop(): void; keep(): void; settle(): Promise<HTMLElement | undefined>; leave(): void; input: HTMLInputElement } | null = null;
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
   let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
@@ -830,8 +840,6 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (shown === 'trash' || !can(s, 'startRename') || !task || !id) return false;
     const opened = [id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
     const at = rows.indexOf(li), label = $('.pt-task__title', li), row = $('.pt-task', li), body = $('.pt-task__body', li);
-    const today = localDate(new Date());
-    const plan = shown === 'inbox' ? 'Move to Today' : planTask(file, task, today).removes ? 'Remove plan' : 'Plan for today';
     const input = document.createElement('input');
     input.className = 'app__rename';
     input.value = opened;
@@ -839,13 +847,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     input.setAttribute('aria-label', 'Rename: ' + id.title);
     label.hidden = true;
     label.after(input);
-    body.insertAdjacentHTML('beforeend', cardHTML(task.when === undefined ? 'No day planned' : whenLabel(task.when, day), plan,
-      task.due === undefined ? null : { label: dueLabel(task.due, day), soon: dueSoon(task.due, day) },
-      task.repeat === undefined ? 'Doesn\'t repeat' : repeatLabel(task.repeat)));
+    const fields: CardField[] = [];
+    if (task.when !== undefined) { const label = whenLabel(task.when, day); fields.push({ kind: 'when', label, name: 'When: ' + label, clear: 'Remove plan' }); }
+    if (task.due !== undefined) { const label = dueLabel(task.due, day); fields.push({ kind: 'due', label, name: label, soon: dueSoon(task.due, day), clear: 'Remove due day' }); }
+    if (task.repeat !== undefined) { const label = repeatLabel(task.repeat); fields.push({ kind: 'repeat', label, name: 'Repeat: ' + label, clear: 'Stop repeating' }); }
+    body.insertAdjacentHTML('beforeend', cardHTML(fields));
     const card = $('.app__card', body);
     row.classList.add('is-card');
-    // Whole-pixel widths, as the header's button has, so a button's hover fill ends on a pixel edge.
-    for (const button of card.querySelectorAll<HTMLElement>('.pt-btn')) { const width = button.getBoundingClientRect().width; if (width) button.style.width = Math.ceil(width) + 'px'; }
+    // Whole-pixel widths, as the header's button has, so a chip's hover fill ends on a pixel edge.
+    for (const chip of card.querySelectorAll<HTMLElement>('.app__chip')) { const width = chip.getBoundingClientRect().width; if (width) chip.style.width = Math.ceil(width) + 'px'; }
     renamed = li;
     go('startRename');
     input.focus({ preventScroll: true });
@@ -855,6 +865,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const listening = new AbortController();
     /** Takes the card away and shows the title again. */
     const close = () => {
+      closePicker();
       input.remove();
       card.remove();
       row.classList.remove('is-card');
@@ -898,25 +909,142 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         return undefined;
       }
     };
-    field = { drop, keep: () => keep(false), settle: () => save(true) };
+    field = { drop, keep: () => keep(false), settle: () => save(true), leave: () => void save(false), input };
     const on = { signal: listening.signal };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save(true); } }, on);
     body.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keep(true); } }, on);
     input.addEventListener('input', () => input.removeAttribute('aria-invalid'), on);
     // A click on the card keeps the keyboard in the title field: WebKit gives a clicked button no focus, so the field would lose it to nothing.
     card.addEventListener('mousedown', e => { e.preventDefault(); }, on);
-    body.addEventListener('focusout', e => { if (!(e.relatedTarget instanceof Node && body.contains(e.relatedTarget))) void save(false); }, on);
+    // The day picker is the card's too, though it is drawn over the page so the row's fold does not clip it.
+    body.addEventListener('focusout', e => { if (!(e.relatedTarget instanceof Node && (body.contains(e.relatedTarget) || picker.contains(e.relatedTarget)))) void save(false); }, on);
     return true;
   }
 
-  /** A button on the open card: saves the title as Return does, then plans the task or opens its Dates or Repeat dialog. */
-  async function fromCard(does: 'plan' | 'dates' | 'repeat') {
+  /** A button on the open card: saves the title as Return does, then acts on the task's row once the card is closed. */
+  async function fromCard(act: (li: HTMLElement, task: Task) => unknown) {
     const li = await field?.settle();
-    if (!li) return;
-    if (does === 'plan') void planForToday(li);
-    else if (does === 'dates') openDates(li);
-    else openRepeat(li);
+    const task = li && rows.taskOf(li);
+    if (li && task) act(li, task);
   }
+  /** A chip or icon on the card: When and Due open the day picker, Repeat the Repeat dialog. */
+  function openField(kind: CardKind, opener: HTMLElement) {
+    if (kind === 'repeat') void fromCard(li => openRepeat(li));
+    else if (picking?.opener === opener) closePicker(true);
+    else if (renamed) openPicker(kind, opener, renamed);
+  }
+  /** A chip's ×: takes the field off the task. */
+  function clearField(kind: CardKind) {
+    if (kind === 'repeat') void fromCard(li => saveRepeat(li, null));
+    else void fromCard((li, task) => saveDates(li, task, { [kind]: null }));
+  }
+
+  /** The card's day picker for `when` or `due`: Today, then a month of days. It is drawn over the page under the button that opened it. */
+  const picker = document.createElement('div');
+  picker.className = 'app__picker';
+  picker.hidden = true;
+  picker.setAttribute('role', 'group');
+  document.body.append(picker);
+  let picking: { kind: 'when' | 'due'; opener: HTMLElement; li: HTMLElement; month: string; chosen: string } | null = null;
+  function openPicker(kind: 'when' | 'due', opener: HTMLElement, li: HTMLElement) {
+    const task = rows.taskOf(li);
+    if (!task) return;
+    const chosen = dayOf(task[kind]), today = localDate(new Date());
+    picking = { kind, opener, li, month: (chosen || today).slice(0, 7), chosen };
+    picker.setAttribute('aria-label', kind === 'when' ? 'When' : 'Due day');
+    drawPicker();
+    picker.hidden = false;
+    placePicker();
+    $<HTMLElement>('.app__picker-grid [data-pick="' + (chosen || today) + '"]', picker).focus();
+  }
+  /** Takes the picker away. With `back`, the keyboard goes back to the button that opened it. */
+  function closePicker(back = false) {
+    if (!picking) return;
+    const { opener } = picking;
+    picking = null;
+    if (back && opener.isConnected) opener.focus();
+    else if (picker.contains(document.activeElement)) field?.input.focus({ preventScroll: true });
+    picker.hidden = true;
+    picker.innerHTML = '';
+  }
+  let drawing = false;   // the picker's days are being drawn again, so the focus they lose does not close it
+  function drawPicker() {
+    if (!picking) return;
+    drawing = true;
+    const { kind, month, chosen } = picking, today = localDate(new Date());
+    const day = (date: string) => '<button type="button" class="app__picker-day' + (date === today ? ' is-today' : '') + '" data-pick="' + date + '"' +
+      ' aria-label="' + fullDay(date) + '" aria-pressed="' + (date === chosen) + '"' + (date === today ? ' aria-current="date"' : '') + ' tabindex="-1">' + Number(date.slice(8)) + '</button>';
+    picker.innerHTML = '<p class="app__picker-head">' + (kind === 'when' ? 'When' : 'Due') + '</p>' +
+      '<button type="button" class="app__picker-today" data-pick="' + today + '" aria-pressed="' + (chosen === today) + '">' + P.icon('today') + '<span>Today</span>' + (chosen === today ? P.icon('tick') : '') + '</button>' +
+      '<div class="app__picker-month"><button type="button" class="app__picker-step" data-month-step="-1" aria-label="Previous month">' + P.icon('back') + '</button>' +
+      '<span aria-live="polite">' + monthTitle(month) + '</span>' +
+      '<button type="button" class="app__picker-step" data-month-step="1" aria-label="Next month">' + P.icon('chevron') + '</button></div>' +
+      '<div class="app__picker-grid">' + WEEKDAY_NAMES.map(([, short]) => '<span aria-hidden="true">' + short.slice(0, 2) + '</span>').join('') +
+      monthWeeks(month).flat().map(date => (date ? day(date) : '<span></span>')).join('') + '</div>';
+    // One day in the grid takes Tab: the chosen day, else today, else the 1st. The arrow keys move between them.
+    const tab = picker.querySelector<HTMLElement>('.app__picker-grid [aria-pressed="true"]') ?? picker.querySelector<HTMLElement>('.app__picker-grid .is-today') ?? $<HTMLElement>('.app__picker-grid [data-pick]', picker);
+    tab.tabIndex = 0;
+    drawing = false;
+  }
+  /** Puts the picker under its button, or over it where there is no room below, inside the window. */
+  function placePicker() {
+    if (!picking) return;
+    const at = picking.opener.getBoundingClientRect(), width = picker.offsetWidth, height = picker.offsetHeight, gap = 4;
+    const left = Math.round(Math.max(8, Math.min(at.left, innerWidth - width - 8)));
+    const top = Math.round(at.bottom + gap + height <= innerHeight - 8 ? at.bottom + gap : Math.max(8, at.top - gap - height));
+    picker.style.left = left + 'px';
+    picker.style.top = top + 'px';
+  }
+  /** A day chosen in the picker: saves the title as Return does, then writes the day. */
+  function pick(date: string) {
+    const kind = picking?.kind;
+    if (!kind) return;
+    closePicker();
+    void fromCard((li, task) => { if (dayOf(task[kind]) !== date) void saveDates(li, task, { [kind]: date }); });
+  }
+  picker.addEventListener('mousedown', e => { e.preventDefault(); });   // WebKit gives a clicked button no focus: keep the keyboard where it is
+  picker.addEventListener('click', e => {
+    const at = e.target instanceof Element ? e.target : null;
+    const day = at?.closest<HTMLElement>('[data-pick]'), step = at?.closest<HTMLElement>('[data-month-step]');
+    if (day) pick(day.dataset.pick!);
+    else if (step && picking) {
+      const back = document.activeElement === step;
+      picking.month = addMonths(picking.month, Number(step.dataset.monthStep));
+      drawPicker();
+      if (back) $<HTMLElement>('[data-month-step="' + step.dataset.monthStep + '"]', picker).focus();
+      else if (!picker.contains(document.activeElement)) $<HTMLElement>('.app__picker-grid [tabindex="0"]', picker).focus();
+    }
+  });
+  picker.addEventListener('keydown', e => {
+    e.stopPropagation();   // the page's own keys, such as j and Return on a row, are not the picker's
+    if (!picking) return;
+    if (e.key === 'Escape') { e.preventDefault(); closePicker(true); return; }
+    const from = e.target instanceof HTMLElement && e.target.closest('.app__picker-grid') ? e.target.dataset.pick : undefined;
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    const months = { PageUp: -1, PageDown: 1 }[e.key];
+    if (!from || (by === undefined && months === undefined)) return;
+    e.preventDefault();
+    const to = by !== undefined ? addDays(from, by) : addMonths(from.slice(0, 7), months!) + from.slice(7);
+    const day = to;
+    picking.month = day.slice(0, 7);
+    drawPicker();
+    const next = picker.querySelector<HTMLElement>('.app__picker-grid [data-pick="' + day + '"]') ?? [...picker.querySelectorAll<HTMLElement>('.app__picker-grid [data-pick]')].at(-1)!;
+    for (const other of picker.querySelectorAll<HTMLElement>('.app__picker-grid [data-pick]')) other.tabIndex = other === next ? 0 : -1;
+    next.focus();
+  });
+  picker.addEventListener('focusout', e => {
+    const to = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+    if (drawing || !picking || (to && picker.contains(to))) return;
+    const inCard = to && renamed?.contains(to);
+    closePicker();
+    if (!inCard) field?.leave();
+  });
+  // A press anywhere else takes the picker away; the card stays open when the press is on it.
+  document.addEventListener('mousedown', e => {
+    if (picking && e.target instanceof Node && !picker.contains(e.target) && !picking.opener.contains(e.target)) closePicker();
+  }, true);
+  addEventListener('resize', () => closePicker());
+  document.addEventListener('scroll', e => { if (!(e.target instanceof Node && picker.contains(e.target))) closePicker(); }, true);
 
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
   let commandFolder: string | null = null;
@@ -938,7 +1066,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
     else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
     else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
-    else if (e.target.closest('.app__card')) { if (e.target.closest('[data-card-plan]')) void fromCard('plan'); else if (e.target.closest('[data-card-dates]')) void fromCard('dates'); else if (e.target.closest('[data-card-repeat]')) void fromCard('repeat'); }
+    else if (e.target.closest('.app__card')) {
+      const opens = e.target.closest<HTMLElement>('[data-card-open]'), clears = e.target.closest<HTMLElement>('[data-card-clear]');
+      if (opens) openField(opens.dataset.cardOpen as CardKind, opens);
+      else if (clears) clearField(clears.dataset.cardClear as CardKind);
+    }
     // On a phone a tap on a row opens its card, as a double-click does with a mouse.
     else if (rowOf(e.target) && !e.target.closest('input')) { if (!(phone && startRename(rowOf(e.target)!))) check(rowOf(e.target)!).focus(); }
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
