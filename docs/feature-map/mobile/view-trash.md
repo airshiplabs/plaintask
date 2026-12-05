@@ -46,5 +46,5 @@ Apple's audit of the Trash screen with its two rows has three issues on both cla
 ## Gotchas
 
 - A restored task keeps its id, so the expected line ends with ` ^k3x9ab`.
-- The MCP server has no tool that empties the Trash. This recipe is the app's path; the CLI's is `plaintask trash empty`.
+- The MCP server has no tool that empties the Trash. This recipe is the app's path; the CLI's is `plaintask empty-trash`.
 - `Delete forever` cannot be undone and shows no toast.
