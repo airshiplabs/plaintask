@@ -160,6 +160,9 @@ const UNDO = 'document.querySelector("[data-toasts] .pt-toast:last-child button"
 const FOCUSED = '(e => e.getAttribute("aria-label") ?? e.tagName)(document.activeElement)';
 const TAB_NAMES = '[...document.querySelectorAll(".pt-tab")].map(t => [...t.querySelectorAll("span")].map(s => s.textContent).join(" ").trim())';
 const REPEAT_OPEN = 'document.querySelector("[data-repeat]").open';
+const RING = `(grow => { const s = getComputedStyle(grow), reach = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset), r = grow.getBoundingClientRect(), card = grow.closest('.pt-card'), c = card.getBoundingClientRect();
+  return { field: getComputedStyle(grow.querySelector('textarea')).outlineStyle, ring: s.outlineStyle, corners: s.borderTopLeftRadius,
+    inside: r.left - reach > card.querySelector('.pt-check').getBoundingClientRect().right && r.top - reach > c.top && r.right + reach < c.right && r.bottom + reach < c.bottom }; })(document.querySelector('.pt-card__grow'))`;
 const TOP = selector => `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top`;
 const TARGET = 48;
 const titleOfRow = title => `[...document.querySelectorAll("[data-list] .pt-task__open")].find(b => b.textContent === ${JSON.stringify(title)})`;
@@ -264,6 +267,8 @@ test('the card\'s title field renames the task: Return saves and closes, Escape 
   await page.touch.tap(field.left + 4, field.top - reach);
   assert.equal(await page.poll(FOCUSED, name => name === 'Rename: Call Sam'), 'Rename: Call Sam', 'a tap on the title field\'s band should give it the keyboard');
   assert.deepEqual(await page.poll('(f => [f.selectionStart, f.selectionEnd])(document.activeElement)', caret => caret[0] === 8), [8, 8], 'the caret should be after the last letter');
+  assert.deepEqual(await page.evaluate(RING), { field: 'none', ring: 'solid', corners: await page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--radius-sm").trim()'), inside: true },
+    'the focused title should wear one ring with the focus corners, drawn round the field, clear of the checkbox and inside the card');
   await page.evaluate(typeTitle('Call Sam about the roof'));
   await page.evaluate(key('Enter'));
   assert.equal(await page.poll(DISK('inbox'), text => text.includes('roof')), INBOX.replace('Call Sam', 'Call Sam about the roof'));
