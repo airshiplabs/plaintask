@@ -1,5 +1,5 @@
 # Fab
-The floating add button on mobile (iOS and Android): one per screen, bottom-right, 20px from the edge and above the tab bar.
+The floating add button on mobile (iOS and Android): one per screen, bottom-right, `size-fab-gap` from the edge and above the tab bar.
 
 - Opens the composer Sheet; set `expanded: true` while the sheet is open and the plus turns 45° into a close mark.
 - Hide it in Browse, Completed and Trash, where nothing can be added.

@@ -1,29 +1,51 @@
 .app { padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); box-sizing: border-box; }
+.app__toasts { inset: auto calc(var(--inset-right) + var(--space-4)) calc(var(--inset-bottom) + var(--size-toast-gap)) calc(var(--inset-left) + var(--space-4)); max-height: calc(100vh - var(--inset-top) - var(--inset-bottom) - 2 * var(--size-toast-gap)); }
+.app__toasts.is-scrolling { max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-4)); }
+.app__keys, .app__repeat { --dialog-bottom: max(var(--inset-bottom), var(--keyboard, 0px)); inset: var(--inset-top) var(--inset-right) var(--dialog-bottom) var(--inset-left); }
+.app__keys { width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-6)); height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - 2 * var(--space-6)); }
+.app__keys-body { grid-template-rows: auto; align-content: start; overflow-y: auto; }
+.app__keys-found { min-height: auto; overflow: visible; }
+.app__keys-found section { margin-bottom: 0; padding-bottom: var(--space-5); }
+.app__repeat { max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-6)); max-height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - var(--repeat-top) - var(--space-4)); }
+.app__confirm { margin-left: 0; }
+.app__confirm > .pt-btn { flex: none; }
+.app__repeat-days > .app__repeat-line { flex-wrap: wrap; }
 
 /* A wide screen (iPad) keeps the desktop's sidebar. */
 @media (min-width: 600px) {   /* breakpoint-compact */
   .app__tabs, .app__sheet, .app__browse { display: none; }
+  .pt-view-h { flex-wrap: wrap; justify-content: space-between; }
 }
 
 /* A narrow screen (iPhone, iPad split view): a tab bar under the list, the add button above it, the form in a bottom sheet. */
 @media (max-width: 599px) {   /* breakpoint-compact */
   .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding-bottom: 0; }
   .app__side { display: none; }
-  .app__main { grid-template-rows: auto 1fr; }
+  .app__main { grid-area: 1 / 1; grid-template-rows: auto 1fr; }
   .app__composer { display: none; }
   .app__main > [hidden] { display: none; }
   .app__browse { padding: 0 var(--space-3); }
   .app__browse .pt-sidebar { width: auto; padding: 0; background: none; border: 0; }
   .app__browse .pt-nav__ind { display: none; }
-  .app__tabs { position: relative; margin: 0 calc(-1 * var(--inset-right)) 0 calc(-1 * var(--inset-left)); }
-  .app__tabs .pt-fab { position: absolute; right: 20px; bottom: calc(100% + 20px); z-index: 4; }
+  .app__tabs { grid-area: 2 / 1; position: relative; margin: 0 calc(-1 * var(--inset-right)) 0 calc(-1 * var(--inset-left)); }
+  .app__tabs .pt-fab { position: absolute; right: var(--size-fab-gap); bottom: calc(100% + var(--size-fab-gap)); z-index: 4; }
   .app__sheet { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
   /* The on-screen keyboard covers the bottom of the screen: main.ts measures it, and the open sheet sits on top of it. */
   .app__sheet .pt-sheet { pointer-events: auto; bottom: var(--keyboard, 0px); padding-bottom: max(var(--space-4), calc(var(--inset-bottom) - var(--keyboard, 0px))); }
   /* The add button floats over the list's end: the last row can scroll clear of it, and a row brought into view stops above it. */
-  .app__list { padding-bottom: calc(var(--size-fab) + 40px); }
-  .app__scroll { scroll-padding-bottom: calc(var(--size-fab) + 40px); }
+  .app__list { padding-bottom: calc(var(--size-fab) + 2 * var(--size-fab-gap)); }
+  .app__scroll { scroll-padding-bottom: calc(var(--size-fab) + 2 * var(--size-fab-gap)); }
   .app__sheet .pt-composer { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
-  .app__toasts { bottom: calc(var(--inset-bottom) + 96px); }
+  .app__toasts { --toast-rise: calc(var(--size-fab-gap) + var(--size-fab) + var(--space-3)); position: static; grid-area: 1 / 1; align-self: end; margin: 0 var(--space-4) var(--toast-rise); max-height: calc(100% - var(--toast-rise) - var(--size-toast-gap)); }
+  .app__keys-found { columns: auto; }
+  .app__repeat { width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-4)); max-width: none; }
+  .app__repeat-body { padding: var(--space-4) var(--space-4) 0; }
+  .app__repeat-actions { padding-bottom: var(--space-4); }
+  .app__repeat-line { flex-wrap: wrap; row-gap: var(--space-1); }
+  .app__repeat-line > .app__repeat-label { flex-basis: 100%; }
+  .app__repeat-weekdays .app__repeat-label { margin-inline-end: 0; }
+  .app__repeat-weekday { flex: 1; width: auto; min-width: 0; }
+  .app__repeat-add { margin-left: 0; }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
+  .pt-view-h--large > .app__confirm { margin-top: var(--space-2); }
 }
