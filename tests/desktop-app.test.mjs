@@ -762,6 +762,18 @@ test('the card\'s Repeat… opens the Repeat dialog for the task, and Return on 
   assert.deepEqual(await page.evaluate(WRITES), [], 'an unchanged title is not written');
 });
 
+test('a saved title that draws the row the same, such as a tag moved before the words, still closes the card', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Order floor tiles #call\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Order floor tiles'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(renameTo('#call Order floor tiles'));
+  await page.evaluate(press('Enter'));
+  assert.deepEqual(await page.poll(WRITES, writes => writes.length > 0), [], 'a tag keeps its place on the line, so the line does not change');
+  assert.equal(await page.poll(`document.querySelector(${js(CARD)}) === null && document.querySelector(${js(RENAME)}) === null`), true, 'the card and its field should close');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] .pt-task__title")).display'), 'inline', 'the title should show again');
+});
+
 test('the rename field shows a task\'s tags after its words, and a tag deleted there is removed from the file', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: '# Inbox\n\n- [ ] Buy milk\n- [ ] Order floor tiles #call\n' });
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Order floor tiles'], 'precondition: the two tasks did not show');
