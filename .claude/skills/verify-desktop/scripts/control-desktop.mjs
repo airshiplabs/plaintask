@@ -15,17 +15,30 @@ import { fileURLToPath } from 'node:url';
 const SELF = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(SELF), '../../../..');
 const VERIFY = join(ROOT, '.verify');
-const DIST = join(ROOT, 'apps/desktop/dist');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the plants\n';
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash', 'set_badge', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
+const MOBILE_COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'read_tasks', 'write_tasks', 'read_trash', 'write_trash'];
+const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
+const APPS = {
+  desktop: { folder: 'apps/desktop', commands: COMMANDS, sources: ['apps/desktop/src', ...DESIGN_SYSTEM], tracked: ['apps/desktop/src', 'apps/desktop/build.mjs', 'packages/design-system'] },
+  mobile: { folder: 'apps/mobile', commands: MOBILE_COMMANDS, sources: ['apps/mobile/src', 'apps/desktop/src', ...DESIGN_SYSTEM],
+    tracked: ['apps/mobile/src', 'apps/mobile/build.mjs', 'apps/desktop/src', 'packages/design-system'] },
+};
+const MOBILE_VIEWPORT = '402x874';
+const IOS_BODY_PX = { 'extra-small': 14, small: 15, medium: 16, large: 17, 'extra-large': 19, 'extra-extra-large': 21, 'extra-extra-extra-large': 23,
+  'accessibility-medium': 28, 'accessibility-large': 33, 'accessibility-extra-large': 40, 'accessibility-extra-extra-large': 47, 'accessibility-extra-extra-extra-large': 53 };
+const IOS_DEFAULT_BODY_PX = IOS_BODY_PX.large, REM_PX = 16;
 
 const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 
   launch [--inbox <file> | --no-inbox] [--tasks <file>] [--trash <file>] [--no-folder] [--panel pick|cancel] [--theme light|dark]
+         [--app mobile [--viewport <width>x<height>] [--insets <top>,<right>,<bottom>,<left>] [--text-size <iOS text size>]]
+                                 --app mobile serves the mobile app's page (apps/mobile/dist) on a touch screen, ${MOBILE_VIEWPORT} px unless
+                                 --viewport says otherwise; \`click\` then sends a touch. Text sizes: ${Object.keys(IOS_BODY_PX).join(' ')}
   doctor                         read-only health check; exit 0 when the run is worth driving
   cleanup                        stop what this run started, delete its scratch state, keep its evidence
 
@@ -89,7 +102,7 @@ function processesOf(scratch) {
 
 const TARGET = { role: 'value', name: 'value', selector: 'value', text: 'value', nth: 'value' };
 const SPEC = {
-  launch: { flags: { inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value' } },
+  launch: { flags: { inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value', app: 'value', viewport: 'value', insets: 'value', 'text-size': 'value' } },
   doctor: {}, cleanup: {}, refocus: {}, reload: {},
   click: { flags: { ...TARGET, double: 'bool', expect: 'value', screenshot: 'value' } },
   fill: { flags: { ...TARGET, value: 'value' } },
@@ -136,6 +149,7 @@ async function launch(run, flags) {
   for (const [flag, allowed] of [['panel', ['pick', 'cancel']], ['theme', ['light', 'dark']]])
     if (flags[flag] && !allowed.includes(flags[flag])) die('--' + flag + ' is ' + allowed.join(' or '));
   const seed = flags['no-inbox'] ? null : flags.inbox ? fs.readFileSync(resolve(flags.inbox)) : Buffer.from(SEED);
+  const page = pageOf(flags), app = APPS[page.app];
 
   fs.mkdirSync(p.evidence, { recursive: true });
   fs.mkdirSync(p.tasks, { recursive: true });
@@ -154,14 +168,14 @@ async function launch(run, flags) {
     }
   }
   try {
-    execFileSync(process.execPath, [join(ROOT, 'apps/desktop/build.mjs')], { stdio: ['ignore', 'inherit', 'inherit'] });
-    fs.cpSync(DIST, p.dist, { recursive: true });
+    execFileSync(process.execPath, [join(ROOT, app.folder, 'build.mjs')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    fs.cpSync(join(ROOT, app.folder, 'dist'), p.dist, { recursive: true });
   } finally { fs.rmSync(lock, { recursive: true, force: true }); }
 
   const git = (...args) => { try { return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim(); } catch { return ''; } };
   const build = { sha: buildSha(p.dist), builtAt: Date.now(), commit: git('rev-parse', '--short', 'HEAD'),
-    uncommitted: git('status', '--porcelain', '--', 'apps/desktop/src', 'apps/desktop/build.mjs', 'packages/design-system').split('\n').filter(Boolean).length };
-  fs.writeFileSync(p.launch, JSON.stringify({ run, chosen: !flags['no-folder'], panel: flags.panel ?? 'pick', theme: flags.theme ?? 'light', build }, null, 2));
+    uncommitted: git('status', '--porcelain', '--', ...app.tracked).split('\n').filter(Boolean).length };
+  fs.writeFileSync(p.launch, JSON.stringify({ run, chosen: !flags['no-folder'], panel: flags.panel ?? 'pick', theme: flags.theme ?? 'light', build, ...(page.app === 'mobile' && { page }) }, null, 2));
 
   const log = fs.openSync(p.log, 'a');
   const daemon = spawn(process.execPath, [SELF, '__daemon', p.launch], { detached: true, stdio: ['ignore', log, log] });
@@ -183,8 +197,28 @@ async function launch(run, flags) {
     'Tasks.md: ' + (flags.tasks ? fs.statSync(p.tasksFile).size + ' bytes' : 'absent'),
     'Trash.md: ' + (flags.trash ? fs.statSync(p.trashFile).size + ' bytes' : 'absent'),
     'build: ' + build.sha + ' at git ' + build.commit + (build.uncommitted ? ' + ' + build.uncommitted + ' uncommitted source file(s)' : ''),
-    'evidence: ' + p.evidence, 'ready: the page drew and called `ready`'].join('\n'));
+    ...(page.app === 'mobile' ? ['page: ' + describePage(page)] : []),
+    'evidence: ' + p.evidence, page.app === 'mobile' ? 'ready: the page called `folder` and drew its list' : 'ready: the page drew and called `ready`'].join('\n'));
 }
+
+function pageOf(flags) {
+  const app = flags.app ?? 'desktop';
+  if (!APPS[app]) die('--app is ' + Object.keys(APPS).join(' or '));
+  if (app === 'desktop') {
+    for (const flag of ['viewport', 'insets', 'text-size']) if (flags[flag] !== undefined) die('--' + flag + ' needs --app mobile');
+    return { app, width: WIDTH, height: HEIGHT };
+  }
+  const size = (flags.viewport ?? MOBILE_VIEWPORT).match(/^(\d+)x(\d+)$/);
+  if (!size) die('--viewport is <width>x<height> in px, such as ' + MOBILE_VIEWPORT);
+  const sides = (flags.insets ?? '0,0,0,0').split(',').map(Number);
+  if (sides.length !== 4 || sides.some(side => !Number.isInteger(side) || side < 0)) die('--insets is <top>,<right>,<bottom>,<left> in px, such as 62,0,34,0');
+  const textSize = flags['text-size'] ?? 'large';
+  if (!IOS_BODY_PX[textSize]) die('--text-size is one of: ' + Object.keys(IOS_BODY_PX).join(' '));
+  return { app, width: Number(size[1]), height: Number(size[2]), touch: true, insets: { top: sides[0], right: sides[1], bottom: sides[2], left: sides[3] },
+    textSize, bodyPx: IOS_BODY_PX[textSize], rootFontSize: REM_PX * IOS_BODY_PX[textSize] / IOS_DEFAULT_BODY_PX };
+}
+const describePage = page => page.app + ', ' + page.width + ' x ' + page.height + ' px, touch, insets ' + ['top', 'right', 'bottom', 'left'].map(side => page.insets[side]).join(',') +
+  ', text size ' + page.textSize + ' (root ' + +page.rootFontSize.toFixed(3) + 'px)';
 
 async function cleanup(run, quiet = false) {
   const p = paths(run), say = quiet ? () => {} : line => console.log(line);
@@ -238,18 +272,20 @@ async function doctor(run) {
   let debug = null;
   try { debug = await (await fetch('http://127.0.0.1:' + info.debugPort + '/json/version')).json(); } catch { /* reported below */ }
   check(Boolean(debug?.webSocketDebuggerUrl), 'DevTools port ' + info.debugPort + ' answers' + (debug ? ' (' + debug.Browser + ')' : ''));
-  check(state?.calls.ready > 0, 'the page drew: `ready` called ' + (state?.calls.ready ?? 0) + ' time(s) since the last load');
+  if (info.page) check(state?.calls.folder > 0, 'the page drew: `folder` called ' + (state?.calls.folder ?? 0) + ' time(s) since the last load');
+  else check(state?.calls.ready > 0, 'the page drew: `ready` called ' + (state?.calls.ready ?? 0) + ' time(s) since the last load');
   check(state?.consoleErrors === 0, 'console errors: ' + (state?.consoleErrors ?? 'unknown'));
   const served = fs.existsSync(p.dist) ? buildSha(p.dist) : null;
   check(served === info.build.sha, 'serving build ' + info.build.sha + ' from ' + p.dist);
-  const sources = [join(ROOT, 'apps/desktop/src'), join(ROOT, 'packages/design-system/tokens.css'), join(ROOT, 'packages/design-system/components/bundle.css'), join(ROOT, 'packages/design-system/components/bundle.js')];
+  const sources = APPS[info.page?.app ?? 'desktop'].sources.map(source => join(ROOT, source));
   const newest = Math.max(...sources.flatMap(s => fs.statSync(s).isDirectory() ? fs.readdirSync(s).map(name => join(s, name)) : [s]).map(f => fs.statSync(f).mtimeMs));
   check(newest <= info.build.builtAt, newest <= info.build.builtAt ? 'no page source changed since this build' : 'page source changed after this build: cleanup and launch again');
   lines.push('      build ' + info.build.sha + ' built ' + new Date(info.build.builtAt).toISOString() + ' at git ' + info.build.commit + (info.build.uncommitted ? ' + ' + info.build.uncommitted + ' uncommitted source file(s)' : ''));
   lines.push('      url ' + info.url);
   lines.push('      data folder ' + p.tasks + (fs.existsSync(p.tasks) ? '' : ' (gone)') + (state ? (state.chosen ? ' (chosen)' : ' (not chosen; panel will ' + state.panel + ')') : ''));
   lines.push('      Inbox.md ' + (fs.existsSync(p.inbox) ? fs.statSync(p.inbox).size + ' bytes, sha256 ' + sha(fs.readFileSync(p.inbox)).slice(0, 12) : 'absent'));
-  if (state) lines.push('      sidebar badge ' + (state.sidebar || 'none') + ', Dock badge ' + (state.dock ?? 'never set'));
+  if (info.page) lines.push('      page ' + describePage(info.page));
+  if (state) lines.push('      sidebar badge ' + (state.sidebar || 'none') + (info.page ? '' : ', Dock badge ' + (state.dock ?? 'never set')));
   lines.push('      evidence ' + p.evidence);
   lines.push(bad ? 'NOT HEALTHY: ' + bad + ' check(s) failed. Run cleanup, then launch.' : 'healthy');
   console.log(lines.join('\n'));
@@ -260,8 +296,9 @@ async function doctor(run) {
 
 async function daemon(launchFile) {
   const opts = JSON.parse(fs.readFileSync(launchFile, 'utf8')), p = paths(opts.run);
+  const mobile = opts.page ?? null, commands = APPS[mobile ? 'mobile' : 'desktop'].commands;
   const state = { chosen: opts.chosen, panel: opts.panel, fail: { read: null, write: null, folder: null }, dock: null,
-    calls: Object.fromEntries(COMMANDS.map(c => [c, 0])), inFlight: 0, lastCall: 0, consoleErrors: [] };
+    calls: Object.fromEntries(commands.map(c => [c, 0])), inFlight: 0, lastCall: 0, consoleErrors: [] };
   const token = randomBytes(16).toString('hex');
   const transcript = join(p.evidence, 'transcript.log');
   const record = line => fs.appendFileSync(transcript, new Date().toISOString() + '  ' + line + '\n');
@@ -284,6 +321,7 @@ async function daemon(launchFile) {
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
     if (!state.chosen) throw 'No task folder is chosen yet.';
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
+    if (mobile) return mobileFile(command, file, args);
     if (command.startsWith('read_')) {
       if (state.fail.read) throw state.fail.read;
       let bytes;
@@ -313,8 +351,26 @@ async function daemon(launchFile) {
     return null;
   }
 
+  async function mobileFile(command, file, args) {
+    const name = basename(file);
+    if (command.startsWith('read_')) {
+      if (state.fail.read) throw state.fail.read;
+      if (!(await fsp.stat(p.tasks).catch(() => null))?.isDirectory()) return null;
+      let bytes;
+      try { bytes = await fsp.readFile(file); } catch (e) { if (e.code === 'ENOENT') return ''; throw 'Could not open ' + name + ': ' + e.message; }
+      try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw 'Could not open ' + name + ': stream did not contain valid UTF-8'; }
+    }
+    if (state.fail.write) throw state.fail.write;
+    if (typeof args.text !== 'string') throw command + ' needs text';
+    const temp = join(p.tasks, '.' + name + '.plaintask-tmp');
+    try { await fsp.writeFile(temp, args.text); await fsp.rename(temp, file); } catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw 'Could not save ' + name + ': ' + e.message; }
+    return null;
+  }
+
+  const IOS_TEXT_SIZE = mobile && '<script>(() => { const font = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, "font");' +
+    ' Object.defineProperty(CSSStyleDeclaration.prototype, "font", { ...font, set(value) { if (value === "-apple-system-body") this.fontSize = "' + mobile.bodyPx + 'px"; else font.set.call(this, value); } }); })();</script>\n';
   // @tauri-apps/api/event's listen calls transformCallback for the handler's id, then invokes plugin:event|listen.
-  const STAND_IN = '<script>let nextCallback = 1; window.__TAURI_INTERNALS__ = { transformCallback: () => nextCallback++, invoke: async (command, args) => {' +
+  const STAND_IN = (IOS_TEXT_SIZE || '') + '<script>let nextCallback = 1; window.__TAURI_INTERNALS__ = { transformCallback: () => nextCallback++, invoke: async (command, args) => {' +
     ' const answer = await (await fetch("/__tauri/" + encodeURIComponent(command), { method: "POST", body: JSON.stringify(args ?? {}) })).json();' +
     ' if (!answer.ok) throw answer.error; return answer.value; } };</script>\n';
   const body = req => new Promise((res, rej) => { let text = ''; req.on('data', d => { text += d; }); req.on('end', () => res(text)); req.on('error', rej); });
@@ -359,7 +415,7 @@ async function daemon(launchFile) {
         const html = file.toString(), at = html.indexOf('<script');
         if (at === -1) throw new Error('index.html has no <script> to put the command stand-in before');
         file = html.slice(0, at) + STAND_IN + html.slice(at);
-        for (const c of COMMANDS) state.calls[c] = 0;   // counts are per page load
+        for (const c of commands) state.calls[c] = 0;   // counts are per page load
         state.consoleErrors = [];
       }
       res.writeHead(200, { 'content-type': TYPES[extname(name)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(file);
@@ -369,7 +425,7 @@ async function daemon(launchFile) {
   const port = server.address().port, url = 'http://127.0.0.1:' + port + '/';
 
   const chrome = spawn(CHROME, ['--headless=new', '--user-data-dir=' + p.profile, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + WIDTH + ',' + HEIGHT, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=MacAppCodeSignClone', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + (mobile?.width ?? WIDTH) + ',' + (mobile?.height ?? HEIGHT), '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=MacAppCodeSignClone', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   fs.writeFileSync(p.chromePid, String(chrome.pid));
   if (chrome.pid) {
     const guard = spawn('/bin/sh', ['-c', 'read _; ps -ww -p "$1" -o command= | grep -qF -- "$2" && kill "$1"', 'guard', String(chrome.pid), '--user-data-dir=' + p.profile],
@@ -430,6 +486,12 @@ async function daemon(launchFile) {
     const done = new Promise(res => { loaded = res; });
     await send(...how);
     await Promise.race([done, sleep(WAIT)]);
+    if (mobile) {
+      const drawn = () => state.calls.folder > 0 && evaluate('document.querySelector("[data-list]")?.childElementCount > 0').catch(() => false);
+      for (const end = Date.now() + WAIT; Date.now() < end && !(await drawn()); await sleep(20));
+      await settle();
+      return drawn();
+    }
     for (const end = Date.now() + WAIT; Date.now() < end && !state.calls.ready; await sleep(20));
     await settle();
     return state.calls.ready > 0;
@@ -496,6 +558,13 @@ async function daemon(launchFile) {
     });
     if (!at.size) throw new Refusal(describe(flags) + ' has no size on screen, so a person cannot click it');
     if (!at.hit) throw new Refusal('the centre of ' + describe(flags) + ' is covered by ' + at.over + ', so a click would not reach it');
+    if (mobile) {
+      for (let count = 1; count <= (flags.double ? 2 : 1); count++) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] });
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+      return Math.round(at.x) + ',' + Math.round(at.y);
+    }
     const point = { x: at.x, y: at.y, button: 'left' };
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     for (let count = 1; count <= (flags.double ? 2 : 1); count++) {
@@ -557,7 +626,7 @@ async function daemon(launchFile) {
       if (file) { await sleep(350); fs.writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); }
       const took = Date.now() - clicked;
       await settle();
-      return (flags.double ? 'double-clicked ' : 'clicked ') + describe(flags) + ' at ' + at + (flags.expect !== undefined ? '\nthen found: ' + flags.expect : '') + (file ? '\nsaved: ' + file + ' (taken within ' + took + ' ms of the click)' : '');
+      return (mobile ? (flags.double ? 'double-tapped ' : 'tapped ') : flags.double ? 'double-clicked ' : 'clicked ') + describe(flags) + ' at ' + at + (flags.expect !== undefined ? '\nthen found: ' + flags.expect : '') + (file ? '\nsaved: ' + file + ' (taken within ' + took + ' ms of the click)' : '');
     },
     async fill(flags) {
       if (flags.value === undefined) throw new Refusal('fill needs --value <text>');
@@ -602,14 +671,14 @@ async function daemon(launchFile) {
       const inbox = fs.existsSync(p.inbox) ? fs.readFileSync(p.inbox) : null;
       const tasksText = fs.existsSync(p.tasksFile) ? fs.readFileSync(p.tasksFile) : null;
       const trashText = fs.existsSync(p.trashFile) ? fs.readFileSync(p.trashFile) : null;
-      const out = ['run: ' + opts.run, 'url: ' + url, 'build: ' + opts.build.sha,
+      const out = ['run: ' + opts.run, 'url: ' + url, 'build: ' + opts.build.sha, ...(mobile ? ['page: ' + describePage(mobile)] : []),
         'folder: ' + (state.chosen ? 'chosen ' + p.tasks + (fs.existsSync(p.tasks) ? '' : ' (gone)') : 'not chosen (the folder panel will ' + state.panel + ')'),
         'Inbox.md: ' + (inbox ? inbox.length + ' bytes, sha256 ' + sha(inbox).slice(0, 12) : 'absent'),
         'Tasks.md: ' + (tasksText ? tasksText.length + ' bytes, sha256 ' + sha(tasksText).slice(0, 12) : 'absent'),
         'Trash.md: ' + (trashText ? trashText.length + ' bytes, sha256 ' + sha(trashText).slice(0, 12) : 'absent'),
-        'sidebar badge: ' + (await sidebar() || 'none'), 'dock badge: ' + (state.dock ?? 'never set'),
+        'sidebar badge: ' + (await sidebar() || 'none'), ...(mobile ? [] : ['dock badge: ' + (state.dock ?? 'never set')]),
         'focus: ' + (focus ?? 'the document, no element'),
-        'commands since load: ' + COMMANDS.map(c => c + ' ' + state.calls[c]).join(', '),
+        'commands since load: ' + commands.map(c => c + ' ' + state.calls[c]).join(', '),
         'failing: ' + (Object.entries(state.fail).filter(([, message]) => message).map(([what, message]) => what + ' ' + JSON.stringify(message)).join(', ') || 'nothing'),
         'console errors: ' + state.consoleErrors.length + state.consoleErrors.slice(-5).map(e => '\n  ' + e.split('\n')[0]).join(''),
         '--- accessibility tree ---', ...lines].join('\n');
@@ -677,12 +746,16 @@ async function daemon(launchFile) {
       return 'sent the window a blur event and a focus event';
     },
     async reload() {
-      if (!(await load(['Page.reload', { ignoreCache: true }]))) throw new Refusal('the page loaded but did not call `ready` within ' + WAIT + ' ms');
+      if (!(await load(['Page.reload', { ignoreCache: true }]))) throw new Refusal('the page loaded but did not ' + (mobile ? 'draw its list' : 'call `ready`') + ' within ' + WAIT + ' ms');
       return 'reloaded ' + url;
     },
   };
 
-  await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: mobile?.width ?? WIDTH, height: mobile?.height ?? HEIGHT, deviceScaleFactor: 1, mobile: false });
+  if (mobile) {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await send('Emulation.setSafeAreaInsetsOverride', { insets: mobile.insets });
+  }
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }, { name: 'prefers-color-scheme', value: opts.theme }] });
   // a headless page does not hold the keyboard, and a page without it gets no focus or blur events
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -690,8 +763,8 @@ async function daemon(launchFile) {
   await send('Runtime.enable');
   await send('Accessibility.enable');
   record('launch ' + url + ' build ' + opts.build.sha + ' folder ' + p.tasks + (opts.chosen ? '' : ' (not chosen)'));
-  if (!(await load(['Page.navigate', { url }]))) giveUp('the page loaded but did not call `ready` within ' + WAIT + ' ms. Console: ' + (state.consoleErrors.join(' | ') || 'no errors'));
-  fs.writeFileSync(p.runFile, JSON.stringify({ run: opts.run, url, port, debugPort, token, daemonPid: process.pid, chromePid: chrome.pid, build: opts.build }, null, 2));
+  if (!(await load(['Page.navigate', { url }]))) giveUp('the page loaded but did not ' + (mobile ? 'draw its list' : 'call `ready`') + ' within ' + WAIT + ' ms. Console: ' + (state.consoleErrors.join(' | ') || 'no errors'));
+  fs.writeFileSync(p.runFile, JSON.stringify({ run: opts.run, url, port, debugPort, token, daemonPid: process.pid, chromePid: chrome.pid, build: opts.build, ...(mobile && { page: mobile }) }, null, 2));
 }
 
 // ---------------------------------------------------------------- entry

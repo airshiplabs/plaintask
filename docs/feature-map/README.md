@@ -232,7 +232,7 @@ Both tiers:
 
 These exist in the repo and have no entry here.
 
-- `apps/mobile`: not started. The folder holds a README and a changelog.
+- `apps/mobile`: the iPhone and iPad app. It mounts this app's page and has its own map, with its own index, tiers and feature contract, in [`mobile/`](./mobile/README.md). The files in this folder are about the desktop app only.
 - `apps/cli`: the `plaintask` command. Its commands and their output are in `apps/cli/README.md`, and `tests/cli.test.mjs` drives each one. `docs/cli-principles.md` lists each feature with its place in the app and in the CLI.
 - `packages/design-system`: the component previews. The desktop app uses its components; the previews are not part of the app.
 - Developer commands in `apps/desktop/README.md`: launch timing (`measure`), the speed budgets and the release build.
