@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// check-pr.mjs - the pull request rules that used to be prose in AGENTS.md, checked by the `Pull request` workflow.
+// check-pr.mjs - the pull request rules, checked by the `Pull request` workflow.
 //   node scripts/check-pr.mjs --number <N> --base <ref> --head-ref <branch> < body.md
 // Reads the PR body on stdin and the files changed between <base> and HEAD from git.
 // Exit 0: the PR keeps every rule. 1: it breaks one; each line on stderr says what to change. 2: usage error.

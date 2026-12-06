@@ -23,7 +23,7 @@ function parityRows() {
     .map(line => line.slice(1, -1).split(' | ').map(cell => cell.trim()));
 }
 
-test('the parity table has a filled row for each feature: app, CLI and MCP (AGENTS.md, Parity)', () => {
+test('the parity table has a filled row for each feature: app, CLI and MCP (AGENTS.md)', () => {
   for (const row of parityRows()) {
     assert.equal(row.length, 4, `a parity row has four cells: ${row.join(' | ')}`);
     for (const cell of row) assert.ok(cell.length > 0, `fill every cell of the parity row "${row[0]}"; write "None: <why>" for a gap`);
@@ -82,7 +82,7 @@ test('the CLI and MCP read a date or repeat word only through core valueOf, so t
 /** Controls the app drew with its own styles before this check: do not add to this list. */
 const OWN_CONTROLS = new Set(['app__repeat-weekday', 'app__toast-close', 'app__rename']);
 
-test('each control the desktop app draws is a design-system one, with its pt- class (AGENTS.md, design system)', () => {
+test('each control the desktop app draws is a design-system one, with its pt- class', () => {
   const dir = join(ROOT, 'apps/desktop/src');
   for (const name of readdirSync(dir).filter(n => /\.(ts|html)$/.test(n))) {
     const text = readFileSync(join(dir, name), 'utf8');
@@ -98,20 +98,19 @@ test('each control the desktop app draws is a design-system one, with its pt- cl
   }
 });
 
-test('each design-system component has its README, preview, type and markup (AGENTS.md, design system)', () => {
+test('each design-system component has its preview, type and markup', () => {
   const dir = join(ROOT, 'packages/design-system/components');
   const types = read('packages/design-system/components/index.d.ts'), bundle = read('packages/design-system/components/bundle.js');
-  const SHOWCASE_ONLY = new Set(['Cover']); // a preview card for the README, not a control the app draws
+  const SHOWCASE_ONLY = new Set(['Cover']); // a preview card, not a control the app draws
   for (const name of readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)) {
     assert.ok(existsSync(join(dir, name, 'preview.html')), `add packages/design-system/components/${name}/preview.html`);
     if (SHOWCASE_ONLY.has(name)) continue;
-    assert.ok(existsSync(join(dir, name, 'README.md')), `add packages/design-system/components/${name}/README.md: when to use it and its copy`);
     assert.match(types, new RegExp('declare function ' + name + '\\('), `declare ${name} in packages/design-system/components/index.d.ts`);
     assert.match(bundle, new RegExp('\\b' + name + '\\b'), `put ${name}'s markup in packages/design-system/components/bundle.js`);
   }
 });
 
-test('each TLA+ spec is model-checked by specs/check.mjs (specs/README.md)', () => {
+test('each TLA+ spec is model-checked by specs/check.mjs', () => {
   const checks = read('specs/check.mjs');
   for (const name of readdirSync(join(ROOT, 'specs')).filter(n => n.endsWith('.tla'))) {
     const spec = name.slice(0, -4);

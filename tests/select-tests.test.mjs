@@ -6,15 +6,13 @@ const repo = repoContext();
 const selected = changed => select(changed, repo);
 
 test('a change to one skill runs only that skill\'s tests', () => {
-  const pr44 = [
-    '.claude/skills/inspect-ui-pixels/SKILL.md',
-    '.claude/skills/inspect-ui-pixels/scripts/inspect-ui.mjs',
-    '.claude/skills/inspect-ui-pixels/scripts/pixels.mjs',
-    '.claude/skills/inspect-ui-pixels/scripts/pixels.test.mjs',
-    '.claude/skills/inspect-ui-pixels/seeds/Inbox.md',
+  const changed = [
+    '.claude/skills/checking-desktop-app/SKILL.md',
+    '.claude/skills/checking-desktop-app/scripts/test-copy.mjs',
+    '.claude/skills/checking-desktop-app/scripts/test-copy.test.mjs',
     'AGENTS.md',
   ];
-  assert.deepEqual(selected(pr44), { tests: ['.claude/skills/inspect-ui-pixels/scripts/pixels.test.mjs'], typecheck: false, specs: false, changelog: false, tlc: false });
+  assert.deepEqual(selected(changed), { tests: ['.claude/skills/checking-desktop-app/scripts/test-copy.test.mjs'], typecheck: false, specs: false, changelog: false, tlc: false });
 });
 
 test('a docs-only change runs nothing', () => {
