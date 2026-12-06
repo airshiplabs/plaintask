@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { fit } from './fit.mjs';
-import { buildPage, DEFAULT, IPAD, IPHONE, IPHONE_DUO_CLOSED, IPHONE_SE_ZOOMED, LARGEST, openMobile, press, ROOT_PX, ROWS, setTextSize, SMALLEST, tap, TEXT_SIZES } from './mobile-page.mjs';
+import { buildPage, DEFAULT, IPAD, IPHONE, IPHONE_DUO_CLOSED, IPHONE_ON_ITS_SIDE, IPHONE_SE_ZOOMED, LARGEST, openMobile, press, ROOT_PX, ROWS, setTextSize, SMALLEST, tap, TEXT_SIZES } from './mobile-page.mjs';
 
 let site;
 before(() => { site = buildPage('mobile', 'mobile-text-size'); });
@@ -176,6 +176,10 @@ const SCREENS = [
     await page.evaluate('document.querySelector("[data-day-add]").click()');
     await page.evaluate('(ends => { ends.value = "until"; ends.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("#repeat-ends"))');
   } },
+  { name: YEARLY + ', with a date in it', reach: async page => {
+    await SCREENS.find(screen => screen.name === YEARLY).reach(page);
+    await page.evaluate('document.querySelector("#repeat-until").value = "2031-09-30"');
+  } },
   { name: 'the keyboard shortcuts dialog', reach: async page => {
     await press(page, '?');
     await page.poll('document.querySelector("[data-keys]").open');
@@ -335,7 +339,7 @@ for (const [device, viewport] of [['an iPhone', IPHONE], ['a closed iPhone Duo',
   }
 }
 
-for (const [device, viewport] of [['an iPhone SE with Display Zoom', IPHONE_SE_ZOOMED], ['an iPhone', IPHONE], ['a closed iPhone Duo', IPHONE_DUO_CLOSED], ['an iPad', IPAD]]) {
+for (const [device, viewport] of [['an iPhone SE with Display Zoom', IPHONE_SE_ZOOMED], ['an iPhone', IPHONE], ['an iPhone on its side', IPHONE_ON_ITS_SIDE], ['a closed iPhone Duo', IPHONE_DUO_CLOSED], ['an iPad', IPAD]]) {
   test('on ' + device + ', as the text size goes through each of the 12 system sizes, no screen scrolls sideways, cuts text off, draws text over text or has a control smaller than a touch target', { timeout: 600000 }, async t => {
     const phone = viewport[0] < 600;
     for (const screen of SCREENS.filter(s => phone || !s.phoneOnly)) {

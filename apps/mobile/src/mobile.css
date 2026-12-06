@@ -27,6 +27,10 @@
 .app__repeat { max-width: none; }
 .app__repeat .pt-select, .app__repeat .app__repeat-until { width: auto; min-width: 0; max-width: 100%; }
 .app__repeat .pt-select { white-space: normal; overflow-wrap: anywhere; }
+.app__repeat .app__repeat-until { -webkit-appearance: none; appearance: none; min-width: min(100%, var(--size-text-min)); }
+.app__repeat-until::-webkit-datetime-edit { display: block; white-space: normal; }
+.app__repeat-until::-webkit-datetime-edit-fields-wrapper { display: flex; flex-wrap: wrap; white-space: normal; }
+.app__repeat-until::-webkit-date-and-time-value { min-height: 1lh; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .app__repeat-actions { bottom: min(0px, (100vh - var(--size-pinned-min)) * 999); }
 .app__repeat-actions .pt-btn--primary { width: auto; min-width: calc(var(--size-target) + var(--space-4)); }
 .app__repeat .app__repeat-count { min-width: calc(var(--size-count-digits) + var(--space-5)); }
@@ -39,6 +43,7 @@
   .app__tabs, .app__sheet, .app__browse { display: none; }
   .app { grid-template-columns: fit-content(var(--size-sidebar-max)) 1fr; }
   .app__side .pt-sidebar { width: auto; min-width: var(--size-sidebar); }
+  .app__main { grid-template-rows: auto auto minmax(min(var(--size-list-min), var(--list-height, 0px)), 1fr); overflow-y: auto; }
 }
 
 /* A narrow screen (iPhone, iPad split view): a tab bar under the list, the add button above it, the form in a bottom sheet. */

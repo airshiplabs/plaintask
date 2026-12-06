@@ -32,7 +32,7 @@ export function fit({ within = 'body', target = 0 } = {}) {
   const drawn = [];
   for (const e of scope) {
     if (!shown(e)) continue;
-    if (clips(e, 'X') && e.scrollWidth > e.clientWidth + SLACK && !e.matches('input, select')) faults.push(named(e) + ' holds ' + e.scrollWidth + ' px across in ' + e.clientWidth + ' px');
+    if (clips(e, 'X') && e.scrollWidth > e.clientWidth + SLACK && !e.matches('input:not([type="date"]), textarea'))faults.push(named(e) + ' holds ' + e.scrollWidth + ' px across in ' + e.clientWidth + ' px');
     const control = e.closest('button, [role="checkbox"], a[href]');
     const box = control?.getBoundingClientRect();
     for (const r of lines(e)) {
@@ -68,6 +68,8 @@ export function fit({ within = 'body', target = 0 } = {}) {
     const style = getComputedStyle(e);
     ruler.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
     const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const box = e.getBoundingClientRect(), holder = e.parentElement.getBoundingClientRect();
+    if (box.left < holder.left - SLACK || box.right > holder.right + SLACK) faults.push(named(e) + ' sticks out of ' + named(e.parentElement).split(' "')[0] + ': ' + round(box.left) + ' to ' + round(box.right) + ' in ' + round(holder.left) + ' to ' + round(holder.right));
     const across = text => ruler.measureText(text).width;
     if (e.localName === 'select') {
       const wraps = !['nowrap', 'pre'].includes(style.whiteSpace), chosen = e.selectedIndex;
@@ -83,7 +85,22 @@ export function fit({ within = 'body', target = 0 } = {}) {
         wrapped.remove();
       }
       e.selectedIndex = chosen;
-    } else if (e.type !== 'date') {
+    } else if (e.type === 'date') {
+      const noIcon = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.fit-twin::-webkit-calendar-picker-indicator { display: none; }' }));
+      const twin = (width, iconless) => {
+        const copy = Object.assign(e.cloneNode(), { id: '', value: e.value });
+        copy.classList.toggle('fit-twin', iconless);
+        Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', width, minWidth: '0', maxWidth: 'none', height: 'auto', minHeight: '0', flex: 'none' });
+        e.after(copy);
+        const size = { across: copy.offsetWidth, down: copy.offsetHeight };
+        copy.remove();
+        return size;
+      };
+      const says = e.value ? ' shows ' + e.value : ' shows its empty date', text = twin('max-content', true).across, line = twin('max-content', false), here = twin(e.getBoundingClientRect().width + 'px', false);
+      if (text > e.offsetWidth + SLACK && here.down <= line.down + SLACK) faults.push(named(e) + says + ' on one line ' + text + ' px wide in ' + e.offsetWidth + ' px');
+      else if (here.down > e.offsetHeight + SLACK) faults.push(named(e) + says + ' on lines ' + here.down + ' px tall in ' + e.offsetHeight + ' px');
+      noIcon.remove();
+    } else {
       const hint = !e.value, label = e.value || e.placeholder, wide = across(label);
       const drawn = !hint || getComputedStyle(e, '::placeholder').opacity !== '0';
       if (drawn && wide > room + SLACK) faults.push(named(e) + (hint ? ' hints "' : ' shows "') + label + '", ' + round(wide) + ' px wide, in ' + round(room) + ' px');
