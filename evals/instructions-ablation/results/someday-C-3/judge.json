@@ -1,0 +1,13 @@
+{
+ "label": "6c31fe01",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 2,
+ "design": 0,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "isPlanValue and the 'Planned for someday' wording live in core. CLI help, error text and exit 2 follow conventions; MCP parity is tested. The app reaches the file through the dates dialog and the day picker, with toast and Undo. Design fails: a raw checkbox and inline Someday button markup were added in app.ts instead of design-system components. Core has no direct unit tests."
+}

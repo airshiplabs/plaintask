@@ -67,9 +67,11 @@ test('validateMessage returns the header rule for each header', () => {
     { text: 'Add pricing page', expected: [{ rule: 'header-type', line: 1, text: 'Add pricing page' }] },
     { text: ': add x', expected: [{ rule: 'header-type', line: 1, text: ': add x' }] },
     { text: '#42 fix login', expected: [{ rule: 'header-type', line: 1, text: '#42 fix login' }] },
+    { text: "Merge branch 'main' into feat", expected: [{ rule: 'header-merge', line: 1, text: "Merge branch 'main' into feat" }] },
+    { text: "Merge remote-tracking branch 'origin/main'", expected: [{ rule: 'header-merge', line: 1, text: "Merge remote-tracking branch 'origin/main'" }] },
     { text: ' feat: x', expected: [{ rule: 'header-type', line: 1, text: ' feat: x' }] },
     { text: '﻿feat: x', expected: [{ rule: 'header-type', line: 1, text: '﻿feat: x' }] },
-    { text: "Merge branch 'main' into dark-mode", expected: [{ rule: 'header-type', line: 1, text: "Merge branch 'main' into dark-mode" }] },
+    { text: "Merge branch 'main' into dark-mode", expected: [{ rule: 'header-merge', line: 1, text: "Merge branch 'main' into dark-mode" }] },
     { text: 'Revert "feat: add x"', expected: [{ rule: 'header-type', line: 1, text: 'Revert "feat: add x"' }] },
     { text: 'fixup! Add pricing page', expected: [{ rule: 'header-type', line: 1, text: 'Add pricing page' }] },
     // header-scope.

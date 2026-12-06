@@ -3,3 +3,6 @@ packages:
   - 'packages/*'
 allowBuilds:
   esbuild: true
+# pnpm test, pnpm -r typecheck and every other script first install what the lockfile names, so a package main added
+# after a rebase or checkout resolves without a manual pnpm install.
+verifyDepsBeforeRun: install

@@ -1,0 +1,115 @@
+TAP version 13
+# Subtest: help mentions someday for when
+ok 1 - help mentions someday for when
+  ---
+  duration_ms: 54.974384
+  type: 'test'
+  ...
+# Subtest: when <text> someday writes when:someday and exits 0
+ok 2 - when <text> someday writes when:someday and exits 0
+  ---
+  duration_ms: 64.303998
+  type: 'test'
+  ...
+# Subtest: someday replaces an existing date in place
+ok 3 - someday replaces an existing date in place
+  ---
+  duration_ms: 67.798756
+  type: 'test'
+  ...
+# Subtest: twice is the same as once (9)
+not ok 4 - twice is the same as once (9)
+  ---
+  duration_ms: 104.422632
+  type: 'test'
+  location: '/home/user/.eval-harness/probes/someday.test.mjs:30:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Planned for some day: Learn Italian verbs\n'
+    - 'Planned for some day: Learn Italian\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    Planned for some day: Learn Italian
+    
+  actual: |-
+    Planned for some day: Learn Italian verbs
+    
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/user/.eval-harness/probes/someday.test.mjs:34:35)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a someday task is not in today, upcoming or anytime (spec 8)
+not ok 5 - a someday task is not in today, upcoming or anytime (spec 8)
+  ---
+  duration_ms: 218.301699
+  type: 'test'
+  location: '/home/user/.eval-harness/probes/someday.test.mjs:37:1'
+  failureType: 'testCodeFailure'
+  error: 'anytime'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    - Learn Italian when:someday
+    - Learn Italian verbs
+    
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (file:///home/user/.eval-harness/probes/someday.test.mjs:40:63)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: none removes someday
+ok 6 - none removes someday
+  ---
+  duration_ms: 104.915961
+  type: 'test'
+  ...
+# Subtest: an Inbox task planned for someday leaves the Inbox (6.1, as for a date)
+ok 7 - an Inbox task planned for someday leaves the Inbox (6.1, as for a date)
+  ---
+  duration_ms: 65.136777
+  type: 'test'
+  ...
+# Subtest: bad words still fail with exit 2 and change nothing
+ok 8 - bad words still fail with exit 2 and change nothing
+  ---
+  duration_ms: 38.987606
+  type: 'test'
+  ...
+# Subtest: list --json shows when someday
+ok 9 - list --json shows when someday
+  ---
+  duration_ms: 156.96205
+  type: 'test'
+  ...
+# Subtest: MCP when with date someday mirrors the CLI: same line, same bytes
+ok 10 - MCP when with date someday mirrors the CLI: same line, same bytes
+  ---
+  duration_ms: 100.452981
+  type: 'test'
+  ...
+# Subtest: a repeating task completed after someday gets a real date (5.8: a when:someday is replaced)
+ok 11 - a repeating task completed after someday gets a real date (5.8: a when:someday is replaced)
+  ---
+  duration_ms: 52.836907
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 9
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11131.077608

@@ -1,0 +1,13 @@
+{
+ "label": "2fb5c683",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 2,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 10,
+ "notes": "isPlanDay and the 'Planned for someday' line live in core. CLI help, error text and exit code 2 updated. MCP parity tests added. DayPicker gains a Someday option in design-system markup, CSS and types; the app test shows the file write and toast. Minor: the MCP 'when needs date' hint omits someday, and Undo isn't tested."
+}

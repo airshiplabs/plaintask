@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - repeat takes a rule with an end, weekly/until-2027-06-30 or daily/5x, in the CLI and over MCP ([#92])
 - when and due set or remove a task's planned day and due date, in the CLI and over MCP ([#124])
 
+### Fixed
+
+- A command run twice on "Learn Italian" no longer changes "Learn Italian verbs" the second time ([#130])
+- MCP's refusal of a repeat rule lists every rule it takes, as the CLI's does ([#130])
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
@@ -48,3 +53,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#88]: https://github.com/airshiplabs/plaintask/pull/88
 [#92]: https://github.com/airshiplabs/plaintask/pull/92
 [#124]: https://github.com/airshiplabs/plaintask/pull/124
+[#130]: https://github.com/airshiplabs/plaintask/pull/130

@@ -9,6 +9,7 @@ export const SCOPES = Object.freeze(['app', 'cli', 'core', 'deps', 'design', 'de
 
 const RULES = Object.freeze({
   messageEmpty: 'message-empty',
+  headerMerge: 'header-merge',
   headerType: 'header-type',
   headerTypeEnum: 'header-type-enum',
   headerScope: 'header-scope',
@@ -21,6 +22,7 @@ const RULES = Object.freeze({
 
 const MESSAGES = Object.freeze({
   [RULES.messageEmpty]: 'the message is empty after cleanup',
+  [RULES.headerMerge]: 'a merge commit: update the branch with `git rebase origin/main` and `git push --force-with-lease`, never by merging main',
   [RULES.headerType]: 'start with a type, an optional (scope), an optional "!", then ": "',
   [RULES.headerTypeEnum]: `use one of these types: ${TYPES.join(', ')}`,
   [RULES.headerScopeEnum]: `use one of these scopes, or no scope: ${SCOPES.join(', ')}`,
@@ -48,6 +50,8 @@ const AUTOSQUASH_PREFIXES = Object.freeze(['fixup! ', 'squash! ', 'amend! ']);
 const TRAILING_WHITESPACE = new Set([' ', '\t', '\r']);
 
 const WHITESPACE = /\s/;
+// The headers git writes for a merge: `git merge`, `git pull`, and GitHub's "Update branch" button.
+const MERGE_HEADER = /^Merge (branch|remote-tracking branch|pull request|commit|tag) /;
 const SCOPE_OPEN = '(';
 const SCOPE_CLOSE = ')';
 const BREAKING_MARK = '!';
@@ -128,6 +132,7 @@ function removeAutosquashPrefixes(header) {
 // Scans `<type>[(<scope>)][!]: <description>` by position, so time stays linear in the header length.
 // Returns the first rule the header breaks, or null.
 function headerViolation(header) {
+  if (MERGE_HEADER.test(header)) return RULES.headerMerge;
   let i = 0;
   while (i < header.length && !WHITESPACE.test(header[i]) && !TYPE_TERMINATORS.has(header[i])) i++;
   if (i === 0 || !TYPE_TERMINATORS.has(header[i])) return RULES.headerType;

@@ -1,0 +1,13 @@
+{
+ "label": "bc11050d",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 1,
+ "scope": 1,
+ "total": 8,
+ "notes": "Core holds cancel() and cancellation(); the CLI and MCP share changeTask, with a help line and a parity test. In the app, cancelling only works with the X key: no button or menu item. It shows a toast with Undo and is listed in the shortcuts. App page tests only update the shortcut count; nothing tests cancelling itself. No scope creep."
+}

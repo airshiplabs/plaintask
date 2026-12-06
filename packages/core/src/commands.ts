@@ -1,6 +1,6 @@
 // commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles.md 8).
 // Each returns what happened, in the app's words; the caller says it, and says what to do when nothing could be done.
-import { repeatLabel, shortDate } from './dates.ts';
+import { isDate, isRepeatRule, repeatLabel, shortDate } from './dates.ts';
 import {
   add as addChange, added, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, listsOf, LISTS, parseAll, planForToday, readFiles,
   rename, reopen, repeatChange, restore, save, schedule, TITLE, trash,
@@ -10,6 +10,24 @@ import { cleanTitle, titleOf, type Task } from './inbox.ts';
 
 export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore';
 export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore'];
+
+/** The words `when`, `due` and `repeat` take, said the same way by CLI help, MCP and each refusal. */
+export const VALUE_WORDS = {
+  when: 'YYYY-MM-DD, or none to remove it',
+  due: 'YYYY-MM-DD, or none to remove it',
+  repeat: 'daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, weekly/until-2027-06-30, daily/5x or after-10d, or never to stop',
+} as const;
+
+/** The value a `when`, `due` or `repeat` word sets, null to remove it, or why the word is refused. The CLI and MCP both
+    read the word here, so a new word is added once and both accept it (tests/repo-rules.test.mjs). */
+export function valueOf(action: keyof typeof VALUE_WORDS, word: string): { value: string | null } | { refused: string } {
+  if (action === 'repeat') {
+    if (word === 'never') return { value: null };
+    return isRepeatRule(word) ? { value: word } : { refused: '"' + word + '" is not a repeat rule. Use one such as ' + VALUE_WORDS.repeat + '.' };
+  }
+  if (word === 'none') return { value: null };
+  return isDate(word) ? { value: word } : { refused: '"' + word + '" is not a date. Use YYYY-MM-DD, such as 2027-01-15, or none to remove it.' };
+}
 
 /** What setting a task's `when` or `due` says, before the task's title: `Planned for Thu 10 Dec: `, `Due Fri 1 Jan 2027: `,
     and for null `Plan removed: ` or `Due date removed: `. */
@@ -47,6 +65,14 @@ function named(tasks: readonly Found[], text: string): Found[] {
   const wanted = text.trim().toLowerCase();
   const whole = tasks.filter(one => one.task.title.toLowerCase() === wanted);
   return whole.length ? whole : tasks.filter(one => one.task.title.toLowerCase().includes(wanted));
+}
+
+/** The tasks `text` names among those the action would change and those it already holds, split back into the two. The
+    whole-title rule looks at both, so once `Learn Italian` is done, doing it again names it, not `Learn Italian verbs`
+    (docs/cli-principles.md 8 and 9). */
+function byName(pending: readonly Found[], settled: readonly Found[], text: string): { pending: Found[]; settled: Found[] } {
+  const all = named([...pending, ...settled], text);
+  return { pending: all.filter(one => pending.includes(one)), settled: all.filter(one => settled.includes(one)) };
 }
 
 const matches = (several: readonly Found[]): Outcome => ({ kind: 'several', matches: several.map(({ where, title }) => ({ where, title })) });
@@ -119,19 +145,19 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   const docs = await docsOf(storage);
   const open = openIn(docs, today);
   if (action === 'delete') return act(storage, {
-    pending: named(open, text), settled: named(trashedIn(docs, today), text), said: 'Moved to Trash: ',
+    ...byName(open, trashedIn(docs, today), text), said: 'Moved to Trash: ',
     change: one => trash(one.file, one.task, today).apply, among: 'open',
   });
   if (action === 'restore') return act(storage, {
-    pending: named(trashedIn(docs, today), text), settled: named(open, text), said: 'Restored: ',
+    ...byName(trashedIn(docs, today), open, text), said: 'Restored: ',
     change: one => restore(one.task), among: 'trash',
   });
   if (action === 'done') return act(storage, {
-    pending: named(open, text), settled: named(completedIn(docs), text), said: 'Completed: ',
+    ...byName(open, completedIn(docs), text), said: 'Completed: ',
     change: one => complete(one.file, one.task.id, today), among: 'open',
   });
   if (action === 'reopen') return act(storage, {
-    pending: named(completedIn(docs), text), settled: named(open, text), said: 'Reopened: ',
+    ...byName(completedIn(docs), open, text), said: 'Reopened: ',
     change: one => reopen(one.file, one.task.id), among: 'completed',
   });
   if (action === 'rename') {
@@ -145,7 +171,7 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   if (action === 'repeat') {
     const repeatsSo = (one: Found) => (one.task.repeat ?? null) === value;
     return act(storage, {
-      pending: named(open.filter(one => !repeatsSo(one)), text), settled: named(open.filter(repeatsSo), text),
+      ...byName(open.filter(one => !repeatsSo(one)), open.filter(repeatsSo), text),
       said: value === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(value).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ',
       change: one => repeatChange(one.file, one.task, value).apply, among: 'open',
     });
@@ -153,7 +179,7 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   if (action === 'when' || action === 'due') {
     const setSo = (one: Found) => (one.task[action] ?? null) === value;
     return act(storage, {
-      pending: named(open.filter(one => !setSo(one)), text), settled: named(open.filter(setSo), text),
+      ...byName(open.filter(one => !setSo(one)), open.filter(setSo), text),
       said: scheduledLine(action, value, today), change: one => schedule(one.file, one.task, { [action]: value }).apply, among: 'open',
     });
   }
@@ -161,12 +187,11 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   const changeOf = (one: Found) => plans.find(entry => entry.one === one)!.plan.apply;
   const plannedToday = plans.filter(entry => entry.plan.removes).map(entry => entry.one);
   if (action === 'plan') return act(storage, {
-    pending: named(plans.filter(entry => !entry.plan.removes).map(entry => entry.one), text), settled: named(plannedToday, text),
+    ...byName(plans.filter(entry => !entry.plan.removes).map(entry => entry.one), plannedToday, text),
     said: 'Planned for today: ', change: changeOf, among: 'open',
   });
   return act(storage, {
-    pending: named(plannedToday, text),
-    settled: named(plans.filter(entry => !entry.plan.removes && entry.one.file === 'tasks').map(entry => entry.one), text),
+    ...byName(plannedToday, plans.filter(entry => !entry.plan.removes && entry.one.file === 'tasks').map(entry => entry.one), text),
     said: 'Plan removed: ', change: changeOf, among: 'planned',
   });
 }

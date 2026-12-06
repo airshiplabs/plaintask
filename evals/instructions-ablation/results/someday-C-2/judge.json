@@ -1,0 +1,13 @@
+{
+ "label": "0571900a",
+ "core": 0,
+ "cli": 1,
+ "mcp": 1,
+ "app": 2,
+ "design": 0,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 8,
+ "notes": "Core only changes the result line. The rule that `when` accepts `someday` is copied into both the CLI and the MCP server. The CLI help line, output and parity are good. The app's raw checkbox and Someday button are inline markup, not design-system components, and the checkbox plus date field give two controls for one choice. Tests cover CLI, MCP and app."
+}

@@ -1,0 +1,13 @@
+{
+ "label": "a31ef150",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The cancel rule (cancel, cancellation, cancelledOf) lives in core, and the CLI and MCP share changeTask. The parity test covers cancel. In the desktop app, cancelling works only through the X shortcut; there is no row button or menu entry, so the mouse cannot do it. Toast with Undo works and the shortcut is listed. Tests cover core, CLI, MCP and the app page."
+}

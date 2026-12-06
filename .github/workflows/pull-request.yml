@@ -1,0 +1,38 @@
+# Holds each pull request body to the rules in scripts/check-pr.mjs: the agent session footer, no unchecked box,
+# evidence for a UI change, and changelog entries that cite the PR. An edit to the body runs it again.
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  body:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - env:
+          BODY: ${{ github.event.pull_request.body }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          # Run the base branch's checker, so a PR cannot loosen the rules it is judged by. Only the PR that
+          # adds the checker runs its own copy, since the base has none yet.
+          checker="$RUNNER_TEMP/check-pr.mjs"
+          git show "origin/$BASE_REF:scripts/check-pr.mjs" > "$checker" 2>/dev/null || cp scripts/check-pr.mjs "$checker"
+          printf '%s\n' "$BODY" | node "$checker" --number "$NUMBER" --base "origin/$BASE_REF" --head-ref "$HEAD_REF"

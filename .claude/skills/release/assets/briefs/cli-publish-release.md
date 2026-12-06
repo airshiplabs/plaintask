@@ -1,32 +1,22 @@
-# Task: publish the CLI release and check what was published
+# Task: publish the CLI release
 
-Run one command. It publishes `plaintask-<version>.tgz` to npm as `plaintask@<version>`, turns the draft GitHub release into a published one that is not marked latest, downloads the assets, compares them with the verified build, and writes `dist/release/cli-v<version>/release-report.md`. The person has approved publishing this version.
-
-A version published to npm cannot be replaced or used again.
+The person approved publishing this version. One command puts `plaintask@<version>` on npm, publishes the draft GitHub release (not as latest), and compares the published assets with the verified build. A version on npm can never be replaced or used again.
 
 ## Inputs
 
+- `component`: `cli`.
 - `version`: the CLI version being released.
 
 ## Steps
 
-Run from the repo root. Allow 5 minutes.
+From the repo root, allow 5 minutes: `node .claude/skills/release/scripts/release.mjs publish --component cli --version <version>`.
 
-1. Run `node .claude/skills/release/scripts/release.mjs publish --component cli --version <version>`.
-2. Act on the exit code:
-
-| Exit | Do |
-| --- | --- |
-| 0 | Done. Stdout is `{"url", "publishedAt", "npm", "sha256", "report"}`. |
-| 1 | Stop. Return `failed` with the last lines of stderr. A checksum mismatch after publishing, or `GitHub marks cli-v<version> as the latest release`, is urgent: say so first in NOTES. |
-| 2 | Stop. Return `blocked` with the last lines of stderr. `npm asks for a one-time password` means the person runs the printed `npm publish` command themselves; put that command in NOTES. A later run of this task continues from there. |
+Exit 0: `ok`. Exit 1: `failed` with the last lines of stderr; a checksum mismatch or `GitHub marks cli-v<version> as the latest release` is urgent, so say so first. Exit 2: `blocked` with the last lines of stderr. When npm asks for a one-time password, put the printed `npm publish` command in NOTES: the person runs it, and a later run of this task goes on from there.
 
 ## Do not
 
-- Do not type or ask for an npm one-time password, and do not run `npm publish` yourself.
-- Do not run `npm unpublish` or `npm deprecate`. That decision is the person's: `references/recovery.md`.
-- Do not mark the release latest, set it back to draft, or delete it.
-- Do not move or delete the tag, and do not replace an asset. A published release is never changed.
+- Do not type or ask for an npm one-time password, or run `npm publish`, `npm unpublish` or `npm deprecate` yourself. Those are the person's (`references/recovery.md`).
+- Do not mark the release latest, set it back to draft, delete it, move the tag or replace an asset.
 
 ## Return
 

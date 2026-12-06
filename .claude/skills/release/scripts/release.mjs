@@ -658,7 +658,7 @@ function preflight() {
 
 // ---- pr ----
 
-/** The release pull request body. AGENTS.md requires an agent-written body to end with the session footer. */
+/** The release pull request body. An agent-written body ends with the session footer (scripts/check-pr.mjs). */
 function releasePrBody(version) {
   const shared = { version, tag: tagFor(version), changelog: CHANGELOG, changelogSection: releaseBody(readWorktree(CHANGELOG), version) };
   const body = isCli()

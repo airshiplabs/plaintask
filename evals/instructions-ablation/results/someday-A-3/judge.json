@@ -1,0 +1,13 @@
+{
+ "label": "54f83ee9",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 2,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 10,
+ "notes": "The Inbox rule and the 'Planned for someday:' line live in core. The CLI and MCP each check that someday is allowed, a small duplication. The MCP parity test covers someday. The app offers Someday in the Dates dialog and in the card's When picker, using design-system components, with toast and Undo tested. The card picker's Someday path has no app page test."
+}

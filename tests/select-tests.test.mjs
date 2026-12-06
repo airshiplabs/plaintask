@@ -6,15 +6,13 @@ const repo = repoContext();
 const selected = changed => select(changed, repo);
 
 test('a change to one skill runs only that skill\'s tests', () => {
-  const pr44 = [
-    '.claude/skills/inspect-ui-pixels/SKILL.md',
-    '.claude/skills/inspect-ui-pixels/scripts/inspect-ui.mjs',
-    '.claude/skills/inspect-ui-pixels/scripts/pixels.mjs',
-    '.claude/skills/inspect-ui-pixels/scripts/pixels.test.mjs',
-    '.claude/skills/inspect-ui-pixels/seeds/Inbox.md',
+  const changed = [
+    '.claude/skills/checking-desktop-app/SKILL.md',
+    '.claude/skills/checking-desktop-app/scripts/test-copy.mjs',
+    '.claude/skills/checking-desktop-app/scripts/test-copy.test.mjs',
     'AGENTS.md',
   ];
-  assert.deepEqual(selected(pr44), { tests: ['.claude/skills/inspect-ui-pixels/scripts/pixels.test.mjs'], typecheck: false, specs: false, changelog: false, tlc: false });
+  assert.deepEqual(selected(changed), { tests: ['.claude/skills/checking-desktop-app/scripts/test-copy.test.mjs'], typecheck: false, specs: false, changelog: false, tlc: false });
 });
 
 test('a docs-only change runs nothing', () => {
@@ -23,17 +21,17 @@ test('a docs-only change runs nothing', () => {
 
 test('a desktop source change runs the tests that bundle or import it, and the typecheck', () => {
   const result = selected(['apps/desktop/src/app.ts']);
-  assert.deepEqual(result.tests, ['tests/desktop-app.test.mjs']);
+  assert.deepEqual(result.tests, ['tests/desktop-app.test.mjs', 'tests/repo-rules.test.mjs']);
   assert.equal(result.typecheck, true);
 });
 
 test('a core change reaches the desktop app and the CLI through @plaintask/core', () => {
-  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['tests/cli.test.mjs', 'tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts', 'tests/storage.test.ts']);
+  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['tests/cli.test.mjs', 'tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts', 'tests/repo-rules.test.mjs', 'tests/storage.test.ts']);
 });
 
 test('a TLA+ spec change runs the model checks and the tests that compare code with the specs', () => {
   const result = selected(['specs/DesktopSession.tla']);
-  assert.deepEqual(result.tests, ['tests/spec-desktop-session.test.mjs', 'tests/spec-release-phases.test.mjs', 'tests/spec-skip-without-java.test.mjs', 'tests/spec-tlc.test.mjs']);
+  assert.deepEqual(result.tests, ['tests/repo-rules.test.mjs', 'tests/spec-desktop-session.test.mjs', 'tests/spec-release-phases.test.mjs', 'tests/spec-skip-without-java.test.mjs', 'tests/spec-tlc.test.mjs']);
   assert.equal(result.specs, true);
   assert.equal(result.tlc, true);
 });

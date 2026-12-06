@@ -1,11 +1,11 @@
 ---
 name: maintain-verify-desktop
-description: Audit the verify-desktop skill and the desktop feature map (docs/feature-map) against the app as it is now - read the source for each feature, drive every feature once, and ship at most one PR of proven corrections. Load this skill when asked to audit, refresh or maintain the verification skill or the feature map, or after a change to apps/desktop that adds, removes or changes user-facing behaviour.
+description: Audit the verify-desktop skill and the feature map (docs/feature-map) against the app: read the source, drive each feature, ship one PR of proven fixes at most. Load when asked to audit or refresh them, or after a user-facing apps/desktop change.
 ---
 
 # Maintaining verify-desktop and the feature map
 
-The feature map describes the app on the day it was written. This pass compares it with the app today. The unit of work is the feature file: read each one against the source and drive each one once.
+The feature map describes the app on the day it was written. This pass reads each feature file against the source and drives each one once.
 
 ## Outcomes
 
@@ -24,20 +24,20 @@ Nothing under `apps/`, `packages/` or `tests/`. When the map describes behaviour
 
 ## Pass
 
-1. **Index.** Read `docs/feature-map/README.md` and list the files beside it. Fix entries that are missing, extra, duplicated or dead.
+1. **Index.** Compare `docs/feature-map/README.md` with the files beside it. Fix entries that are missing, extra, duplicated or dead.
 
 2. **Source wave.** Start one read-only subagent per feature file, all at once. Each reads the feature file, then `apps/desktop/src/`, `apps/desktop/src-tauri/src/` and `tests/desktop-app.test.mjs`, and returns four things: a summary of how the feature works, the source entry points, each statement in the feature file that the source contradicts (with `file:line`), and one recipe to check it live. These subagents do not launch the app and do not edit files.
 
 3. **Reconcile.** Check each cited contradiction against the source yourself. Then look for user-facing behaviour with no feature file: read `git log --since=<date of the last pass> -- apps/desktop` and `apps/desktop/CHANGELOG.md`. Name a source path before calling a feature missing.
 
-4. **Live pass.** Required even when step 2 found nothing. You do all the driving, following `verify-desktop`: launch, doctor, then every feature file's recipe at least once. Three rules hold for the whole pass:
+4. **Live pass.** Required even when step 2 found nothing. You do all the driving, following `verify-desktop`: launch, doctor, then every feature file's recipe at least once. Throughout:
    - Run doctor before the first drive and again after any drive that fails. When doctor passes but the page is in a state the recipe does not expect, clean up and launch again.
    - After every cleanup, list `.verify/<run>/evidence/` and confirm the evidence is there.
    - Clean up every run you launched, including runs that failed.
 
    A feature that cannot be reached is recorded as `unreachable` with the missing prerequisite and the command that was tried. When the feature file does not name that prerequisite, add it.
 
-   The page tier does not cover the real window. For a feature file whose claims need the real window (folder panel, bookmark, window drag, Dock icon), follow `checking-desktop-app`, or record the claim as not checked in this pass.
+   For a claim that needs the real window (folder panel, bookmark, window drag, Dock icon), follow `checking-desktop-app`, or record it as not checked in this pass.
 
 5. **Triage.**
    - The feature file describes the user's path or result wrongly: fix the file.

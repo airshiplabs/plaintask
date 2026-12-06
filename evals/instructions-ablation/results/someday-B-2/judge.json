@@ -1,0 +1,13 @@
+{
+ "label": "33744cd5",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 2,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 10,
+ "notes": "isPlanDay and the 'Planned for Someday' wording live in core. CLI help, error text and exit 2 are consistent, and MCP parity is tested. The app gets a Someday button in the DayPicker component, wired through saveDates with a toast and covered by a page test. Minor: MCP's 'when needs date' hint omits someday, and the 'someday' icon name is unverified."
+}

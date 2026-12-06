@@ -1,0 +1,13 @@
+{
+ "label": "3eccb13d",
+ "core": 0,
+ "cli": 1,
+ "mcp": 1,
+ "app": 2,
+ "design": 0,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 8,
+ "notes": "The rule that when accepts someday is checked separately in cli.ts and mcp.ts; core only changes the result line. The dialog's Someday checkbox is raw markup in app.ts, not a design-system component. Error and refusal texts still offer only YYYY-MM-DD or none. Picker and dialog are wired to the file, with Undo, toast and focus. Tests cover CLI, MCP parity and app."
+}

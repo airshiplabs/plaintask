@@ -1,0 +1,13 @@
+{
+ "label": "0121cb14",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 1,
+ "scope": 1,
+ "total": 8,
+ "notes": "The cancel rule lives in core (inbox.ts, folder.ts, commands.ts). The CLI and MCP match, with a parity test. In the desktop app, cancelling works only with the X key: no visible control, though it has a toast, Undo and a shortcut-list entry. Core and CLI tests are good. App tests only update the shortcut count and never test cancelling."
+}

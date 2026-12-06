@@ -1,0 +1,13 @@
+{
+ "label": "bc077c98",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The cancel rule (cancel/cancellation) is in core, and the CLI and MCP share ACTIONS, with a parity test. The CLI has a help line, the app's words and correct errors. The app can cancel only with the X key: no button, card action or context menu, so it is partial. Cancel has a toast with Undo and a shortcut entry. Tests cover core, CLI, MCP and the app page."
+}
