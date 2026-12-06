@@ -71,6 +71,33 @@ test('the CLI reads and writes files only through storage.ts and config.ts (docs
   }
 });
 
+test('the CLI and MCP read a date or repeat word only through core valueOf, so they accept the same words (docs/cli-principles.md 6)', () => {
+  const dir = join(ROOT, 'apps/cli/src');
+  for (const name of readdirSync(dir).filter(n => n.endsWith('.ts'))) {
+    assert.doesNotMatch(readFileSync(join(dir, name), 'utf8'), /\bis(Date|RepeatRule|PlanDay)\b|is not a (date|repeat rule)|(?<!kind) === '(none|never|someday)'/,
+      `apps/cli/src/${name} reads a when, due or repeat word itself. Add the word to valueOf and VALUE_WORDS in packages/core/src/commands.ts, which both the CLI and MCP use`);
+  }
+});
+
+/** Controls the app drew with its own styles before this check: do not add to this list. */
+const OWN_CONTROLS = new Set(['app__repeat-weekday', 'app__toast-close', 'app__rename']);
+
+test('each control the desktop app draws is a design-system one, with its pt- class (AGENTS.md, design system)', () => {
+  const dir = join(ROOT, 'apps/desktop/src');
+  for (const name of readdirSync(dir).filter(n => /\.(ts|html)$/.test(n))) {
+    const text = readFileSync(join(dir, name), 'utf8');
+    const tags = [...text.matchAll(/<(button|input|select|textarea)\b[^>]*>/g)].map(m => [m[0], /class="([^"]*)"/.exec(m[0])?.[1] ?? '']);
+    const made = [...text.matchAll(/createElement\('(button|input|select|textarea)'\)[\s\S]{0,200}?className = '([^']*)'/g)].map(m => [m[0].split('\n')[0], m[2]]);
+    const bare = [...text.matchAll(/createElement\('(button|input|select|textarea)'\)/g)].length - made.length;
+    assert.equal(bare, 0, `apps/desktop/src/${name} makes a control with createElement and no className: use a design-system component`);
+    for (const [markup, classes] of [...tags, ...made]) {
+      const list = classes.split(/\s+/);
+      assert.ok(list.some(c => c.startsWith('pt-')) || list.some(c => OWN_CONTROLS.has(c)),
+        `apps/desktop/src/${name}: ${markup.slice(0, 80)} has no pt- class. Use the design-system component, or add the control to packages/design-system in this PR and use it`);
+    }
+  }
+});
+
 test('each design-system component has its README, preview, type and markup (AGENTS.md, design system)', () => {
   const dir = join(ROOT, 'packages/design-system/components');
   const types = read('packages/design-system/components/index.d.ts'), bundle = read('packages/design-system/components/bundle.js');

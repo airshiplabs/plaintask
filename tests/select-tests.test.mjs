@@ -23,7 +23,7 @@ test('a docs-only change runs nothing', () => {
 
 test('a desktop source change runs the tests that bundle or import it, and the typecheck', () => {
   const result = selected(['apps/desktop/src/app.ts']);
-  assert.deepEqual(result.tests, ['tests/desktop-app.test.mjs']);
+  assert.deepEqual(result.tests, ['tests/desktop-app.test.mjs', 'tests/repo-rules.test.mjs']);
   assert.equal(result.typecheck, true);
 });
 
