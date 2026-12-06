@@ -1,0 +1,567 @@
+#!/usr/bin/env node
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SELF = fileURLToPath(import.meta.url);
+const SCRIPTS = dirname(SELF);
+const ROOT = resolve(SCRIPTS, '../../../..');
+const VERIFY = join(ROOT, '.verify');
+const MOBILE = join(ROOT, 'apps/mobile');
+const APP = join(MOBILE, 'src-tauri/gen/apple/build/arm64-sim/Plaintask.app');
+const APP_STAMP = join(VERIFY, '.mobile-app.json');
+const DRIVER = join(VERIFY, '.mobile-driver');
+const DRIVER_RUNNER = 'com.airshiplabs.plaintask.verify.driver.xctrunner';
+const RUSTUP = '/opt/homebrew/opt/rustup/bin';
+const PREFIX = process.env.VERIFY_SIM_PREFIX || 'plaintask-verify';
+const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the plants\n';
+const CLASSES = { iphone: 'iPhone-18-Pro', duo: 'iPhone-Duo', ipad: 'iPad-Pro-13-inch-M5-12GB' };
+const TEXT_SIZES = ['extra-small', 'small', 'medium', 'large', 'extra-large', 'extra-extra-large', 'extra-extra-extra-large',
+  'accessibility-medium', 'accessibility-large', 'accessibility-extra-large', 'accessibility-extra-extra-large', 'accessibility-extra-extra-extra-large'];
+const ORIENTATIONS = ['portrait', 'landscapeLeft', 'landscapeRight', 'portraitUpsideDown'];
+const APP_SOURCES = ['apps/mobile/src', 'apps/mobile/build.mjs', 'apps/mobile/src-tauri/src', 'apps/mobile/src-tauri/plugins', 'apps/mobile/src-tauri/tauri.conf.json',
+  'apps/mobile/src-tauri/Cargo.toml', 'apps/mobile/src-tauri/Cargo.lock', 'apps/desktop/src', 'packages/core/src', 'packages/design-system/tokens.css',
+  'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
+const LAUNCH_WAIT = Number(process.env.VERIFY_LAUNCH_WAIT) || 240000;
+const STEP_WAIT = Number(process.env.VERIFY_STEP_WAIT) || 90000;
+const PAGE_WAIT = Math.max(30, LAUNCH_WAIT / 8000);
+const QUICK_TAP_WRITE_WAIT = 3000;
+const APPEARANCE_FADE = 1500;
+
+const USAGE = `control-mobile.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
+simulators are named $VERIFY_SIM_PREFIX-<class>; the prefix is "plaintask-verify" when the variable is unset
+on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 240000) and $VERIFY_STEP_WAIT for every other step (default 90000)
+
+  simulator <class>              create or reuse the simulator for iphone, duo or ipad, and boot it
+  build                          build the app for the simulator and the driver, when their sources changed
+  launch --device <class> [--inbox <file> | --no-inbox] [--tasks <file>] [--trash <file>] [--no-folder] [--text-size <size>] [--theme light|dark]
+                                 a new install of the app on a disposable task folder, launched with that folder chosen
+  relaunch [--no-folder]         terminate the app and launch it again
+  doctor                         read-only health check; exit 0 when the run is worth driving
+  cleanup                        stop what this run started, delete its scratch state, keep its evidence
+  delete-simulators              delete the simulators named $VERIFY_SIM_PREFIX-iphone, -duo and -ipad
+
+  tap    <target> [--quick] | --at <x>,<y>
+                                 a real touch at the centre of the element, or at a point of the screen in points;
+                                 --quick taps as soon as the element is there, for a control that goes by itself and writes a file, such as Undo on a toast;
+                                 it exits 1 unless the element then goes and a file of the task folder is written
+  wait   <target> [--gone] [--timeout <ms>]   until the target is there (or gone); default 10000 ms
+  type   <text>                  hardware keyboard text into whatever has the keyboard
+  press  <key> [--mod meta,ctrl,alt,shift]
+                                 Enter Escape Space Tab Backspace ArrowUp ArrowDown ArrowLeft ArrowRight, or one character; a modifier goes with a character, Space or an arrow
+  rotate <orientation>           ${ORIENTATIONS.join(' ')}
+  window --min <points> --max <points>
+                                 iPad: drag the window's resize handle until its width is in that range
+  setting text-size <size> | appearance light|dark
+                                 the simulator's Dynamic Type size or appearance
+
+  snapshot [--save <name>] [--springboard]
+                                 state lines and the accessibility tree; --save writes evidence/<name>.snapshot.txt
+  audit [--save <name>]          Apple's accessibility audit of the screen; exits 1 when it has an issue
+  screenshot <name> [--screen <n>]   writes evidence/<name>.png
+  file [--tasks | --trash] [--save <name>] [--path]
+                                 prints Inbox.md's bytes, Tasks.md's with --tasks or Trash.md's with --trash
+  page <expression>              evaluate JavaScript in the app's web view and print the value as JSON (debug builds)
+
+  <target> is:  --role <role> [--name <exact name> | --contains <part of the name>]  |  --id <identifier>
+  <role> is a role \`snapshot\` prints (button, switch, textField, staticText, ...) or any; add --nth <n> (from 1) when several match
+  <size> is one of: ${TEXT_SIZES.join(' ')}`;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const die = (message, code = 1) => { console.error(message); process.exit(code); };
+const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const commandOf = pid => { try { return execFileSync('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const quietly = run => { try { return run(); } catch { return null; } };
+const bundleId = () => JSON.parse(fs.readFileSync(join(MOBILE, 'src-tauri/tauri.conf.json'), 'utf8')).identifier;
+
+function paths(run) {
+  const dir = join(VERIFY, run), scratch = join(dir, 'scratch'), session = join(scratch, 'session');
+  return { dir, scratch, session, steps: join(session, 'steps'), evidence: join(dir, 'evidence'), runFile: join(scratch, 'run.json'),
+    log: join(scratch, 'xcodebuild.log'), tasks: join(scratch, 'Tasks') };
+}
+const taskFiles = folder => ({ inbox: join(folder, 'Inbox.md'), tasks: join(folder, 'Tasks.md'), trash: join(folder, 'Trash.md') });
+
+const TARGET = { role: 'value', name: 'value', contains: 'value', id: 'value', nth: 'value' };
+const SPEC = {
+  simulator: { args: 1 }, build: {}, doctor: {}, cleanup: {}, 'delete-simulators': {},
+  launch: { flags: { device: 'value', inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', 'text-size': 'value', theme: 'value' } },
+  relaunch: { flags: { 'no-folder': 'bool' } },
+  tap: { flags: { ...TARGET, at: 'value', quick: 'bool' } },
+  wait: { flags: { ...TARGET, gone: 'bool', timeout: 'value' } },
+  type: { args: 1 },
+  press: { args: 1, flags: { mod: 'value' } },
+  rotate: { args: 1 },
+  window: { flags: { min: 'value', max: 'value' } },
+  setting: { args: 2 },
+  snapshot: { flags: { save: 'value', springboard: 'bool' } },
+  audit: { flags: { save: 'value' } },
+  screenshot: { args: 1, flags: { screen: 'value' } },
+  file: { flags: { save: 'value', path: 'bool', tasks: 'bool', trash: 'bool' } },
+  page: { args: 1 },
+};
+
+function parse(argv) {
+  const [command, ...rest] = argv;
+  if (!command || command === 'help' || command === '--help') { console.log(USAGE); process.exit(0); }
+  const spec = SPEC[command];
+  if (!spec) die('unknown command "' + command + '"\n\n' + USAGE);
+  const known = { run: 'value', ...spec.flags }, flags = {}, args = [];
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i];
+    if (!word.startsWith('--')) { args.push(word); continue; }
+    const name = word.slice(2);
+    if (!known[name]) die(command + ' has no flag ' + word);
+    if (known[name] === 'bool') flags[name] = true;
+    else if (++i < rest.length) flags[name] = rest[i];
+    else die(word + ' needs a value');
+  }
+  const most = spec.args ?? 0;
+  if (args.length !== most) die(command + ' takes ' + most + ' argument(s), got ' + args.length + '. Quote text that has spaces.');
+  const run = flags.run ?? process.env.VERIFY_RUN ?? 'default';
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(run)) die('run id "' + run + '" must be 1 to 40 letters, digits, - or _');
+  delete flags.run;
+  return { command, run, flags, args };
+}
+
+function simulatorName(deviceClass) {
+  if (!CLASSES[deviceClass]) die('the device class is one of: ' + Object.keys(CLASSES).join(', '));
+  return PREFIX + '-' + deviceClass;
+}
+
+function findSimulator(name) {
+  const { devices } = JSON.parse(simctl('list', 'devices', '-j'));
+  for (const [runtime, list] of Object.entries(devices)) for (const device of list) if (device.name === name) return { ...device, runtime };
+  return null;
+}
+
+function ensureSimulator(deviceClass) {
+  const name = simulatorName(deviceClass), type = 'com.apple.CoreSimulator.SimDeviceType.' + CLASSES[deviceClass];
+  let device = findSimulator(name), made = false;
+  if (!device) {
+    const runtimes = JSON.parse(simctl('list', 'runtimes', '-j')).runtimes
+      .filter(r => r.isAvailable && r.supportedDeviceTypes?.some(t => t.identifier === type))
+      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
+    if (!runtimes.length) die('no installed simulator runtime supports ' + type + '. Install one in Xcode, Settings, Components.');
+    simctl('create', name, type, runtimes[0].identifier);
+    device = findSimulator(name);
+    made = true;
+  }
+  if (device.state !== 'Booted') quietly(() => simctl('boot', device.udid));
+  simctl('bootstatus', device.udid, '-b');
+  const version = JSON.parse(simctl('list', 'runtimes', '-j')).runtimes.find(r => r.identifier === device.runtime)?.version ?? 'unknown';
+  return { name, udid: device.udid, made, version };
+}
+
+export function sourcesChanged(root = ROOT) {
+  const unignored = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z', '--', ...APP_SOURCES], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  return Math.max(0, ...unignored.map(file => quietly(() => fs.statSync(join(root, file)).mtimeMs) ?? 0));
+}
+const appStamp = () => quietly(() => JSON.parse(fs.readFileSync(APP_STAMP, 'utf8')));
+const appIsCurrent = () => fs.existsSync(APP) && (appStamp()?.builtAt ?? 0) >= sourcesChanged();
+
+function buildApp() {
+  if (appIsCurrent()) return 'app: current, built ' + new Date(appStamp().builtAt).toISOString();
+  fs.mkdirSync(VERIFY, { recursive: true });
+  const started = Date.now(), log = join(VERIFY, '.mobile-app.log');
+  const env = { ...process.env, PATH: fs.existsSync(RUSTUP) && !process.env.PATH.split(':').includes(RUSTUP) ? RUSTUP + ':' + process.env.PATH : process.env.PATH };
+  const built = spawnSync('pnpm', ['--filter', '@plaintask/mobile', 'tauri', 'ios', 'build', '--target', 'aarch64-sim', '--debug'], { cwd: ROOT, env, encoding: 'utf8' });
+  fs.writeFileSync(log, (built.stdout ?? '') + (built.stderr ?? ''));
+  if (built.status !== 0 || !fs.existsSync(APP)) die('the app did not build (exit ' + built.status + '). The last lines of ' + log + ':\n' + fs.readFileSync(log, 'utf8').trim().split('\n').slice(-25).join('\n'));
+  const git = (...args) => quietly(() => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim()) ?? '';
+  fs.writeFileSync(APP_STAMP, JSON.stringify({ builtAt: started, commit: git('rev-parse', '--short', 'HEAD') }));
+  return 'app: built in ' + Math.round((Date.now() - started) / 1000) + ' s at git ' + git('rev-parse', '--short', 'HEAD');
+}
+
+function driverHash() {
+  const h = createHash('sha256');
+  for (const file of ['driver/project.yml', 'driver/Driver/Driver.swift']) h.update(fs.readFileSync(join(SCRIPTS, file)));
+  return h.digest('hex').slice(0, 12);
+}
+function testRun() {
+  const products = join(DRIVER, 'dd/Build/Products');
+  const name = fs.existsSync(products) ? fs.readdirSync(products).find(file => file.endsWith('.xctestrun')) : null;
+  return name ? join(products, name) : null;
+}
+function buildDriver() {
+  const hash = driverHash(), stamp = join(DRIVER, 'built');
+  if (testRun() && quietly(() => fs.readFileSync(stamp, 'utf8')) === hash) return 'driver: current, ' + hash;
+  const started = Date.now();
+  fs.rmSync(DRIVER, { recursive: true, force: true });
+  fs.mkdirSync(DRIVER, { recursive: true });
+  fs.cpSync(join(SCRIPTS, 'driver'), join(DRIVER, 'project'), { recursive: true });
+  const log = join(DRIVER, 'build.log');
+  const steps = [
+    ['xcodegen', ['generate', '--spec', join(DRIVER, 'project/project.yml')]],
+    ['xcodebuild', ['build-for-testing', '-project', join(DRIVER, 'project/VerifyMobileDriver.xcodeproj'), '-scheme', 'VerifyMobileDriver',
+      '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', join(DRIVER, 'dd'), 'ARCHS=arm64']],
+  ];
+  for (const [tool, args] of steps) {
+    const ran = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 1 << 28 });
+    fs.appendFileSync(log, (ran.stdout ?? '') + (ran.stderr ?? ''));
+    if (ran.error?.code === 'ENOENT') die(tool + ' is not installed' + (tool === 'xcodegen' ? ': brew install xcodegen' : ''));
+    if (ran.status !== 0) {
+      const said = fs.readFileSync(log, 'utf8').trim().split('\n'), errors = [...new Set(said.filter(line => line.includes('error:')))];
+      die(tool + ' failed (exit ' + ran.status + '). From ' + log + ':\n' + (errors.length ? errors : said.slice(-25)).join('\n'));
+    }
+  }
+  if (!testRun()) die('the driver built but left no .xctestrun file under ' + join(DRIVER, 'dd/Build/Products'));
+  fs.writeFileSync(stamp, hash);
+  return 'driver: built in ' + Math.round((Date.now() - started) / 1000) + ' s, ' + hash;
+}
+
+const readRun = run => {
+  const p = paths(run);
+  if (!fs.existsSync(p.runFile)) die('run "' + run + '" is not launched. Run `launch --run ' + run + '` first.');
+  return JSON.parse(fs.readFileSync(p.runFile, 'utf8'));
+};
+const record = (run, line) => fs.appendFileSync(join(paths(run).evidence, 'transcript.log'), new Date().toISOString() + '  ' + line + '\n');
+
+async function step(run, body, wait = STEP_WAIT) {
+  const p = paths(run), info = readRun(run), counter = join(p.session, 'count');
+  const number = Number(quietly(() => fs.readFileSync(counter, 'utf8')) ?? 0) + 1;
+  fs.writeFileSync(counter, String(number));
+  const file = join(p.steps, number + '.json'), answer = join(p.steps, number + '.out.json');
+  fs.writeFileSync(file + '.part', JSON.stringify(body));
+  fs.renameSync(file + '.part', file);
+  for (const end = Date.now() + wait; !fs.existsSync(answer); await sleep(40)) {
+    if (!alive(info.driverPid)) {
+      const kept = join(p.evidence, 'driver-stopped.log');
+      quietly(() => fs.copyFileSync(p.log, kept));
+      return { failed: 'the driver has stopped. Its log is kept at ' + kept + ' and ends:\n' + tail(p.log) + '\nRun `cleanup`, then `launch`.' };
+    }
+    if (Date.now() > end) {
+      fs.writeFileSync(join(p.steps, number + '.abandoned'), '');
+      return { failed: 'the driver did not answer `' + body.do + '` within ' + wait + ' ms. Run `doctor`.' };
+    }
+  }
+  return JSON.parse(fs.readFileSync(answer, 'utf8'));
+}
+function tail(file) {
+  const said = quietly(() => fs.readFileSync(file, 'utf8').trim().split('\n')) ?? ['(no log)'];
+  const errors = [...new Set(said.filter(line => /error|exception raised/i.test(line)).map(line => line.slice(0, 400)))].slice(0, 6);
+  return (errors.length ? errors : said.slice(-15)).join('\n');
+}
+
+async function drive(run, said, body, print, wait) {
+  const answer = await step(run, body, wait);
+  const problem = answer.refused ?? answer.failed;
+  if (problem !== undefined) {
+    record(run, 'agent  ' + said + ' -> FAILED: ' + problem.split('\n')[0]);
+    die(answer.refused !== undefined ? problem : 'control-mobile failed: ' + problem, answer.refused !== undefined ? 1 : 2);
+  }
+  const out = print(answer);
+  record(run, 'agent  ' + said + ' -> ' + out.split('\n')[0]);
+  return { answer, out };
+}
+
+const box = f => Math.round(f[0]) + ',' + Math.round(f[1]) + ' ' + Math.round(f[2]) + ' x ' + Math.round(f[3]);
+const describe = flags => flags.id !== undefined ? 'the element with the identifier "' + flags.id + '"'
+  : (flags.role ?? 'any') + (flags.name !== undefined ? ' "' + flags.name + '"' : flags.contains !== undefined ? ' with "' + flags.contains + '" in its name' : '');
+function target(flags) {
+  const named = ['name', 'contains', 'id'].filter(k => flags[k] !== undefined);
+  if (named.length > 1 || (!named.length && !flags.role)) die('name the target with --role <role> [--name <name> | --contains <text>], or with --id <identifier>');
+  const nth = flags.nth === undefined ? undefined : Number(flags.nth);
+  if (nth !== undefined && (!Number.isInteger(nth) || nth < 1)) die('--nth is a whole number from 1');
+  return { ...(flags.role && { role: flags.role }), ...(flags.name !== undefined && { name: flags.name }), ...(flags.contains !== undefined && { contains: flags.contains }),
+    ...(flags.id !== undefined && { id: flags.id }), ...(nth && { nth }) };
+}
+function evidence(run, name, suffix) {
+  if (!/^[A-Za-z0-9._-]+$/.test(name ?? '')) die('an evidence name is letters, digits, ".", "-" and "_"; got "' + name + '"');
+  const file = join(paths(run).evidence, name + suffix);
+  if (fs.existsSync(file)) die(file + ' already exists. Evidence is never overwritten: use another name.');
+  return file;
+}
+
+function focusedLeaves(node, found = []) {
+  const kids = node.children ?? [];
+  for (const child of kids) focusedLeaves(child, found);
+  if (node.focused && !kids.some(child => child.focused)) found.push(node);
+  return found;
+}
+function treeLines(node, depth = 0, lines = [], focus = (leaves => leaves.length === 1 ? leaves[0] : null)(focusedLeaves(node))) {
+  const plain = node.role === 'other' && !node.name && !node.id && node !== focus;
+  if (!plain) {
+    const marks = [node.value !== undefined && node.value !== '' && node.value !== node.name && 'value=' + JSON.stringify(node.value), node.placeholder && 'placeholder=' + JSON.stringify(node.placeholder),
+      node.id && 'id=' + JSON.stringify(node.id), node === focus && 'focused', node.selected && 'selected', node.disabled && 'disabled'].filter(Boolean);
+    lines.push('  '.repeat(depth) + node.role + (node.name ? ' ' + JSON.stringify(node.name) : '') + (marks.length ? ' [' + marks.join(', ') + ']' : '') + ' (' + box(node.frame) + ')');
+  }
+  for (const child of node.children ?? []) treeLines(child, plain ? depth : depth + 1, lines, focus);
+  return lines;
+}
+
+const writesTo = folder => Object.values(taskFiles(folder)).flatMap(path => { const at = quietly(() => fs.statSync(path).mtimeMs); return at === null ? [] : [{ name: basename(path), at }]; });
+
+async function quickTap(run, flags) {
+  const said = 'tap ' + JSON.stringify(flags), folder = readRun(run).folder;
+  const miss = (line, code = 1) => { record(run, 'agent  ' + said + ' -> FAILED: ' + line.split('\n')[0]); die(line, code); };
+  const answer = await step(run, { do: 'tap', ...target(flags), quick: true });
+  if (answer.refused !== undefined) miss(answer.refused);
+  if (answer.failed !== undefined) miss('control-mobile failed: ' + answer.failed, 2);
+  const earlier = writesTo(folder).filter(file => file.at < answer.began).map(file => file.at);
+  const sent = earlier.length ? 'The touch was sent ' + Math.round(answer.began - Math.max(...earlier)) + ' to ' + Math.round(answer.ended - Math.max(...earlier)) + ' ms after the last write to the task folder'
+    : 'The task folder had no write before the touch';
+  let written;
+  for (const end = Date.now() + QUICK_TAP_WRITE_WAIT; !(written = writesTo(folder).find(file => file.at >= answer.began)) && Date.now() < end; await sleep(50));
+  if (!written) miss('the tap on ' + describe(flags) + ' did not land: no file of the task folder was written in the ' + QUICK_TAP_WRITE_WAIT + ' ms after it. ' + sent
+    + (answer.gone ? ', and the target has gone from the screen.' : ', and the target is still on the screen.'));
+  if (!answer.gone) miss('the tap on ' + describe(flags) + ' is not proved to have landed: ' + written.name + ' was written after it, but the target is still on the screen.');
+  const out = 'tapped ' + describe(flags) + ' as soon as it was there, and ' + written.name + ' was written ' + Math.round(written.at - answer.began) + ' ms after the touch began';
+  record(run, 'agent  ' + said + ' -> ' + out);
+  console.log(out);
+}
+
+function fileLine(name, path) {
+  const bytes = fs.existsSync(path) ? fs.readFileSync(path) : null;
+  return name + ': ' + (bytes ? bytes.length + ' bytes, sha256 ' + sha(bytes).slice(0, 12) : 'absent');
+}
+function stateLines(run, info, window) {
+  const files = taskFiles(info.folder);
+  return ['run: ' + run, 'device: ' + info.device + ' (' + info.simulator + ', iOS ' + info.version + ')', 'app: ' + info.bundle + ' built at git ' + info.build,
+    'window: ' + (window?.length ? box(window) + ' points' : 'not on screen'),
+    'folder: ' + (info.chosen ? 'chosen ' : 'not chosen ') + info.folder + (fs.existsSync(info.folder) ? '' : ' (gone)'),
+    fileLine('Inbox.md', files.inbox), fileLine('Tasks.md', files.tasks), fileLine('Trash.md', files.trash),
+    'text size: ' + info.textSize, 'appearance: ' + info.theme];
+}
+
+async function launch(run, flags) {
+  const p = paths(run);
+  if (fs.existsSync(p.scratch)) die('run "' + run + '" already has scratch state at ' + p.scratch + '. Run `cleanup --run ' + run + '` first, or pick another --run id.');
+  if (!flags.device) die('launch needs --device ' + Object.keys(CLASSES).join('|'));
+  if (flags.inbox && flags['no-inbox']) die('give --inbox or --no-inbox, not both');
+  const textSize = flags['text-size'] ?? 'large', theme = flags.theme ?? 'light';
+  if (!TEXT_SIZES.includes(textSize)) die('--text-size is one of: ' + TEXT_SIZES.join(' '));
+  if (!['light', 'dark'].includes(theme)) die('--theme is light or dark');
+  const seed = flags['no-inbox'] ? null : flags.inbox ? fs.readFileSync(resolve(flags.inbox)) : Buffer.from(SEED);
+  const copies = [['tasks', 'Tasks.md'], ['trash', 'Trash.md']].filter(([flag]) => flags[flag]).map(([flag, name]) => [name, fs.readFileSync(resolve(flags[flag]))]);
+
+  const sim = ensureSimulator(flags.device);
+  for (const other of fs.existsSync(VERIFY) ? fs.readdirSync(VERIFY) : []) {
+    const theirs = quietly(() => JSON.parse(fs.readFileSync(paths(other).runFile, 'utf8')));
+    if (theirs?.udid === sim.udid && alive(theirs.driverPid)) die('run "' + other + '" is driving ' + sim.name + '. Run `cleanup --run ' + other + '` first.');
+  }
+  const built = [buildApp(), buildDriver()];
+
+  const folder = p.tasks;
+  fs.mkdirSync(p.evidence, { recursive: true });
+  fs.mkdirSync(p.steps, { recursive: true });
+  fs.mkdirSync(folder, { recursive: true });
+  const files = taskFiles(folder);
+  if (seed) fs.writeFileSync(files.inbox, seed);
+  for (const [name, bytes] of copies) fs.writeFileSync(join(folder, name), bytes);
+
+  const bundle = bundleId();
+  quietly(() => simctl('terminate', sim.udid, bundle));
+  quietly(() => simctl('uninstall', sim.udid, bundle));
+  simctl('install', sim.udid, APP);
+  simctl('ui', sim.udid, 'appearance', theme);
+  simctl('ui', sim.udid, 'content_size', textSize);
+  simctl('spawn', sim.udid, 'defaults', 'write', 'com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true');
+  quietly(() => simctl('status_bar', sim.udid, 'override', '--time', '9:41', '--batteryState', 'charged', '--batteryLevel', '100', '--wifiBars', '3', '--cellularBars', '4'));
+  const bookmark = execFileSync('swift', [join(SCRIPTS, 'bookmark.swift'), folder], { encoding: 'utf8' }).trim();
+
+  fs.writeFileSync(join(p.session, 'session.json'), JSON.stringify({ bundle }));
+  const log = fs.openSync(p.log, 'a');
+  const driver = spawn('xcodebuild', ['test-without-building', '-xctestrun', testRun(), '-destination', 'platform=iOS Simulator,id=' + sim.udid,
+    '-only-testing:VerifyMobileDriver/Driver/testSession', '-derivedDataPath', join(DRIVER, 'dd'), '-resultBundlePath', join(p.scratch, 'result.xcresult')], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, TEST_RUNNER_VERIFY_SESSION: p.session } });
+  driver.unref();
+  const chosen = !flags['no-folder'];
+  fs.writeFileSync(p.runFile, JSON.stringify({ run, device: flags.device, simulator: sim.name, udid: sim.udid, version: sim.version, bundle, build: appStamp().commit, driverPid: driver.pid,
+    folder, bookmark, chosen, textSize, theme }, null, 2));
+  record(run, 'launch ' + bundle + ' on ' + sim.name + ' (' + flags.device + ', iOS ' + sim.version + ') folder ' + folder + (chosen ? '' : ' (not chosen)'));
+
+  const answer = await step(run, { do: 'launch', args: chosen ? ['-taskFolderBookmark', '<' + bookmark + '>'] : [], timeout: PAGE_WAIT }, LAUNCH_WAIT);
+  if (answer.refused ?? answer.failed) {
+    const why = answer.refused ?? answer.failed, kept = join(p.evidence, 'launch-failed-' + Date.now() + '.xcodebuild.log');
+    quietly(() => fs.copyFileSync(p.log, kept));
+    await cleanup(run, true);
+    die('launch failed: ' + why + '\nthe driver\'s log: ' + kept);
+  }
+  console.log(['run: ' + run, 'simulator: ' + sim.name + ' ' + sim.udid + (sim.made ? ' (created)' : ' (reused)') + ', iOS ' + sim.version, ...built,
+    'window: ' + box(answer.window) + ' points',
+    'folder: ' + folder + (chosen ? ' (chosen by launch argument)' : ' (not chosen yet)'),
+    'Inbox.md: ' + (seed ? seed.length + ' bytes' : 'absent'),
+    ...['Tasks.md', 'Trash.md'].map(name => name + ': ' + (fs.existsSync(join(folder, name)) ? fs.statSync(join(folder, name)).size + ' bytes' : 'absent')),
+    'text size: ' + textSize + ', appearance: ' + theme,
+    'evidence: ' + p.evidence, 'ready: the app launched and its page drew'].join('\n'));
+}
+
+async function cleanup(run, quiet = false) {
+  const p = paths(run), say = quiet ? () => {} : line => console.log(line);
+  const info = quietly(() => JSON.parse(fs.readFileSync(p.runFile, 'utf8')));
+  if (!fs.existsSync(p.scratch)) say('run "' + run + '" has no scratch state: nothing to stop');
+  else {
+    if (info) {
+      if (alive(info.driverPid)) await step(run, { do: 'quit' }, 5000);
+      for (const end = Date.now() + 5000; Date.now() < end && alive(info.driverPid); await sleep(100));
+      if (alive(info.driverPid) && commandOf(info.driverPid).includes(DRIVER + '/')) process.kill(info.driverPid, 'SIGTERM');
+      quietly(() => simctl('terminate', info.udid, DRIVER_RUNNER));
+      quietly(() => simctl('terminate', info.udid, info.bundle));
+      quietly(() => simctl('status_bar', info.udid, 'clear'));
+    }
+    fs.rmSync(p.scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    const booted = info && quietly(() => findSimulator(info.simulator))?.state === 'Booted';
+    say('stopped run "' + run + '" and removed ' + p.scratch + (info ? '. The simulator ' + info.simulator + (booted ? ' stays booted.' : ' is not booted.') : ''));
+  }
+  const kept = fs.existsSync(p.evidence) ? fs.readdirSync(p.evidence).sort() : [];
+  say('evidence kept: ' + p.evidence + (kept.length ? '\n' + kept.map(name => '  ' + name).join('\n') : ' (empty)'));
+}
+
+async function doctor(run) {
+  const p = paths(run), info = readRun(run), lines = [];
+  let bad = 0;
+  const check = (ok, text) => { lines.push((ok ? 'ok    ' : 'FAIL  ') + text); if (!ok) bad++; };
+  const device = findSimulator(info.simulator);
+  check(device?.udid === info.udid && device.state === 'Booted', 'simulator ' + info.simulator + ' ' + info.udid + ' is booted');
+  check(alive(info.driverPid) && commandOf(info.driverPid).includes(DRIVER + '/'), 'driver pid ' + info.driverPid + ' is alive and is the driver\'s xcodebuild');
+  const pong = alive(info.driverPid) ? await step(run, { do: 'ping' }, 20000) : {};
+  check(pong.state !== undefined, 'the driver answers');
+  check(pong.state === 4, 'the app is running in front' + (pong.state !== undefined && pong.state !== 4 ? ' (its state is ' + pong.state + ')' : ''));
+  check(fs.existsSync(info.folder), 'the task folder is at ' + info.folder);
+  check(appIsCurrent(), appIsCurrent() ? 'no app source changed since the build' : 'app source changed after the build: cleanup and launch again');
+  lines.push(...stateLines(run, info, pong.window).map(line => '      ' + line), '      evidence ' + p.evidence);
+  lines.push(bad ? 'NOT HEALTHY: ' + bad + ' check(s) failed. Run cleanup, then launch.' : 'healthy');
+  record(run, 'agent  doctor -> ' + lines.at(-1));
+  console.log(lines.join('\n'));
+  process.exit(bad ? 1 : 0);
+}
+
+const commands = {
+  async simulator(run, flags, [deviceClass]) {
+    const sim = ensureSimulator(deviceClass);
+    console.log('simulator: ' + sim.name + ' ' + sim.udid + (sim.made ? ' (created)' : ' (reused)') + ', iOS ' + sim.version + ', booted');
+  },
+  async build() { console.log(buildApp() + '\n' + buildDriver()); },
+  async 'delete-simulators'() {
+    for (const deviceClass of Object.keys(CLASSES)) {
+      const name = simulatorName(deviceClass), device = findSimulator(name);
+      if (!device) { console.log(name + ': none'); continue; }
+      simctl('delete', device.udid);
+      console.log(name + ': deleted ' + device.udid);
+    }
+  },
+  launch,
+  cleanup: run => cleanup(run),
+  doctor,
+  async relaunch(run, flags) {
+    const info = readRun(run), chosen = !flags['no-folder'];
+    await step(run, { do: 'terminate' });
+    const { out } = await drive(run, 'relaunch ' + JSON.stringify(flags), { do: 'launch', args: chosen ? ['-taskFolderBookmark', '<' + info.bookmark + '>'] : [], timeout: PAGE_WAIT },
+      answer => 'relaunched ' + info.bundle + (chosen ? ' with the folder chosen' : ' with no folder chosen') + '; window ' + box(answer.window) + ' points', LAUNCH_WAIT);
+    fs.writeFileSync(paths(run).runFile, JSON.stringify({ ...info, chosen }, null, 2));
+    console.log(out);
+  },
+  async tap(run, flags) {
+    const at = flags.at?.split(',').map(Number);
+    if (at && (at.length !== 2 || at.some(n => !Number.isFinite(n) || n < 0) || Object.keys(flags).length > 1)) die('--at is <x>,<y> in points from the top left of the screen, with no other target');
+    if (flags.quick) return quickTap(run, flags);
+    const { out } = await drive(run, 'tap ' + JSON.stringify(flags), at ? { do: 'tap', at } : { do: 'tap', ...target(flags) },
+      answer => at ? 'tapped the point ' + at.join(',') : 'tapped ' + describe(flags) + ' at ' + box(answer.frame));
+    console.log(out);
+  },
+  async wait(run, flags) {
+    const limit = flags.timeout === undefined ? 10000 : Number(flags.timeout);
+    if (!Number.isFinite(limit) || limit < 0) die('--timeout is a number of ms');
+    const { out } = await drive(run, 'wait ' + JSON.stringify(flags), { do: 'wait', ...target(flags), gone: Boolean(flags.gone), timeout: limit / 1000 },
+      answer => (flags.gone ? 'gone' : 'found') + ' after ' + Math.round(answer.secs * 1000) + ' ms: ' + describe(flags), limit + STEP_WAIT);
+    console.log(out);
+  },
+  async type(run, flags, [text]) {
+    const { out } = await drive(run, 'type ' + JSON.stringify(text), { do: 'type', text }, () => 'typed ' + JSON.stringify(text) + ' on the hardware keyboard');
+    console.log(out);
+  },
+  async press(run, flags, [key]) {
+    const mods = (flags.mod ?? '').split(',').filter(Boolean);
+    const { out } = await drive(run, 'press ' + JSON.stringify({ key, ...(mods.length && { mods }) }), { do: 'key', key, mods }, () => 'pressed ' + [...mods, key].join('+') + ' on the hardware keyboard');
+    console.log(out);
+  },
+  async rotate(run, flags, [to]) {
+    const { out } = await drive(run, 'rotate ' + to, { do: 'rotate', to }, answer => 'rotated to ' + to + '; window ' + box(answer.window) + ' points');
+    console.log(out);
+  },
+  async window(run, flags) {
+    const min = Number(flags.min ?? 0), max = flags.max === undefined ? undefined : Number(flags.max);
+    if (!Number.isFinite(min) || (max !== undefined && !(max >= min))) die('window takes --min <points> and --max <points>, min at most max');
+    const { out } = await drive(run, 'window ' + JSON.stringify(flags), { do: 'window', min, ...(max !== undefined && { max }) },
+      answer => 'window ' + box(answer.window) + ' points after ' + (answer.tries.length - 1) + ' drag(s) of the resize handle', 180000);
+    console.log(out);
+  },
+  async setting(run, flags, [name, value]) {
+    const info = readRun(run);
+    if (name === 'text-size' && TEXT_SIZES.includes(value)) {
+      simctl('ui', info.udid, 'content_size', value);
+      fs.writeFileSync(paths(run).runFile, JSON.stringify({ ...info, textSize: value }, null, 2));
+      console.log('text size is now ' + value + '. The page reads it when it loads: run `relaunch`.');
+    } else if (name === 'appearance' && ['light', 'dark'].includes(value)) {
+      simctl('ui', info.udid, 'appearance', value);
+      await sleep(APPEARANCE_FADE);
+      fs.writeFileSync(paths(run).runFile, JSON.stringify({ ...info, theme: value }, null, 2));
+      console.log('appearance is now ' + value);
+    } else die('setting takes text-size <size> or appearance light|dark. Sizes: ' + TEXT_SIZES.join(' '));
+    record(run, 'agent  setting ' + name + ' ' + value);
+  },
+  async snapshot(run, flags) {
+    const file = flags.save === undefined ? null : evidence(run, flags.save, '.snapshot.txt');
+    const answer = await step(run, { do: 'tree', springboard: Boolean(flags.springboard) });
+    const problem = answer.refused ?? answer.failed;
+    if (problem !== undefined) {
+      record(run, 'agent  snapshot ' + JSON.stringify(flags) + ' -> FAILED: ' + problem.split('\n')[0]);
+      die('control-mobile failed: ' + problem, 2);
+    }
+    const tree = treeLines(answer.tree);
+    const out = [...stateLines(run, readRun(run), answer.window), '--- accessibility tree' + (flags.springboard ? ' of SpringBoard' : '') + ' ---', ...tree].join('\n');
+    if (file) fs.writeFileSync(file, out + '\n');
+    record(run, 'agent  snapshot ' + JSON.stringify(flags) + ' -> ' + (file ? 'saved: ' + file : 'printed a tree of ' + tree.length + ' elements'));
+    console.log(out + (file ? '\nsaved: ' + file : ''));
+  },
+  async audit(run, flags) {
+    const file = flags.save === undefined ? null : evidence(run, flags.save, '.audit.json');
+    const { answer, out } = await drive(run, 'audit ' + JSON.stringify(flags), { do: 'audit' },
+      a => a.issues.length + ' issue(s) from Apple\'s accessibility audit' + a.issues.map(issue => '\n  ' + issue.issue + ': ' + issue.element).join(''), 180000);
+    if (file) fs.writeFileSync(file, JSON.stringify(answer.issues, null, 1) + '\n');
+    console.log(out + (file ? '\nsaved: ' + file : ''));
+    process.exitCode = answer.issues.length ? 1 : 0;
+  },
+  async screenshot(run, flags, [name]) {
+    const file = evidence(run, name, '.png'), screen = Number(flags.screen ?? 0);
+    if (!Number.isInteger(screen) || screen < 0) die('--screen is a whole number from 0');
+    const { out } = await drive(run, 'screenshot ' + name, { do: 'screenshot', to: file, screen }, () => 'saved: ' + file);
+    console.log(out);
+  },
+  async file(run, flags) {
+    const info = readRun(run), files = taskFiles(info.folder);
+    const source = flags.tasks ? files.tasks : flags.trash ? files.trash : files.inbox, name = flags.tasks ? 'Tasks.md' : flags.trash ? 'Trash.md' : 'Inbox.md';
+    if (flags.path) { console.log(source); return; }
+    if (!fs.existsSync(source)) {
+      record(run, 'agent  file ' + JSON.stringify(flags) + ' -> FAILED: ' + name + ' is absent');
+      die(name + ' is absent from ' + info.folder, 3);
+    }
+    if (flags.save === undefined) {
+      const bytes = fs.readFileSync(source);
+      record(run, 'agent  file ' + JSON.stringify(flags) + ' -> printed ' + name + ': ' + bytes.length + ' bytes, sha256 ' + sha(bytes).slice(0, 12));
+      process.stdout.write(bytes);
+      return;
+    }
+    const copy = evidence(run, flags.save, '.' + name);
+    fs.copyFileSync(source, copy);
+    const line = 'saved: ' + copy + ' (' + fs.statSync(copy).size + ' bytes, sha256 ' + sha(fs.readFileSync(copy)).slice(0, 12) + ')';
+    record(run, 'agent  file ' + JSON.stringify(flags) + ' -> ' + line);
+    console.log(line);
+  },
+  async page(run, flags, [expression]) {
+    const info = readRun(run);
+    const ran = spawnSync('python3', [join(SCRIPTS, 'page-eval.py'), info.udid, info.bundle, expression], { encoding: 'utf8' });
+    record(run, 'agent  page ' + JSON.stringify(expression) + ' -> ' + (ran.status === 0 ? ran.stdout.trim() : 'FAILED: ' + ran.stderr.trim().split('\n').at(-1)));
+    if (ran.status !== 0) die(ran.stderr.trim(), ran.status ?? 2);
+    console.log(ran.stdout.trim());
+  },
+};
+
+if (process.argv[1] === SELF) {
+  const { command, run, flags, args } = parse(process.argv.slice(2));
+  process.stdout.on('error', e => { if (e.code !== 'EPIPE') throw e; });
+  await commands[command](run, flags, args);
+}

@@ -134,6 +134,49 @@ test('token: a padding, gap, radius, font size or colour outside tokens.css is f
   assert.deepEqual(one({ backgroundColor: 'rgba(11, 12, 14, 0.09)' }), []);
 });
 
+test('readTokens reads the size and breakpoint tokens', () => {
+  const tokens = readTokens(':root { --size-target: 48px; --size-icon: 16px; --size-icon-lg: 24px; --breakpoint-compact: 600px; --inset-top: env(safe-area-inset-top, 0px); }');
+  assert.deepEqual([...tokens.size], [['target', 48], ['icon', 16], ['icon-lg', 24]]);
+  assert.deepEqual([...tokens.breakpoint], [600]);
+});
+
+test('token: a layout with a page is checked against the inset, size and breakpoint tokens', () => {
+  const tokens = readTokens(':root { --ink: #0b0c0e; --space-2: 8px; --space-3: 12px; --size-target: 48px; --size-icon: 16px; --size-icon-lg: 24px; --breakpoint-compact: 600px; --text-body: 0.875rem; }');
+  const page = { app: 'mobile', touch: true, insets: { top: 62, right: 0, bottom: 34, left: 0 }, rootFontSize: 16, widthQueries: [] };
+  const found = (elements, more) => audit({ elements, page: { ...page, ...more } }, tokens).filter(f => f.check === 'token').map(f => f.message);
+  const one = (style, more, pageMore) => found([element('a', [0, 0, 100, 48], { ...more, style })], pageMore);
+  const text = { textRect: { x: 0, y: 0, width: 10, height: 10 } };
+
+  assert.deepEqual(one({ paddingTop: 62, paddingBottom: 46 }), [], 'an inset alone, and an inset added to a space token');
+  assert.deepEqual(one({ paddingLeft: 62 }), ['padding 8px 8px 8px 62px has a value that is not a space token, its side\'s safe-area inset, or the two added'], 'the top inset is not a left padding');
+  assert.deepEqual(one({ paddingBottom: 40 }), ['padding 8px 8px 40px 8px has a value that is not a space token, its side\'s safe-area inset, or the two added']);
+
+  assert.deepEqual(one({ fontSize: 14 }, text), []);
+  assert.deepEqual(one({ fontSize: 43.645 }, text, { rootFontSize: 49.88 }), [], 'the type scale grows with the root size');
+  assert.deepEqual(one({ fontSize: 14 }, text, { rootFontSize: 49.88 }), ['font-size 14px is not in the type scale at the root size 49.88px']);
+
+  assert.deepEqual(found([element('a', [0, 0, 48, 48], { control: true })]), []);
+  assert.deepEqual(found([element('a', [0, 0, 44, 48], { control: true })]), ['touch target 44px x 48px is under size-target (48px)']);
+  assert.deepEqual(found([element('a', [0, 0, 44, 30], { control: false })]), [], 'only a control is a touch target');
+  assert.deepEqual(found([element('a', [0, 0, 44, 30], { control: true })], { touch: false }), [], 'a page without touch has no touch targets');
+
+  assert.deepEqual(found([element('a', [0, 0, 24, 24], { kind: 'icon' })]), []);
+  assert.deepEqual(found([element('a', [0, 0, 20, 20], { kind: 'icon' })]), ['icon 20px x 20px is not a size-icon token']);
+  assert.deepEqual(found([element('a', [0, 0, 23.04, 23.04], { kind: 'icon', size: { width: 24, height: 24 } })]), [], 'an icon is judged by its size before a transform scales it');
+
+  const query = (text, px, edge) => found([], { widthQueries: [{ sheet: 'app.css', query: text, px, edge }] });
+  assert.deepEqual(query('(min-width: 600px)', 600, 'at'), []);
+  assert.deepEqual(query('(max-width: 599px)', 599, 'under'), []);
+  assert.deepEqual(query('(max-width: 640px)', 640, 'under'), ['media query (max-width: 640px) changes the layout at 641px, which is not a breakpoint token']);
+  assert.deepEqual(query('(min-width: 768px)', 768, 'at'), ['media query (min-width: 768px) changes the layout at 768px, which is not a breakpoint token']);
+});
+
+test('token: a layout without a page is judged as before, whatever tokens.css holds', () => {
+  const tokens = readTokens(':root { --ink: #0b0c0e; --space-2: 8px; --size-target: 48px; --size-icon: 16px; --breakpoint-compact: 600px; }\n.body { font-size: 14px; }');
+  const elements = [element('a', [0, 0, 20, 20], { kind: 'icon', control: true, style: { paddingTop: 62 } })];
+  assert.deepEqual(audit({ elements }, tokens).filter(f => f.check === 'token').map(f => f.message), ['padding 62px 8px 8px 8px has a value that is not a space token']);
+});
+
 test('motion: an element whose animation loops without end is found', () => {
   assert.deepEqual(checks([element('a', [0, 0, 20, 20], { loops: true }), element('b', [0, 30, 20, 20])], 'motion'), ['an animation loops without end, so it never holds still']);
 });
