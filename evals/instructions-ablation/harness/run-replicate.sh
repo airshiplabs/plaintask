@@ -1,4 +1,5 @@
 #!/bin/bash
+# Run only in a disposable container: subjects run with --dangerously-skip-permissions and can reach the whole machine.
 # run-replicate.sh <task> <cond> <rep>: one fresh, isolated subject run. Writes /home/user/.eval/runs/<id>/.
 set -u
 task=$1; cond=$2; rep=$3; id="$task-$cond-$rep"

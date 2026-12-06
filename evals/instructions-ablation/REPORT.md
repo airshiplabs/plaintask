@@ -90,4 +90,5 @@ The registered rule turns a failure seen in 2 or more runs into a test or lint, 
 - **Not measured:** the desktop window. The app was judged from its diff and page-tier tests. Also unmeasured: asking the user (runs were told no one would answer), releases, and PR evidence.
 - **Condition C was not text-free:** it kept data that code parses, namely the parity table and stub feature-map IDs. C runs opened them.
 - **The new checks are structural:** a shortcut can name an unrelated control and pass, and a `pt-` class proves a design-system class, not the right component.
+- **Isolation is not a sandbox:** each subject runs with `--dangerously-skip-permissions`. Its fresh clone keeps git history out of reach, but not the rest of the machine. These runs used a disposable cloud container that held no credentials worth taking, and any re-run should too.
 - **Re-running:** the harness is in `harness/` with the paths it ran under (`/home/user/.eval*`). Its probes are named `*.probe.mjs` so `pnpm test` does not run them. Exclude `evals/` from any future condition tree, or subjects can read the probes.
