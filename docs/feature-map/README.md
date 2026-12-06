@@ -15,7 +15,8 @@ The app shows one of five lists read from a folder the person picks: Inbox is th
 - [Complete a task and Undo](./complete-task.md): ticking by click and Space, `done`, the toast, Undo, failures and refused files.
 - [Rename a task](./rename-task.md): the title field, saving, kept fields and tags, cancelling, failures.
 - [Open a task's card](./task-card.md): chips, the day picker, Repeat, closing.
-- [Set a task's dates](./set-dates.md): the right-click `Dates` dialog for `when` and `due`.
+- [Set a task's dates](./set-dates.md): the day picker for `when` and `due`, from the task menu or the card.
+- [Task menu](./task-menu.md): the right-click menu on a row, its choices in the lists and in Trash.
 - [Repeat a task](./repeat-task.md): the `R` dialog, schedules, named days, ends, after completion, the next copy a tick writes.
 - [Delete a task and Undo](./delete-task.md): Delete, Backspace and the row's button, `Trash.md`, Undo.
 - [View Trash and restore](./view-trash.md): day headings, Restore, Empty Trash.
