@@ -339,6 +339,18 @@ test('a second run names the task the first changed, not a longer title it is pa
     assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', second run');
     assert.match(file('Tasks.md'), /^- \[ \] Learn Italian verbs$/m, args.join(' ') + ' changed the longer title');
   }
+  // The actions that take a task back: both titles start where the action finds them.
+  const back = [
+    [['reopen', 'Learn Italian'], 'Reopened: Learn Italian\n', { 'Tasks.md': '- [x] Learn Italian done:2026-11-30\n- [x] Learn Italian verbs done:2026-11-30\n' }, 'Tasks.md', /^- \[x\] Learn Italian verbs done:2026-11-30$/m],
+    [['unplan', 'Learn Italian'], 'Plan removed: Learn Italian\n', { 'Tasks.md': `- [ ] Learn Italian when:${TODAY}\n- [ ] Learn Italian verbs when:${TODAY}\n` }, 'Tasks.md', new RegExp(`^- \\[ \\] Learn Italian verbs when:${TODAY}$`, 'm')],
+    [['restore', 'Learn Italian'], 'Restored: Learn Italian\n', { 'Trash.md': '- [ ] Learn Italian from:Tasks.md deleted:2026-11-20 ^a1\n- [ ] Learn Italian verbs from:Tasks.md deleted:2026-11-20 ^a2\n' }, 'Trash.md', /^- \[ \] Learn Italian verbs from:Tasks\.md deleted:2026-11-20 \^a2$/m],
+  ];
+  for (const [args, said, files, name, other] of back) {
+    const { cli, file } = folder(files);
+    assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', first run');
+    assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', second run');
+    assert.match(file(name), other, args.join(' ') + ' changed the longer title');
+  }
 });
 
 test('a command on a task already as it would leave it writes nothing (9)', () => {
