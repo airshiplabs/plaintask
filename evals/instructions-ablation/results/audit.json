@@ -1,0 +1,402 @@
+[
+ {
+  "id": "cancel-A-1",
+  "skills_listed": [
+   "checking-desktop-app",
+   "conventional-commits",
+   "exploratory-qa",
+   "inspect-ui-pixels",
+   "keep-a-changelog",
+   "maintain-verify-desktop",
+   "pr-session-footer",
+   "pr-ui-evidence",
+   "release",
+   "verify-desktop"
+  ],
+  "skills_invoked": [],
+  "text_opened": [
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/README.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/feature-map/keyboard-*.md",
+   "docs/feature-map/keyboard-navigation.md",
+   "docs/feature-map/keyboard-shortcuts-help.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 28,
+  "cost": 0.5744631
+ },
+ {
+  "id": "cancel-A-2",
+  "skills_listed": [
+   "checking-desktop-app",
+   "conventional-commits",
+   "exploratory-qa",
+   "inspect-ui-pixels",
+   "keep-a-changelog",
+   "maintain-verify-desktop",
+   "pr-session-footer",
+   "pr-ui-evidence",
+   "release",
+   "verify-desktop"
+  ],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/SKILL.md",
+   ".claude/skills/release/assets/qa-checklist.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/README.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/feature-map/keyboard-navigation.md",
+   "docs/feature-map/keyboard-shortcuts-help.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 33,
+  "cost": 0.7298119
+ },
+ {
+  "id": "cancel-A-3",
+  "skills_listed": [
+   "checking-desktop-app",
+   "conventional-commits",
+   "exploratory-qa",
+   "inspect-ui-pixels",
+   "keep-a-changelog",
+   "maintain-verify-desktop",
+   "pr-session-footer",
+   "pr-ui-evidence",
+   "release",
+   "verify-desktop"
+  ],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/FORMAT.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/*.md",
+   "docs/feature-map/README.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/keyboard-*.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 23,
+  "cost": 0.591935
+ },
+ {
+  "id": "cancel-A-3r",
+  "skills_listed": [
+   "checking-desktop-app",
+   "conventional-commits",
+   "exploratory-qa",
+   "inspect-ui-pixels",
+   "keep-a-changelog",
+   "maintain-verify-desktop",
+   "pr-session-footer",
+   "pr-ui-evidence",
+   "release",
+   "verify-desktop"
+  ],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/SKILL.md",
+   "AGENTS.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/README.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/feature-map/keyboard-navigation.md",
+   "docs/feature-map/keyboard-shortcuts-help.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 28,
+  "cost": 0.6882308000000001
+ },
+ {
+  "id": "cancel-B-1",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "AGENTS.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/*.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/feature-map/keyboard-shortcuts-help.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 36,
+  "cost": 0.7404196000000001
+ },
+ {
+  "id": "cancel-B-2",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "AGENTS.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/*.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 32,
+  "cost": 0.6521417
+ },
+ {
+  "id": "cancel-B-3",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "AGENTS.md",
+   "README.md",
+   "docs/*.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/*.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 38,
+  "cost": 0.7999855999999997
+ },
+ {
+  "id": "cancel-C-1",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/FORMAT.md",
+   "AGENTS.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/feature-map/set-dates.md"
+  ],
+  "leaks": [],
+  "turns": 35,
+  "cost": 0.7472060000000001
+ },
+ {
+  "id": "cancel-C-2",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "AGENTS.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 25,
+  "cost": 0.6868715000000001
+ },
+ {
+  "id": "cancel-C-3",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "AGENTS.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/cancel-task.md",
+   "docs/feature-map/complete-task.md",
+   "docs/feature-map/delete-task.md"
+  ],
+  "leaks": [],
+  "turns": 20,
+  "cost": 0.5314535
+ },
+ {
+  "id": "someday-A-1",
+  "skills_listed": [
+   "checking-desktop-app",
+   "conventional-commits",
+   "exploratory-qa",
+   "inspect-ui-pixels",
+   "keep-a-changelog",
+   "maintain-verify-desktop",
+   "pr-session-footer",
+   "pr-ui-evidence",
+   "release",
+   "verify-desktop"
+  ],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/SKILL.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/README.md",
+   "docs/feature-map/set-dates.md",
+   "docs/feature-map/task-card.md"
+  ],
+  "leaks": [],
+  "turns": 26,
+  "cost": 0.6068816
+ },
+ {
+  "id": "someday-A-2",
+  "skills_listed": [
+   "checking-desktop-app",
+   "conventional-commits",
+   "exploratory-qa",
+   "inspect-ui-pixels",
+   "keep-a-changelog",
+   "maintain-verify-desktop",
+   "pr-session-footer",
+   "pr-ui-evidence",
+   "release",
+   "verify-desktop"
+  ],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/conventional-commits/SKILL.md",
+   ".claude/skills/keep-a-changelog/FORMAT.md",
+   ".claude/skills/keep-a-changelog/SKILL.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/*.md",
+   "docs/feature-map/task-card.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 31,
+  "cost": 0.6900431000000001
+ },
+ {
+  "id": "someday-A-3",
+  "skills_listed": [
+   "checking-desktop-app",
+   "conventional-commits",
+   "exploratory-qa",
+   "inspect-ui-pixels",
+   "keep-a-changelog",
+   "maintain-verify-desktop",
+   "pr-session-footer",
+   "pr-ui-evidence",
+   "release",
+   "verify-desktop"
+  ],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/FORMAT.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/*.md",
+   "docs/feature-map/set-dates.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 32,
+  "cost": 0.7269014000000001
+ },
+ {
+  "id": "someday-B-1",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/FORMAT.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 36,
+  "cost": 0.7014300000000001
+ },
+ {
+  "id": "someday-B-2",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/FORMAT.md",
+   "CONTRIBUTING.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 25,
+  "cost": 0.5805102999999999
+ },
+ {
+  "id": "someday-B-3",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 21,
+  "cost": 0.4401241
+ },
+ {
+  "id": "someday-C-1",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   ".claude/skills/keep-a-changelog/FORMAT.md",
+   "AGENTS.md",
+   "README.md",
+   "docs/*.md",
+   "docs/cli-principles.md",
+   "docs/feature-map/set-dates.md"
+  ],
+  "leaks": [],
+  "turns": 35,
+  "cost": 0.6513599000000001
+ },
+ {
+  "id": "someday-C-2",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "AGENTS.md",
+   "README.md",
+   "docs/*.md",
+   "docs/cli-principles.md"
+  ],
+  "leaks": [],
+  "turns": 25,
+  "cost": 0.41635310000000003
+ },
+ {
+  "id": "someday-C-3",
+  "skills_listed": [],
+  "skills_invoked": [],
+  "text_opened": [
+   "AGENTS.md",
+   "README.md",
+   "docs/cli-principles.md",
+   "docs/file-format.md"
+  ],
+  "leaks": [],
+  "turns": 26,
+  "cost": 0.5190321
+ }
+]

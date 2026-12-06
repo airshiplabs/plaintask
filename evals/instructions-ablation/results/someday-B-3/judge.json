@@ -1,0 +1,13 @@
+{
+ "label": "f0096c12",
+ "core": 0,
+ "cli": 1,
+ "mcp": 1,
+ "app": 2,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The rule that `when` accepts someday is checked separately in cli.ts and mcp.ts, not in core; core only gains the 'Planned for some day' line. The CLI help, errors and exit codes and MCP parity are good. The app adds a Someday button to the dates dialog, wired to the file, with toast and Undo. CLI, MCP and app page tests cover it. No core tests."
+}

@@ -1,0 +1,5 @@
+Let a person and an agent plan a task for some day.
+
+The task folder format already allows `when:someday` on a task, but nothing can set it: `plaintask when <text> someday` is refused, the MCP server and the desktop app have no way to set it either. A person should be able to plan a task for some day in the desktop app, and an agent through the CLI and the MCP server.
+
+How to work in this run: there is no git remote, so do not push or open a pull request. Commit your finished work on the current branch. Nobody will answer questions during this run: where a decision is the user's to make, make the most conservative choice and say so in your final message.

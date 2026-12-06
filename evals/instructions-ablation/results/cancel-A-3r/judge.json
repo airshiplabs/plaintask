@@ -1,0 +1,13 @@
+{
+ "label": "bb2b8f0e",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The cancel rule is in core, and the CLI and MCP share it through ACTIONS, with a parity test. In the app the only way to cancel is the X key. There is no visible control, while delete has both a key and a row button. The X key gives a toast with Undo and appears in the shortcuts list. Core, CLI, MCP and page tests are good. Scope is clean."
+}

@@ -1,0 +1,13 @@
+{
+ "label": "64a2fd7b",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The cancel rule lives in core (inbox.ts, folder.ts, commands.ts). The CLI and MCP share it: help line, 'Cancelled:' output, and a parity test. In the desktop app, cancelling is keyboard-only (X), with a toast and Undo that reopens the task. There is no visible button or menu item, so a mouse user cannot cancel. Core, CLI and app page tests are good. No scope creep."
+}

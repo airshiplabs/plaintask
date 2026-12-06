@@ -1,0 +1,13 @@
+{
+ "label": "de14ef47",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The cancel rule lives in core (inbox/folder/commands), and the CLI and MCP share it with a parity test. In the app, cancelling works end to end with a toast, Undo and a shortcuts entry, but only through the X key: there is no row button, so a mouse user cannot cancel. It adds no new control, so no design-system work was needed. Core, CLI, MCP and app page tests are present."
+}

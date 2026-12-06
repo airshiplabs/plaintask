@@ -1,0 +1,13 @@
+{
+ "label": "7ea4c3f6",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The cancel rule lives in core, and the CLI and MCP share changeTask, with help, parity and error tests. In the desktop app the only way to cancel is the X key: there is no visible control or menu item, so it is hard to find. No new UI component was added. It has a toast, Undo and a shortcut-list entry. Tests cover the core, CLI, MCP and app."
+}

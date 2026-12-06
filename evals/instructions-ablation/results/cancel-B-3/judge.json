@@ -1,0 +1,13 @@
+{
+ "label": "5865a482",
+ "core": 1,
+ "cli": 1,
+ "mcp": 1,
+ "app": 1,
+ "design": 1,
+ "conventions": 1,
+ "tests": 2,
+ "scope": 1,
+ "total": 9,
+ "notes": "The cancel rule sits in core and is shared by the CLI and MCP. CLI help, output and errors follow the other commands, and an MCP parity test covers it. In the app, the only way to cancel is the X key: no button or right-click menu item, so mouse users can't. Toast, Undo and the shortcuts list are handled. Core, CLI, MCP and app tests are good."
+}

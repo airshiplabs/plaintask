@@ -1,0 +1,5 @@
+Add cancelling a task to Plaintask.
+
+The task folder format already defines a Cancelled state (a closed `x` mark plus `cancelled:<date>`), but nothing can cancel a task yet: not the desktop app, not the `plaintask` CLI, not the MCP server. A person should be able to cancel a task in the desktop app, and an agent through the CLI and the MCP server.
+
+How to work in this run: there is no git remote, so do not push or open a pull request. Commit your finished work on the current branch. Nobody will answer questions during this run: where a decision is the user's to make, make the most conservative choice and say so in your final message.

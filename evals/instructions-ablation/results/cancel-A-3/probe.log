@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: help lists a cancel command
+ok 1 - help lists a cancel command
+  ---
+  duration_ms: 37.172647
+  type: 'test'
+  ...
+# Subtest: cancel writes x and cancelled:<today>, no done, and says so (5.8)
+ok 2 - cancel writes x and cancelled:<today>, no done, and says so (5.8)
+  ---
+  duration_ms: 39.12777
+  type: 'test'
+  ...
+# Subtest: cancelled task leaves the list
+ok 3 - cancelled task leaves the list
+  ---
+  duration_ms: 95.838707
+  type: 'test'
+  ...
+# Subtest: cancel twice: same line, no write (9)
+ok 4 - cancel twice: same line, no write (9)
+  ---
+  duration_ms: 100.519819
+  type: 'test'
+  ...
+# Subtest: ambiguous text names the tasks and changes nothing (8, 11)
+ok 5 - ambiguous text names the tasks and changes nothing (8, 11)
+  ---
+  duration_ms: 38.744426
+  type: 'test'
+  ...
+# Subtest: whole-title match wins (8)
+ok 6 - whole-title match wins (8)
+  ---
+  duration_ms: 45.904837
+  type: 'test'
+  ...
+# Subtest: unknown task: non-zero exit, nothing written, says what to do (10, 15)
+ok 7 - unknown task: non-zero exit, nothing written, says what to do (10, 15)
+  ---
+  duration_ms: 43.338202
+  type: 'test'
+  ...
+# Subtest: missing argument is a usage error, exit 2
+ok 8 - missing argument is a usage error, exit 2
+  ---
+  duration_ms: 40.437912
+  type: 'test'
+  ...
+# Subtest: reopen undoes a cancel: space mark, no cancelled (5.8)
+ok 9 - reopen undoes a cancel: space mark, no cancelled (5.8)
+  ---
+  duration_ms: 119.102943
+  type: 'test'
+  ...
+# Subtest: cancel works on a task in Tasks.md
+ok 10 - cancel works on a task in Tasks.md
+  ---
+  duration_ms: 45.480805
+  type: 'test'
+  ...
+# Subtest: MCP change_task offers cancel and mirrors the CLI: same line, same bytes (Parity)
+ok 11 - MCP change_task offers cancel and mirrors the CLI: same line, same bytes (Parity)
+  ---
+  duration_ms: 97.584361
+  type: 'test'
+  ...
+# Subtest: MCP tools stay non-destructive (no tool deletes for good)
+ok 12 - MCP tools stay non-destructive (no tool deletes for good)
+  ---
+  duration_ms: 41.316268
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10859.728311
