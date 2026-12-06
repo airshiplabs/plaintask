@@ -62,5 +62,6 @@
   .app__repeat-body { gap: var(--space-3); padding-top: var(--space-4); }
   .app__repeat-panel { gap: var(--space-2); padding-block: var(--space-2); }
   .app__repeat-actions { margin-top: calc(-1 * var(--space-3)); padding-block: var(--space-3) var(--space-4); }
-  .app__repeat-next { min-height: 0; }
+  .app__repeat-next { min-height: 0; flex-wrap: nowrap; align-items: baseline; }
+  .app__repeat-next > .app__repeat-label { flex-basis: auto; }
 }

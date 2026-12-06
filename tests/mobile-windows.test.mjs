@@ -457,6 +457,7 @@ test('at every window width from 320 to 640, and at every 16th up to 1376 where 
 const PHONES_ON_THEIR_SIDE = [[852, 393], [874, 402], [667, 375]], INSETS_ON_ITS_SIDE = { top: 0, left: 62, bottom: 21, right: 62 };
 const SMALL_WINDOWS = [[375, SMALLEST_IPAD_WINDOW], IPHONE_SE_ZOOMED, [NARROWEST_WINDOW, SHORTEST], [WIDEST_IPAD_WINDOW, SHORTEST]];
 const TWO_FRAMES = 'new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)))';
+const INSETS_OF_THE_SMALLEST_IPAD_WINDOW = { top: 32, left: 0, bottom: 10, right: 0 };
 const INSETS_OF_AN_IPAD_WINDOW = { top: 24, left: 16, bottom: 20, right: 16 };
 const DAYS_ADDED = [0, 1, 3];
 const REPEAT_SHORT_FAULTS = `(() => {
@@ -544,7 +545,7 @@ test('the day picker of a task\'s card opens inside the safe area of a small win
 });
 
 test('on a phone on its side and in the smallest iPad window the Repeat dialog has nothing to scroll to in any mode before a day is added', { timeout: 180000 }, async t => {
-  for (const [insets, sizes] of [[undefined, [...PHONES_ON_THEIR_SIDE, [375, SMALLEST_IPAD_WINDOW]]], [INSETS_ON_ITS_SIDE, PHONES_ON_THEIR_SIDE.slice(0, 2)]]) {
+  for (const [insets, sizes] of [[undefined, [...PHONES_ON_THEIR_SIDE, [375, SMALLEST_IPAD_WINDOW]]], [INSETS_ON_ITS_SIDE, PHONES_ON_THEIR_SIDE.slice(0, 2)], [INSETS_OF_THE_SMALLEST_IPAD_WINDOW, [[375, SMALLEST_IPAD_WINDOW]]]]) {
     const page = await openApp(t, sizes[0], { ...DISK, insets });
     await page.poll(ROWS, rows => rows.length > 0);
     await page.evaluate(focusRow('Buy milk'));
