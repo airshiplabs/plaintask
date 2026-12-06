@@ -3,7 +3,7 @@
 //   node scripts/check-pr.mjs --number <N> --base <ref> --head-ref <branch> < body.md
 // Reads the PR body on stdin and the files changed between <base> and HEAD from git.
 // Exit 0: the PR keeps every rule. 1: it breaks one; each line on stderr says what to change. 2: usage error.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -18,13 +18,13 @@ const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 // Lines a harness or bot may append after the footer when it posts the body: a rule and an attribution line.
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
 const UNCHECKED = /^\s*[-*] \[ \]/m;
-const EVIDENCE = /!\[[^\]]*\]\([^)]+\)|<img\s|<video\s|\.mp4\b|\/user-attachments\//i;
+const EVIDENCE = /!\[[^\]]*\]\(https?:\/\/[^)]+\)|<img\s[^>]*src="https?:|<video\s[^>]*src="https?:|https?:\/\/\S+\.mp4\b|https:\/\/github\.com\/user-attachments\//i;
 const NO_EVIDENCE = /^No UI evidence: \S/m;
 /** An agent wrote the PR: its branch is one an agent harness names, or its body carries an agent's attribution. */
 export const isAgent = (headRef, body) => /^(claude|codex)\//.test(headRef) || /Generated (with|by) \[?(Claude Code|Codex)|claude\.ai\/code\/session_|^(Claude Code|Codex) session: /m.test(body);
 
 /** The problems with a PR, each one line saying what to change. `added` maps a changed CHANGELOG.md to its added lines. */
-export function problems({ body, number, changed, added = {}, agent = true }) {
+export function problems({ body, number, changed, added = {}, agent = true, onMain = () => false }) {
   const found = [];
   const lines = body.replace(/\r\n/g, '\n').trimEnd().split('\n');
   while (lines.length > 0 && (lines.at(-1).trim() === '' || TRAILER.test(lines.at(-1).trim()))) lines.pop();
@@ -40,8 +40,9 @@ export function problems({ body, number, changed, added = {}, agent = true }) {
   }
   for (const [path, entries] of Object.entries(added)) {
     for (const entry of entries.filter(line => /^- /.test(line))) {
-      if (!new RegExp(`\\[#${number}\\]|\\[[0-9a-f]{7,40}\\]`).test(entry)) {
-        found.push(`${path}: cite this pull request as ([#${number}]) at the end of "${entry.slice(2, 60)}": add entries with .claude/skills/keep-a-changelog/add.mjs once the PR exists`);
+      const sha = /\[([0-9a-f]{7,40})\]/.exec(entry)?.[1];
+      if (!entry.includes(`[#${number}]`) && !(sha && onMain(sha))) {
+        found.push(`${path}: cite this pull request as ([#${number}]), or a commit already on main, at the end of "${entry.slice(2, 60)}": add entries with .claude/skills/keep-a-changelog/add.mjs once the PR exists`);
       }
     }
   }
@@ -75,6 +76,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const found = problems({
     body, number: values.number, changed,
     added: addedChangelogLines(values.base, changed), agent: isAgent(values['head-ref'], body),
+    onMain: sha => spawnSync('git', ['merge-base', '--is-ancestor', sha, values.base]).status === 0,
   });
   for (const problem of found) console.error(`check-pr: ${problem}`);
   process.exit(found.length > 0 ? 1 : 0);

@@ -29,6 +29,7 @@ test('a UI change needs a picture, a video or a reason', () => {
   assert.match(problems({ ...ok, changed }).join('\n'), /screenshot or a demo\.mp4/);
   assert.deepEqual(problems({ ...ok, changed, body: `![before](https://github.com/user-attachments/assets/x)\n\n${FOOTER}` }), []);
   assert.deepEqual(problems({ ...ok, changed, body: `https://example.com/demo.mp4\n\n${FOOTER}` }), []);
+  assert.match(problems({ ...ok, changed, body: `See demo.mp4 and ![](before.png)\n\n${FOOTER}` }).join('\n'), /screenshot/, 'a file name is not a picture: it needs a URL');
   assert.deepEqual(problems({ ...ok, changed, body: `No UI evidence: the change only renames a CSS variable\n\n${FOOTER}` }), []);
   assert.deepEqual(problems({ ...ok, changed: ['apps/desktop/src-tauri/src/inbox_file.rs', 'apps/desktop/README.md', 'packages/design-system/components/Chip/README.md'] }), [], 'the file layer and docs are not UI');
   for (const path of ['apps/desktop/src-tauri/tauri.conf.json', 'apps/desktop/src-tauri/src/main.rs', 'apps/desktop/src-tauri/icons/icon.png']) {
@@ -43,7 +44,9 @@ test('a changelog entry added by the PR cites the PR, or a commit', () => {
   assert.match(problems({ ...ok, added: guessed }).join('\n'), /cite this pull request as \(\[#130\]\)/);
   const none = { 'apps/cli/CHANGELOG.md': ['- Cancel a task with plaintask cancel'] };
   assert.match(problems({ ...ok, added: none }).join('\n'), /add\.mjs/);
-  assert.deepEqual(problems({ ...ok, added: { 'apps/cli/CHANGELOG.md': ['- Fix a crash ([1401fde])'] } }), []);
+  const fix = { 'apps/cli/CHANGELOG.md': ['- Fix a crash ([1401fde])'] };
+  assert.deepEqual(problems({ ...ok, added: fix, onMain: sha => sha === '1401fde' }), [], 'a commit already on main may be cited');
+  assert.match(problems({ ...ok, added: fix }).join('\n'), /commit already on main/, 'a SHA that is not on main is not');
 });
 
 test('an agent PR is known by its branch or by an agent attribution in its body', () => {
