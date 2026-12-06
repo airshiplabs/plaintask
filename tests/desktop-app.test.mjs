@@ -1849,6 +1849,10 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
 const MENU_LABELS = 'window.__disk.menus.at(-1)?.map(choice => choice?.label ?? "-") ?? null';
 const chooseFromMenu = id => `window.__emit("task-menu", ${js(id)})`;
 const rightClickRow = title => `[...document.querySelectorAll("[data-list] li[data-row]")].find(li => li.querySelector(".pt-task__title").textContent === ${js(title)}).querySelector(".pt-task").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`;
+/** Right-click a row and pick `id` from its menu until the day picker is open. Undo draws the rows again, so a
+    right-click can land on a row that is going away: try again, but never while a card is open, as a right-click
+    there would act on the card the last one opened. */
+const openFromMenu = (title, id) => `(() => { if (${PICKER_OPEN}) return true; if (!document.querySelector(${js(CARD)})) { ${rightClickRow(title)}; ${chooseFromMenu(id)}; } return ${PICKER_OPEN}; })()`;
 const shortDay = date => new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
 
 test('When… and Due… in a row\'s menu open the task\'s card with that day picker; a When day moves an Inbox task out of the Inbox, a Due day leaves it, and Undo takes each back', { timeout: 60000 }, async t => {
@@ -1871,8 +1875,10 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
     'Undo puts the task back where it was; the id stays, as after T');
   assert.equal(await page.evaluate('window.__disk.tasks'), TASKS);
 
+  // The toast Undo closes gives the keyboard back as it goes, which would close a picker opened before then.
+  await page.poll(TOAST, toasts => toasts.length === 0);
   await page.poll(ROWS, rows => rows.length === 3);
-  assert.equal(await page.poll(`(${rightClickRow('Book flights')}, ${chooseFromMenu('due')}, ${PICKER_OPEN})`), true, 'Due… opens the day picker, once the rows Undo drew again are in place');
+  assert.equal(await page.poll(openFromMenu('Book flights', 'due')), true, 'Due… opens the day picker, once the rows Undo drew again are in place');
   await page.evaluate(pickDay(IN_A_WEEK));
   const inbox = INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`);
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes('due:')), inbox.replace(`when:${TOMORROW}`, `when:${TOMORROW} due:${IN_A_WEEK}`),
@@ -1880,10 +1886,9 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'))).at(-1), 'Due ' + shortDay(IN_A_WEEK) + ': Book flights');
   await page.evaluate(LAST_TOAST_BUTTON);
   assert.equal(await page.poll('window.__disk.inbox', text => !text.includes('due:')), inbox);
+  await page.poll(TOAST, toasts => toasts.length === 0);
 
-  await page.evaluate(rightClickRow('Book flights'));
-  await page.evaluate(chooseFromMenu('when'));
-  assert.equal(await page.poll(PICKER_OPEN), true);
+  assert.equal(await page.poll(openFromMenu('Book flights', 'when')), true, 'When… opens the day picker');
   assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TOMORROW, 'the picker opens on the task\'s day');
   await page.evaluate(press('Escape'));
   assert.equal(await page.evaluate(PICKER_OPEN), false, 'Escape closes the picker');
