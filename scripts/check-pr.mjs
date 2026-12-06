@@ -19,7 +19,7 @@ const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
 const UNCHECKED = /^\s*[-*] \[ \]/m;
 const EVIDENCE = /!\[[^\]]*\]\(https?:\/\/[^)]+\)|<img\s[^>]*src="https?:|<video\s[^>]*src="https?:|https?:\/\/\S+\.mp4\b|https:\/\/github\.com\/user-attachments\//i;
-const NO_EVIDENCE = /^No UI evidence: \S/m;
+const NO_EVIDENCE = /^No UI evidence: \S.{19,}/m; // a reason of a few words, not a placeholder
 /** An agent wrote the PR: its branch is one an agent harness names, or its body carries an agent's attribution. */
 export const isAgent = (headRef, body) => /^(claude|codex)\//.test(headRef) || /Generated (with|by) \[?(Claude Code|Codex)|claude\.ai\/code\/session_|^(Claude Code|Codex) session: /m.test(body);
 

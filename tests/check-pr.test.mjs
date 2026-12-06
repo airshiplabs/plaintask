@@ -31,6 +31,7 @@ test('a UI change needs a picture, a video or a reason', () => {
   assert.deepEqual(problems({ ...ok, changed, body: `https://example.com/demo.mp4\n\n${FOOTER}` }), []);
   assert.match(problems({ ...ok, changed, body: `See demo.mp4 and ![](before.png)\n\n${FOOTER}` }).join('\n'), /screenshot/, 'a file name is not a picture: it needs a URL');
   assert.deepEqual(problems({ ...ok, changed, body: `No UI evidence: the change only renames a CSS variable\n\n${FOOTER}` }), []);
+  assert.match(problems({ ...ok, changed, body: `No UI evidence: x\n\n${FOOTER}` }).join('\n'), /screenshot/, 'a placeholder is not a reason');
   assert.deepEqual(problems({ ...ok, changed: ['apps/desktop/src-tauri/src/inbox_file.rs', 'apps/desktop/README.md', 'packages/design-system/components/Chip/README.md'] }), [], 'the file layer and docs are not UI');
   for (const path of ['apps/desktop/src-tauri/tauri.conf.json', 'apps/desktop/src-tauri/src/main.rs', 'apps/desktop/src-tauri/icons/icon.png']) {
     assert.match(problems({ ...ok, changed: [path] }).join('\n'), /screenshot or a demo\.mp4/, `${path} draws native UI`);
