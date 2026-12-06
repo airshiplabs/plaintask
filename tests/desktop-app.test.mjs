@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
 import { openSite } from './browser.mjs';
 
 before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/desktop/build.mjs', import.meta.url))], { stdio: 'inherit' }); });
@@ -1697,6 +1698,27 @@ const KEYS_OPEN = 'document.querySelector("[data-keys]").open';
 const KEYS_SHOWN = '[...document.querySelectorAll("[data-keys] li")].map(li => li.querySelector("span + span").textContent)';
 const KEY_GROUPS = '[...document.querySelectorAll("[data-keys] h3")].map(h => h.textContent)';
 const search = text => `(() => { const field = document.querySelector('[data-keys] input'); field.value = ${js(text)}; field.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+
+/** Keys that move the keyboard itself, so a pointer has nothing to match: every other shortcut names its control. */
+const KEYBOARD_ONLY = ['Show keyboard shortcuts', 'Next task', 'Previous task'];
+
+test('each keyboard shortcut has a control that does the same with a pointer, on screen in a list or an open card', { timeout: 60000 }, async t => {
+  const shortcuts = GROUPS.flatMap(group => group.shortcuts);
+  for (const { does, click } of shortcuts.filter(one => one.click === null)) {
+    assert.ok(KEYBOARD_ONLY.includes(does), `"${does}" is keyboard-only: give it a control a mouse can use, and its selector as click in apps/desktop/src/shortcuts.ts`);
+  }
+  const page = await openApp(t, { tasks: '- [ ] Paint the fence\n' });
+  await page.evaluate(click('[data-view="anytime"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Paint the fence'], 'precondition: the task did not show');
+  const found = async () => page.evaluate(`${js(shortcuts.map(one => one.click).filter(Boolean))}.filter(selector => document.querySelector(selector) !== null)`);
+  const inList = await found();
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  const inCard = await found();
+  for (const { does, click: selector } of shortcuts.filter(one => one.click !== null)) {
+    assert.ok(inList.includes(selector) || inCard.includes(selector), `"${does}": nothing on screen matches ${selector}. Name the control a mouse uses for it in apps/desktop/src/shortcuts.ts`);
+  }
+});
 
 test('? opens the keyboard shortcuts, a search narrows them, and Escape closes them', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: THREE });
