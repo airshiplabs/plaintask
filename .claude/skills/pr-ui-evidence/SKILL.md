@@ -5,7 +5,7 @@ description: Show a UI change in its pull request with screenshots, a subtitled 
 
 # Show the UI change in the PR
 
-A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless the body holds an image or an mp4, or a line starting `No UI evidence: ` that says why. It cannot see every visible change: window settings in `tauri.conf.json`, or Rust whose result a person sees (a message, a menu, the Dock), need evidence too. When unsure, treat it as UI.
+A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless the body holds an image or an mp4, or a line starting `No UI evidence: ` that says why. It cannot see every visible change, such as a message a Rust command returns: when unsure, treat it as UI.
 
 ## Pick and capture
 

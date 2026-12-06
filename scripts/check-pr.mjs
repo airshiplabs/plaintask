@@ -8,8 +8,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-/** Paths whose change alters what a person sees, so the PR shows it (the pr-ui-evidence skill). */
-export const UI_PATHS = [/^apps\/desktop\/src\/.*\.(html|css|ts)$/, /^apps\/mobile\/src\//, /^packages\/design-system\/(components\/|tokens\.json$|assets\/)/];
+/** Paths whose change can alter what a person sees, so the PR shows it or says why not (the pr-ui-evidence skill). */
+export const UI_PATHS = [
+  /^apps\/desktop\/src\/.*\.(html|css|ts)$/, /^apps\/mobile\/src\//, /^packages\/design-system\/(components\/|tokens\.json$|assets\/)/,
+  // The native layer draws too: window settings, icons, menus, the Dock badge, About, Settings and the update dialog.
+  /^apps\/(desktop|mobile)\/src-tauri\/(tauri\.conf\.json$|icons\/)/, /^apps\/desktop\/src-tauri\/src\/(main|about|settings|update)\.rs$/,
+];
 const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 // Lines a harness or bot may append after the footer when it posts the body: a rule and an attribution line.
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
