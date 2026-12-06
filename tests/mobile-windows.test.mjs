@@ -511,25 +511,31 @@ const A_POINT_ON_THE_LOWEST_TITLE = `(() => {
   const scroll = document.querySelector('[data-scroll]');
   scroll.scrollTop = scroll.scrollHeight;
   const frame = scroll.getBoundingClientRect();
-  const points = [...document.querySelectorAll('[data-list] li[data-row] .pt-task__title')].map(el => el.getBoundingClientRect()).filter(r => r.height > 0)
-    .map(r => [r, Math.max(r.top, frame.top) + 8]).filter(([r, y]) => y < Math.min(r.bottom, frame.bottom) - 4).map(([r, y]) => [r.left + Math.min(r.width / 2, 40), y]);
-  return points.at(-1);
+  for (const title of [...document.querySelectorAll('[data-list] li[data-row] .pt-task__title')].reverse()) {
+    const r = title.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 40);
+    for (let y = Math.max(r.top, frame.top) + 4; y < Math.min(r.bottom, frame.bottom) - 4; y += 4) if (document.elementFromPoint(x, y)?.closest('.pt-task__title') === title) return [x, y];
+  }
+  return null;
 })()`;
+const SCROLLED_TO_THE_END = '(scroll => (scroll.scrollTop = scroll.scrollHeight, scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1))(document.querySelector("[data-scroll]"))';
 
 test('the day picker of a task\'s card opens inside the safe area of a small window, under a row at the top and over one at the bottom', { timeout: 300000 }, async t => {
   const windows = [...PHONES_ON_THEIR_SIDE.map(size => ({ size, insets: INSETS_ON_ITS_SIDE })), IPHONE_PORTRAIT, ...SMALL_WINDOWS.map(size => ({ size, insets: NO_INSETS }))];
   const found = [];
   for (const { size: [width, height], insets } of windows) for (const row of ['top', 'bottom']) {
-    const at = width + ' x ' + height + ', a row at the ' + row + ': ';
+    let at = width + ' x ' + height + ', a row at the ' + row + ': ';
     const page = await openApp(t, [width, height], { ...DISK, insets });
     await page.poll(ROWS, rows => rows.length > 0);
     assert.equal(await patiently(page, AT_REST), true, 'precondition: ' + at + 'the list did not come to rest');
     if (row === 'top') await tap(page, '[data-list] .pt-task__title');
     else {
       await page.evaluate(A_POINT_ON_THE_LOWEST_TITLE);
+      assert.equal(await patiently(page, SCROLLED_TO_THE_END), true, 'precondition: ' + at + 'the list did not scroll to its end');
+      assert.equal(await patiently(page, AT_REST), true, 'precondition: ' + at + 'the list did not come to rest after its scroll');
       await page.evaluate(TWO_FRAMES);
       const centre = await page.evaluate(A_POINT_ON_THE_LOWEST_TITLE);
       assert.ok(centre, 'precondition: ' + at + 'no row in view');
+      at += 'the tap at ' + centre.map(Math.round) + ' was on ' + await page.evaluate(`(el => el ? el.outerHTML.slice(0, 160) : 'nothing')(document.elementFromPoint(${centre[0]}, ${centre[1]}))`) + '; ';
       await page.mouse.click(centre[0], centre[1]);
     }
     assert.equal(await page.poll('document.querySelector("[data-list] .app__card [data-card-open=when]") !== null'), true, 'precondition: ' + at + 'the tap did not open the card');
