@@ -57,7 +57,7 @@
   .pt-view-h--large > .app__confirm { margin-top: var(--space-2); }
 }
 
-@media (max-height: 479px) {   /* breakpoint-short */
+@media (max-height: 499px) {   /* breakpoint-short */
   .app__repeat { --repeat-top: var(--space-2); max-height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - 2 * var(--space-2)); }
   .app__repeat-body { gap: var(--space-3); padding-top: var(--space-4); }
   .app__repeat-panel { gap: var(--space-2); padding-block: var(--space-2); }

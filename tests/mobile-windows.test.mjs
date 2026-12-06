@@ -287,7 +287,7 @@ const SPACE_PX = `Object.fromEntries(['--space-2', '--space-4', '--space-6', '--
   return [name, px];
 }))`;
 const near = (a, b) => Math.abs(a - b) <= 0.5;
-const ON_SCREEN_KEYBOARD_PX = 200, SHORT = 480;
+const ON_SCREEN_KEYBOARD_PX = 200, SHORT = 500;
 
 test('the shortcuts and Repeat dialogs sit inside the safe area and above the on-screen keyboard', { timeout: 180000 }, async t => {
   for (const { name, size: [width, height], insets } of SAFE_AREAS) {
@@ -543,15 +543,16 @@ test('the day picker of a task\'s card opens inside the safe area of a small win
   assert.deepEqual(found, []);
 });
 
-test('on a phone on its side the Repeat dialog has nothing to scroll to in any mode before a day is added', { timeout: 180000 }, async t => {
-  for (const insets of [undefined, INSETS_ON_ITS_SIDE]) {
-    const page = await openApp(t, PHONES_ON_THEIR_SIDE[0], { ...DISK, insets });
+test('on a phone on its side and in the smallest iPad window the Repeat dialog has nothing to scroll to in any mode before a day is added', { timeout: 180000 }, async t => {
+  for (const [insets, sizes] of [[undefined, [...PHONES_ON_THEIR_SIDE, [375, SMALLEST_IPAD_WINDOW]]], [INSETS_ON_ITS_SIDE, PHONES_ON_THEIR_SIDE.slice(0, 2)]]) {
+    const page = await openApp(t, sizes[0], { ...DISK, insets });
     await page.poll(ROWS, rows => rows.length > 0);
     await page.evaluate(focusRow('Buy milk'));
     await page.evaluate(press('r'));
     assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
-    for (const size of PHONES_ON_THEIR_SIDE.slice(0, 2)) {
+    for (const size of sizes) {
       await resize(page, size);
+      await page.evaluate(TWO_FRAMES);
       for (const mode of REPEAT_MODES) for (const ends of REPEAT_ENDS) {
         await page.evaluate(chooseMode(mode));
         await page.evaluate(chooseEnds(ends));

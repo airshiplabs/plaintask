@@ -85,7 +85,7 @@
   --size-day: 32px;
   --size-day-picker: 252px;
   --breakpoint-compact: 600px;
-  --breakpoint-short: 480px;
+  --breakpoint-short: 500px;
   --inset-top: env(safe-area-inset-top, 0px);
   --inset-right: env(safe-area-inset-right, 0px);
   --inset-bottom: env(safe-area-inset-bottom, 0px);
