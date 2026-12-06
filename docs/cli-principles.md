@@ -1,6 +1,6 @@
 # Plaintask CLI principles
 
-The rules every `plaintask` command follows. Read this before you add or change a command. Each principle has a rule, the reason for it, and a check a reviewer can pass or fail.
+The rules every `plaintask` command follows. Read this before you add or change a command. Each principle has a rule, the reason for it, and either the test that enforces it or a check a reviewer can pass or fail.
 
 The method is from John Ousterhout's *A Philosophy of Software Design*: an interface says only what its user means, and the implementation takes the complexity.
 
@@ -26,21 +26,21 @@ The method is from John Ousterhout's *A Philosophy of Software Design*: an inter
 `Inbox.md`, `Tasks.md`, ids, line endings, the order files are written in and how a failed save is put back never appear in arguments or in the output of a command that worked.
 
 - Why: the layout will grow (projects, areas, Trash). A command that does not name it does not change when it grows.
-- Check: the usage text has no `.md`, no `id` and no `line`. An error may name a file the person must fix.
+- Tested: `tests/cli.test.mjs` (13) fails when the usage text names a `.md` file or an id. An error may name a file the person must fix.
 
 ### 3. One way to do each thing
 
 No aliases. No short and long form of one command. No flag that repeats a command.
 
 - Why: two spellings of one job are two things to learn, document, test and keep working.
-- Check: each job in `apps/cli/README.md` maps to one command line.
+- Tested: `tests/repo-rules.test.mjs` (3, 4).
 
 ### 4. The common case takes no flags
 
 A flag exists only where the CLI cannot decide for the person. Each new flag needs its reason written in the pull request.
 
 - Why: every flag is a decision handed to every user of the command.
-- Check: the flags are `--folder`, `--help`, `--version`, `add --to` and `list --json`. A pull request that adds one says why the CLI could not decide.
+- Tested: `tests/repo-rules.test.mjs` (3, 4) holds the flags to `--folder`, `--help`, `--version`, `add --to` and `list --json`. A pull request that adds one says why the CLI could not decide.
 
 ### 5. Use the app's words
 
@@ -56,7 +56,8 @@ The lists are Inbox, Today, Upcoming and Anytime. Output uses the wording of the
 Which list a task is in, which file holds it and how a move is saved are all in `@plaintask/core`. A command reads its arguments, calls the core and prints.
 
 - Why: a rule written twice is two rules the day one copy changes.
-- Check: `apps/cli/src` uses `node:fs` only in `storage.ts` and `config.ts`, and imports nothing from `packages/core/src/inbox.ts`.
+- Tested: `tests/repo-rules.test.mjs` (6): `apps/cli/src` uses `node:fs` only in `storage.ts` and `config.ts`, and `packages/core` imports no `node:` module.
+- Check: `apps/cli/src` imports nothing from `packages/core/src/inbox.ts`.
 
 ### 7. Define errors out of existence
 
@@ -81,7 +82,7 @@ Two exceptions. Two tasks may share a title, so `add` twice adds two. Completing
 One limit: when the text matches several tasks with different titles that are all already in the wanted state, the command cannot tell which one was meant. It reports them, as for any text that matches several, and writes nothing.
 
 - Why: a script or an agent that is unsure whether a command ran can run it again.
-- Check: each such command has a test that runs it twice and asserts the same stdout, exit 0, and the same bytes after each run.
+- Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (9). A command added later joins the list in `running a command twice is the same as running it once`.
 
 ## C. Output is plain, exact and safe for scripts
 
@@ -89,21 +90,21 @@ One limit: when the text matches several tasks with different titles that are al
 
 A command that worked prints one line: the result and the task. A command that failed prints, on stderr, what is wrong and what to do.
 
-- Check: each error string states the fix, or the exact thing to change.
+- Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (10). A new error gets its own assertion there.
 
 ### 11. Fail loudly, change nothing
 
 A failed command writes nothing. Exit 0: done. Exit 1: could not do it. Exit 2: wrong usage.
 
 - Why: a half-made change is worse than none, and a script must be able to tell the three apart.
-- Check: every test of a failure asserts that the folder's bytes are unchanged.
+- Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (11). A new test of a failure asserts that the folder's bytes are unchanged.
 
 ### 12. Never ask a question
 
 No prompts, no pager, no colour. stdout holds only the result, so `plaintask list today | wc -l` is right.
 
 - Why: a prompt stops a script and an agent. Colour codes corrupt a pipe.
-- Check: the tests run with no terminal attached.
+- Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (12).
 - A command that cannot be undone asks nothing either, and takes no flag to confirm it: `plaintask empty-trash`. Its safety is the step before it, which can be undone: `delete` moves a task to the Trash, and `restore` brings it back.
 
 ## D. Built for people and agents alike
@@ -113,20 +114,20 @@ No prompts, no pager, no colour. stdout holds only the result, so `plaintask lis
 One screen: every command with an example, the rule for naming a task, and the exit codes. No per-command help pages.
 
 - Why: an agent reads the help once per session. A person reads it once per month. Both need all of it in one place.
-- Check: a test asserts that each command, the matching rule and the three exit codes appear, in 40 lines or fewer.
-- The help is at its 40 lines. A new command takes the place of one example: remove the example whose form another example or the Rules line already shows, and name the removed line in the PR body.
+- Tested: `tests/cli.test.mjs` (13): each command, the matching rule and the three exit codes, in 40 lines or fewer.
+- When a new command would take the help past 40 lines, it takes the place of one example: remove the example whose form another example or the Rules line already shows, and name the removed line in the PR body.
 
 ### 14. Every result reads well to a person and parses for a program
 
 Default output is one plain line per result. `list --json` gives the same tasks as data. Two runs with the same folder and the same day print the same bytes.
 
-- Check: the `list` and `list --json` tests assert the same tasks in the same order.
+- Tested: `tests/cli.test.mjs` (14).
 
 ### 15. An error gives the next call
 
 An error holds the exact command to run, or the exact titles that matched, so the caller can try again without reading documentation. With principle 9, trying again is always safe.
 
-- Check: in each error test, the suggested command, or a listed title, passed back unchanged, succeeds.
+- Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (15).
 
 ## Versions
 

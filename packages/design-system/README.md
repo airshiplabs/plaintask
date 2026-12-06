@@ -42,51 +42,14 @@ Plaintask is a personal task manager whose tasks live as plain Markdown files in
 - Shortcut labels use the platform's modifier: ⌘K on macOS, Ctrl+K on Windows and Linux (`Plaintask.shortcut('K')`). Single-letter shortcuts ("N") read the same everywhere.
 - No emoji, no exclamation marks.
 
-## Color
+## Tokens
 
-- Ground: `bg` for the desktop window and page; `surface` for the content pane, the mobile screen, sheets and the composer card; `surface-2` for default buttons, kbd hints and hover.
-- Text: `ink` for titles and body, `muted` for meta, dates, counts and labels. Both reach 4.5:1 on `bg`, `surface` and `surface-2` in light and dark.
-- `accent` with `on-accent` on top for fills (primary button, checked checkbox, FAB). `accent-soft` behind accent text (tags), for the current sidebar item, row hover, chip and day hover, and the add flash. The chosen day in the DayPicker is an `accent` fill.
-- `warn` only for due soon and overdue. `danger` only for validation errors and the confirm step of Empty Trash.
-- Dark theme lightens `accent` to `#8a93ff`, so `on-accent` turns near-black there. Never hard-code white on accent.
-- `line` is ink at 9% (10% in dark): pane dividers, tab bar border, input borders.
+Every color, type size, space, radius, size and shadow is a token in `tokens.json`, with a `usage` note that says where it goes; `build-tokens.mjs` writes `tokens.css`, `PlaintaskTokens.swift` and `PlaintaskTokens.kt` from it, and `tests/design-system.test.mjs` fails when a generated file differs. After you edit `tokens.json`, run `node packages/design-system/build-tokens.mjs` and commit what it writes; never edit a generated file by hand. The rules a value does not carry:
 
-## Type
-
-- One family: the system sans (`font-sans` resolves to SF Pro on macOS and iOS, Segoe UI Variable on Windows, Roboto on Android, the desktop's UI font on Linux). `font-mono` only for tags and kbd hints.
-- Titles: `large-title` (mobile view title), `view-title` (desktop view title), `title`, `headline` (sheet title, empty-state headline).
-- Text: `body` for task titles, nav, inputs and buttons; `callout` for task meta, field labels, toasts and group headers; `caption` for uppercase sidebar area headers; `tab-label` under tab bar icons.
-- Numbers that line up (badges) use tabular figures.
-- Each style's size is also a custom property, `--text-<style>` (`--text-body`, `--text-callout`), written in rem: `tokens.json` gives the size in px at the default text size and `build-tokens.mjs` divides by 16. A component sets `font-size: var(--text-callout)`, never a number, so text grows where the root follows the reader's text size, such as Dynamic Type on iOS.
-
-## Space, shape, depth
-
-- Spacing steps `space-1` to `space-6` (4 to 32px). Task rows pad 9px × `space-3` with a mouse, 13px on touch screens to reach `size-target`.
-- Radius: `radius-sm` icon buttons, chips and focus corners, `radius-md` buttons, inputs, rows and nav items, `radius-lg` composer card, the open task's card, the DayPicker and toasts, `radius-sheet` sheet tops, `radius-pill` checkbox, tags, FAB, DayPicker days.
-- Sizes: `size-check`, `size-target`, `size-sidebar`, `size-fab`, `size-icon`, `size-chip` (a chip's height), `size-day` (a DayPicker day) and `size-day-picker` (its width); on mobile also `size-icon-lg` (tab bar icons, Android's back arrow), `size-icon-fab`, `size-icon-back`, `size-header-large` (the large-title header's least height) and `size-grabber` (the sheet's handle).
-- Safe areas: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` are the space a phone keeps for its status bar, notch and home indicator, and 0 elsewhere. Pad by them; do not write `env(safe-area-inset-…)` in a component.
-- Shadows only on things that float: `shadow-1` resting, `shadow-2` composer, toasts and the DayPicker, `shadow-3` sheets and windows. Rows and the sidebar have none.
-
-## Tokens in Swift and Kotlin
-
-Native views (watch apps, widgets, share extensions) cannot read `tokens.css`, so `build-tokens.mjs` also writes `PlaintaskTokens.swift` and `PlaintaskTokens.kt` from `tokens.json`. All three files are generated and checked in. After you edit `tokens.json`, run `node packages/design-system/build-tokens.mjs` and commit what it writes; never edit a generated file by hand. `tests/design-system.test.mjs` fails when one differs from the generator's output, and `.github/workflows/design-tokens.yml` compiles the Swift and the Kotlin file and runs `tests/design-tokens-swiftui.swift`, which checks `color(for:)` and `fontTextStyle`.
-
-| Tokens | `PlaintaskTokens.swift` | `PlaintaskTokens.kt` |
-| --- | --- | --- |
-| Colors, each in light and dark | `PlaintaskTokens.onAccent.light` and `.dark`, a `UInt32` written `0xRRGGBBAA`. In SwiftUI: `PlaintaskTokens.onAccent.color(for: colorScheme)` | `PlaintaskTokens.onAccent.light` and `.dark`, a `Long` written `0xAARRGGBB` |
-| Spacing, radius, sizes | `PlaintaskTokens.space3`, points as a `Double` | `PlaintaskTokens.space3`, dp as a `Double` |
-| Type sizes | `PlaintaskTokens.textBody.points`, the size at the default text size, and `.scalesWith`, a text style. In SwiftUI: `.plaintaskFont(PlaintaskTokens.textBody)` sets the system font at that size, scaled with Dynamic Type | `PlaintaskTokens.textBody`, sp as a `Double` |
-
-- A name is the token's name in camel case: `surface-2` is `surface2`, `radius-sm` is `radiusSm`. A type size has the `text` prefix it has in CSS: `--text-large-title` is `textLargeTitle`.
-- CSS only, in neither file: `inset-top`, `inset-right`, `inset-bottom` and `inset-left` (native code reads its own safe areas), `shadow-1` to `shadow-3` (CSS shadow lists), `font-sans` and `font-mono` (CSS family stacks; native views use the system font) and `breakpoint-compact`. Each file's header lists them.
-- Also in neither file: a type style's line height, weight, letter spacing and family. Only its size is.
-- In Swift, a type size scales with the Apple text style whose default size is nearest to it; a tie goes to the larger style. So `large-title` scales as `largeTitle` and `body` as `subheadline`. A new type size also needs its entry in the fixed map of the test `each type size in Swift scales with the Apple text style nearest to it, and a tie goes to the larger style` in `tests/design-system.test.mjs`: that map lists each type size with its text style by hand, so the test fails until the new one is added.
-- The SwiftUI helpers in the Swift file need iOS 14 or watchOS 7; the workflow type-checks the file for iOS 17 and watchOS 10. Without SwiftUI, as on Linux, the values alone compile. The Kotlin file uses the standard library only; its package is `com.airshiplabs.plaintask.tokens`.
-- A color with no dark value has its light value as its dark value in both files, as in `tokens.css`.
-- The generator stops on a token the two files cannot hold: a color that is not `#rrggbb` or `#rrggbbaa`, a spacing, radius, size or type size that is not a number of px, two tokens with the same name in camel case (`space-1` and `space1`), or a new family that `build-tokens.mjs` lists as neither native nor CSS only.
-- The generator also stops when the themes in `tokens.json` are anything other than `light` and `dark`, in that order, because the two files hold a light and a dark value only. A third theme stops it.
-- A generator that stops writes none of the three files, `tokens.css` included.
-- The generator does not stop on a token whose name Swift or Kotlin cannot take: a keyword, such as `default` or `in`, or a name that is not an identifier in camel case, such as `space-1.5`, which becomes `space1.5`. It writes a file that does not compile, and `.github/workflows/design-tokens.yml` fails on it.
+- Color: `warn` only for due soon and overdue; `danger` only for validation errors and the confirm step of Empty Trash. Text on an `accent` fill is `on-accent`, which is near-black in dark: never hard-code white on accent.
+- Type: one family, the system sans; `font-mono` only for tags and kbd hints. A component sets `font-size: var(--text-<style>)`, never a number, so text grows with the reader's text size. Numbers that line up (badges) use tabular figures.
+- Space and depth: pad by `inset-*`, never `env(safe-area-inset-…)` in a component. Shadows only on things that float; rows and the sidebar have none.
+- Swift and Kotlin: each generated file's header says what it holds and which tokens are CSS only. `.github/workflows/design-tokens.yml` compiles both and runs `tests/design-tokens-swiftui.swift`.
 
 ## Motion
 
