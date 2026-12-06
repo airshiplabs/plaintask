@@ -1,6 +1,6 @@
 ---
 name: verify-mobile
-description: Launch the Plaintask iPhone and iPad app (apps/mobile) in the iOS Simulator on a disposable task folder, drive it with real touches and hardware keys, and capture proof - accessibility tree, Apple's accessibility audit, screenshot and the bytes of Inbox.md, Tasks.md and Trash.md. Load this skill before you prove that a mobile app feature works, reproduce a mobile app bug, or write or run a recipe in docs/feature-map/mobile. For layout, tokens and pixels of the mobile page in Chrome, it sends you to verify-desktop's `--app mobile` and inspect-ui-pixels.
+description: Launch the Plaintask iPhone and iPad app (apps/mobile) in the iOS Simulator on a disposable task folder, drive it with real touches and hardware keys, and capture proof - accessibility tree, Apple's accessibility audit, screenshot and the bytes of Inbox.md, Tasks.md and Trash.md. Load this skill before you prove that a mobile app feature works, reproduce a mobile app bug, or write or run a recipe in docs/feature-map/mobile. For layout, tokens and pixels of the mobile page in Chrome, it sends you to verify-desktop's `--app mobile` and `inspect-ui-pixels/scripts/inspect-ui.mjs`.
 ---
 
 # Verify the mobile app
@@ -11,7 +11,7 @@ There are two tiers. Use the page tier for every check it covers: it starts in s
 
 | Tier | Runs | Drives it | Use it for |
 | --- | --- | --- | --- |
-| Page | The built page (`apps/mobile/dist`) in headless Chrome with a touch screen, at a size, safe-area insets, an iOS text size and a colour scheme you give. The Rust commands are answered from a real folder under `.verify/` | `verify-desktop`'s `control-desktop.mjs launch --app mobile`, then `inspect-ui-pixels` | Layout at a width, the phone shell, tokens, touch-target sizes, pixels, the bytes the page writes |
+| Page | The built page (`apps/mobile/dist`) in headless Chrome with a touch screen, at a size, safe-area insets, an iOS text size and a colour scheme you give. The Rust commands are answered from a real folder under `.verify/` | `verify-desktop`'s `control-desktop.mjs launch --app mobile`, then `inspect-ui-pixels/scripts/inspect-ui.mjs` | Layout at a width, the phone shell, tokens, touch-target sizes, pixels, the bytes the page writes |
 | Simulator | The built `Plaintask.app` in the iOS Simulator, on a task folder under `.verify/` on the Mac | `scripts/control-mobile.mjs` in this skill | WKWebView, real touches, the on-screen keyboard, hardware keys, rotation, Dynamic Type, the iPad's window size, VoiceOver's names, the Rust file layer |
 
 Per-feature recipes are in `docs/feature-map/mobile/`. Read `docs/feature-map/mobile/README.md` first; it is the index. This skill is the reference for the commands those recipes use.
@@ -24,7 +24,9 @@ Run every command from the repo root. Needs, once per Mac: the setup in `apps/mo
 .claude/skills/verify-desktop/scripts/control-desktop.mjs launch --app mobile --run <id>
 ```
 
-`verify-desktop`'s section "The mobile app's page" has the flags and what the stand-in answers. `inspect-ui-pixels` captures and audits such a run as it does a desktop one, and also checks the inset, size and breakpoint tokens. The rest of this file is the simulator tier.
+`control-desktop.mjs help` lists the flags (`--viewport`, `--insets`, `--text-size`). The stand-in answers only the commands `apps/mobile/src-tauri/src/lib.rs` registers. `inspect-ui-pixels/scripts/inspect-ui.mjs` captures and audits such a run as it does a desktop one, and also checks the inset, size and breakpoint tokens; capture the phone shell and the sidebar layout (`--viewport 1032x1376 --insets 32,0,20,0`), light and dark, and one capture at the largest text size.
+
+What the page tier cannot show: Chrome stands in for the safe-area insets and the iOS text size. Only `large` (root 16px), `accessibility-extra-large` (37.65px) and `accessibility-extra-extra-extra-large` (49.88px) were measured in the app, in the iOS Simulator; the other sizes use iOS's published body sizes. There is no on-screen keyboard, so the new-task sheet sits at the bottom of the screen. The rest of this file is the simulator tier.
 
 ## Simulators
 
