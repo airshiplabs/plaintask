@@ -144,39 +144,41 @@ The wording of an error, and of `--help`, may change in any release.
 
 ## Parity
 
-Each feature, and where it is in each of the three. A pull request that changes a feature updates its row.
+Each feature, and where it is in the desktop app, the iPhone and iPad app, the CLI and the MCP server. A pull request that changes a feature updates its row.
 
-| Feature | Desktop app | CLI | MCP server |
-| --- | --- | --- | --- |
-| Choose the task folder | Folder panel, from `Choose folder` on a notice or `Change…` in Settings (`⌘,`) | `plaintask folder <path>` | `task_folder`, action `set` |
-| See the task folder in use | Settings (`⌘,`), `Task folder` | `plaintask folder` | `task_folder`, action `show` |
-| Use the other one's task folder with no setup | First launch offers the CLI's folder: `Use this folder`, then Open | Automatic: the app's folder is used when none is set | Automatic, as in the CLI |
-| Make the two use one folder when they differ | Settings (`⌘,`), `Link` | `plaintask link` | `task_folder`, action `link` |
-| See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | `list_tasks`, `list` |
-| See the Trash | Sidebar, `⌘5` | `plaintask list trash` | `list_tasks`, `list` `trash` |
-| Add a task to a list | `N` in that list | `plaintask add <title> [--to <list>]` | `add_task`, `title` and `list` |
-| Complete a task | Tick its checkbox, or `Complete` in its row's menu | `plaintask done <text>` | `change_task`, action `done` |
-| Reopen a task | Undo after a tick | `plaintask reopen <text>` | `change_task`, action `reopen` |
-| See a task's plan, due day and repeat | Its card's chips: `Enter`, double-click, or a tap on a phone | `plaintask list <list>`, which shows each task's fields | `list_tasks`, which shows each task's fields |
-| Rename a task | The title field of its card: `Enter`, double-click, `Rename` in its row's menu, or a tap on a phone | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
-| Plan a task for today | `T`, or `Today` in its card's When picker | `plaintask plan <text>` | `change_task`, action `plan` |
-| Remove a task's plan for today | `T` on a task planned for today, or the × on its card's When chip | `plaintask unplan <text>` | `change_task`, action `unplan` |
-| Plan a task for a day | Right-click its row, `When…`, then a day; or a day in its card's When picker | `plaintask when <text> <date>` | `change_task`, action `when`, with `date` |
-| Remove a task's plan for a day | The × on its card's When chip | `plaintask when <text> none` | `change_task`, action `when`, `date` `none` |
-| Give a task a due date | Right-click its row, `Due…`, then a day; or a day in its card's Due picker | `plaintask due <text> <date>` | `change_task`, action `due`, with `date` |
-| Remove a task's due date | The × on its card's Due chip | `plaintask due <text> none` | `change_task`, action `due`, `date` `none` |
-| Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `change_task`, action `rename`, with the tags to keep in `title` |
-| Make a task repeat | `R`, `Repeat…` in its row's menu, or its card's Repeat chip or icon, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
-| End a repeat on a day, or after a number of times | `R`, then `Ends`: `on date` or `after`, then `OK` | `plaintask repeat <text> <rule>/until-<date>` or `<rule>/<n>x` | `change_task`, action `repeat`, with `rule` ending `/until-<date>` or `/<n>x` |
-| Remove a repeat's end | `R`, then `Ends`: `never`, then `OK` | `plaintask repeat <text> <rule>`, the rule with no end | `change_task`, action `repeat`, with the `rule` with no end |
-| Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | `change_task`, action `repeat`, `rule` `never` |
-| See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | `repeat:<rule>` in `list_tasks` |
-| Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
-| Delete a task | `Delete`, the row's Move to Trash button, or `Move to Trash` in its row's menu | `plaintask delete <text>` | `change_task`, action `delete` |
-| Restore a deleted task | `Restore` on its row in Trash or in its row's menu, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
-| Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
+The `iPhone and iPad` column gives the touch way first, then the key on a hardware keyboard. A tap on a task opens its card in its row: the title field, a chip for each of its plan, due day and repeat, and an icon for each it has not. The four folder rows do not apply there. The app has no row menu.
 
-Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.
+| Feature | Desktop app | iPhone and iPad | CLI | MCP server |
+| --- | --- | --- | --- | --- |
+| Choose the task folder | Folder panel, from `Choose folder` on a notice or `Change…` in Settings (`⌘,`) | None: the app keeps its files on the device and iOS has no command line | `plaintask folder <path>` | `task_folder`, action `set` |
+| See the task folder in use | Settings (`⌘,`), `Task folder` | None: the app keeps its files on the device and iOS has no command line | `plaintask folder` | `task_folder`, action `show` |
+| Use the other one's task folder with no setup | First launch offers the CLI's folder: `Use this folder`, then Open | None: the app keeps its files on the device and iOS has no command line | Automatic: the app's folder is used when none is set | Automatic, as in the CLI |
+| Make the two use one folder when they differ | Settings (`⌘,`), `Link` | None: the app keeps its files on the device and iOS has no command line | `plaintask link` | `task_folder`, action `link` |
+| See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | Tabs `Inbox`, `Today` and `Upcoming`, and `Browse` then `Anytime`; the sidebar on an iPad; `⌘1` to `⌘4` | `plaintask list <list>` | `list_tasks`, `list` |
+| See the Trash | Sidebar, `⌘5` | `Browse` then `Trash`; the sidebar on an iPad; `⌘5` | `plaintask list trash` | `list_tasks`, `list` `trash` |
+| Add a task to a list | `N` in that list | The + button in that list; `New task` on an iPad; `N` | `plaintask add <title> [--to <list>]` | `add_task`, `title` and `list` |
+| Complete a task | Tick its checkbox, or `Complete` in its row's menu | Tick its checkbox; `Space` on a selected row | `plaintask done <text>` | `change_task`, action `done` |
+| Reopen a task | Undo after a tick | Undo after a tick | `plaintask reopen <text>` | `change_task`, action `reopen` |
+| See a task's plan, due day and repeat | Its card's chips: `Enter`, double-click, or a tap on a phone | Its card's chips: tap the task; `Enter` on a selected row | `plaintask list <list>`, which shows each task's fields | `list_tasks`, which shows each task's fields |
+| Rename a task | The title field of its card: `Enter`, double-click, `Rename` in its row's menu, or a tap on a phone | Tap the task, then type in its title field; `Enter` on a selected row | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
+| Plan a task for today | `T`, or `Today` in its card's When picker | Tap the task, its card's When icon or chip, then `Today`; `T` | `plaintask plan <text>` | `change_task`, action `plan` |
+| Remove a task's plan for today | `T` on a task planned for today, or the × on its card's When chip | Tap the task, then the × on its card's When chip; `T` on a task planned for today | `plaintask unplan <text>` | `change_task`, action `unplan` |
+| Plan a task for a day | Right-click its row, `When…`, then a day; or a day in its card's When picker | Tap the task, its card's When icon or chip, then a day | `plaintask when <text> <date>` | `change_task`, action `when`, with `date` |
+| Remove a task's plan for a day | The × on its card's When chip | Tap the task, then the × on its card's When chip | `plaintask when <text> none` | `change_task`, action `when`, `date` `none` |
+| Give a task a due date | Right-click its row, `Due…`, then a day; or a day in its card's Due picker | Tap the task, its card's Due day icon or chip, then a day | `plaintask due <text> <date>` | `change_task`, action `due`, with `date` |
+| Remove a task's due date | The × on its card's Due chip | Tap the task, then the × on its card's Due chip | `plaintask due <text> none` | `change_task`, action `due`, `date` `none` |
+| Remove a tag from a task | Delete it in the rename field | Delete it in the task's title field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `change_task`, action `rename`, with the tags to keep in `title` |
+| Make a task repeat | `R`, `Repeat…` in its row's menu, or its card's Repeat chip or icon, then `OK` | Tap the task, its card's Repeat icon or chip, then `OK`; `R` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
+| End a repeat on a day, or after a number of times | `R`, then `Ends`: `on date` or `after`, then `OK` | Tap the task, its card's Repeat chip, then `Ends`: `on date` or `after`, then `OK`; `R` | `plaintask repeat <text> <rule>/until-<date>` or `<rule>/<n>x` | `change_task`, action `repeat`, with `rule` ending `/until-<date>` or `/<n>x` |
+| Remove a repeat's end | `R`, then `Ends`: `never`, then `OK` | Tap the task, its card's Repeat chip, then `Ends`: `never`, then `OK`; `R` | `plaintask repeat <text> <rule>`, the rule with no end | `change_task`, action `repeat`, with the `rule` with no end |
+| Stop a task repeating | `R`, then `Don't repeat` | Tap the task, then the × on its card's Repeat chip; `R`, then `Don't repeat` | `plaintask repeat <text> never` | `change_task`, action `repeat`, `rule` `never` |
+| See how a task repeats | The label under its title | The label under its title, and its card's Repeat chip | `repeat:<rule>` in `plaintask list <list>` | `repeat:<rule>` in `list_tasks` |
+| Write a repeating task's next copy | Tick its checkbox | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
+| Delete a task | `Delete`, the row's Move to Trash button, or `Move to Trash` in its row's menu | The row's Move to Trash button; `Delete` on a selected row | `plaintask delete <text>` | `change_task`, action `delete` |
+| Restore a deleted task | `Restore` on its row in Trash or in its row's menu, or Undo after a delete | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
+| Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
+
+Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates. The iPhone and iPad app has Undo by touch, and the first two with a hardware keyboard. It has no Dock count, and the App Store updates it.
 
 Only in the CLI: `plaintask --version`. The desktop app shows its own version in `About Plaintask`, and the MCP server gives it as `serverInfo.version` when an agent app connects.
 

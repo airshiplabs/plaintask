@@ -108,7 +108,7 @@ Roles and names in this app:
 
 | Element | Target |
 | --- | --- |
-| A tab (phone shell) | `--role button --name "Inbox"`, `"Today"`, `"Upcoming"`, `"Browse"` |
+| A tab (phone shell) | `--role button --contains "Inbox"`, `--contains "Today"`: the name ends with the count, as in `Inbox 3`. `--name "Upcoming"`, `"Browse"` |
 | A Browse item (phone shell) | `--role button --name "Anytime"`, `"Trash"` |
 | Back from Anytime or Trash (phone shell) | `--role button --name "Back to Browse"` |
 | The + button (phone shell) | `--role button --name "New task"` |
@@ -118,7 +118,8 @@ Roles and names in this app:
 | Add and Cancel in the form | `--role button --name "Add task"`, `--role button --name "Cancel"` |
 | A key of the on-screen keyboard | `--role key --name "Q"`, `--role button --name "return"` |
 | A task's checkbox | `--role switch --name "Complete: <title>"`; its value is `0` or `1` |
-| A task's title | `--role staticText --name "<title>"` |
+| A task's title | `--role staticText --name "<title>"`. A tap on it opens the task's card |
+| The card's title field | `--role textField --name "Rename: <title>"` |
 | A row's Move to Trash button | `--role button --name "Move to Trash: <title>"` |
 | Restore on a Trash row | `--role button --name "Restore: <title>"` |
 | Undo in a toast | `--role button --name "Undo"`, tapped with `tap --quick` |
