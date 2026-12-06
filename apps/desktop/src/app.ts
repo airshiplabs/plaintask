@@ -257,8 +257,6 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const repeatUnit = $<HTMLSelectElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
   const repeatEnds = $<HTMLSelectElement>('#repeat-ends', repeatForm), repeatUntil = $<HTMLInputElement>('#repeat-until', repeatForm);
   const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm);
-  /** WKWebView opens a menu as soon as the menu takes the keyboard, so in the mobile app the dialog itself takes it:
-      the form is inert while showModal gives the keyboard to the first control it can. */
   const keyboardStartsOnRepeatDialog = phone !== undefined;
   if (keyboardStartsOnRepeatDialog) repeatDialog.tabIndex = -1;
   /** The named days the panel holds now, and a yearly rule's month. */
