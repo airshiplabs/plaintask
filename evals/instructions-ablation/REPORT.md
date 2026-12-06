@@ -69,7 +69,7 @@ The registered rule turns a failure seen in 2 or more runs into a test or lint, 
 
 **Deleted, per the rule:**
 - the `AGENTS.md` rules section
-- the `inspect-ui-pixels` skill
+- the `inspect-ui-pixels` SKILL.md (its scripts and their tests stay, as they did in C)
 - `packages/core/README.md` and `specs/README.md`
 - every design-system README
 
