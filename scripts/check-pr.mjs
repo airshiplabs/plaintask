@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // check-pr.mjs - the pull request rules that used to be prose in AGENTS.md, checked by the `Pull request` workflow.
-//   node scripts/check-pr.mjs --number <N> --base <ref> < body.md
+//   node scripts/check-pr.mjs --number <N> --base <ref> --head-ref <branch> < body.md
 // Reads the PR body on stdin and the files changed between <base> and HEAD from git.
 // Exit 0: the PR keeps every rule. 1: it breaks one; each line on stderr says what to change. 2: usage error.
 import { execFileSync } from 'node:child_process';
@@ -16,6 +16,8 @@ const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
 const UNCHECKED = /^\s*[-*] \[ \]/m;
 const EVIDENCE = /!\[[^\]]*\]\([^)]+\)|<img\s|<video\s|\.mp4\b|\/user-attachments\//i;
 const NO_EVIDENCE = /^No UI evidence: \S/m;
+/** An agent wrote the PR: its branch is one an agent harness names, or its body carries an agent's attribution. */
+export const isAgent = (headRef, body) => /^(claude|codex)\//.test(headRef) || /Generated (with|by) \[?(Claude Code|Codex)|claude\.ai\/code\/session_|^(Claude Code|Codex) session: /m.test(body);
 
 /** The problems with a PR, each one line saying what to change. `added` maps a changed CHANGELOG.md to its added lines. */
 export function problems({ body, number, changed, added = {}, agent = true }) {
@@ -55,19 +57,20 @@ function addedChangelogLines(base, changed) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let values;
   try {
-    ({ values } = parseArgs({ options: { number: { type: 'string' }, base: { type: 'string' }, human: { type: 'boolean' } } }));
+    ({ values } = parseArgs({ options: { number: { type: 'string' }, base: { type: 'string' }, 'head-ref': { type: 'string' } } }));
   } catch (error) {
     console.error(`check-pr: ${error.message}`);
     process.exit(2);
   }
-  if (!/^\d+$/.test(values.number ?? '') || !values.base) {
-    console.error('usage: node scripts/check-pr.mjs --number <N> --base <ref> [--human] < body.md');
+  if (!/^\d+$/.test(values.number ?? '') || !values.base || values['head-ref'] === undefined) {
+    console.error('usage: node scripts/check-pr.mjs --number <N> --base <ref> --head-ref <branch> < body.md');
     process.exit(2);
   }
   const changed = execFileSync('git', ['diff', '--name-only', `${values.base}...HEAD`], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const body = readFileSync(0, 'utf8');
   const found = problems({
-    body: readFileSync(0, 'utf8'), number: values.number, changed,
-    added: addedChangelogLines(values.base, changed), agent: !values.human,
+    body, number: values.number, changed,
+    added: addedChangelogLines(values.base, changed), agent: isAgent(values['head-ref'], body),
   });
   for (const problem of found) console.error(`check-pr: ${problem}`);
   process.exit(found.length > 0 ? 1 : 0);

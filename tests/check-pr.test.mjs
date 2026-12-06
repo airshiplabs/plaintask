@@ -2,7 +2,7 @@
 //   node --test tests/check-pr.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { problems } from '../scripts/check-pr.mjs';
+import { isAgent, problems } from '../scripts/check-pr.mjs';
 
 const FOOTER = 'Claude Code session: abc123';
 const ok = { body: `## Summary\n\nFixes a thing.\n\n${FOOTER}\n`, number: '130', changed: ['packages/core/src/inbox.ts'] };
@@ -41,4 +41,12 @@ test('a changelog entry added by the PR cites the PR, or a commit', () => {
   const none = { 'apps/cli/CHANGELOG.md': ['- Cancel a task with plaintask cancel'] };
   assert.match(problems({ ...ok, added: none }).join('\n'), /add\.mjs/);
   assert.deepEqual(problems({ ...ok, added: { 'apps/cli/CHANGELOG.md': ['- Fix a crash ([1401fde])'] } }), []);
+});
+
+test('an agent PR is known by its branch or by an agent attribution in its body', () => {
+  assert.equal(isAgent('claude/fix-x', 'Text'), true);
+  assert.equal(isAgent('codex/fix-x', 'Text'), true);
+  assert.equal(isAgent('fix-x', 'Text\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)'), true);
+  assert.equal(isAgent('fix-x', 'Text\n\nhttps://claude.ai/code/session_01ABC'), true);
+  assert.equal(isAgent('fix-x', 'A person wrote this.'), false);
 });
