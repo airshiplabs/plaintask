@@ -56,7 +56,7 @@ The lists are Inbox, Today, Upcoming and Anytime. Output uses the wording of the
 Which list a task is in, which file holds it and how a move is saved are all in `@plaintask/core`. A command reads its arguments, calls the core and prints.
 
 - Why: a rule written twice is two rules the day one copy changes.
-- Tested: `tests/repo-rules.test.mjs` (6): `apps/cli/src` uses `node:fs` only in `storage.ts` and `config.ts`, and `packages/core` imports no `node:` module.
+- Tested: `tests/repo-rules.test.mjs` (6): `apps/cli/src` uses `node:fs` only in `storage.ts` and `config.ts`, reads a date or repeat word only through `valueOf`, and `packages/core` imports no `node:` module.
 - Check: `apps/cli/src` imports nothing from `packages/core/src/inbox.ts`.
 
 ### 7. Define errors out of existence

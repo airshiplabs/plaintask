@@ -1,6 +1,6 @@
 // commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles.md 8).
 // Each returns what happened, in the app's words; the caller says it, and says what to do when nothing could be done.
-import { repeatLabel, shortDate } from './dates.ts';
+import { isDate, isRepeatRule, repeatLabel, shortDate } from './dates.ts';
 import {
   add as addChange, added, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, listsOf, LISTS, parseAll, planForToday, readFiles,
   rename, reopen, repeatChange, restore, save, schedule, TITLE, trash,
@@ -10,6 +10,24 @@ import { cleanTitle, titleOf, type Task } from './inbox.ts';
 
 export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore';
 export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore'];
+
+/** The words `when`, `due` and `repeat` take, said the same way by CLI help, MCP and each refusal. */
+export const VALUE_WORDS = {
+  when: 'YYYY-MM-DD, or none to remove it',
+  due: 'YYYY-MM-DD, or none to remove it',
+  repeat: 'daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, weekly/until-2027-06-30, daily/5x or after-10d, or never to stop',
+} as const;
+
+/** The value a `when`, `due` or `repeat` word sets, null to remove it, or why the word is refused. The CLI and MCP both
+    read the word here, so a new word is added once and both accept it (tests/repo-rules.test.mjs). */
+export function valueOf(action: keyof typeof VALUE_WORDS, word: string): { value: string | null } | { refused: string } {
+  if (action === 'repeat') {
+    if (word === 'never') return { value: null };
+    return isRepeatRule(word) ? { value: word } : { refused: '"' + word + '" is not a repeat rule. Use one such as ' + VALUE_WORDS.repeat + '.' };
+  }
+  if (word === 'none') return { value: null };
+  return isDate(word) ? { value: word } : { refused: '"' + word + '" is not a date. Use YYYY-MM-DD, such as 2027-01-15, or none to remove it.' };
+}
 
 /** What setting a task's `when` or `due` says, before the task's title: `Planned for Thu 10 Dec: `, `Due Fri 1 Jan 2027: `,
     and for null `Plan removed: ` or `Due date removed: `. */
