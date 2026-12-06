@@ -44,7 +44,7 @@ const PAGES = [
 test('some page calls each command main.rs registers', () => {
   const entries = PAGES.map(page => read(page.entry));
   const uncalled = rustCommands().filter(name => !entries.some(source => quotes(source, name)));
-  assert.deepEqual(uncalled, [], `no page entry names these commands, so this test cannot tell which stand-ins need them: ${uncalled.join(', ')}`);
+  assert.deepEqual(uncalled, [], `no page entry names these commands, so this test cannot tell which stand-ins need them: ${uncalled.join(', ')}. Write each command's name as one literal string where apps/desktop/src calls it: not built from parts, not matched by prefix`);
 });
 
 for (const page of PAGES) {
@@ -52,7 +52,7 @@ for (const page of PAGES) {
     test(`${standIn.file} answers every command ${page.entry} calls`, () => {
       const entry = read(page.entry), source = standIn.source();
       const missing = rustCommands().filter(name => quotes(entry, name) && !quotes(source, name));
-      assert.deepEqual(missing, [], `${standIn.file} does not handle: ${missing.join(', ')}`);
+      assert.deepEqual(missing, [], `${standIn.file} does not handle: ${missing.join(', ')}. Answer each one there, under its literal name, as the stand-in for the Rust command`);
     });
   }
 }

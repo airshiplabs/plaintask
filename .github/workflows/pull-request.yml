@@ -1,0 +1,36 @@
+# Holds each pull request body to the rules in scripts/check-pr.mjs: the agent session footer, no unchecked box,
+# evidence for a UI change, and changelog entries that cite the PR. An edit to the body runs it again.
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  body:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - env:
+          BODY: ${{ github.event.pull_request.body }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          # An agent's branch is claude/... or codex/...; a person's PR needs no session footer.
+          case "$HEAD_REF" in claude/*|codex/*) who= ;; *) who=--human ;; esac
+          printf '%s\n' "$BODY" | node scripts/check-pr.mjs --number "$NUMBER" --base "origin/$BASE_REF" $who

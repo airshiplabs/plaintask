@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// check-pr.mjs - the pull request rules that used to be prose in AGENTS.md, checked by the `Pull request` workflow.
+//   node scripts/check-pr.mjs --number <N> --base <ref> < body.md
+// Reads the PR body on stdin and the files changed between <base> and HEAD from git.
+// Exit 0: the PR keeps every rule. 1: it breaks one; each line on stderr says what to change. 2: usage error.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+/** Paths whose change alters what a person sees, so the PR shows it (the pr-ui-evidence skill). */
+export const UI_PATHS = [/^apps\/desktop\/src\/.*\.(html|css|ts)$/, /^apps\/mobile\/src\//, /^packages\/design-system\/(components\/|tokens\.json$|assets\/)/];
+const FOOTER = /^(Claude Code|Codex) session: \S+$/;
+// Lines a harness or bot may append after the footer when it posts the body: a rule and an attribution line.
+const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
+const UNCHECKED = /^\s*[-*] \[ \]/m;
+const EVIDENCE = /!\[[^\]]*\]\([^)]+\)|<img\s|<video\s|\.mp4\b|\/user-attachments\//i;
+const NO_EVIDENCE = /^No UI evidence: \S/m;
+
+/** The problems with a PR, each one line saying what to change. `added` maps a changed CHANGELOG.md to its added lines. */
+export function problems({ body, number, changed, added = {}, agent = true }) {
+  const found = [];
+  const lines = body.replace(/\r\n/g, '\n').trimEnd().split('\n');
+  while (lines.length > 0 && (lines.at(-1).trim() === '' || TRAILER.test(lines.at(-1).trim()))) lines.pop();
+  if (agent && !FOOTER.test(lines.at(-1) ?? '')) {
+    found.push('end the body with the agent session footer: pipe it through node .claude/skills/pr-session-footer/session-footer.mjs');
+  }
+  if (UNCHECKED.test(body)) {
+    found.push('an unchecked "- [ ]" box blocks merging: check it once done, or write a known miss or a deferred step as a plain bullet');
+  }
+  const ui = changed.filter(path => UI_PATHS.some(re => re.test(path)));
+  if (ui.length > 0 && !EVIDENCE.test(body) && !NO_EVIDENCE.test(body)) {
+    found.push(`this PR changes what a person sees (${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', ...' : ''}): show it with a screenshot or a demo.mp4 (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "`);
+  }
+  for (const [path, entries] of Object.entries(added)) {
+    for (const entry of entries.filter(line => /^- /.test(line))) {
+      if (!new RegExp(`\\[#${number}\\]|\\[[0-9a-f]{7,40}\\]`).test(entry)) {
+        found.push(`${path}: cite this pull request as ([#${number}]) at the end of "${entry.slice(2, 60)}": add entries with .claude/skills/keep-a-changelog/add.mjs once the PR exists`);
+      }
+    }
+  }
+  return found;
+}
+
+/** The lines each changed CHANGELOG.md gains between base and HEAD. */
+function addedChangelogLines(base, changed) {
+  const added = {};
+  for (const path of changed.filter(p => p.endsWith('CHANGELOG.md'))) {
+    const diff = execFileSync('git', ['diff', '--unified=0', `${base}...HEAD`, '--', path], { encoding: 'utf8' });
+    added[path] = diff.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1));
+  }
+  return added;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  let values;
+  try {
+    ({ values } = parseArgs({ options: { number: { type: 'string' }, base: { type: 'string' }, human: { type: 'boolean' } } }));
+  } catch (error) {
+    console.error(`check-pr: ${error.message}`);
+    process.exit(2);
+  }
+  if (!/^\d+$/.test(values.number ?? '') || !values.base) {
+    console.error('usage: node scripts/check-pr.mjs --number <N> --base <ref> [--human] < body.md');
+    process.exit(2);
+  }
+  const changed = execFileSync('git', ['diff', '--name-only', `${values.base}...HEAD`], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const found = problems({
+    body: readFileSync(0, 'utf8'), number: values.number, changed,
+    added: addedChangelogLines(values.base, changed), agent: !values.human,
+  });
+  for (const problem of found) console.error(`check-pr: ${problem}`);
+  process.exit(found.length > 0 ? 1 : 0);
+}

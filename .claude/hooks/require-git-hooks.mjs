@@ -40,7 +40,7 @@ for (const segment of command.split(/&&|\|\||[;|\n]/)) {
   const repo = dashC ? resolve(cwd, dashC) : cwd;
 
   if (NO_VERIFY.test(commitArgs)) {
-    block('Blocked: --no-verify (-n) skips the commit-msg and pre-commit hooks. Commit messages MUST follow Conventional Commits 1.0.0 (AGENTS.md), and changelogs .claude/skills/keep-a-changelog/FORMAT.md. Drop the flag and fix the message or changelog.');
+    block('Blocked: --no-verify (-n) skips the commit-msg and pre-commit hooks. Commit messages MUST follow Conventional Commits 1.0.0, and changelogs .claude/skills/keep-a-changelog/FORMAT.md. Drop the flag and fix the message or changelog.');
   }
 
   const commonDir = git(repo, ['rev-parse', '--git-common-dir']);

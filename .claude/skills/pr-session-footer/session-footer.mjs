@@ -51,7 +51,7 @@ async function main() {
   const footer = sessionFooter(process.env);
   if (!footer) {
     const vars = HARNESSES.map(({ envVar }) => envVar).join(', ');
-    process.stderr.write(`session-footer: no session id found; set one of: ${vars}\n`);
+    process.stderr.write(`session-footer: no session id in ${vars}. Never invent one: tell the user the PR has no session footer and why.\n`);
     process.exit(1);
   }
   const chunks = [];
