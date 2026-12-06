@@ -16,6 +16,7 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__composer .pt-composer { margin: var(--space-2) 0 var(--space-3); }
 .app__scroll { overflow: auto; min-height: 0; }
 .app__list { padding: 0 var(--space-3) var(--space-6); }
+.app__list > ul { transition: none; }
 /* Empty Trash asks in the header, where its button was: the question, then Cancel and Delete forever. */
 .app__confirm { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 .app__confirm > span { margin-right: var(--space-1); color: var(--ink); }

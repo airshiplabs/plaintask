@@ -550,6 +550,50 @@ test('the day picker of a task\'s card opens inside the safe area of a small win
   assert.deepEqual(found, []);
 });
 
+const SETTLE_FRAMES = 10, COUNTED_FRAMES = 30;
+const MOVES_AFTER_IT_SETTLED = `(async () => {
+  const scroll = document.querySelector('[data-scroll]'), frame = () => new Promise(drawn => requestAnimationFrame(drawn));
+  for (let i = 0; i < ${SETTLE_FRAMES}; i++) await frame();
+  let moves = 0, was = scroll.scrollTop;
+  for (let i = 0; i < ${COUNTED_FRAMES}; i++) { await frame(); if (scroll.scrollTop !== was) moves++; was = scroll.scrollTop; }
+  return moves;
+})()`;
+
+test('with Reduce Motion on, a list scrolled to its end in a short window stays still', { timeout: 300000 }, async t => {
+  const windows = [
+    ...[[320, 340], [320, 360], [320, 375], [320, 393], [320, 466], [375, 320], [375, 340], [375, 360], [375, 420]].map(size => ({ size, insets: NO_INSETS })),
+    ...[[600, 360], [600, 375], [600, 393], [600, 486], [640, 393], [667, 360], [667, 375]].map(size => ({ size, insets: INSETS_ON_ITS_SIDE })),
+    { size: [402, 486], insets: IPHONE_PORTRAIT.insets },
+  ];
+  const found = [];
+  for (const { size, insets } of windows) await t.test(size.join(' x '), async t => {
+    const page = await openApp(t, size, { ...DISK, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    assert.equal(await patiently(page, AT_REST), true, 'precondition: ' + size.join(' x ') + ': the list did not come to rest');
+    assert.equal(await page.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'), true, 'precondition: Reduce Motion is not on');
+    await page.evaluate(SCROLLED_TO_THE_END);
+    const moves = await page.evaluate(MOVES_AFTER_IT_SETTLED);
+    if (moves > 0) found.push(size.join(' x ') + ': the list moved in ' + moves + ' of ' + COUNTED_FRAMES + ' frames after it reached its end');
+  });
+  for (const { size, insets } of PHONES_ON_THEIR_SIDE.flatMap(size => [{ size, insets: NO_INSETS }, { size, insets: INSETS_ON_ITS_SIDE }])) await t.test(size.join(' x ') + ' with a card', async t => {
+    const at = size.join(' x ') + (insets === NO_INSETS ? '' : ' with insets') + ', text at 32px, a card open at the end: ';
+    const page = await openApp(t, size, { ...DISK, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate('document.documentElement.style.fontSize = "32px"');
+    assert.equal(await patiently(page, AT_REST), true, 'precondition: ' + at + 'the list did not come to rest');
+    await page.evaluate(A_POINT_ON_THE_LOWEST_TITLE);
+    await page.evaluate(MOVES_AFTER_IT_SETTLED);
+    const centre = await page.evaluate(A_POINT_ON_THE_LOWEST_TITLE);
+    assert.ok(centre, 'precondition: ' + at + 'no row in view');
+    await page.mouse.click(centre[0], centre[1]);
+    if (!await page.poll('document.querySelector("[data-list] .app__card") !== null')) { found.push(at + 'the tap opened no card'); return; }
+    await page.evaluate(SCROLLED_TO_THE_END);
+    const moves = await page.evaluate(MOVES_AFTER_IT_SETTLED);
+    if (moves > 0) found.push(at + 'the list moved in ' + moves + ' of ' + COUNTED_FRAMES + ' frames after it reached its end');
+  });
+  assert.deepEqual(found, []);
+});
+
 test('on a phone on its side and in the smallest iPad window the Repeat dialog has nothing to scroll to in any mode before a day is added', { timeout: 180000 }, async t => {
   for (const [insets, sizes] of [[undefined, [...PHONES_ON_THEIR_SIDE, [375, SMALLEST_IPAD_WINDOW]]], [INSETS_ON_ITS_SIDE, PHONES_ON_THEIR_SIDE.slice(0, 2)], [INSETS_OF_THE_SMALLEST_IPAD_WINDOW, [[375, SMALLEST_IPAD_WINDOW]]]]) {
     const page = await openApp(t, sizes[0], { ...DISK, insets });
