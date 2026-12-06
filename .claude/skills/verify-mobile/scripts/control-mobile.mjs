@@ -494,7 +494,7 @@ const commands = {
     if (name === 'text-size' && TEXT_SIZES.includes(value)) {
       simctl('ui', info.udid, 'content_size', value);
       fs.writeFileSync(paths(run).runFile, JSON.stringify({ ...info, textSize: value }, null, 2));
-      console.log('text size is now ' + value + '. The page reads it when it loads: run `relaunch`.');
+      console.log('text size is now ' + value + '. The page follows it with no relaunch.');
     } else if (name === 'appearance' && ['light', 'dark'].includes(value)) {
       simctl('ui', info.udid, 'appearance', value);
       await sleep(APPEARANCE_FADE);
