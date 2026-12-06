@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Toasts, dialogs and the Trash question fit every iPad window size, and no field zooms the page ([#118])
 - R opens the Repeat dialog with no menu open, and the dialog fits a narrow or a short window ([#118])
+- A task's day picker stays clear of the screen's edges on a phone on its side ([#118])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
