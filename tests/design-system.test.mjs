@@ -99,7 +99,7 @@ test('the type scale is in rem, at the pixel sizes of the default text size, and
     return { rem: names.map(n => raw('--text-' + n)), px: names.map(n => px('--text-' + n)),
       sizes: ['icon-lg', 'icon-fab', 'icon-back', 'header-large', 'grabber'].map(n => raw('--size-' + n)),
       textSizes: ['control-line', 'tab-min', 'shortcut-keys', 'shortcut-column', 'text-min', 'list-min', 'pinned-min'].map(n => [raw('--size-' + n), px('--size-' + n)]),
-      sidebarMax: raw('--size-sidebar-max'), countDigits: raw('--size-count-digits'), root: [raw('--root-text-size'), raw('--root-system-text-size')],
+      sidebarMax: raw('--size-sidebar-max'), titleShare: raw('--size-title-share'), countDigits: raw('--size-count-digits'), root: [raw('--root-text-size'), raw('--root-system-text-size')],
       breakpoint: raw('--breakpoint-compact'), insets: ['top', 'right', 'bottom', 'left'].map(side => px('--inset-' + side)) };
   })()`);
   assert.ok(read.rem.every(value => /^[\d.]+rem$/.test(value)), 'every type size is in rem: ' + read.rem.join(', '));
@@ -107,6 +107,7 @@ test('the type scale is in rem, at the pixel sizes of the default text size, and
   assert.deepEqual(read.sizes, ['24px', '26px', '20px', '92px', '36px']);
   assert.deepEqual(read.textSizes, [['1.1875rem', '19px'], ['3.75rem', '60px'], ['4.5rem', '72px'], ['16rem', '256px'], ['8rem', '128px'], ['6rem', '96px'], ['16rem', '256px']], 'the sizes that grow with the text are in rem, at these px at the default text size');
   assert.equal(read.sidebarMax, '40%');
+  assert.equal(read.titleShare, '50%');
   assert.equal(read.countDigits, '3ch');
   assert.deepEqual(read.root, ['16px', '17px']);
   assert.equal(read.breakpoint, '600px');

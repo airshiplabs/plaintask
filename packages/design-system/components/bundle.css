@@ -196,7 +196,7 @@
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-toast > span { white-space: normal; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-empty { grid-template-columns: minmax(0, 1fr); }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-task:has(.pt-restore) { display: flex; flex-wrap: wrap; }
-.pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-task:has(.pt-restore) > .pt-task__body { flex: 1 1 50%; }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-task:has(.pt-restore) > .pt-task__body { flex: 1 1 var(--size-title-share); }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-task:has(.pt-restore) > .pt-task__side { flex: none; margin-left: auto; }
 .pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-restore { overflow-wrap: normal; }
 /* Android: the current tab's icon sits in a pill, and back is an arrow with no label. */
