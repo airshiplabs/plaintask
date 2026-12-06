@@ -48,8 +48,12 @@ Proved on iphone, 2026-12-04 (iPhone 18 Pro, window 402 x 874 points), light app
 - `text-size-menus`: the menu showing `after completion` was 288 x 140 points on two lines at the largest size, 288 x 126 at `accessibility-extra-extra-large`, and one line from `accessibility-extra-large` down. `Wednesday` breaks as `Wednesda` and `y` at the largest size only.
 - `text-size-hints`: `e.g. Call the tiler` fits in its field at every size in this window. With the hint set to a longer text by `control-mobile page` at `accessibility-large`, the label had `data-hint-under` and the hint stood under the field on two lines; at `extra-small` it was back in the field.
 - `text-size-dialog-buttons`: at the largest size the window is 17.5 rem tall and the buttons stayed at the dialog's bottom edge. A window under 16 rem tall does not occur on this simulator: not seen in WKWebView.
-- The date field of `on date` is 18 points wider than its panel at the largest size and inside it at the 11 others. From `extra-large` down it is under 48 points tall: 46 at `extra-large`, 43 at `large`, 38 at `extra-small`. WKWebView does not apply the field's `min-height`.
+- The date field of `on date` was 18 points wider than its panel at the largest size and under 48 points tall from `extra-large` down. Fixed: see 2026-12-05.
 - With a hardware keyboard attached, iOS draws a bar over the bottom of the window while a field has focus. It covers the bottom of the sheet's buttons and of the keyboard shortcuts dialog, and `visualViewport` reports the full 874 points.
+
+Proved on iphone, 2026-12-05 (iPhone 18 Pro, window 402 x 874 points), light appearance, at each of the 12 text sizes:
+
+- `text-size-dates`: with the Repeat dialog set to `yearly` and `Ends` to `on date`, `control-mobile page` read the date field's box and ran the checks of `tests/fit.mjs`, with the field empty and holding `2031-09-30`. The field was 48 points tall from `extra-small` to `extra-extra-extra-large`, then 50, 56, 64 and 72; at the largest size 79 empty and 140 with the date, which stood as `Sep 30,` over `2031`. Its right edge was at 329 or less in a panel whose content ends at 329. The checks found nothing at any size. WKWebView draws an empty date field with no text.
 
 Proved on duo, 2026-12-03 (iPhone Duo, closed, iOS 27.2, window 466 x 678 points), light appearance:
 
