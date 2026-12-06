@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Today's date sits beside its title, so the list starts at the same height as in the other lists ([#105])
 - Sidebar icons and the New task button draw sharp on a Retina screen ([#106])
 - A tick or a delete that cannot be saved no longer shows a toast saying it worked ([#114])
+- A click that lands after a reread of the files acts on the task it went down on, or on nothing ([#114])
 
 ## [0.6.0] - 2026-12-01
 

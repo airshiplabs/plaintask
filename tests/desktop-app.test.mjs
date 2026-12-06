@@ -1870,6 +1870,36 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   assert.equal(await page.evaluate('window.__disk.inbox'), inbox, 'and nothing is written');
 });
 
+test('a day from the card or the menu, and a title from the card, that cannot be saved each say why with no toast that says it worked', { timeout: 60000 }, async t => {
+  const refused = 'Could not save /Users/test/Tasks/Inbox.md: Permission denied';
+  const page = await openApp(t, { inbox: THREE, writeError: refused });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+  await page.evaluate(doubleClick('[data-list] li:nth-child(1) .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(click(CARD + ' [data-card-open="when"]'));
+  assert.equal(await page.poll(PICKER_OPEN), true, 'precondition: When did not open the picker');
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), [refused], 'a When day from the card');
+
+  await page.poll(ROWS, rows => rows.length === 3);
+  await page.evaluate(rightClickRow('Call mum'));
+  await page.evaluate(chooseFromMenu('due'));
+  assert.equal(await page.poll(PICKER_OPEN), true, 'precondition: Due… did not open the picker');
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 1), [refused, refused], 'a Due day from the menu');
+
+  await page.poll(ROWS, rows => rows.length === 3);
+  await page.evaluate(doubleClick('[data-list] li:nth-child(3) .pt-task__title'));
+  await page.evaluate(renameTo('Water the ferns'));
+  await page.evaluate(press('Enter'));
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 2), [refused, refused, refused], 'a title from the card');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.deepEqual(await page.evaluate(TOAST), [refused, refused, refused], 'no toast should come after to say a change worked');
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk', 'Call mum', 'Water plants']);
+  assert.equal(await page.evaluate('window.__disk.inbox'), THREE);
+  assert.equal(await page.evaluate('window.__disk.tasks'), '');
+});
+
 const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
 
 test('the repeat dialog ends a rule on a date or after a number of times, and opens on the end a task has', { timeout: 60000 }, async t => {

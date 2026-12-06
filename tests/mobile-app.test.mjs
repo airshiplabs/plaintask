@@ -180,6 +180,57 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
   }
 }
 
+test('a day picked on a phone\'s card that a read-only file refuses says why, with no toast that says it worked', { timeout: 60000 }, async t => {
+  const inbox = '- [ ] Buy milk\n- [ ] Call the tiler\n';
+  const page = await openApp(t, PHONE, { inbox, inboxWriteError: READ_ONLY });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
+  await tap(page, '[data-list] li:nth-child(1) .pt-task__title');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  assert.equal(await page.poll('!document.querySelector(".app__picker").hidden'), true, 'precondition: When did not open the day picker');
+  await tap(page, '.pt-daypicker__today');
+  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), [READ_ONLY]);
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.deepEqual(await page.evaluate(TOASTS), [READ_ONLY], 'no toast should come after to say the task moved');
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk', 'Call the tiler']);
+  assert.equal(await page.evaluate('window.__disk.inbox'), inbox);
+  assert.equal(await page.evaluate('window.__disk.tasks'), '');
+});
+
+const centre = selector => `(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`;
+const touchDown = ([x, y]) => `document.elementFromPoint(${x}, ${y}).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerType: 'touch' }))`;
+const tapLands = ([x, y]) => `document.elementFromPoint(${x}, ${y}).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))`;
+const REREAD_SHOWS = ['New one', 'New two', 'Buy milk', 'Call the tiler'];
+
+for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
+  test(`a tap on ${device} that lands after a reread drew other rows under the finger ticks the task the finger went down on`, { timeout: 60000 }, async t => {
+    const page = await openApp(t, size, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+    assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
+    const at = await page.evaluate(centre('[aria-label="Complete: Buy milk"]'));
+    await page.evaluate(touchDown(at));
+    await page.evaluate(`window.__disk.inbox = "- [ ] New one\\n- [ ] New two\\n- [ ] Buy milk\\n- [ ] Call the tiler\\n"; ${CAME_TO_FRONT}`);
+    assert.deepEqual(await page.poll(ROWS, rows => rows.length === 4), REREAD_SHOWS, 'precondition: the reread did not draw the new rows');
+    assert.equal(await page.evaluate(`document.elementFromPoint(${at[0]}, ${at[1]}).closest('li').querySelector('.pt-task__title').textContent`), 'New one', 'precondition: another row is under the finger');
+    await page.evaluate(tapLands(at));
+    assert.match(await page.poll('window.__disk.inbox', text => text.includes('[x]')), /^- \[ \] New one\n- \[ \] New two\n- \[x\] Buy milk done:\d{4}-\d{2}-\d{2}\n- \[ \] Call the tiler\n$/);
+    assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), ['Completed: Buy milk']);
+  });
+}
+
+test('a tap that lands after a reread took away the task the finger went down on writes nothing', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
+  const at = await page.evaluate(centre('[aria-label="Complete: Buy milk"]'));
+  await page.evaluate(touchDown(at));
+  await page.evaluate(`window.__disk.inbox = "- [ ] New one\\n- [ ] Call the tiler\\n"; ${CAME_TO_FRONT}`);
+  assert.deepEqual(await page.poll(ROWS, rows => rows[0] === 'New one'), ['New one', 'Call the tiler'], 'precondition: the reread did not draw the new rows');
+  await page.evaluate(tapLands(at));
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(await page.evaluate(WRITES), 0, 'nothing should be written');
+  assert.deepEqual(await page.evaluate(TOASTS), []);
+  assert.deepEqual(await page.evaluate(ROWS), ['New one', 'Call the tiler']);
+});
+
 test('a file that cannot be read shows the reason with no folder to choose, and the list once it reads again', { timeout: 60000 }, async t => {
   const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n', readError: 'Could not open Inbox.md: stream did not contain valid UTF-8' });
   assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), ['Could not open Inbox.md', 'Could not open Inbox.md: stream did not contain valid UTF-8']);
