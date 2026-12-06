@@ -92,8 +92,8 @@ const unitWord = (unit: RepeatUnit, count: number) => UNITS.find(([u]) => u === 
 /** How a rule ends: never, after a last day (`until`), or after a number of times, this one included (`left`). */
 const ENDS: [string, string][] = [['never', 'never'], ['until', 'on date'], ['left', 'after']];
 const REPEAT =
-  '<form class="app__repeat-body" data-repeat-form novalidate>' +
-  '<h2 class="app__repeat-task" data-repeat-task></h2>' +
+  '<form class="app__repeat-body pt-sheet-dialog__body" data-repeat-form novalidate>' +
+  '<h2 class="app__repeat-task pt-sheet-dialog__head" data-repeat-task></h2>' +
   '<div class="app__repeat-head"><label class="app__repeat-label" for="repeat-mode">Repeat</label>' +
   '<select class="pt-select" id="repeat-mode" name="mode">' + MODES.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select></div>' +
   '<div class="app__repeat-panel"><div class="app__repeat-line">' +
@@ -109,7 +109,7 @@ const REPEAT =
   '<span data-repeat-times></span></div>' +
   '<div class="app__repeat-line app__repeat-next"><span class="app__repeat-label">Next:</span><span data-repeat-next></span></div></div>' +
   '<p class="pt-error" aria-live="polite"></p>' +
-  '<div class="pt-composer__actions app__repeat-actions">' +
+  '<div class="pt-composer__actions app__repeat-actions pt-sheet-dialog__actions">' +
   '<span data-repeat-stop>' + P.Button({ label: 'Don\'t repeat', variant: 'ghost' }) + '</span>' +
   '<span data-repeat-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
   P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
@@ -256,7 +256,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const repeatMode = $<HTMLSelectElement>('#repeat-mode', repeatForm), repeatCount = $<HTMLInputElement>('#repeat-count', repeatForm);
   const repeatUnit = $<HTMLSelectElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
   const repeatEnds = $<HTMLSelectElement>('#repeat-ends', repeatForm), repeatUntil = $<HTMLInputElement>('#repeat-until', repeatForm);
-  const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm);
+  const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm), repeatPanel = $('.app__repeat-panel', repeatForm);
   const keyboardStartsOnRepeatDialog = phone !== undefined;
   if (keyboardStartsOnRepeatDialog) repeatDialog.tabIndex = -1;
   /** The named days the panel holds now, and a yearly rule's month. */
@@ -326,6 +326,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     repeatDialog.showModal();
     if (keyboardStartsOnRepeatDialog) repeatForm.inert = false;
     repeatDialog.scrollTop = 0;   // WKWebView keeps where the last task's dialog was scrolled to
+    repeatForm.scrollTop = repeatPanel.scrollTop = 0;
     (keyboardStartsOnRepeatDialog ? repeatDialog : repeatMode).focus();
   }
   function closeRepeat(rule?: string | null) {
