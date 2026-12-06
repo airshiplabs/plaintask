@@ -49,6 +49,7 @@ const CASES = [
   { name: 'Large view header', html: '<header class="pt-view-h pt-view-h--large"><h2>Today</h2></header>', want: { 'min-height': 'var(--size-header-large)' } },
   { name: 'Tab label', html: '<button class="pt-tab">Today</button>', want: { 'font-size': 'var(--text-tab-label)' } },
   { name: 'Tab icon', html: '<button class="pt-tab"><svg class="pt-icon"></svg>Today</button>', target: 'svg', want: { width: 'var(--size-icon-lg)', height: 'var(--size-icon-lg)' } },
+  { name: 'Tab count', html: '<button class="pt-tab"><span>Inbox</span><span class="pt-badge">3</span></button>', target: '.pt-badge', want: { color: 'var(--muted)', 'font-size': 'var(--text-caption)', top: 'var(--space-1)' } },
   { name: 'Tab bar', html: '<nav class="pt-tabbar"></nav>', want: { 'padding-bottom': 'max(8px, var(--inset-bottom))' } },
   { name: 'Fab icon', html: '<button class="pt-fab"><svg class="pt-icon"></svg></button>', target: 'svg', want: { width: 'var(--size-icon-fab)', height: 'var(--size-icon-fab)' } },
   { name: 'Back label', html: '<button class="pt-back">Browse</button>', want: { 'font-size': 'var(--text-headline)' } },

@@ -113,10 +113,11 @@
 
 /* TabBar (mobile: iOS, Android) */
 .pt-tabbar { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); padding: 6px 0 max(8px, var(--inset-bottom)); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(12px); }
-.pt-tab { border: 0; background: none; display: grid; justify-items: center; gap: 2px; font-size: var(--text-tab-label); color: var(--muted); padding: 4px 0; cursor: pointer; }
+.pt-tab { position: relative; border: 0; background: none; display: grid; justify-items: center; gap: 2px; font-size: var(--text-tab-label); color: var(--muted); padding: 4px 0; cursor: pointer; }
 .pt-tab .pt-icon { width: var(--size-icon-lg); height: var(--size-icon-lg); transition: transform var(--d-2) var(--ease-spring); }
 .pt-tab[aria-current="true"] { color: var(--accent); }
 .pt-tab[aria-current="true"] .pt-icon { transform: translateY(-1px) scale(1.08); }
+.pt-tab .pt-badge { position: absolute; top: var(--space-1); left: calc(50% + var(--space-3)); min-width: 0; }
 
 /* ViewHeader */
 .pt-view-h { display: flex; align-items: flex-end; gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-2); }
@@ -218,6 +219,10 @@
 .pt-chip:hover .pt-chip__clear, .pt-chip:focus-within .pt-chip__clear { opacity: 1; }
 .pt-chip__clear:hover { color: var(--ink); }
 @media (hover: none) { .pt-chip__clear { opacity: 1; } }
+@media (pointer: coarse) {
+  .pt-chip__open { height: var(--size-target); }
+  .pt-chip__clear { width: var(--size-target); height: var(--size-target); }
+}
 
 /* DayPicker: Today, then a month of days, Monday first. It floats, so it has a shadow. */
 .pt-daypicker { box-sizing: border-box; width: var(--size-day-picker); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2); font-size: var(--text-callout); }

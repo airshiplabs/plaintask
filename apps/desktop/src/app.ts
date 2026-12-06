@@ -183,7 +183,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const narrow = () => phone?.narrow.matches ?? false;
   const shell = phone && (() => {
     const app = $('.app');
-    app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab })) }) + '</div>' +
+    app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab, ...((tab.id === 'inbox' || tab.id === 'today') && { count: 0 }) })) }) + '</div>' +
       '<div class="pt-sheet-host app__sheet" data-sheet>' + P.Sheet({ title: 'New task', body: '' }) + '</div>');
     $('main', app).insertAdjacentHTML('beforeend', '<div class="app__browse" data-browse hidden>' +
       P.Sidebar({ items: BROWSED.map(id => ({ id, label: TITLE[id], icon: id })) }) + '</div>');
@@ -228,7 +228,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
-  const badges = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
+  const badgesOf = (counted: string) => [...document.querySelectorAll<HTMLElement>('[data-badge="' + counted + '"]')];
+  const badges = { inbox: badgesOf('inbox'), today: badgesOf('today') };
   type Counted = keyof typeof badges;   // the lists the sidebar counts
   const NONE: Record<OpenList, number> = { inbox: 0, today: 0, upcoming: 0, anytime: 0 };   // Trash has no count
   let counts = NONE;
@@ -458,11 +459,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const check = (li: Element) => $('.pt-check, .pt-restore', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
   function showBadge(list: Counted, count: number, animate: boolean): boolean {
-    const badge = badges[list], label = count ? String(count) : '';
-    if (badge.textContent === label) return false;
-    badge.textContent = label;
-    if (animate) P.bump(badge);
-    return true;
+    const label = count ? String(count) : '', stale = badges[list].filter(badge => badge.textContent !== label);
+    for (const badge of stale) {
+      badge.textContent = label;
+      if (animate) P.bump(badge);
+    }
+    return stale.length > 0;
   }
   /** The Dock icon counts the Inbox and Today together. */
   function showCounts(next: Record<OpenList, number>, animate: boolean) {

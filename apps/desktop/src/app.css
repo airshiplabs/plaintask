@@ -53,6 +53,7 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__card-chips { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); flex: 1; min-width: 0; }
 .app__card-tools { display: flex; gap: var(--space-1); margin-left: auto; }
 .app__card-tool .pt-icon { width: 16px; height: 16px; }
+@media (pointer: coarse) { .app__card-tool { min-width: var(--size-target); min-height: var(--size-target); } }
 /* The card's day picker (the design system's DayPicker), drawn over the page under the chip or icon that opened it, so the row's fold does not clip it. */
 .app__picker { position: fixed; z-index: 20; }
 

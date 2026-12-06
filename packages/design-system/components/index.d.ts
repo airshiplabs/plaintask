@@ -21,7 +21,7 @@ export declare function EmptyState(props: EmptyStateProps): string;
 export interface NavItem { id: string; label: string; icon?: IconName; count?: number; current?: boolean; kbd?: string }
 export interface SidebarProps { items: NavItem[]; sections?: { label: string; items: NavItem[] }[] }
 export declare function Sidebar(props: SidebarProps): string;
-export interface TabBarProps { tabs: { id: string; label: string; icon: IconName; current?: boolean }[] }
+export interface TabBarProps { tabs: { id: string; label: string; icon: IconName; current?: boolean; count?: number }[] }
 export declare function TabBar(props: TabBarProps): string;
 export interface ViewHeaderProps { title: string; subtitle?: string; large?: boolean; back?: string; action?: ButtonProps }
 export declare function ViewHeader(props: ViewHeaderProps): string;

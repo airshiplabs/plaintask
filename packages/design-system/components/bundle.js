@@ -69,7 +69,7 @@
       (p.sections || []).map(function (s) { return '<h3 class="pt-nav-h">' + esc(s.label) + '</h3>' + s.items.map(item).join(''); }).join('') + '</div></nav>';
   }
   function TabBar(p) {
-    return '<nav class="pt-tabbar" aria-label="Tabs">' + p.tabs.map(function (t) { return '<button type="button" class="pt-tab" data-view="' + esc(t.id) + '" aria-current="' + !!t.current + '">' + icon(t.icon) + '<span>' + esc(t.label) + '</span></button>'; }).join('') + '</nav>';
+    return '<nav class="pt-tabbar" aria-label="Tabs">' + p.tabs.map(function (t) { return '<button type="button" class="pt-tab" data-view="' + esc(t.id) + '" aria-current="' + !!t.current + '">' + icon(t.icon) + '<span>' + esc(t.label) + '</span>' + (t.count === undefined ? '' : Badge(t.count, t.id)) + '</button>'; }).join('') + '</nav>';
   }
   function ViewHeader(p) {
     if (p.large) return '<header class="pt-view-h pt-view-h--large">' + (p.back ? '<button type="button" class="pt-back" aria-label="Back to ' + esc(p.back) + '">' + icon('back', 'pt-icon pt-icon--apple') + icon('arrow-back', 'pt-icon pt-icon--android') + '<span>' + esc(p.back) + '</span></button>' : '') + '<h2>' + esc(p.title) + '</h2>' + (p.subtitle ? '<p>' + esc(p.subtitle) + '</p>' : '') + '</header>';
