@@ -24,45 +24,14 @@ Once per Mac:
 
 ## Commands
 
-Run from the repo root.
+The scripts are in `scripts` in `apps/mobile/package.json`; run them from the repo root with `pnpm --filter @plaintask/mobile <script>`. What they do not say:
 
-| Command | Does |
-| --- | --- |
-| `pnpm install --frozen-lockfile` | Installs the Tauri CLI and the page's packages |
-| `pnpm --filter @plaintask/mobile build` | Builds the page into `dist/` |
-| `pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug` | Builds `src-tauri/gen/apple/build/arm64-sim/Plaintask.app` for the simulator. CI runs it on macOS when the app or the page it mounts changes (`.github/workflows/mobile-ios.yml`) |
-
-The `tauri` crate must stay on the same minor version as `@tauri-apps/api`, or the build stops. `src-tauri/Cargo.lock` pins it to the desktop app's version.
+- `pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug` builds `src-tauri/gen/apple/build/arm64-sim/Plaintask.app` for the simulator. CI runs it on macOS when the app or the page it mounts changes (`.github/workflows/mobile-ios.yml`).
+- The `tauri` crate must stay on the same minor version as `@tauri-apps/api`, or the build stops. `src-tauri/Cargo.lock` pins it to the desktop app's version.
 
 ## Checking it
 
-Two tiers drive the app from shell commands. The `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md`) is the reference for both, and `docs/feature-map/mobile/` holds the recipe for each feature. Run from the repo root. The times are for a Mac doing nothing else.
-
-Page tier: the built page in headless Chrome with a touch screen. Needs Google Chrome.
-
-| Step | Command | Takes |
-| --- | --- | --- |
-| Launch a phone-size page with an iPhone's insets | `.claude/skills/verify-desktop/scripts/control-desktop.mjs launch --app mobile --insets 62,0,34,0 --run <id>` | 5 s |
-| Launch an iPad-size page | add `--viewport 1032x1376 --insets 32,0,20,0` | 5 s |
-| Dark, or another iOS text size | add `--theme dark`, `--text-size accessibility-extra-extra-extra-large` | 5 s |
-| Tap, type, press a key, read the tree, compare a file | `control-desktop.mjs click`, `type`, `press`, `snapshot`, `file`, each with `--run <id>` | 1 s each |
-| Measure every element and check it against the tokens | `.claude/skills/inspect-ui-pixels/scripts/inspect-ui.mjs capture <name> --run <id>`, then `audit .verify/<id>/evidence/<name>` | 3 s |
-| Stop | `control-desktop.mjs cleanup --run <id>` | 1 s |
-
-Simulator tier: the built app in the iOS Simulator. Needs the setup above and `brew install xcodegen`.
-
-| Step | Command | Takes |
-| --- | --- | --- |
-| Create and boot a simulator (`iphone`, `duo` or `ipad`) | `.claude/skills/verify-mobile/scripts/control-mobile.mjs simulator <class>` | 37 to 64 s the first time, 8 to 78 s after; the iPhone Duo took 5 min 51 s the first time, with its launch |
-| Build the app and the driver | `control-mobile.mjs build` | 24 s with a warm Rust cache, 5 to 10 min from nothing; the driver 96 s the first time |
-| Install, seed a task folder under `.verify/<id>/`, launch | `control-mobile.mjs launch --device <class> --run <id>` | 20 to 84 s once built; 3 to 6 min when it also creates the simulator |
-| Tap, type, press a key, rotate, read the tree, take a picture | `control-mobile.mjs tap`, `type`, `press`, `rotate`, `snapshot`, `screenshot`, each with `--run <id>` | 1 to 3 s each |
-| Apple's accessibility audit of the screen | `control-mobile.mjs audit --run <id>` | 3 to 5 s |
-| Compare a file with the bytes you expect | `control-mobile.mjs file --run <id> \| cmp - <file>` | under 1 s |
-| Stop | `control-mobile.mjs cleanup --run <id>` | 5 to 7 s |
-| Delete the simulators it made | `control-mobile.mjs delete-simulators` | 5 s |
-
-`launch` does the first three steps itself when they are not done. The simulators are named `plaintask-verify-<class>`; set `VERIFY_SIM_PREFIX` for another prefix. The iPhone Duo's hinge and the on-screen keyboard's show or hide setting are moved with the simulator tool, not a shell command, and a key pressed while no text field has the keyboard is sent with it: the skill has the steps. The tool needs a person at the Mac to allow each simulator once.
+The `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md`) drives the page in headless Chrome and the built app in the iOS Simulator; `docs/feature-map/mobile/` holds the recipe for each feature. The simulator tier needs the setup above and `brew install xcodegen`. The iPhone Duo's hinge, the on-screen keyboard's setting and a key pressed while no text field has the keyboard need the simulator tool, which a person at the Mac allows once per simulator.
 
 ## Layout
 
