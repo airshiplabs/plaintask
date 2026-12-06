@@ -54,6 +54,8 @@ Proved on iphone, 2026-12-04 (iPhone 18 Pro, window 402 x 874 points), light app
 Proved on iphone, 2026-12-05 (iPhone 18 Pro, window 402 x 874 points), light appearance, at each of the 12 text sizes:
 
 - `text-size-dates`: with the Repeat dialog set to `yearly` and `Ends` to `on date`, `control-mobile page` read the date field's box and ran the checks of `tests/fit.mjs`, with the field empty and holding `2031-09-30`. The field was 48 points tall from `extra-small` to `extra-extra-extra-large`, then 50, 56, 64 and 72; at the largest size 79 empty and 140 with the date, which stood as `Sep 30,` over `2031`. Its right edge was at 329 or less in a panel whose content ends at 329. The checks found nothing at any size. WKWebView draws an empty date field with no text.
+- `text-size-fit`: from `medium` to `accessibility-medium` the checks found nothing on Inbox, Browse, the Trash question, the new-task sheet and the Repeat dialog holding a date. The toast was captured at each of the 12 sizes and its `Undo` wrote `Inbox.md` 122 to 247 ms after the touch.
+- The keyboard shortcuts dialog puts the focus in its search field. From `extra-large` down the field's text is under 16 points and iOS zooms the page in: `innerWidth` read 393 after the dialog at `extra-large`, 352 at `large` and 331 at `medium`, and stayed so after it closed. From `extra-extra-large` up the checks found nothing. Open it last, or relaunch after it.
 
 Proved on duo, 2026-12-03 (iPhone Duo, closed, iOS 27.2, window 466 x 678 points), light appearance:
 
@@ -61,6 +63,17 @@ Proved on duo, 2026-12-03 (iPhone Duo, closed, iOS 27.2, window 466 x 678 points
 - `text-size-live`: after `setting text-size large` the `page` command printed `16px`; after `extra-small`, `getComputedStyle(document.documentElement).fontSize + " " + document.documentElement.scrollWidth` printed `13.176471px 466`.
 - `text-size-fit`: `tapped button "Today" at 233,484 233 x 81` and `tapped button "Browse" at 233,564 233 x 80` show the tabs in two rows. The screenshots of the same nine screens were read: no text is cut and none overlaps. With the on-screen keyboard up the sheet is 306 points tall and holds 409 points: `Cancel` and `Add task` come into view when the sheet is scrolled.
 - `text-size-list-room`: in Trash with the question open the area under the tab bar's top is 477 points tall and the title, the question and its two buttons take 489. The list kept 299 points and the title scrolled away with it: `control-mobile page` printed a list of `299` in a page of `788` in `477`. After the list was scrolled, `tapped button "Restore: Rake the leaves" at 190,247 169 x 64` and `Inbox.md` gained `- [ ] Rake the leaves ^k3x9ab`. On Inbox, whose three rows fit, nothing scrolls: `477` in `477`.
+
+Proved on duo, 2026-12-05 (iPhone Duo, closed, window 466 x 678 points), light appearance, at each of the 12 text sizes:
+
+- `text-size-fit`: the checks of `tests/fit.mjs`, run in the page by `control-mobile page`, found nothing on Inbox, Browse, the new-task sheet and the Repeat dialog set to `yearly` and `on date` with `2031-09-30` at any size; at `extra-small` the page did not answer for Browse and the Trash question. On the Trash question at the three largest sizes they read the title `Trash` 1.0 to 1.3 points over `Delete 2 tasks forever?`, as on the iPhone. The toast was captured at each size from `small` up and its `Undo` wrote `Inbox.md`.
+- `text-size-dates`: the date field was 48 points tall from `extra-small` to `extra-extra-extra-large`, then 56, 64, 72 and 79 from `accessibility-large`; its box was inside the panel, 57 to 409, at each size.
+- The keyboard shortcuts dialog puts the focus in its search field. This simulator shows the on-screen keyboard, and with the field's text under 16 points iOS zooms the page in: `innerWidth` read 455 at `extra-large` and 336 at `extra-small`, and stayed so after the dialog closed. Open it last, or relaunch after it.
+
+Proved on ipad, 2026-12-05 (iPad Pro 13-inch (M5), window 1032 x 1376 points), light appearance, at each of the 12 text sizes:
+
+- `text-size-fit`: the checks of `tests/fit.mjs` found nothing on Inbox, the Trash question, the new-task form, the Repeat dialog set to `yearly` and `on date` with `2031-09-30`, and the keyboard shortcuts dialog at any size. The toast was captured at each size and its `Undo` wrote `Inbox.md`.
+- `text-size-dates`: the date field was 48 points tall from `extra-small` to `extra-extra-extra-large`, then 50, 56, 64, 72 and 79; its box was inside the panel, 261 to 771, at each size.
 
 Proved on ipad, 2026-12-03 (iPad Pro 13-inch (M5), iOS 27.2, window 1032 x 1376 points), light appearance:
 
