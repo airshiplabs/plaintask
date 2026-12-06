@@ -8,6 +8,9 @@
 .app__keys-found section { margin-bottom: 0; padding-bottom: var(--space-5); }
 .app__repeat { max-width: calc(100vw - var(--inset-left) - var(--inset-right) - 2 * var(--space-6)); max-height: calc(100vh - var(--inset-top) - var(--dialog-bottom) - var(--repeat-top) - var(--space-4)); }
 .app__repeat:focus-visible { outline: none; }
+.app__repeat[open] { display: flex; flex-direction: column; }
+.app__repeat-body { flex: 0 1 auto; min-height: 0; grid-template-rows: auto auto minmax(0, 1fr); }
+.app__repeat-panel { overflow-y: auto; grid-auto-rows: max-content; }
 .app__confirm { margin-left: 0; }
 .app__confirm > .pt-btn { flex: none; }
 .app__repeat-days > .app__repeat-line { flex-wrap: wrap; }

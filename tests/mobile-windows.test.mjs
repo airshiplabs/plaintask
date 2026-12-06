@@ -454,25 +454,71 @@ test('at every window width from 320 to 640, and at every 16th up to 1376 where 
   assert.equal(dialogWidths.size, 1, 'precondition: from ' + REPEAT_FULL_WIDTH_FROM + ' wide the dialog should keep one width, so the widths skipped hold nothing new: ' + [...dialogWidths]);
 });
 
-const PHONES_ON_THEIR_SIDE = [[852, 393], [874, 402]], INSETS_ON_ITS_SIDE = { top: 0, left: 62, bottom: 21, right: 62 };
-const REPEAT_HIDDEN_BELOW = '(dialog => dialog.scrollHeight - dialog.clientHeight)(document.querySelector("[data-repeat]"))';
-const BOTTOM_OF_NEXT_AND_TOP_OF_BUTTONS = `[document.querySelector('[data-repeat] .app__repeat-next').getBoundingClientRect().bottom, document.querySelector('[data-repeat] .app__repeat-actions').getBoundingClientRect().top]`;
+const PHONES_ON_THEIR_SIDE = [[852, 393], [874, 402], [667, 375]], INSETS_ON_ITS_SIDE = { top: 0, left: 62, bottom: 21, right: 62 };
+const SMALL_WINDOWS = [[375, SMALLEST_IPAD_WINDOW], IPHONE_SE_ZOOMED, [NARROWEST_WINDOW, SHORTEST], [WIDEST_IPAD_WINDOW, SHORTEST]];
+const TWO_FRAMES = 'new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)))';
+const INSETS_OF_AN_IPAD_WINDOW = { top: 24, left: 16, bottom: 20, right: 16 };
+const DAYS_ADDED = [0, 1, 3];
+const REPEAT_SHORT_FAULTS = `(() => {
+  const choose = (menu, value) => { menu.value = value; menu.dispatchEvent(new Event('change', { bubbles: true })); };
+  const dialog = document.querySelector('[data-repeat]'), panel = dialog.querySelector('.app__repeat-panel');
+  const box = el => el.getBoundingClientRect();
+  const inside = (r, frame) => r.left >= frame.left - 0.5 && r.top >= frame.top - 0.5 && r.right <= frame.right + 0.5 && r.bottom <= frame.bottom + 0.5;
+  const found = [];
+  for (const mode of ${JSON.stringify(REPEAT_MODES)}) for (const ends of ${JSON.stringify(REPEAT_ENDS)}) for (const days of ${JSON.stringify(DAYS_ADDED)}) {
+    const at = mode + ', ends ' + ends + ', ' + days + ' days added: ';
+    choose(dialog.querySelector('#repeat-mode'), mode);
+    for (let i = 0; i < days; i++) dialog.querySelector('[data-day-add]')?.click();
+    choose(dialog.querySelector('#repeat-ends'), ends);
+    panel.scrollTop = 0;
+    for (const fault of ${FAULTS}) found.push(at + fault);
+    if (dialog.scrollHeight > dialog.clientHeight) found.push(at + 'the dialog scrolls: ' + dialog.scrollHeight + ' in ' + dialog.clientHeight);
+    const frame = box(dialog);
+    for (const el of dialog.querySelectorAll('h2, .app__repeat-head, .app__repeat-actions .pt-btn')) if (el.checkVisibility() && !inside(box(el), frame)) found.push(at + (el.textContent.trim() || el.className) + ' is not whole inside the dialog');
+    const actions = box(dialog.querySelector('.app__repeat-actions'));
+    if (box(panel).bottom > actions.top + 0.5) found.push(at + 'the panel runs under the buttons: ' + box(panel).bottom + ' and ' + actions.top);
+    panel.scrollTop = panel.scrollHeight;
+    if (!inside(box(dialog.querySelector('.app__repeat-next')), box(panel))) found.push(at + 'the Next line is not whole with the panel scrolled to its end');
+    panel.scrollTop = 0;
+  }
+  return found;
+})()`;
 
-test('on a phone on its side the Repeat dialog shows every line above its buttons with nothing to scroll to, in every mode before a day is added', { timeout: 180000 }, async t => {
-  for (const size of PHONES_ON_THEIR_SIDE) for (const insets of [undefined, INSETS_ON_ITS_SIDE]) {
-    const page = await openApp(t, size, { ...DISK, insets });
+test('in a short window the Repeat dialog scrolls only its panel, which ends above the buttons and shows its Next line whole at its end, in every mode with days added', { timeout: 300000 }, async t => {
+  const windows = [...PHONES_ON_THEIR_SIDE.map(size => ({ size, insets: INSETS_ON_ITS_SIDE })), ...[...PHONES_ON_THEIR_SIDE, ...SMALL_WINDOWS].map(size => ({ size })),
+    ...[[375, 466], [475, 466], [599, SHORTEST]].map(size => ({ size, insets: INSETS_OF_AN_IPAD_WINDOW }))];
+  const found = [];
+  for (const insets of [INSETS_ON_ITS_SIDE, undefined, INSETS_OF_AN_IPAD_WINDOW]) {
+    const sizes = windows.filter(w => w.insets === insets).map(w => w.size);
+    const page = await openApp(t, sizes[0], { ...DISK, insets });
     await page.poll(ROWS, rows => rows.length > 0);
     await page.evaluate(focusRow('Buy milk'));
     await page.evaluate(press('r'));
     assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
-    for (const mode of REPEAT_MODES) for (const ends of REPEAT_ENDS) {
-      const at = size.join(' x ') + (insets ? ' with insets' : '') + ', ' + mode + ', ends ' + ends;
-      await page.evaluate(chooseMode(mode));
-      await page.evaluate(chooseEnds(ends));
-      assert.deepEqual(await page.evaluate(FAULTS), [], at);
-      assert.equal(await page.evaluate(REPEAT_HIDDEN_BELOW), 0, at + ': the dialog should hold all of its lines without scrolling');
-      const [nextBottom, buttonsTop] = await page.evaluate(BOTTOM_OF_NEXT_AND_TOP_OF_BUTTONS);
-      assert.ok(nextBottom <= buttonsTop + 0.5, at + ': the Next line should end above the row of buttons: ' + nextBottom + ' and ' + buttonsTop);
+    for (const size of sizes) {
+      await resize(page, size);
+      await page.evaluate(TWO_FRAMES);
+      for (const fault of await page.evaluate(REPEAT_SHORT_FAULTS)) found.push(size.join(' x ') + (insets ? ' with insets, ' : ', ') + fault);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test('on a phone on its side the Repeat dialog has nothing to scroll to in any mode before a day is added', { timeout: 180000 }, async t => {
+  for (const insets of [undefined, INSETS_ON_ITS_SIDE]) {
+    const page = await openApp(t, PHONES_ON_THEIR_SIDE[0], { ...DISK, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(focusRow('Buy milk'));
+    await page.evaluate(press('r'));
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    for (const size of PHONES_ON_THEIR_SIDE.slice(0, 2)) {
+      await resize(page, size);
+      for (const mode of REPEAT_MODES) for (const ends of REPEAT_ENDS) {
+        await page.evaluate(chooseMode(mode));
+        await page.evaluate(chooseEnds(ends));
+        const hidden = await page.evaluate('["[data-repeat]", "[data-repeat] .app__repeat-panel"].map(sel => (el => el.scrollHeight - el.clientHeight)(document.querySelector(sel)))');
+        assert.deepEqual(hidden, [0, 0], size.join(' x ') + (insets ? ' with insets' : '') + ', ' + mode + ', ends ' + ends + ': the dialog and its panel should hold all of their lines');
+      }
     }
   }
 });
