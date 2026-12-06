@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
 - A read-only task file is left as it is, and the app says so ([#114])
 - A message about a save that failed shows whole, with no toast saying the change worked ([#114])
+- A tap that lands after a reread of the files acts on the task it went down on, or on nothing ([#114])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97

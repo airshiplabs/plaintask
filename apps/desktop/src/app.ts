@@ -1250,6 +1250,21 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   form.addEventListener('submit', e => { e.preventDefault(); void add(); });
   input.addEventListener('input', clearError);
 
+  const keyOfRow = (li: Element | null) => { const task = li && rows.taskOf(li); return task ? rowKey(task) : null; };
+  let pressed: { key: string | null } | null = null;
+  document.addEventListener('pointerdown', e => { pressed = { key: keyOfRow(rowOf(e.target)) }; }, true);
+  document.addEventListener('click', e => {
+    const aimed = pressed;
+    pressed = null;
+    const landed = rowOf(e.target);
+    if (!aimed || e.detail === 0 || !landed || keyOfRow(landed) === aimed.key) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const li = aimed.key === null ? undefined : rows.byKey(aimed.key);
+    const part = ['.pt-check', '.pt-trash-btn', '.pt-restore'].find(selector => (e.target as Element).closest(selector));
+    li?.querySelector(part ?? '.pt-task__title')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  }, true);
+
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element)) return;
     const ticked = rowOf(e.target, '.pt-check');
