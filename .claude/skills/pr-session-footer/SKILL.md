@@ -20,6 +20,14 @@ Codex session: 0199a213-81c0-7800-8aa1-bbab2a035a53
    ```
 
 3. Pass `body-final.md` to `gh pr create --body-file` or `gh pr edit --body-file`.
+   The script takes no arguments: it reads the body on stdin and waits until stdin closes. Where `gh pr` is refused (GitHub GraphQL 403, as in Claude Code cloud sessions), wrap the body in JSON and send that file over REST:
+
+   ```sh
+   jq -n --rawfile body body-final.md '{body: $body}' > body.json
+   gh api -X PATCH repos/{owner}/{repo}/pulls/{n} --input body.json
+   ```
+
+   To create the PR, add `title`, `head`, `base` and `draft: true` to the JSON and send it with `gh api repos/{owner}/{repo}/pulls --input body.json`.
 
 - Exit 0: `body-final.md` holds the body plus the footer. If that exact footer line is already in the body, it moves to the end, with the `🤖 Generated with` attribution line directly above it. A body that already ends in the footer comes back unchanged.
 - Exit 1: no session id in the environment. Stderr names the env vars it checked. Do not invent an id or drop the step silently: tell the user the PR has no session footer and why.

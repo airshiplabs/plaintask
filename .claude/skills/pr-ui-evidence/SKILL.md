@@ -25,6 +25,8 @@ Tests, docs, CI and Rust logic with no visible result are not UI. When unsure, t
 | A flow, an animation, or anything that depends on order or timing | `demo.mp4` with subtitles |
 | A flow that ends in a state worth a still | Both |
 
+- A new or changed interaction or control (what a click, key or tap does; a picker, popover or fold) is a flow: it needs `demo.mp4`, not screenshots alone.
+
 Take the "before" picture before your first UI edit. If you missed it, run the same recipe from a worktree of `origin/main`.
 
 ## 3. Capture it
@@ -75,6 +77,7 @@ An agent watches the video as a contact sheet: `ffmpeg -v error -i demo.mp4 -vf 
 ## 5. Attach it
 
 - Before you open the PR, check that the upload can run: `gh api graphql -f query='{viewer{login}}'`. The attach skill needs GitHub GraphQL, and some hosts, such as Claude Code cloud sessions, refuse it with HTTP 403. When it is refused, ask the user once, before the PR opens, which route to take: commit the files to the PR branch and link them, or send them to the user to drag into the PR. Do not open the PR without evidence and report the gap afterwards.
+- The commit route: put the files in `.github/pr-evidence/{n}/` in one commit, link each as `https://github.com/{owner}/{repo}/blob/{sha}/{path}?raw=true` (images in an `<img width>`, the video as a link), then remove the files in a second commit. The removal only clears the branch's tree: the files stay in the repository's history, and the links depend on that, so commit nothing private (§3 never captures the person's own task folder). Check each link returns 200. A rebase changes `{sha}`: re-point every link after it. `gh pr edit` needs GraphQL, so edit the body over REST as the `pr-session-footer` skill's step 3 shows: wrap it in JSON with `jq`, then `gh api -X PATCH repos/{owner}/{repo}/pulls/{n} --input body.json`.
 
 Use the `bostonaholic:attaching-pr-screenshots` skill to upload the files into one `## Screenshots` section of the PR body. Name each picture by what it shows ("Before: ...", "After: ..."). Do not add a `- [ ]` box for the evidence.
 
