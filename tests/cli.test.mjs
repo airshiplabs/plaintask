@@ -323,6 +323,24 @@ test('running a command twice is the same as running it once (9)', () => {
   }
 });
 
+test('a second run names the task the first changed, not a longer title it is part of (8, 9)', () => {
+  const OVERLAP = '- [ ] Learn Italian\n- [ ] Learn Italian verbs\n';
+  const twice = [
+    [['when', 'Learn Italian', '2999-03-01'], 'Planned for Fri 1 Mar 2999: Learn Italian\n'],
+    [['due', 'Learn Italian', '2999-03-01'], 'Due Fri 1 Mar 2999: Learn Italian\n'],
+    [['plan', 'Learn Italian'], 'Planned for today: Learn Italian\n'],
+    [['done', 'Learn Italian'], 'Completed: Learn Italian\n'],
+    [['repeat', 'Learn Italian', 'after-10d'], 'Repeats 10 days after done: Learn Italian\n'],
+    [['delete', 'Learn Italian'], 'Moved to Trash: Learn Italian\n'],
+  ];
+  for (const [args, said] of twice) {
+    const { cli, file } = folder({ 'Tasks.md': OVERLAP });
+    assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', first run');
+    assert.deepEqual(cli(...args), ok(said), args.join(' ') + ', second run');
+    assert.match(file('Tasks.md'), /^- \[ \] Learn Italian verbs$/m, args.join(' ') + ' changed the longer title');
+  }
+});
+
 test('a command on a task already as it would leave it writes nothing (9)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
   const before = bytes();

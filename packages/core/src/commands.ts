@@ -49,6 +49,14 @@ function named(tasks: readonly Found[], text: string): Found[] {
   return whole.length ? whole : tasks.filter(one => one.task.title.toLowerCase().includes(wanted));
 }
 
+/** The tasks `text` names among those the action would change and those it already holds, split back into the two. The
+    whole-title rule looks at both, so once `Learn Italian` is done, doing it again names it, not `Learn Italian verbs`
+    (docs/cli-principles.md 8 and 9). */
+function byName(pending: readonly Found[], settled: readonly Found[], text: string): { pending: Found[]; settled: Found[] } {
+  const all = named([...pending, ...settled], text);
+  return { pending: all.filter(one => pending.includes(one)), settled: all.filter(one => settled.includes(one)) };
+}
+
 const matches = (several: readonly Found[]): Outcome => ({ kind: 'several', matches: several.map(({ where, title }) => ({ where, title })) });
 
 interface Step {
@@ -119,19 +127,19 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   const docs = await docsOf(storage);
   const open = openIn(docs, today);
   if (action === 'delete') return act(storage, {
-    pending: named(open, text), settled: named(trashedIn(docs, today), text), said: 'Moved to Trash: ',
+    ...byName(open, trashedIn(docs, today), text), said: 'Moved to Trash: ',
     change: one => trash(one.file, one.task, today).apply, among: 'open',
   });
   if (action === 'restore') return act(storage, {
-    pending: named(trashedIn(docs, today), text), settled: named(open, text), said: 'Restored: ',
+    ...byName(trashedIn(docs, today), open, text), said: 'Restored: ',
     change: one => restore(one.task), among: 'trash',
   });
   if (action === 'done') return act(storage, {
-    pending: named(open, text), settled: named(completedIn(docs), text), said: 'Completed: ',
+    ...byName(open, completedIn(docs), text), said: 'Completed: ',
     change: one => complete(one.file, one.task.id, today), among: 'open',
   });
   if (action === 'reopen') return act(storage, {
-    pending: named(completedIn(docs), text), settled: named(open, text), said: 'Reopened: ',
+    ...byName(completedIn(docs), open, text), said: 'Reopened: ',
     change: one => reopen(one.file, one.task.id), among: 'completed',
   });
   if (action === 'rename') {
@@ -145,7 +153,7 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   if (action === 'repeat') {
     const repeatsSo = (one: Found) => (one.task.repeat ?? null) === value;
     return act(storage, {
-      pending: named(open.filter(one => !repeatsSo(one)), text), settled: named(open.filter(repeatsSo), text),
+      ...byName(open.filter(one => !repeatsSo(one)), open.filter(repeatsSo), text),
       said: value === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(value).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ',
       change: one => repeatChange(one.file, one.task, value).apply, among: 'open',
     });
@@ -153,7 +161,7 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   if (action === 'when' || action === 'due') {
     const setSo = (one: Found) => (one.task[action] ?? null) === value;
     return act(storage, {
-      pending: named(open.filter(one => !setSo(one)), text), settled: named(open.filter(setSo), text),
+      ...byName(open.filter(one => !setSo(one)), open.filter(setSo), text),
       said: scheduledLine(action, value, today), change: one => schedule(one.file, one.task, { [action]: value }).apply, among: 'open',
     });
   }
@@ -161,12 +169,11 @@ export async function changeTask(storage: Storage, action: Action, text: string,
   const changeOf = (one: Found) => plans.find(entry => entry.one === one)!.plan.apply;
   const plannedToday = plans.filter(entry => entry.plan.removes).map(entry => entry.one);
   if (action === 'plan') return act(storage, {
-    pending: named(plans.filter(entry => !entry.plan.removes).map(entry => entry.one), text), settled: named(plannedToday, text),
+    ...byName(plans.filter(entry => !entry.plan.removes).map(entry => entry.one), plannedToday, text),
     said: 'Planned for today: ', change: changeOf, among: 'open',
   });
   return act(storage, {
-    pending: named(plannedToday, text),
-    settled: named(plans.filter(entry => !entry.plan.removes && entry.one.file === 'tasks').map(entry => entry.one), text),
+    ...byName(plannedToday, plans.filter(entry => !entry.plan.removes && entry.one.file === 'tasks').map(entry => entry.one), text),
     said: 'Plan removed: ', change: changeOf, among: 'planned',
   });
 }
