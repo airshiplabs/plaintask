@@ -23,7 +23,7 @@ Screenshots: the `verify-desktop` skill (`control-desktop.mjs launch`, `screensh
 - Release Command after a shortcut (`page.keyboard.up('Meta')`), or the sidebar keeps showing key hints.
 - Video needs Playwright's own ffmpeg at the version its error names (`playwright-cli install ffmpeg`). Ask the user before the download. A video joined from stills shows no animation: say so in the PR.
 
-A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) is shot in the real window: the `checking-desktop-app` skill.
+A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) is shot in the real window: the `checking-desktop-app` skill. With computer use, pass `save_to_disk: true` to the batch that zooms or screenshots the window; its result names each saved file.
 
 ## Check every picture
 

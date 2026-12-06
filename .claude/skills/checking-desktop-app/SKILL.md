@@ -24,7 +24,7 @@ To check an update, follow "A real install" in `docs/feature-map/check-for-updat
 
 ## Input
 
-- Sent to a window that is not frontmost, the folder panel, a drag by the top strip and a double-click are not real events. List every such step, ask for full-screen control once, and do them all in that grant. In the folder panel, Command-Shift-G takes a typed path.
+- Sent to a window that is not frontmost, the folder panel, a drag by the top strip, a double-click and a right-click that opens a native menu are not real events. List every such step, ask for full-screen control once, and do them all in that grant. Release it right after the last screenshot, with no key presses to tidy the window: `test-copy.mjs stop` closes the copy. In the folder panel, Command-Shift-G takes a typed path.
 - Keys work in the background (N, Return, Escape, j, k, arrows, Space), but `?` does not, and a window that has never been in front takes none. Bring it to the front once first.
 - The first key reaches the page only after a real click in it. Click a row's title, not its checkbox, which ticks the task. Focus set through accessibility moves nothing.
 - A text field takes no text written through accessibility. Send key presses: with the rename field's text selected, one Backspace clears it.
