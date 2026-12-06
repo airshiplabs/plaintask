@@ -967,8 +967,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function placePicker() {
     if (!picking) return;
     const at = picking.opener.getBoundingClientRect(), width = picker.offsetWidth, height = picker.offsetHeight, gap = 4;
-    const left = Math.round(Math.max(8, Math.min(at.left, innerWidth - width - 8)));
-    const top = Math.round(at.bottom + gap + height <= innerHeight - 8 ? at.bottom + gap : Math.max(8, at.top - gap - height));
+    const keep = getComputedStyle(picker), fromEdge = (margin: string) => 8 + parseFloat(margin);
+    const left = Math.round(Math.max(fromEdge(keep.scrollMarginLeft), Math.min(at.left, innerWidth - width - fromEdge(keep.scrollMarginRight))));
+    const top = Math.round(at.bottom + gap + height <= innerHeight - fromEdge(keep.scrollMarginBottom) ? at.bottom + gap : Math.max(fromEdge(keep.scrollMarginTop), at.top - gap - height));
     picker.style.left = left + 'px';
     picker.style.top = top + 'px';
   }

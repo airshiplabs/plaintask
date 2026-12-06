@@ -90,7 +90,7 @@ async function tap(page, selector) {
 function layoutFaults() {
   const vw = innerWidth, vh = innerHeight, round = n => Math.round(n * 10) / 10;
   const name = el => { const steps = []; for (let n = el; n && n !== document.body && steps.length < 3; n = n.parentElement) steps.unshift(n.localName + (n.classList[0] ? '.' + n.classList[0] : '')); return steps.join(' > '); };
-  const layer = el => el.closest('dialog[open], .pt-toast, .pt-sheet, .pt-fab, .pt-tabbar') ?? document.body;
+  const layer = el => el.closest('dialog[open], .pt-toast, .pt-sheet, .pt-fab, .pt-tabbar, .app__picker') ?? document.body;
   const modal = document.querySelector('dialog[open]');
   const sheetOpen = document.querySelector('[data-sheet]')?.classList.contains('is-open');
   const reachable = el => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest('[inert]') && (!modal || modal.contains(el));
@@ -120,7 +120,7 @@ function layoutFaults() {
     if (r.left < -0.5 || r.right > vw + 0.5) faults.push(name(el) + ' runs off the side: ' + round(r.left) + ' to ' + round(r.right) + ' in ' + vw);
     const style = getComputedStyle(el);
     if (/auto|scroll/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1) faults.push(name(el) + ' scrolls sideways: ' + el.scrollWidth + ' in ' + el.clientWidth);
-    if (el.matches('dialog[open], .pt-toast, .pt-sheet, .pt-fab, .pt-tabbar') && (r.top < -0.5 || r.bottom > vh + 0.5)) faults.push(name(el) + ' runs off the top or bottom: ' + round(r.top) + ' to ' + round(r.bottom) + ' in ' + vh);
+    if (el.matches('dialog[open], .pt-toast, .pt-sheet, .pt-fab, .pt-tabbar, .app__picker') && (r.top < -0.5 || r.bottom > vh + 0.5)) faults.push(name(el) + ' runs off the top or bottom: ' + round(r.top) + ' to ' + round(r.bottom) + ' in ' + vh);
     const control = el.matches('button, input, select') ? shown(el.parentElement, r) : null;
     if (control && (control.left > r.left + 0.5 || control.right < r.right - 0.5)) faults.push(name(el) + ' is cut off at the side: ' + round(control.left) + ' to ' + round(control.right) + ' of ' + round(r.left) + ' to ' + round(r.right));
     const text = ownText(el);
@@ -500,6 +500,45 @@ test('in a short window the Repeat dialog scrolls only its panel, which ends abo
       await page.evaluate(TWO_FRAMES);
       for (const fault of await page.evaluate(REPEAT_SHORT_FAULTS)) found.push(size.join(' x ') + (insets ? ' with insets, ' : ', ') + fault);
     }
+  }
+  assert.deepEqual(found, []);
+});
+
+const IPHONE_PORTRAIT = { size: [402, 874], insets: { top: 62, left: 0, bottom: 34, right: 0 } };
+const NO_INSETS = { top: 0, left: 0, bottom: 0, right: 0 };
+const A_POINT_ON_THE_LOWEST_TITLE = `(() => {
+  const scroll = document.querySelector('[data-scroll]');
+  scroll.scrollTop = scroll.scrollHeight;
+  const frame = scroll.getBoundingClientRect();
+  const points = [...document.querySelectorAll('[data-list] li[data-row] .pt-task__title')].map(el => el.getBoundingClientRect()).filter(r => r.height > 0)
+    .map(r => [r, Math.max(r.top, frame.top) + 8]).filter(([r, y]) => y < Math.min(r.bottom, frame.bottom) - 4).map(([r, y]) => [r.left + Math.min(r.width / 2, 40), y]);
+  return points.at(-1);
+})()`;
+
+test('the day picker of a task\'s card opens inside the safe area of a small window, under a row at the top and over one at the bottom', { timeout: 300000 }, async t => {
+  const windows = [...PHONES_ON_THEIR_SIDE.map(size => ({ size, insets: INSETS_ON_ITS_SIDE })), IPHONE_PORTRAIT, ...SMALL_WINDOWS.map(size => ({ size, insets: NO_INSETS }))];
+  const found = [];
+  for (const { size: [width, height], insets } of windows) for (const row of ['top', 'bottom']) {
+    const at = width + ' x ' + height + ', a row at the ' + row + ': ';
+    const page = await openApp(t, [width, height], { ...DISK, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    assert.equal(await patiently(page, AT_REST), true, 'precondition: ' + at + 'the list did not come to rest');
+    if (row === 'top') await tap(page, '[data-list] .pt-task__title');
+    else {
+      await page.evaluate(A_POINT_ON_THE_LOWEST_TITLE);
+      await page.evaluate(TWO_FRAMES);
+      const centre = await page.evaluate(A_POINT_ON_THE_LOWEST_TITLE);
+      assert.ok(centre, 'precondition: ' + at + 'no row in view');
+      await page.mouse.click(centre[0], centre[1]);
+    }
+    assert.equal(await page.poll('document.querySelector("[data-list] .app__card [data-card-open=when]") !== null'), true, 'precondition: ' + at + 'the tap did not open the card');
+    assert.equal(await patiently(page, AT_REST), true, 'precondition: ' + at + 'the card did not come to rest');
+    await tap(page, '[data-list] .app__card [data-card-open="when"]');
+    assert.equal(await page.poll('!document.querySelector(".app__picker").hidden'), true, 'precondition: ' + at + 'When did not open the day picker');
+    const picker = await page.evaluate(BOX('.app__picker'));
+    const safe = { left: insets.left, top: insets.top, right: width - insets.right, bottom: height - insets.bottom };
+    if (picker.left < safe.left - 0.5 || picker.top < safe.top - 0.5 || picker.right > safe.right + 0.5 || picker.bottom > safe.bottom + 0.5) found.push(at + 'the picker ' + JSON.stringify(picker) + ' is not inside the safe area ' + JSON.stringify(safe));
+    for (const fault of await page.evaluate(FAULTS)) found.push(at + fault);
   }
   assert.deepEqual(found, []);
 });
