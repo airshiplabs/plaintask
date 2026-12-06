@@ -106,8 +106,7 @@ async function connect(url, onEvent = () => {}) {
 
 /** Serves one folder of the repo (such as apps/desktop/dist) on a spare port and opens it
     in a width x height viewport. `before` is JavaScript that runs in the page ahead of the page's own scripts; `page` is the
-    path and query to open, '' for the folder's index. `touch` makes the page's pointer a finger, so `(pointer: coarse)`
-    matches; `motion` is what `prefers-reduced-motion` reports.
+    path and query to open, '' for the folder's index.
     Everything started here is stopped and removed when the test ends, whatever its outcome; Chrome itself, when the file's tests end. */
 export async function openSite(t, site, width, height, { before, page = '', touch = false, motion = 'no-preference' } = {}) {
   await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
