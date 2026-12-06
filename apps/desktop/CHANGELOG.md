@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Right-click a task to set the day to do it and the day it is due ([#124])
 - Double-click a task or press Return to open its card: rename it, plan it for today or set its repeat ([#125])
 - A task's card shows its dates and repeat as chips, and When and Due open a day picker. ([#128])
+- A right-click on a task opens a menu of its actions, When… and Due… included ([#126])
 
 ### Fixed
 
@@ -162,6 +163,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#106]: https://github.com/airshiplabs/plaintask/pull/106
 [#124]: https://github.com/airshiplabs/plaintask/pull/124
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
+[#126]: https://github.com/airshiplabs/plaintask/pull/126
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee

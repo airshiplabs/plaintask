@@ -19,7 +19,7 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
     `gone` true means the folder itself no longer exists, which read_inbox answers with null;
     `width` and `height` are the window's size. */
 function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null })};
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null, menus: [] })};
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
     // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
     const TOAST_LIFETIME = 5000, setTimer = window.setTimeout;
@@ -42,6 +42,7 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'read_trash') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.trash; }
       if (command === 'write_trash') { if (disk.writeError) throw disk.writeError; disk.trash = args.text; disk.trashWrites.push(args.text); return null; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
+      if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
@@ -1823,27 +1824,24 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'and writes nothing');
 });
 
-const DATES_OPEN = 'document.querySelector("[data-dates]").open';
+const MENU_LABELS = 'window.__disk.menus.at(-1)?.map(choice => choice?.label ?? "-") ?? null';
+const chooseFromMenu = id => `window.__emit("task-menu", ${js(id)})`;
 const rightClickRow = title => `[...document.querySelectorAll("[data-list] li[data-row]")].find(li => li.querySelector(".pt-task__title").textContent === ${js(title)}).querySelector(".pt-task").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`;
-const DATES_FIELDS = '(f => [f.when.value, f.due.value])(document.querySelector("[data-dates-form]"))';
-const setDates = (when, due) => `(f => { ${when === undefined ? '' : `f.when.value = ${js(when)};`} ${due === undefined ? '' : `f.due.value = ${js(due)};`} })(document.querySelector("[data-dates-form]"))`;
-const DATES_OK = 'document.querySelector("[data-dates-form]").requestSubmit()';
 const shortDay = date => new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
 
-test('a right-click on a row opens its dates; a When day moves an Inbox task out of the Inbox, a Due day leaves it, and Undo takes each back', { timeout: 60000 }, async t => {
+test('When… and Due… in a row\'s menu open the task\'s card with that day picker; a When day moves an Inbox task out of the Inbox, a Due day leaves it, and Undo takes each back', { timeout: 60000 }, async t => {
   const page = await openLists(t);
   assert.equal(await page.evaluate(rightClickRow('Buy milk')), false, 'the right-click is the app\'s, not the web page menu');
-  assert.equal(await page.evaluate(DATES_OPEN), true);
-  assert.equal(await page.evaluate(TEXT('[data-dates] h2')), 'Buy milk', 'the task\'s title is the heading');
-  assert.equal(await page.evaluate(FOCUS), 'INPUT[when]', 'the keyboard starts on When');
-  assert.deepEqual(await page.evaluate(DATES_FIELDS), ['', ''], 'a task with no dates opens with empty fields');
-  await page.evaluate(setDates(IN_A_WEEK));
-  await page.evaluate(DATES_OK);
+  assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the right-click opens the menu, not the card');
+  await page.evaluate(chooseFromMenu('when'));
+  assert.equal(await page.poll(PICKER_OPEN), true, 'When… opens the day picker');
+  assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})?.closest("li").querySelector(".app__rename").value`), 'Buy milk', 'on the task\'s card');
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TODAY, 'the keyboard starts on today');
+  await page.evaluate(pickDay(IN_A_WEEK));
   const moved = await page.poll('window.__disk.tasks', text => text.includes('Buy milk'));
   assert.match(moved, new RegExp('- \\[ \\] Sort the shed\\n- \\[x\\] Mow the lawn done:' + YESTERDAY + '\\n- \\[ \\] Buy milk when:' + IN_A_WEEK + ' \\^[a-z0-9]{6}\\n  - \\[ \\] oat\\n$'),
     'the task and its lines go to the end of Tasks.md with the day and an id');
   assert.equal(await page.evaluate('window.__disk.inbox'), INBOX.replace('- [ ] Buy milk\n  - [ ] oat\n', ''));
-  assert.equal(await page.evaluate(DATES_OPEN), false);
   assert.equal((await page.poll(TOAST, toasts => toasts.length > 0)).at(-1), 'Moved to Upcoming: Buy milk');
   await page.evaluate(LAST_TOAST_BUTTON);
   const ref = /\^([a-z0-9]{6})/.exec(moved)[1];
@@ -1852,10 +1850,8 @@ test('a right-click on a row opens its dates; a When day moves an Inbox task out
   assert.equal(await page.evaluate('window.__disk.tasks'), TASKS);
 
   await page.poll(ROWS, rows => rows.length === 3);
-  await page.evaluate(rightClickRow('Book flights'));
-  assert.deepEqual(await page.evaluate(DATES_FIELDS), [TOMORROW, ''], 'the fields show the task\'s dates');
-  await page.evaluate(setDates(undefined, IN_A_WEEK));
-  await page.evaluate(DATES_OK);
+  assert.equal(await page.poll(`(${rightClickRow('Book flights')}, ${chooseFromMenu('due')}, ${PICKER_OPEN})`), true, 'Due… opens the day picker, once the rows Undo drew again are in place');
+  await page.evaluate(pickDay(IN_A_WEEK));
   const inbox = INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`);
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes('due:')), inbox.replace(`when:${TOMORROW}`, `when:${TOMORROW} due:${IN_A_WEEK}`),
     'a Due day keeps the task in the Inbox');
@@ -1863,27 +1859,15 @@ test('a right-click on a row opens its dates; a When day moves an Inbox task out
   await page.evaluate(LAST_TOAST_BUTTON);
   assert.equal(await page.poll('window.__disk.inbox', text => !text.includes('due:')), inbox);
 
-  await open(page, 'today', TODAY_TITLES);
-  await page.evaluate(rightClickRow('Renew passport'));
-  assert.deepEqual(await page.evaluate(DATES_FIELDS), [YESTERDAY, ''], 'a day with a time shows its day');
-  await page.evaluate(DATES_OK);
-  assert.equal(await page.evaluate(DATES_OPEN), false);
-  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'OK with the fields as they opened keeps the time and writes nothing');
-  await page.evaluate(rightClickRow('Renew passport'));
-  await page.evaluate(setDates(''));
-  await page.evaluate(DATES_OK);
-  assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('T09:00')), TASKS.replace(`Renew passport when:${YESTERDAY}T09:00`, 'Renew passport'), 'an emptied field removes the day');
-  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.includes('Renew'))).at(-1), 'Moved to Anytime: Renew passport');
-  await page.evaluate(LAST_TOAST_BUTTON);
-  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('T09:00')), TASKS);
-
-  await page.poll(ROWS, rows => rows.length === 3);
-  await page.evaluate(rightClickRow('Call the tiler'));
-  await page.evaluate(setDates(IN_A_WEEK, IN_A_WEEK));
-  await page.evaluate(click('[data-dates-cancel] button'));
-  assert.equal(await page.evaluate(DATES_OPEN), false, 'Cancel closes the dialog');
-  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'and writes nothing');
-  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call the tiler', 'the keyboard goes back to the row');
+  await page.evaluate(rightClickRow('Book flights'));
+  await page.evaluate(chooseFromMenu('when'));
+  assert.equal(await page.poll(PICKER_OPEN), true);
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TOMORROW, 'the picker opens on the task\'s day');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.evaluate(PICKER_OPEN), false, 'Escape closes the picker');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.poll(`document.querySelector(${js(CARD)}) === null`), true, 'a second Escape closes the card');
+  assert.equal(await page.evaluate('window.__disk.inbox'), inbox, 'and nothing is written');
 });
 
 const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
@@ -2206,4 +2190,39 @@ test('an Empty Trash that cannot be saved says why and keeps the tasks', { timeo
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), TRASH_TITLES);
   assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash']);
   assert.equal(await page.evaluate('window.__disk.trash'), TRASH);
+});
+
+test('a right-click on a row opens the task\'s menu, and each choice does what its key or button does', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  assert.equal(await page.evaluate(rightClickRow('Buy milk')), false, 'the web page menu should not open');
+  assert.deepEqual(await page.poll(MENU_LABELS), ['When…', 'Due…', 'Repeat…', '-', 'Rename', 'Complete', '-', 'Move to Trash']);
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'the keyboard moves to the row the menu is for');
+
+  await page.evaluate(chooseFromMenu('repeat'));
+  assert.equal(await page.evaluate(REPEAT_OPEN), true, 'Repeat… opens the repeat dialog');
+  assert.equal(await page.evaluate(TEXT('[data-repeat] h2')), 'Buy milk');
+  await page.evaluate(click('[data-repeat-cancel] button'));
+
+  await page.evaluate(rightClickRow('Book flights'));
+  await page.evaluate(chooseFromMenu('rename'));
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Rename: Book flights', 'Rename opens the card\'s title field');
+  await page.evaluate(press('Escape'));
+
+  await page.evaluate(rightClickRow('Buy milk'));
+  await page.evaluate(chooseFromMenu('complete'));
+  assert.equal(await page.poll(WRITES, writes => writes.length > 0).then(w => w.at(-1)), INBOX.replace('- [ ] Buy milk', ticked('Buy milk')));
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Completed: Buy milk');
+
+  await page.evaluate(rightClickRow('Book flights'));
+  await page.evaluate(chooseFromMenu('trash'));
+  assert.match(await page.poll('window.__disk.trash', text => text.includes('Book flights')), /^- \[ \] Book flights when:\S+ from:Inbox\.md deleted:/);
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Moved to Trash: Book flights');
+
+  await page.evaluate(show('trash'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.includes('Book flights')), ['Book flights']);
+  await page.evaluate(rightClickRow('Book flights'));
+  assert.deepEqual(await page.poll(MENU_LABELS, labels => labels?.length === 1), ['Restore'], 'a Trash row offers Restore only');
+  await page.evaluate(chooseFromMenu('restore'));
+  assert.equal(await page.poll('window.__disk.trash', text => !text.includes('Book flights')), '');
+  assert.equal((await page.evaluate(TOAST)).at(-1), 'Restored: Book flights');
 });
