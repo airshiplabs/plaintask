@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A command run twice on "Learn Italian" no longer changes "Learn Italian verbs" the second time ([#130])
+- MCP's refusal of a repeat rule lists every rule it takes, as the CLI's does ([#130])
 
 ## [0.2.0] - 2026-12-02
 
