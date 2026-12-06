@@ -14,6 +14,7 @@ Files follow "Shape of a feature file" in [the desktop index](../README.md). No 
 - [Delete a task and Undo](./delete-task.md): the row's Move to Trash button, Undo.
 - [View Trash, restore and empty it](./view-trash.md): Restore, Empty Trash.
 - [Hardware keyboard](./hardware-keyboard.md): the keys of a keyboard attached to an iPad.
+- [iPad window sizes](./ipad-windows.md): every window from 375 x 486 to the whole screen, the Repeat sheet in a short or narrow window, toasts and dialogs inside the safe area.
 
 ## Driving conventions
 
@@ -41,5 +42,5 @@ Files follow "Shape of a feature file" in [the desktop index](../README.md). No 
 ## Not mapped
 
 - The card a tap on a task opens: `card-open-tap` in [Open a task's card](../task-card.md). Not driven on a simulator.
-- Rotation, the iPad's narrow windows, the iPhone Duo, Dynamic Type sizes and dark appearance: `control-mobile help` and `verify-mobile` have the commands; no recipe.
+- Rotation, the iPhone Duo, Dynamic Type sizes and dark appearance: `control-mobile help` and `verify-mobile` have the commands; no recipe. The iPad's window sizes are in [iPad window sizes](./ipad-windows.md).
 - Choosing the task folder: the Files picker goes with the storage part of #95. Every recipe starts with the folder `launch` chooses.
