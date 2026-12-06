@@ -31,6 +31,9 @@ export interface ComposerProps { idPrefix?: string; card?: boolean; stacked?: bo
 export declare function Composer(props?: ComposerProps): string;
 export interface SheetProps { title: string; body: string }
 export declare function Sheet(props: SheetProps): string;
+/** A `<dialog>` that is a full-height sheet in a window under 600 wide or 500 tall: its heading and actions stay put and the body scrolls between them. */
+export interface SheetDialogProps { title: string; body: string; actions: string }
+export declare function SheetDialog(props: SheetDialogProps): string;
 export interface ToastProps { message: string; action?: string }
 export declare function Toast(props: ToastProps): string;
 /** A field a task has, on its open card. `key` is set as `data-chip`; `name` is the words button's accessible name; `clear` names the × button. */
