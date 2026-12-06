@@ -2,6 +2,7 @@ use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, State, WindowEvent};
 
 const INBOX: &str = "Inbox.md";
@@ -19,6 +20,20 @@ impl TaskFolder {
     }
     fn get(&self) -> Result<PathBuf, String> {
         self.0.lock().expect("the task folder lock was poisoned").clone().ok_or_else(|| "The task folder is not open.".to_string())
+    }
+}
+
+#[derive(Default)]
+struct Away(AtomicBool);
+
+impl Away {
+    fn came_back(&self, focused: bool) -> bool {
+        if focused {
+            self.0.swap(false, Ordering::SeqCst)
+        } else {
+            self.0.store(true, Ordering::SeqCst);
+            false
+        }
     }
 }
 
@@ -121,12 +136,15 @@ async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<(), S
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let away = Away::default();
     tauri::Builder::default()
         .manage(TaskFolder::default())
-        .on_window_event(|window, event| {
-            if let WindowEvent::Focused(true) = event {
-                if let Some(page) = window.get_webview_window(window.label()) {
-                    let _ = page.eval(CAME_TO_FRONT);
+        .on_window_event(move |window, event| {
+            if let WindowEvent::Focused(focused) = event {
+                if away.came_back(*focused) {
+                    if let Some(page) = window.get_webview_window(window.label()) {
+                        let _ = page.eval(CAME_TO_FRONT);
+                    }
                 }
             }
         })
@@ -161,6 +179,25 @@ mod tests {
         let mut names: Vec<String> = fs::read_dir(folder).expect("the folder could not be listed").map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
         names.sort();
         names
+    }
+
+    fn rereads(events: &[bool]) -> usize {
+        let away = Away::default();
+        events.iter().filter(|&&focused| away.came_back(focused)).count()
+    }
+
+    #[test]
+    fn the_window_becoming_key_at_launch_and_at_the_first_touch_rereads_nothing() {
+        assert_eq!(rereads(&[true]), 0);
+        assert_eq!(rereads(&[true, true]), 0);
+    }
+
+    #[test]
+    fn coming_back_after_the_window_lost_focus_rereads_once() {
+        assert_eq!(rereads(&[true, false, true]), 1);
+        assert_eq!(rereads(&[true, false, true, true]), 1);
+        assert_eq!(rereads(&[true, false, false, true]), 1);
+        assert_eq!(rereads(&[true, false, true, false, true]), 2);
     }
 
     #[test]

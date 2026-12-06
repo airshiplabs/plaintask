@@ -27,6 +27,9 @@ const textSize = () => {
 textSize();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) textSize(); });
 
+const keepOnlyCameToFront = (event: FocusEvent) => { if (event.target === window && event.isTrusted) event.stopImmediatePropagation(); };
+window.addEventListener('focus', keepOnlyCameToFront, true);
+
 await mount({
   folder: () => call<string>('folder'),
   cliFolder: async () => null,

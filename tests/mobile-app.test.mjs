@@ -252,10 +252,11 @@ test('coming back to the app shows what the files hold now', { timeout: 60000 },
   assert.equal(await page.evaluate(WRITES), 0, 'reading again should write nothing');
 });
 
-test('when iOS puts the app\'s window in front, the app sends the page the event it reads the files again on', () => {
-  const lib = readFileSync(new URL('../apps/mobile/src-tauri/src/lib.rs', import.meta.url), 'utf8');
+test('when iOS puts the app\'s window back in front after it lost focus, the app sends the page the event it reads the files again on, and only then', () => {
+  const read = path => readFileSync(new URL('../apps/mobile/' + path, import.meta.url), 'utf8');
   assert.equal(CAME_TO_FRONT, "window.dispatchEvent(new Event('focus'))");
-  assert.match(lib, /if let WindowEvent::Focused\(true\) = event \{\s*if let Some\(page\) = window\.get_webview_window\(window\.label\(\)\) \{\s*let _ = page\.eval\(CAME_TO_FRONT\);/);
+  assert.match(read('src-tauri/src/lib.rs'), /if let WindowEvent::Focused\(focused\) = event \{\s*if away\.came_back\(\*focused\) \{\s*if let Some\(page\) = window\.get_webview_window\(window\.label\(\)\) \{\s*let _ = page\.eval\(CAME_TO_FRONT\);/);
+  assert.match(read('src/main.ts'), /if \(event\.target === window && event\.isTrusted\) event\.stopImmediatePropagation\(\);/, 'the page should reread on no focus of WebKit\'s own, such as the one a first touch gives');
 });
 
 test('the app is given its place on the device and no way to pick a folder', () => {
