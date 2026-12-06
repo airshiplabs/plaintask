@@ -28,7 +28,7 @@ export function problems({ body, number, changed, added = {}, agent = true }) {
   if (UNCHECKED.test(body)) {
     found.push('an unchecked "- [ ]" box blocks merging: check it once done, or write a known miss or a deferred step as a plain bullet');
   }
-  const ui = changed.filter(path => UI_PATHS.some(re => re.test(path)));
+  const ui = changed.filter(path => !path.endsWith('.md') && UI_PATHS.some(re => re.test(path)));
   if (ui.length > 0 && !EVIDENCE.test(body) && !NO_EVIDENCE.test(body)) {
     found.push(`this PR changes what a person sees (${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', ...' : ''}): show it with a screenshot or a demo.mp4 (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "`);
   }

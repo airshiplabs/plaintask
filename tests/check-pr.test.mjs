@@ -30,7 +30,7 @@ test('a UI change needs a picture, a video or a reason', () => {
   assert.deepEqual(problems({ ...ok, changed, body: `![before](https://github.com/user-attachments/assets/x)\n\n${FOOTER}` }), []);
   assert.deepEqual(problems({ ...ok, changed, body: `https://example.com/demo.mp4\n\n${FOOTER}` }), []);
   assert.deepEqual(problems({ ...ok, changed, body: `No UI evidence: the change only renames a CSS variable\n\n${FOOTER}` }), []);
-  assert.deepEqual(problems({ ...ok, changed: ['apps/desktop/src-tauri/src/main.rs', 'apps/desktop/README.md'] }), [], 'Rust and docs are not UI');
+  assert.deepEqual(problems({ ...ok, changed: ['apps/desktop/src-tauri/src/main.rs', 'apps/desktop/README.md', 'packages/design-system/components/Chip/README.md'] }), [], 'Rust and docs are not UI');
 });
 
 test('a changelog entry added by the PR cites the PR, or a commit', () => {
