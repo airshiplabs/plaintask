@@ -7,12 +7,13 @@ description: Release the Plaintask desktop app (notarized DMG) or CLI (npm) end 
 
 You orchestrate the release of one component at a time, `desktop` or `cli`. You run `survey`, `status` and `preflight` yourself, hand every other task to a fresh subagent, and stop twice for the person's approval. `node .claude/skills/release/scripts/release.mjs` does every deterministic step; its header lists the subcommands, flags, files and exit codes. Pass `--component <component>` on every command but `survey`.
 
+After each subagent, run `status` yourself and go on only when the phase advanced: its reply is not proof.
+
 A CLI GitHub release is never marked latest: installed apps read `appcast.xml` from the latest release, so a CLI release there breaks every app's update check.
 
 ## Do not
 
 - Run `cut`, `pr`, `build`, `verify`, `qa`, `stage` or `publish` yourself, edit a changelog or version manifest, or run the `keep-a-changelog` scripts during a release.
-- Treat a subagent's reply as proof. After each, run `status` and go on only when the phase advanced.
 - Pass a stop without the person's own answer in this conversation. Approval of one stop, or one component, is not approval of another.
 - Bypass signing (`--no-verify`, unsigned commits or tags) or force-push. When signing fails, stop and report the command, its error and the fix in `references/setup.md`.
 - Change a published release, run `npm publish`, `unpublish` or `deprecate`, or type an npm password or one-time password.
