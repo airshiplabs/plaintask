@@ -33,11 +33,14 @@ const APPEARANCE_FADE = 1500;
 const USAGE = `control-mobile.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 simulators are named $VERIFY_SIM_PREFIX-<class>; the prefix is "plaintask-verify" when the variable is unset
 on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 240000) and $VERIFY_STEP_WAIT for every other step (default 90000)
+exit: 0 done; 1 refused or not found (the reason is on stderr), or audit with an issue; 2 the helper or the driver failed; 3 file absent
+evidence goes to .verify/<id>/evidence/ with transcript.log, one line per drive and evidence command; an existing file is never overwritten
 
-  simulator <class>              create or reuse the simulator for iphone, duo or ipad, and boot it
+  simulator <class>              create or reuse the simulator for iphone (iPhone 18 Pro), duo (iPhone Duo) or ipad (iPad Pro 13-inch (M5)), and boot it
   build                          build the app for the simulator and the driver, when their sources changed
   launch --device <class> [--inbox <file> | --no-inbox] [--tasks <file>] [--trash <file>] [--no-folder] [--text-size <size>] [--theme light|dark]
-                                 a new install of the app on a disposable task folder, launched with that folder chosen
+                                 a new install of the app on a disposable task folder, launched with that folder chosen;
+                                 without --inbox the folder gets a seed Inbox.md, without --tasks or --trash no such file; refuses a run id that was not cleaned up
   relaunch [--no-folder]         terminate the app and launch it again
   doctor                         read-only health check; exit 0 when the run is worth driving
   cleanup                        stop what this run started, delete its scratch state, keep its evidence
@@ -46,23 +49,26 @@ on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 2
   tap    <target> [--quick] | --at <x>,<y>
                                  a real touch at the centre of the element, or at a point of the screen in points;
                                  --quick taps as soon as the element is there, for a control that goes by itself and writes a file, such as Undo on a toast;
-                                 it exits 1 unless the element then goes and a file of the task folder is written
+                                 it exits 1 unless the element then goes and a file of the task folder is written; "did not land" gives the touch's start and end
+                                 in ms after the task folder's last write
   wait   <target> [--gone] [--timeout <ms>]   until the target is there (or gone); default 10000 ms
   type   <text>                  hardware keyboard text into whatever has the keyboard
   press  <key> [--mod meta,ctrl,alt,shift]
-                                 Enter Escape Space Tab Backspace ArrowUp ArrowDown ArrowLeft ArrowRight, or one character; a modifier goes with a character, Space or an arrow
+                                 Enter Escape Space Tab Backspace ArrowUp ArrowDown ArrowLeft ArrowRight, or one character; a modifier goes with a character, Space or an arrow;
+                                 exits 1 while no text field has the keyboard, and for a key it cannot send
   rotate <orientation>           ${ORIENTATIONS.join(' ')}
   window --min <points> --max <points>
-                                 iPad: drag the window's resize handle until its width is in that range
+                                 iPad: drag the window's resize handle until its width is in that range; the iPad Pro 13-inch stops at 375, 605 and 1032
   setting text-size <size> | appearance light|dark
-                                 the simulator's Dynamic Type size or appearance
+                                 the simulator's Dynamic Type size or appearance; the page reads the text size when it loads, so relaunch after it
 
   snapshot [--save <name>] [--springboard]
-                                 state lines and the accessibility tree; --save writes evidence/<name>.snapshot.txt
+                                 state lines and the accessibility tree; --save writes evidence/<name>.snapshot.txt;
+                                 marks: value placeholder id focused selected disabled, and focused shows only on the element with the keyboard
   audit [--save <name>]          Apple's accessibility audit of the screen; exits 1 when it has an issue
-  screenshot <name> [--screen <n>]   writes evidence/<name>.png
+  screenshot <name> [--screen <n>]   writes evidence/<name>.png; --screen 1 is the iPhone Duo's inner screen
   file [--tasks | --trash] [--save <name>] [--path]
-                                 prints Inbox.md's bytes, Tasks.md's with --tasks or Trash.md's with --trash
+                                 prints Inbox.md's bytes, Tasks.md's with --tasks or Trash.md's with --trash; --save copies it to evidence/<name>.<file>
   page <expression>              evaluate JavaScript in the app's web view and print the value as JSON (debug builds)
 
   <target> is:  --role <role> [--name <exact name> | --contains <part of the name>]  |  --id <identifier>
