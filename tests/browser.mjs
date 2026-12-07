@@ -106,9 +106,9 @@ async function connect(url, onEvent = () => {}) {
 
 /** Serves one folder of the repo (such as apps/desktop/dist) on a spare port and opens it
     in a width x height viewport. `before` is JavaScript that runs in the page ahead of the page's own scripts; `page` is the
-    path and query to open, '' for the folder's index.
+    path and query to open, '' for the folder's index; `touch` makes the page a touch screen, with no hover.
     Everything started here is stopped and removed when the test ends, whatever its outcome; Chrome itself, when the file's tests end. */
-export async function openSite(t, site, width, height, { before, page = '' } = {}) {
+export async function openSite(t, site, width, height, { before, page = '', touch = false } = {}) {
   await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
   const undo = [];   // newest first
   t.after(async () => { for (const step of undo) await step(); });
@@ -144,6 +144,7 @@ export async function openSite(t, site, width, height, { before, page = '' } = {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   // a headless page does not hold the keyboard, and a page without it gets no focus or blur events: tests of leaving a field need them
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.enable');
   if (before) await send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   const load = new Promise(res => { loaded = res; });
