@@ -71,3 +71,15 @@ test('CLI exits 1 with nothing on stdout when no session id is set', () => {
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID/);
 });
+
+test('CLI given a file name exits 2 at once and says to pipe the body in', () => {
+  const result = spawnSync(process.execPath, [cliPath, 'body.md'], {
+    env: { PATH: process.env.PATH, CLAUDE_CODE_SESSION_ID: 'abc' },
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.equal(result.error, undefined, 'the CLI must not wait on stdin');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /takes no arguments.*< body\.md/);
+});
