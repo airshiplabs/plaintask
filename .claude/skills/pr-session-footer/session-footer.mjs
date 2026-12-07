@@ -3,7 +3,7 @@
 //   node session-footer.mjs < body.md > body-with-footer.md
 // Reads the PR body on stdin and writes it to stdout ending in "<Harness> session: <id>".
 // When that exact line is already in it, moves it (and the attribution line above it) to the end.
-// Exit 0: body written. Exit 1: no known harness session id in the environment.
+// Exit 0: body written. Exit 1: no known harness session id in the environment. Exit 2: given an argument.
 import { fileURLToPath } from 'node:url';
 
 // First match wins. Each entry: harness label, env var holding its session id.
@@ -48,6 +48,11 @@ export function appendFooter(body, footer) {
 }
 
 async function main() {
+  if (process.argv.length > 2) {
+    const name = process.argv[2];
+    process.stderr.write(`session-footer: takes no arguments; pipe the body in: node session-footer.mjs < ${name} > body-final.md\n`);
+    process.exit(2);
+  }
   const footer = sessionFooter(process.env);
   if (!footer) {
     const vars = HARNESSES.map(({ envVar }) => envVar).join(', ');
