@@ -902,3 +902,22 @@ test('in a narrow window N adds nothing from Browse, where the add button is hid
   await page.evaluate(press('n'));
   assert.equal(await page.evaluate(SHEET_OPEN), false, 'N should not open the form in Browse');
 });
+
+const LARGEST_TEXT_ROOT_PX = 49.882355;
+const ROWS_CUT_SHORT = `[...document.querySelectorAll('[data-list] li.pt-collapse:not(.is-leaving)')].flatMap(li => {
+  const shown = li.firstElementChild.getBoundingClientRect().height, task = li.querySelector('.pt-task').getBoundingClientRect().height;
+  return Math.abs(shown - task) > 0.5 ? [li.querySelector('.pt-task__title').textContent + ': ' + Math.round(shown) + ' shown of ' + Math.round(task)] : [];
+})`;
+
+test('at the largest text size, each row takes its new height when the window narrows to a phone width and widens again', { timeout: 180000 }, async t => {
+  const page = await openApp(t, [1032, 1376], DISK);
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(`document.documentElement.style.fontSize = '${LARGEST_TEXT_ROOT_PX}px'`);
+  await page.evaluate(TWO_FRAMES);
+  assert.deepEqual(await page.evaluate(ROWS_CUT_SHORT), [], 'precondition: rows cut short before the window changed');
+  for (const size of [[375, 1376], [1032, 1376], [375, SMALLEST_IPAD_WINDOW]]) {
+    await resize(page, size);
+    await page.evaluate(TWO_FRAMES);
+    assert.deepEqual(await page.evaluate(ROWS_CUT_SHORT), [], size.join(' x '));
+  }
+});

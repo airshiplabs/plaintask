@@ -137,8 +137,17 @@ export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: T
     return row.el;
   }
 
+  let laidOutAtWidth = list.clientWidth;
+  function layOutRowsAgainAfterAWidthChange() {
+    if (list.clientWidth === laidOutAtWidth) return;
+    laidOutAtWidth = list.clientWidth;
+    for (const row of drawn) row.el!.style.display = 'block';
+    void list.offsetHeight;
+    for (const row of drawn) row.el!.style.display = '';
+  }
+
   scroller.addEventListener('scroll', render, { passive: true });
-  window.addEventListener('resize', render);
+  window.addEventListener('resize', () => { layOutRowsAgainAfterAWidthChange(); render(); });
 
   return {
     show(open) {
