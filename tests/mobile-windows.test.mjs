@@ -685,6 +685,59 @@ test('R opens the Repeat dialog with the keyboard on the dialog and on no menu, 
   }
 });
 
+const SHIFT_TAB_KEY = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 };
+const FOCUSED_IN_THE_SHEET = `(() => {
+  const el = document.activeElement, dialog = document.querySelector('[data-repeat]');
+  const head = dialog.querySelector('h2').getBoundingClientRect(), actions = dialog.querySelector('.app__repeat-actions');
+  const r = el.getBoundingClientRect(), name = el.id ? '#' + el.id : (el.getAttribute('aria-label') || el.textContent.trim().slice(0, 16) || el.localName);
+  const hidden = !actions.contains(el) && (r.top < head.bottom - 0.5 || r.bottom > actions.getBoundingClientRect().top + 0.5);
+  return { name, hidden, at: [r.top, r.bottom, head.bottom, actions.getBoundingClientRect().top].map(Math.round) };
+})()`;
+const SHEETS_TABBED_THROUGH = [
+  { size: [932, 430], insets: { top: 0, left: 59, bottom: 21, right: 59 } },
+  { size: [874, 402], insets: INSETS_ON_ITS_SIDE },
+  { size: [874, 402], insets: INSETS_ON_ITS_SIDE, keyboard: 209 },
+  { size: [1032, SMALLEST_IPAD_WINDOW], insets: INSETS_OF_THE_SMALLEST_IPAD_WINDOW },
+  { size: [375, SMALLEST_IPAD_WINDOW], insets: INSETS_OF_THE_SMALLEST_IPAD_WINDOW },
+  { size: IPHONE_SE_ZOOMED, insets: NO_INSETS },
+  { size: [599, 499], insets: NO_INSETS },
+  { size: [1366, 400], insets: NO_INSETS },
+  { size: [956, 440], insets: NO_INSETS },
+  { ...IPHONE_PORTRAIT, keyboard: 336 },
+];
+
+test('Tab and Shift-Tab bring each control of the Repeat sheet into view between its heading and its buttons, with the on-screen keyboard up too', { timeout: 300000 }, async t => {
+  const found = [];
+  for (const { size, insets, keyboard = 0 } of SHEETS_TABBED_THROUGH) await t.test(size.join(' x ') + ', keyboard ' + keyboard, async t => {
+    const at = size.join(' x ') + ' ' + JSON.stringify(insets) + ', keyboard ' + keyboard + ': ';
+    const page = await openApp(t, size, { ...DISK, insets });
+    await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(`document.documentElement.style.setProperty('--keyboard', '${keyboard}px')`);
+    await page.evaluate(focusRow('Buy milk'));
+    await strike(page, R_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: ' + at + 'R did not open the dialog');
+    await page.evaluate(chooseMode('monthly'));
+    for (let i = 0; i < 3; i++) await page.evaluate(ADD_A_DAY);
+    await page.evaluate('document.querySelector("[data-repeat-form]").scrollTop = 0; document.querySelector("[data-repeat]").focus()');
+    const visit = async (key, last) => {
+      const names = [];
+      for (let i = 0; i < 40; i++) {
+        await strike(page, key);
+        await page.evaluate(TWO_FRAMES);
+        const { name, hidden, at: where } = await page.evaluate(FOCUSED_IN_THE_SHEET);
+        names.push(name);
+        if (hidden) found.push(at + (key === TAB_KEY ? 'Tab' : 'Shift-Tab') + ' left ' + name + ' at ' + where[0] + ' to ' + where[1] + ', outside the form\'s view from ' + where[2] + ' to ' + where[3]);
+        if (name === last) return names;
+      }
+      assert.fail('precondition: ' + at + 'the keys never reached ' + last + ': ' + names.join(', '));
+    };
+    const forward = await visit(TAB_KEY, 'OK');
+    assert.ok(forward.includes('#repeat-ends') && forward.includes('Add a day'), 'precondition: ' + at + 'Tab skipped Ends or Add a day: ' + forward.join(', '));
+    await visit(SHIFT_TAB_KEY, '#repeat-mode');
+  });
+  assert.deepEqual(found, []);
+});
+
 test('the page turns off the zoom iOS makes when a field with small text takes focus', () => {
   const html = readFileSync(new URL('../apps/mobile/src/index.html', import.meta.url), 'utf8');
   const viewport = /<meta name="viewport" content="([^"]*)">/.exec(html)?.[1].split(',').map(part => part.trim());

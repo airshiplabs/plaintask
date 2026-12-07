@@ -257,6 +257,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const repeatUnit = $<HTMLSelectElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
   const repeatEnds = $<HTMLSelectElement>('#repeat-ends', repeatForm), repeatUntil = $<HTMLInputElement>('#repeat-until', repeatForm);
   const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm), repeatPanel = $('.app__repeat-panel', repeatForm);
+  const repeatHead = $('[data-repeat-task]', repeatForm), repeatActions = $('.app__repeat-actions', repeatForm);
+  const keepFocusClearOfThePinnedParts = new ResizeObserver(() => {
+    repeatForm.style.scrollPaddingTop = repeatHead.offsetHeight + 'px';
+    repeatForm.style.scrollPaddingBottom = repeatActions.offsetHeight + 'px';
+  });
+  for (const pinned of [repeatHead, repeatActions]) keepFocusClearOfThePinnedParts.observe(pinned, { box: 'border-box' });
   const keyboardStartsOnRepeatDialog = phone !== undefined;
   if (keyboardStartsOnRepeatDialog) repeatDialog.tabIndex = -1;
   /** The named days the panel holds now, and a yearly rule's month. */
