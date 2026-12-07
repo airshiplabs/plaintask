@@ -46,9 +46,7 @@ const TOOLS = [
   {
     name: 'change_task',
     title: 'Change a task',
-    description: 'Change one task. done completes it (a repeating task writes its next copy), plan plans it for today, '
-      + 'unplan removes that plan, when plans it for a day (an Inbox task moves out of the Inbox), due gives it a due date, '
-      + 'delete moves it to the Trash, restore brings it back. Each can be undone with another action.',
+    description: 'Change one task. done completes it (a repeating task writes its next copy), plan plans it for today, unplan removes that plan, when plans it for a day (an Inbox task moves out of the Inbox), due gives it a due date, delete moves it to the Trash, restore brings it back. Each can be undone with another action.',
     inputSchema: {
       type: 'object',
       properties: {
