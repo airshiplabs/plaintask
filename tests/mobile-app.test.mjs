@@ -24,7 +24,7 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '' } = {}
       if (command === 'write_trash') { disk.trash = args.text; return null; }
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/mobile/dist', width, height, { before: standIn });
+  return openSite(t, 'apps/mobile/dist', width, height, { before: standIn, touch: true });
 }
 
 const TEXT = selector => `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`;
