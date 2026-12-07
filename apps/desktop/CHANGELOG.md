@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tick on an empty list holds still instead of bobbing up and down ([#103])
 - Today's date sits beside its title, so the list starts at the same height as in the other lists ([#105])
 - Sidebar icons and the New task button draw sharp on a Retina screen ([#106])
+- The day picker no longer closes when opened from the task menu just after Undo ([#135])
 
 ## [0.6.0] - 2026-12-01
 
@@ -165,6 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#126]: https://github.com/airshiplabs/plaintask/pull/126
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
+[#135]: https://github.com/airshiplabs/plaintask/pull/135
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

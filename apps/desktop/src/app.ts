@@ -1017,7 +1017,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (picking && e.target instanceof Node && !picker.contains(e.target) && !picking.opener.contains(e.target)) closePicker();
   }, true);
   addEventListener('resize', () => closePicker());
-  document.addEventListener('scroll', e => { if (!(e.target instanceof Node && picker.contains(e.target))) closePicker(); }, true);
+  document.addEventListener('scroll', e => { if (picking && e.target instanceof Node && e.target.contains(picking.opener)) closePicker(); }, true);
 
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
   let commandFolder: string | null = null;

@@ -1875,8 +1875,6 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
     'Undo puts the task back where it was; the id stays, as after T');
   assert.equal(await page.evaluate('window.__disk.tasks'), TASKS);
 
-  // The toast Undo closes gives the keyboard back as it goes, which would close a picker opened before then.
-  await page.poll(TOAST, toasts => toasts.length === 0);
   await page.poll(ROWS, rows => rows.length === 3);
   assert.equal(await page.poll(openFromMenu('Book flights', 'due')), true, 'Due… opens the day picker, once the rows Undo drew again are in place');
   await page.evaluate(pickDay(IN_A_WEEK));
@@ -2252,4 +2250,17 @@ test('a right-click on a row opens the task\'s menu, and each choice does what i
   await page.evaluate(chooseFromMenu('restore'));
   assert.equal(await page.poll('window.__disk.trash', text => !text.includes('Book flights')), '');
   assert.equal((await page.evaluate(TOAST)).at(-1), 'Restored: Book flights');
+});
+
+test('a day picker opened from the task menu while an Undo toast is leaving stays open', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await page.poll(openFromMenu('Book flights', 'due'));
+  await page.evaluate(pickDay(IN_A_WEEK));
+  await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'));
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.equal(await page.poll(openFromMenu('Book flights', 'when')), true, 'precondition: When… did not open the day picker');
+  await page.poll(TOAST, toasts => toasts.length === 0);
+  await page.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  assert.equal(await page.evaluate(PICKER_OPEN), true, 'the toast stack scrolling as the toast goes leaves the picker open');
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TOMORROW, 'with the keyboard on the task\'s day');
 });
