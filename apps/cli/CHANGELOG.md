@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A delete refused by a read-only file no longer leaves an empty Trash.md, in the CLI and over MCP ([#114])
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
@@ -57,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#79]: https://github.com/airshiplabs/plaintask/pull/79
 [#88]: https://github.com/airshiplabs/plaintask/pull/88
 [#92]: https://github.com/airshiplabs/plaintask/pull/92
+[#114]: https://github.com/airshiplabs/plaintask/pull/114
 [#124]: https://github.com/airshiplabs/plaintask/pull/124
 [#130]: https://github.com/airshiplabs/plaintask/pull/130
 [#138]: https://github.com/airshiplabs/plaintask/pull/138

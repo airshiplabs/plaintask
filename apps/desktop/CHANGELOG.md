@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Double-clicking a task opens its card, including the space beside the title ([#145])
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
+- A tick or a delete that cannot be saved no longer shows a toast saying it worked ([#114])
+- A click that lands after a reread of the files acts on the task it went down on, or on nothing ([#114])
+- A delete refused by a read-only file no longer leaves an empty Trash.md behind ([#114])
 
 ## [0.7.0] - 2026-12-08
 
@@ -33,8 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tick on an empty list holds still instead of bobbing up and down ([#103])
 - Today's date sits beside its title, so the list starts at the same height as in the other lists ([#105])
 - Sidebar icons and the New task button draw sharp on a Retina screen ([#106])
-- A tick or a delete that cannot be saved no longer shows a toast saying it worked ([#114])
-- A click that lands after a reread of the files acts on the task it went down on, or on nothing ([#114])
 
 ## [0.6.0] - 2026-12-01
 

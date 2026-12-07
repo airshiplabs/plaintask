@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A message about a save that failed shows whole, with no toast saying the change worked ([#114])
 - A tap that lands after a reread of the files acts on the task it went down on, or on nothing ([#114])
 - The first tap after a start lands: the files are read again only on a return to the app ([#114])
+- A delete refused by a read-only file no longer leaves an empty Trash.md behind ([#114])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
