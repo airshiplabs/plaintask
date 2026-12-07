@@ -1,5 +1,7 @@
 # Plaintask
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/airshiplabs-plaintask-exq2wy?v=0cd4ae1e4ddfc4467362f7bff126432e)](https://m8ven.ai/mcp/airshiplabs-plaintask-exq2wy?s=readme)
+
 **Your tasks, open to your agents.** Plaintask is for people who want their agents to work with their tasks. You use the app; your agents use the `plaintask` command, its MCP server or the Markdown files. Every feature works both ways.
 
 Plaintask is a to-do list and a todo list kept in plain Markdown files.

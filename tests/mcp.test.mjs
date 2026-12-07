@@ -102,10 +102,15 @@ test('four tools; none is destructive, since each change can be undone; the defi
   assert.deepEqual(tools.map(tool => tool.name), ['list_tasks', 'add_task', 'change_task', 'task_folder']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', tool.name);
+    for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) {
+      assert.equal(typeof tool.annotations[hint], 'boolean', tool.name + ' ' + hint);
+    }
     assert.equal(tool.annotations.openWorldHint, false, tool.name);
-    assert.notEqual(tool.annotations.destructiveHint, true, tool.name);
+    assert.equal(tool.annotations.destructiveHint, false, tool.name);
   }
-  assert.equal(tools.find(tool => tool.name === 'list_tasks').annotations.readOnlyHint, true);
+  assert.deepEqual(tools.find(tool => tool.name === 'list_tasks').annotations, {
+    readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false,
+  });
   const size = JSON.stringify(tools).length + init.result.instructions.length;
   assert.ok(size <= 3600, 'tools/list and the instructions are ' + size + ' bytes, sent to the model every turn: keep them at most 3600');
   await close();

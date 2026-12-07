@@ -30,7 +30,7 @@ const TOOLS = [
     title: 'List tasks',
     description: 'The tasks of a list, one per line, with fields and tags as in the file: "- Call the tiler when:2026-12-01 #home". Trash lines add deleted:<day>.',
     inputSchema: { type: 'object', properties: { list: { type: 'string', enum: LISTS } }, required: ['list'], additionalProperties: false },
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'add_task',
