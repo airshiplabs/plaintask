@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - R opens the Repeat dialog with no menu open, and the dialog fits a narrow or a short window ([#118])
 - A task's day picker stays clear of the screen's edges on a phone on its side ([#118])
 - With Reduce Motion on, a list scrolled to its end stays still, and a tap on its last task opens it ([#118])
+- In the Repeat sheet, Tab or a field taking focus brings the control into view above the buttons ([#118])
+- At a large text size, tasks are no longer cut short after the iPad window changes width ([#118])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
