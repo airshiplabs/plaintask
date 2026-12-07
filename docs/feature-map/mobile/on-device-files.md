@@ -50,14 +50,19 @@ The app keeps `Inbox.md`, `Tasks.md` and `Trash.md` in the folder `Tasks` of its
   ```
 
 - `files-reread-under-finger` — a tap whose row a reread draws again with another task ticks the task the finger went down on, or writes nothing; never the task drawn under the finger after the reread. Covered by: mobile-app.test.mjs "a tap on ${device} that lands after a reread drew other rows under the finger ticks the task the finger went down on"; mobile-app.test.mjs "a tap that lands after a reread took away the task the finger went down on writes nothing". On iOS only a return rereads, so no tap meets it in the simulator: `files-first-touch` is the simulator recipe.
-- `files-read-only` — a read-only or locked task file is left as it is; the edit is refused with `<file> is read-only or locked, so Plaintask will not change it.`, the one toast after a tick or a delete, with its text whole and no `Undo`. Covered by: mobile-app.test.mjs "a ${edit} on ${device} that a read-only file refuses says why in a toast whose text is whole"; `cargo test` "a_read_only_file_is_refused_by_name_and_keeps_its_bytes_and_its_mode"
+- `files-read-only` — a read-only or locked task file is left as it is; the edit is refused with `<file> is read-only or locked, so Plaintask will not change it.`, the one toast after a tick or a delete, with its text whole and no `Undo`; a refused delete in a folder with no `Trash.md` leaves none. Covered by: mobile-app.test.mjs "a ${edit} on ${device} that a read-only file refuses says why in a toast whose text is whole"; `cargo test` "a_read_only_file_is_refused_by_name_and_keeps_its_bytes_and_its_mode"; `cargo test` "a_write_says_whether_it_made_the_file_and_a_removed_file_reads_as_empty"; folder.test.ts "a delete whose second write fails removes the Trash.md its first write made"
 
   ```sh
   chmod 444 "$FOLDER/Inbox.md"
   control-mobile tap --role switch --name "Complete: Buy milk"
   control-mobile wait --role staticText --name "Inbox.md is read-only or locked, so Plaintask will not change it."
   control-mobile snapshot | grep -c -e 'Completed:' -e 'button "Undo"'   # prints 0
-  cmp "$FOLDER/Inbox.md" .verify/mobile/Inbox.md && chmod 644 "$FOLDER/Inbox.md"
+  cmp "$FOLDER/Inbox.md" .verify/mobile/Inbox.md
+  rm -f "$FOLDER/Trash.md"
+  control-mobile tap --role button --name "Move to Trash: Call mum"
+  control-mobile wait --role staticText --name "Inbox.md is read-only or locked, so Plaintask will not change it."
+  ls "$FOLDER"   # Inbox.md and Tasks.md only
+  chmod 644 "$FOLDER/Inbox.md"
   ```
 
 - `files-folder-deleted` — the folder deleted while the app runs: `Your task folder cannot be found` with no button and no row, no toast that says a tick or a delete worked, nothing written and the folder not made again, on a return too; the next launch makes it again, empty. Covered by: mobile-app.test.mjs "a ${edit} on ${device} after its task folder is deleted shows that the folder cannot be found"; `cargo test` "a_task_folder_deleted_while_the_app_runs_reads_as_gone_and_is_not_made_again_until_the_next_launch". Launch on the baseline folder, then:

@@ -43,6 +43,9 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'write_tasks') { if (disk.writeError) throw disk.writeError; disk.tasks = args.text; disk.taskWrites.push(args.text); return null; }
       if (command === 'read_trash') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.trash; }
       if (command === 'write_trash') { if (disk.writeError) throw disk.writeError; disk.trash = args.text; disk.trashWrites.push(args.text); return null; }
+      if (command === 'remove_inbox') { disk.inbox = ''; return null; }
+      if (command === 'remove_tasks') { disk.tasks = ''; return null; }
+      if (command === 'remove_trash') { disk.trash = ''; return null; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'ready' || command === 'first_frame') return null;

@@ -20,7 +20,7 @@ pub fn read(folder: &Path) -> Result<Option<String>, String> {
 }
 
 /// Replaces Inbox.md's text, as `write_named` does.
-pub fn write(folder: &Path, text: &str) -> Result<(), String> {
+pub fn write(folder: &Path, text: &str) -> Result<bool, String> {
     write_named(folder, FILE_NAME, text)
 }
 
@@ -45,8 +45,8 @@ pub fn read_named(folder: &Path, name: &str) -> Result<Option<String>, String> {
 /// place. A reader (an editor, a sync client) sees the old file or the new one, never half of either.
 /// A symlinked file stays a symlink. An existing file keeps its permissions, and, where the volume allows, its
 /// owner, ACL, extended attributes (Finder tags among them) and creation date. A read-only, locked or hard-linked
-/// file is refused and left as it is.
-pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<(), String> {
+/// file is refused and left as it is. True when the folder had no such file and the write made it.
+pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<bool, String> {
     let named = folder.join(name);
     let target = fs::canonicalize(&named).unwrap_or(named);
     let dir = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
@@ -71,7 +71,17 @@ pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<(), String> 
     replace().map_err(|e| {
         let _ = fs::remove_file(&temp); // may not exist; the write's own error is the one to report
         format!("Could not save {}: {e}", target.display())
-    })
+    })?;
+    Ok(existing.is_none())
+}
+
+/// Removes the file. A file that is not there is no error.
+pub fn remove_named(folder: &Path, name: &str) -> Result<(), String> {
+    let path = folder.join(name);
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(format!("Could not remove {}: {e}", path.display())),
+        _ => Ok(()),
+    }
 }
 
 /// The rename gives the file a new inode, so a second name (a hard link) would keep the old text, and a file the
@@ -174,6 +184,18 @@ mod tests {
         assert_eq!(read(&folder.0).unwrap().as_deref(), Some("- [ ] In the Inbox\n"));
         assert_eq!(read_named(&folder.0, TRASH_FILE_NAME).unwrap().as_deref(), Some("- [ ] Gone from:Inbox.md deleted:2026-12-01 ^abc123\n"));
         assert_eq!(folder.names(), [FILE_NAME, TRASH_FILE_NAME], "no temporary file should be left behind");
+    }
+
+    #[test]
+    fn a_write_says_whether_it_made_the_file_and_a_removed_file_reads_as_empty() {
+        let folder = Folder::new();
+        write(&folder.0, "- [ ] One\n").unwrap();
+        assert_eq!(write_named(&folder.0, TRASH_FILE_NAME, ""), Ok(true), "the first write makes Trash.md");
+        assert_eq!(write_named(&folder.0, TRASH_FILE_NAME, "- [ ] Old\n"), Ok(false), "a second write replaces it");
+        remove_named(&folder.0, TRASH_FILE_NAME).unwrap();
+        assert_eq!(folder.names(), [FILE_NAME]);
+        assert_eq!(read_named(&folder.0, TRASH_FILE_NAME).unwrap().as_deref(), Some(""));
+        assert_eq!(remove_named(&folder.0, TRASH_FILE_NAME), Ok(()), "a file that is not there is no error");
     }
 
     #[test]

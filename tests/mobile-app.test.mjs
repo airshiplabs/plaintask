@@ -28,6 +28,9 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folde
       if (command === 'write_inbox') { if (disk.inboxWriteError) throw disk.inboxWriteError; disk.inbox = args.text; return null; }
       if (command === 'write_tasks') { disk.tasks = args.text; return null; }
       if (command === 'write_trash') { disk.trash = args.text; return null; }
+      if (command === 'remove_inbox') { disk.inbox = ''; return null; }
+      if (command === 'remove_tasks') { disk.tasks = ''; return null; }
+      if (command === 'remove_trash') { disk.trash = ''; return null; }
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
   return openSite(t, 'apps/mobile/dist', width, height, { before: standIn, touch: true });

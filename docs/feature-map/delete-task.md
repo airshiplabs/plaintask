@@ -11,11 +11,11 @@ Delete or Backspace on a focused row, or the row's `Move to Trash: <title>` butt
 - `delete-focus-next` — the keyboard moves to the row below, or above when none is below. Covered by: desktop-app.test.mjs "Delete on a row moves its lines to the end of Trash.md"
 - `delete-tasks-file` — a task of Today, Upcoming or Anytime leaves `Tasks.md` with `from:Tasks.md`, keeping `when`, `due`, `repeat` and tags. Covered by: desktop-app.test.mjs "Backspace and the row's Move to Trash button delete a task of Tasks.md"
 - `delete-repeating` — a task with `repeat` gets no next copy. Covered by: folder.test.ts "a deleted Tasks.md task keeps its fields and its id, and a repeating one gets no next copy"
-- `delete-write-failure` — a failed save shows the reason and takes away the `Moved to Trash:` toast with its `Undo`; the row and counts come back and no file is changed. Covered by: desktop-app.test.mjs "a delete that cannot be saved says why, puts the row back"
+- `delete-write-failure` — a failed save shows the reason and takes away the `Moved to Trash:` toast with its `Undo`; the row and counts come back and no file is changed, and a `Trash.md` the save made is removed again. Covered by: desktop-app.test.mjs "a delete that cannot be saved says why, puts the row back"; folder.test.ts "a delete whose second write fails removes the Trash.md its first write made"
 - `delete-not-in-trash` — Delete and Backspace do nothing in Trash (`trash-keys-ignored`). Covered by: desktop-app.test.mjs "Trash shows the deleted tasks under one heading per day"
 
 ## Gotchas
 
 - The row stays in the page about 0.4 s with `data-leaving`: assert it in the click itself (`click --role button --name "Move to Trash: <title>" --expect 'li[data-row="0:<title>"][data-leaving]'`).
-- In the page tier `fail write` fails every save, so a failed delete stops at `Trash.md`. A `Trash.md` save that works followed by a failed save of the other file puts `Trash.md` back; only the page test of `delete-write-failure` shows that.
+- In the page tier `fail write` fails every save, so a failed delete stops at `Trash.md`. A `Trash.md` save that works followed by a failed save of the other file puts `Trash.md` back, or removes it when that save made it; only the page test of `delete-write-failure` and folder.test.ts show that.
 - The `Move to Trash` button is in the page on every row, see-through until hover or focus; `click` moves the mouse onto it first, so it works on any row. It takes 32 px at the row's right end.

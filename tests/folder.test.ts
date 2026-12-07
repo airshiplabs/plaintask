@@ -12,10 +12,11 @@ import {
 const TODAY = '2026-12-01';
 const TOMORROW = '2026-12-02';
 
-interface Memory extends Storage { files: Record<FileId, string> | null; log: string[]; failWrite?: (file: FileId, nth: number) => string | null }
+interface Memory extends Storage { files: Record<FileId, string> | null; absent: Set<FileId>; log: string[]; failWrite?: (file: FileId, nth: number) => string | null }
 function memory(inbox = '', tasks = '', trashed = ''): Memory {
   const store: Memory = {
     files: { inbox, tasks, trash: trashed },
+    absent: new Set(),
     log: [],
     async read(file) { store.log.push('read ' + file); return store.files ? store.files[file] : null; },
     async write(file, text) {
@@ -24,6 +25,13 @@ function memory(inbox = '', tasks = '', trashed = ''): Memory {
       if (why) throw new Error(why);
       if (!store.files) throw new Error('gone');
       store.files[file] = text;
+      return store.absent.delete(file);
+    },
+    async remove(file) {
+      store.log.push('remove ' + file);
+      if (!store.files) throw new Error('gone');
+      store.files[file] = '';
+      store.absent.add(file);
     },
   };
   return store;
@@ -365,6 +373,16 @@ test('a delete whose second write fails puts Trash.md back and rejects with that
   store.failWrite = (file, nth) => (file === 'inbox' && nth === 2 ? 'Inbox.md is read-only.' : null);
   await assert.rejects(save(store, trash('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply), { message: 'Inbox.md is read-only.' });
   assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '', trash: '' });
+});
+
+test('a delete whose second write fails removes the Trash.md its first write made', async () => {
+  const store = memory('- [ ] One\n');
+  store.absent = new Set(['tasks', 'trash']);
+  store.failWrite = (file, nth) => (file === 'inbox' && nth === 2 ? 'Inbox.md is read-only.' : null);
+  await assert.rejects(save(store, trash('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply), { message: 'Inbox.md is read-only.' });
+  assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '', trash: '' });
+  assert.deepEqual([...store.absent].sort(), ['tasks', 'trash'], 'the folder should have no Trash.md again');
+  assert.deepEqual(store.log.filter(entry => !entry.startsWith('read')), ['write trash', 'write inbox', 'remove trash']);
 });
 
 test('a task no longer where it was is refused by name: deleting a deleted task, restoring a restored one', async () => {

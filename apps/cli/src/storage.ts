@@ -20,7 +20,7 @@ async function read(folder: string, name: string): Promise<string | null> {
   catch { throw new Error(path + ' is not UTF-8 text, so Plaintask will not change it.'); }
 }
 
-async function write(folder: string, name: string, text: string): Promise<void> {
+async function write(folder: string, name: string, text: string): Promise<boolean> {
   const named = join(folder, name);
   const target = await realpath(named).catch(() => named);
   let existing: Stats | null = null;
@@ -45,6 +45,13 @@ async function write(folder: string, name: string, text: string): Promise<void> 
     await rm(temp, { force: true }).catch(() => undefined);
     throw new Error('Could not save ' + target + ': ' + reason(e));
   }
+  return existing === null;
+}
+
+async function remove(folder: string, name: string): Promise<void> {
+  const path = join(folder, name);
+  try { await rm(path, { force: true }); }
+  catch (e) { throw new Error('Could not remove ' + path + ': ' + reason(e)); }
 }
 
 /** The task folder at this path. A save replaces a file in one step: the new text goes to a temporary file beside it,
@@ -55,5 +62,6 @@ export function fsStorage(folder: string): Storage {
   return {
     read: file => read(folder, FILE_NAME[file]),
     write: (file, text) => write(folder, FILE_NAME[file], text),
+    remove: file => remove(folder, FILE_NAME[file]),
   };
 }

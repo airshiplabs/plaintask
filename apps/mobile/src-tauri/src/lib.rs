@@ -70,9 +70,10 @@ fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
-fn write_file(folder: &Path, name: &str, text: &str) -> Result<(), String> {
+fn write_file(folder: &Path, name: &str, text: &str) -> Result<bool, String> {
     let target = folder.join(name);
-    if target.exists() {
+    let existed = target.exists();
+    if existed {
         refuse_unless_writable(&target, name)?;
     }
     let temp = folder.join(format!(".{name}.plaintask-tmp"));
@@ -85,7 +86,15 @@ fn write_file(folder: &Path, name: &str, text: &str) -> Result<(), String> {
     replace().map_err(|e| {
         let _ = fs::remove_file(&temp);
         format!("Could not save {name}: {e}")
-    })
+    })?;
+    Ok(!existed)
+}
+
+fn remove_file(folder: &Path, name: &str) -> Result<(), String> {
+    match fs::remove_file(folder.join(name)) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(format!("Could not remove {name}: {e}")),
+        _ => Ok(()),
+    }
 }
 
 fn refuse_unless_writable(target: &Path, name: &str) -> Result<(), String> {
@@ -110,8 +119,13 @@ async fn read_inbox(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-async fn write_inbox(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
+async fn write_inbox(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
     write_file(&state.get()?, INBOX, &text)
+}
+
+#[tauri::command]
+async fn remove_inbox(state: State<'_, TaskFolder>) -> Result<(), String> {
+    remove_file(&state.get()?, INBOX)
 }
 
 #[tauri::command]
@@ -120,8 +134,13 @@ async fn read_tasks(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-async fn write_tasks(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
+async fn write_tasks(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
     write_file(&state.get()?, TASKS, &text)
+}
+
+#[tauri::command]
+async fn remove_tasks(state: State<'_, TaskFolder>) -> Result<(), String> {
+    remove_file(&state.get()?, TASKS)
 }
 
 #[tauri::command]
@@ -130,8 +149,13 @@ async fn read_trash(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
+async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
     write_file(&state.get()?, TRASH, &text)
+}
+
+#[tauri::command]
+async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
+    remove_file(&state.get()?, TRASH)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -148,7 +172,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash])
+        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash])
         .run(tauri::generate_context!())
         .expect("Plaintask could not start");
 }
@@ -255,6 +279,18 @@ mod tests {
         assert_eq!(read_file(&folder.0, TASKS), Ok(Some(text.to_string())));
         write_file(&folder.0, TASKS, "").unwrap();
         assert_eq!(fs::read(folder.0.join("Tasks.md")).unwrap(), b"");
+    }
+
+    #[test]
+    fn a_write_says_whether_it_made_the_file_and_a_removed_file_reads_as_empty() {
+        let folder = Scratch::new("made");
+        write_file(&folder.0, INBOX, "- [ ] Buy milk\n").unwrap();
+        assert_eq!(write_file(&folder.0, TRASH, ""), Ok(true), "the first write makes Trash.md");
+        assert_eq!(write_file(&folder.0, TRASH, "- [ ] Old\n"), Ok(false), "a second write replaces it");
+        remove_file(&folder.0, TRASH).unwrap();
+        assert_eq!(names(&folder.0), ["Inbox.md"]);
+        assert_eq!(read_file(&folder.0, TRASH), Ok(Some(String::new())));
+        assert_eq!(remove_file(&folder.0, TRASH), Ok(()), "a file that is not there is no error");
     }
 
     #[test]
