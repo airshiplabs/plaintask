@@ -738,11 +738,12 @@ test('Tab and Shift-Tab bring each control of the Repeat sheet into view between
   assert.deepEqual(found, []);
 });
 
-const IOS_OPENS_A_MENU_THAT_TAKES_THE_KEYBOARD = `{ window.__menusOpened = []; let keyed = false;
+const IOS_OPENS_A_MENU_THAT_TAKES_THE_KEYBOARD = `{ window.__menusOpened = []; let keyed = false, keyedInATextField = false;
   const menuLike = el => el instanceof HTMLSelectElement || el.type === 'date', name = el => el.id || el.getAttribute('aria-label');
-  addEventListener('keydown', () => { keyed = true; setTimeout(() => { keyed = false; }); }, true);
+  const typesText = el => el instanceof HTMLInputElement && !menuLike(el) && !['button', 'checkbox', 'radio', 'submit'].includes(el.type);
+  addEventListener('keydown', e => { keyed = true; keyedInATextField = typesText(e.target); setTimeout(() => { keyed = false; }); }, true);
   addEventListener('keydown', e => { if (!e.defaultPrevented && ['Enter', ' ', 'ArrowUp', 'ArrowDown'].includes(e.key) && menuLike(e.target)) window.__menusOpened.push(e.key + ' on ' + name(e.target)); });
-  document.addEventListener('focusin', e => { if (keyed && menuLike(e.target)) window.__menusOpened.push('focus on ' + name(e.target)); }); }`;
+  document.addEventListener('focusin', e => { if ((keyed || keyedInATextField) && menuLike(e.target)) window.__menusOpened.push('focus on ' + name(e.target)); }); }`;
 const keyOf = (name, code, windowsVirtualKeyCode, text) => ({ key: name, code, windowsVirtualKeyCode, ...(text && { text }) });
 const ENTER_KEY = keyOf('Enter', 'Enter', 13, '\r'), UP_KEY = keyOf('ArrowUp', 'ArrowUp', 38), DOWN_KEY = keyOf('ArrowDown', 'ArrowDown', 40);
 const numberKey = n => keyOf(n, 'Digit' + n, 48 + Number(n), n);
