@@ -15,11 +15,12 @@ before(() => {
 });
 
 const PHONE = [402, 874], TABLET = [1032, 1376];
+const PHONE_LANDSCAPE = [874, 402], DUO_CLOSED = [466, 678], DUO_OPEN = [951, 669];
 
 const IOS_DEFAULT_BODY_PX = 17;
 const iosBodyTextIs = px => `(font => Object.defineProperty(CSSStyleDeclaration.prototype, 'font', { ...font, set(value) { if (value === '-apple-system-body') this.fontSize = '${px}px'; else font.set.call(this, value); } }))(Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'font'));`;
 
-function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null, inboxWriteError = null, bodyPx = null } = {}) {
+function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null, inboxWriteError = null, bodyPx = null, before = '' } = {}) {
   const standIn = `${bodyPx === null ? '' : iosBodyTextIs(bodyPx)}
     window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, inboxWriteError, gone: false, calls: [] })};
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
@@ -38,7 +39,7 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folde
       if (command === 'remove_trash') { disk.trash = ''; return null; }
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/mobile/dist', width, height, { before: standIn, touch: true });
+  return openSite(t, 'apps/mobile/dist', width, height, { before: standIn + before, touch: true });
 }
 
 const CAME_TO_FRONT = /const CAME_TO_FRONT: &str = "([^"]+)";/.exec(readFileSync(new URL('../apps/mobile/src-tauri/src/lib.rs', import.meta.url), 'utf8'))[1];
@@ -407,4 +408,544 @@ test('a phone asks before a typed When replaces one, and Cancel leaves the typed
   await page.evaluate('document.querySelector("[data-list] .app__rename").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))');
   await tap(page, '[data-overwrite] .pt-btn--primary');
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes(next)), `- [ ] Renew passport when:${next}\n`, 'Confirm applies the new day');
+});
+
+const WIDE = SHOWS('.app__side');
+const TITLE = TEXT('[data-head] h2');
+const CURRENT_ITEM = 'document.querySelector("[data-side] [aria-current=true]")?.dataset.view ?? null';
+const FOCUSED = '(e => e.getAttribute("aria-label") ?? e.innerText ?? e.tagName)(document.activeElement)';
+const press = key => `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`;
+const focusRow = title => `[...document.querySelectorAll('[data-list] li[data-row]')].find(li => li.querySelector('.pt-task__title').textContent === ${JSON.stringify(title)}).querySelector('.pt-check').focus({ preventScroll: true })`;
+const typeIn = (selector, text, caret) => `(f => { f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })); f.setSelectionRange(${caret[0]}, ${caret[1]}); })(document.querySelector(${JSON.stringify(selector)}))`;
+const FIELD = selector => `(f => f && { value: f.value, focused: document.activeElement === f, caret: [f.selectionStart, f.selectionEnd] })(document.querySelector(${JSON.stringify(selector)}))`;
+const NEW_TASK_FORM = `(f => ({ in: f.closest('[data-sheet]') ? 'sheet' : 'list', open: f.getClientRects().length > 0 && !f.closest('[inert]'), value: f.value,
+  focused: document.activeElement === f, caret: [f.selectionStart, f.selectionEnd],
+  behindReachable: !document.querySelector('main').inert && !document.querySelector('[data-tabs]').inert }))(document.querySelector('#composer-title'))`;
+
+async function resize(page, [width, height]) {
+  await page.resize(width, height);
+  await page.evaluate('new Promise(requestAnimationFrame)');
+  const wide = width >= 600;
+  assert.equal(await page.poll(`innerWidth === ${width} && ${WIDE} === ${wide}`), true, 'precondition: the page did not take the ' + (wide ? 'sidebar' : 'phone') + ' layout at ' + width + ' wide');
+}
+
+test('a half-typed title typed in the sheet stays in the open form, with its caret, when the screen unfolds and folds again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: the sheet did not open');
+  await page.evaluate(typeIn('#composer-title', 'Call the ti', [5, 8]));
+
+  await resize(page, DUO_OPEN);
+  assert.deepEqual(await page.poll(NEW_TASK_FORM, form => form.open && form.focused),
+    { in: 'list', open: true, value: 'Call the ti', focused: true, caret: [5, 8], behindReachable: true });
+  assert.equal(await page.evaluate(SHEET_OPEN), false, 'the sheet should not stay open behind the sidebar layout');
+
+  await resize(page, DUO_CLOSED);
+  assert.deepEqual(await page.poll(NEW_TASK_FORM, form => form.open && form.focused),
+    { in: 'sheet', open: true, value: 'Call the ti', focused: true, caret: [5, 8], behindReachable: false });
+  assert.equal(await page.evaluate('document.querySelector(".pt-fab").getAttribute("aria-expanded")'), 'true');
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk\n', 'a fold should save nothing');
+
+  await page.evaluate('document.querySelector("#composer-title").closest("form").requestSubmit()');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Call the ti']);
+});
+
+test('a half-typed title typed in the sidebar layout stays in the open form, with its caret, when the screen folds and unfolds again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_OPEN, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '[data-head] .pt-btn');
+  assert.equal(await page.poll(NEW_TASK_FORM, form => form.open).then(form => form.open), true, 'precondition: the form did not open');
+  await page.evaluate(typeIn('#composer-title', 'Call the ti', [2, 2]));
+
+  await resize(page, DUO_CLOSED);
+  assert.deepEqual(await page.poll(NEW_TASK_FORM, form => form.open && form.focused),
+    { in: 'sheet', open: true, value: 'Call the ti', focused: true, caret: [2, 2], behindReachable: false });
+  assert.equal(await page.evaluate(SHEET_OPEN), true);
+
+  await resize(page, DUO_OPEN);
+  assert.deepEqual(await page.poll(NEW_TASK_FORM, form => form.open && form.focused),
+    { in: 'list', open: true, value: 'Call the ti', focused: true, caret: [2, 2], behindReachable: true });
+});
+
+test('the keyboard stays on the new-task form\'s Cancel button when the screen unfolds and folds again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: the sheet did not open');
+  await page.evaluate(typeIn('#composer-title', 'Call the ti', [5, 8]));
+  await page.evaluate('[...document.querySelector("#composer-title").form.querySelectorAll("button")].find(b => b.textContent === "Cancel").focus()');
+  assert.equal(await page.evaluate(FOCUSED), 'Cancel', 'precondition: Cancel did not take the keyboard');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual([await page.evaluate(FOCUSED), await page.evaluate(FIELD('#composer-title')).then(f => f.value)], ['Cancel', 'Call the ti'], 'at ' + size.join(' x '));
+  }
+});
+
+const HIGHLIGHT = `(nav => { const box = e => (r => [Math.round(r.top), Math.round(r.height)])(e.getBoundingClientRect());
+  return { highlight: box(nav.querySelector('.pt-nav__ind')), current: box(nav.querySelector('[aria-current="true"]')) }; })(document.querySelector('[data-side] .pt-nav'))`;
+const covers = ({ highlight, current }) => highlight[1] > 0 && highlight[0] === current[0] && highlight[1] === current[1];
+
+test('the sidebar highlights the open list after the screen unfolds', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await resize(page, DUO_OPEN);
+  const inbox = await page.poll(HIGHLIGHT, covers);
+  assert.deepEqual(inbox.highlight, inbox.current, 'the highlight should cover Inbox');
+
+  await resize(page, DUO_CLOSED);
+  await tap(page, '.pt-tab[data-view="upcoming"]');
+  assert.equal(await page.poll(TITLE, title => title === 'Upcoming'), 'Upcoming');
+  await resize(page, DUO_OPEN);
+  assert.equal(await page.evaluate(CURRENT_ITEM), 'upcoming');
+  const upcoming = await page.poll(HIGHLIGHT, covers);
+  assert.deepEqual(upcoming.highlight, upcoming.current, 'the highlight should cover Upcoming');
+});
+
+const titles = (count, word = 'Task') => Array.from({ length: count }, (_, i) => word + ' ' + (i + 1));
+const lines = names => names.map(name => '- [ ] ' + name + '\n').join('');
+
+test('unfolding from the Browse screen shows every row of the list that was open before it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(6)) });
+  await page.poll(ROWS, rows => rows.length === 6);
+  await tap(page, '.pt-tab[data-view="browse"]');
+  assert.equal(await page.poll(TITLE, title => title === 'Browse'), 'Browse');
+
+  await resize(page, DUO_OPEN);
+  assert.equal(await page.poll(TITLE, title => title === 'Inbox'), 'Inbox');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 6), titles(6));
+});
+
+test('the open list stays open through an unfold and a fold, Anytime and Trash from Browse too', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { tasks: '- [ ] Paint the fence\n', trash: '- [ ] Rake the leaves from:Inbox.md deleted:2026-11-30 ^k3x9ab\n' });
+  await page.poll(TITLE);
+  await tap(page, '.pt-tab[data-view="today"]');
+  assert.equal(await page.poll(TITLE, title => title === 'Today'), 'Today');
+  await resize(page, DUO_OPEN);
+  assert.deepEqual([await page.evaluate(TITLE), await page.evaluate(CURRENT_ITEM)], ['Today', 'today']);
+  await resize(page, DUO_CLOSED);
+  assert.deepEqual([await page.poll(TEXT('.pt-view-h--large h2')), await page.evaluate(CURRENT_TAB)], ['Today', 'today']);
+
+  for (const [id, title, row] of [['anytime', 'Anytime', 'Paint the fence'], ['trash', 'Trash', 'Rake the leaves']]) {
+    await tap(page, '.pt-tab[data-view="browse"]');
+    assert.equal(await page.poll(TITLE, shown => shown === 'Browse'), 'Browse');
+    await tap(page, `[data-browse] [data-view="${id}"]`);
+    assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), [row]);
+    await resize(page, DUO_OPEN);
+    assert.deepEqual([await page.evaluate(TITLE), await page.evaluate(CURRENT_ITEM), await page.poll(ROWS, rows => rows.length > 0)], [title, id, [row]]);
+    await resize(page, DUO_CLOSED);
+    assert.deepEqual([await page.poll(TEXT('.pt-view-h--large h2')), await page.evaluate(CURRENT_TAB), await page.evaluate(TEXT('.pt-view-h--large .pt-back')), await page.evaluate(ROWS)],
+      [title, 'browse', 'Browse', [row]]);
+  }
+});
+
+const ROW_HEIGHTS = '[...document.querySelectorAll("[data-list] li[data-row]")].map(li => li.getBoundingClientRect().height)';
+const FOLDS_OVER_TIME = `(li => { li.classList.add('is-leaving'); return li.getAnimations().some(a => a.transitionProperty === 'grid-template-rows'); })(document.querySelector('[data-list] li[data-row]'))`;
+
+test('a title that wraps on the closed screen gives its lines back when the screen unfolds and takes them again when it folds, and a row still folds away over time', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(['Buy milk', 'Order floor tiles for the hallway and the downstairs bathroom before the sale ends on Friday']) });
+  const [oneLine, wrapped] = await page.poll(ROW_HEIGHTS, heights => heights.length === 2);
+  assert.ok(wrapped > oneLine, 'the long title should wrap on the closed screen');
+
+  await resize(page, DUO_OPEN);
+  assert.deepEqual(await page.evaluate(ROW_HEIGHTS), [oneLine, oneLine], 'the long title fits one line on the open screen, so its row should be one line high');
+
+  await resize(page, DUO_CLOSED);
+  assert.deepEqual(await page.evaluate(ROW_HEIGHTS), [oneLine, wrapped], 'the row should be as high as its wrapped title again');
+
+  assert.equal(await page.evaluate(FOLDS_OVER_TIME), true, 'a leaving row should fold away over time, not in one step');
+});
+
+const SCROLLED = 'document.querySelector("[data-scroll]").scrollTop';
+
+test('the selected row and the place the list is scrolled to stay through an unfold, a fold and a turn on its side', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(60)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate('document.querySelector("[data-scroll]").scrollTop = 600');
+  await page.poll(ROWS, rows => rows.includes('Task 20'));
+  await page.evaluate(focusRow('Task 20'));
+  assert.equal(await page.evaluate(FOCUSED), 'Complete: Task 20', 'precondition: the row did not take the keyboard');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED, PHONE_LANDSCAPE, PHONE]) {
+    await resize(page, size);
+    assert.deepEqual([await page.evaluate(SCROLLED), await page.evaluate(FOCUSED)], [600, 'Complete: Task 20'], 'at ' + size.join(' x '));
+  }
+});
+
+const SCROLL_END = '(s => s.scrollHeight - s.clientHeight - s.scrollTop)(document.querySelector("[data-scroll]"))';
+
+test('a list scrolled to its end stays at its end through an unfold, a fold and a turn on its side', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(60)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop = s.scrollHeight; }))(document.querySelector("[data-scroll]"))');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED, PHONE_LANDSCAPE, PHONE, PHONE_LANDSCAPE]) {
+    await resize(page, size);
+    assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'at ' + size.join(' x '));
+  }
+});
+
+test('a list scrolled to its end in the same frame its height changed stays at its end through a fold and an unfold', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_OPEN, { inbox: lines(titles(60)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  const heights = await page.evaluate(`(s => new Promise(scrolled => {
+    const before = s.clientHeight;
+    document.querySelector('[data-head]').style.paddingBottom = '40px';
+    s.addEventListener('scroll', () => scrolled([before, s.clientHeight]), { once: true });
+    s.scrollTop = s.scrollHeight;
+  }))(document.querySelector('[data-scroll]'))`);
+  assert.notEqual(heights[0], heights[1], 'precondition: the list did not change height in the frame it scrolled');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+
+  for (const size of [DUO_CLOSED, DUO_OPEN]) {
+    await resize(page, size);
+    assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'at ' + size.join(' x '));
+  }
+});
+
+test('a list scrolled to its end stays at its end when ten folds and unfolds come before the page draws once', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(60)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop = s.scrollHeight; }))(document.querySelector("[data-scroll]"))');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+
+  const tenSizes = Array.from({ length: 10 }, (_, i) => i % 2 ? DUO_CLOSED : DUO_OPEN);
+  for (const sizes of [tenSizes, [...tenSizes, DUO_OPEN]]) {
+    const last = sizes.at(-1);
+    await Promise.all(sizes.map(([width, height]) => page.resize(width, height)));
+    assert.equal(await page.poll(`innerWidth === ${last[0]} && ${SCROLL_END}`, left => left === 0), 0, 'after ' + sizes.length + ' sizes ending at ' + last.join(' x '));
+  }
+});
+
+test('a half-typed new name for a task stays in its field, unsaved, through an unfold and a fold', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+  await page.poll(ROWS, rows => rows.length === 2);
+  await page.evaluate(focusRow('Call the tiler'));
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.poll(FIELD('.app__rename')).then(field => field?.value), 'Call the tiler', 'precondition: the title did not become a field');
+  await page.evaluate(typeIn('.app__rename', 'Call the roo', [9, 12]));
+
+  for (const size of [DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual(await page.evaluate(FIELD('.app__rename')), { value: 'Call the roo', focused: true, caret: [9, 12] }, 'at ' + size.join(' x '));
+  }
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk\n- [ ] Call the tiler\n', 'a fold should save nothing');
+});
+
+const CARD_TITLE = '(f => f && { value: f.value, focused: document.activeElement === f, caret: [f.selectionStart, f.selectionEnd], card: !!f.closest(".pt-task.is-card") })(document.querySelector("[data-list] input.app__rename"))';
+
+test('a task\'s card opened by a tap keeps its half-typed title, unsaved, through an unfold, a fold and a turn on its side', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+  await page.poll(ROWS, rows => rows.length === 2);
+  await tap(page, '[data-list] li:nth-child(1) .pt-task__title');
+  assert.equal(await page.poll('document.querySelector("[data-list] .app__card") !== null'), true, 'precondition: a tap did not open the card');
+  await page.evaluate(typeIn('[data-list] input.app__rename', 'Buy oat mi', [4, 7]));
+
+  for (const size of [DUO_OPEN, DUO_CLOSED, PHONE_LANDSCAPE, PHONE]) {
+    await resize(page, size);
+    assert.deepEqual(await page.evaluate(CARD_TITLE), { value: 'Buy oat mi', focused: true, caret: [4, 7], card: true }, 'at ' + size.join(' x '));
+  }
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk\n- [ ] Call the tiler\n', 'a fold should save nothing');
+});
+
+const PICKER = `(p => ({ open: !p.hidden, day: document.activeElement?.closest('.app__picker') ? document.activeElement.dataset.pick : null,
+  under: (r => Math.round(r.top) === Math.round(document.querySelector('[data-list] [data-card-open="when"]').getBoundingClientRect().bottom) + 4)(p.getBoundingClientRect()) }))(document.querySelector('.app__picker'))`;
+
+test('an open day picker stays open under its button, with the keyboard on its day, when the screen unfolds and folds with the list scrolled to its end', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(40)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop = s.scrollHeight; }))(document.querySelector("[data-scroll]"))');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+  await page.evaluate('[...document.querySelectorAll("[data-list] li[data-row]")].find(li => li.getBoundingClientRect().top > 120).querySelector(".pt-task__title").click()');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await page.poll('document.querySelector("[data-card-move]") === null');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  const today = await page.poll(PICKER, picker => picker.open && picker.under && picker.day !== null).then(picker => picker.day);
+
+  for (const size of [DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual(await page.poll(PICKER, picker => picker.open && picker.under), { open: true, day: today, under: true }, 'at ' + size.join(' x '));
+  }
+
+  const list = await page.evaluate(BOX('[data-scroll]'));
+  await page.mouse.wheel(list.left + 20, list.top + 20, -100);
+  assert.equal(await page.poll(PICKER, picker => !picker.open).then(picker => picker.open), false, 'a scroll of the list by hand should still close the picker');
+});
+
+test('a day picker stays open under its button when the page itself scrolls, as it does when the keyboard goes down', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE_LANDSCAPE, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '[data-list] .pt-task__title');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  assert.equal(await page.poll(PICKER, picker => picker.open).then(picker => picker.open), true, 'precondition: When did not open the day picker');
+
+  await page.evaluate('document.dispatchEvent(new Event("scroll"))');
+  await page.evaluate('new Promise(requestAnimationFrame)');
+  assert.equal(await page.evaluate(PICKER).then(picker => picker.open), true, 'a scroll of the page should not close the picker');
+});
+
+const DUO_CLOSED_TURNED = [DUO_CLOSED[1], DUO_CLOSED[0]];
+const WHEN_AND_PICKER = `(() => {
+  const when = document.querySelector('[data-list] [data-card-open="when"]').getBoundingClientRect(), list = document.querySelector('[data-scroll]').getBoundingClientRect();
+  const picker = document.querySelector('.app__picker'), box = picker.getBoundingClientRect();
+  return { open: !picker.hidden, day: document.activeElement?.closest('.app__picker') ? document.activeElement.dataset.pick : null,
+    whenShown: when.top >= list.top && when.bottom <= list.bottom, pickerShown: box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth };
+})()`;
+
+test('a day picker opened on a low row stays open and in sight, with its button, when the phone turns on its side and the closed Duo turns', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: lines(titles(20)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(`(bottom => [...document.querySelectorAll('[data-list] li[data-row]')].filter(li => li.getBoundingClientRect().bottom <= bottom).at(-1).querySelector('.pt-task__title').click())(document.querySelector('.pt-fab').getBoundingClientRect().top)`);
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  const today = await page.poll(WHEN_AND_PICKER, state => state.open && state.day !== null).then(state => state.day);
+
+  for (const size of [PHONE_LANDSCAPE, PHONE, DUO_CLOSED_TURNED, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual(await page.poll(WHEN_AND_PICKER, state => state.whenShown && state.pickerShown), { open: true, day: today, whenShown: true, pickerShown: true }, 'at ' + size.join(' x '));
+  }
+});
+
+test('a day picker stays in sight with its button when the closed Duo turns with its list scrolled, then unfolds and folds', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: lines(titles(20)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(`[...document.querySelectorAll('[data-list] li[data-row]')].find(li => li.dataset.row === '0:Task 10').querySelector('.pt-task__title').click()`);
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  const today = await page.poll(WHEN_AND_PICKER, state => state.open && state.day !== null).then(state => state.day);
+
+  for (const size of [DUO_CLOSED_TURNED, DUO_CLOSED, DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual(await page.poll(WHEN_AND_PICKER, state => state.whenShown && state.pickerShown), { open: true, day: today, whenShown: true, pickerShown: true }, 'at ' + size.join(' x '));
+  }
+});
+
+test('a day picker stays open with the keyboard on its day when the half-open Duo turns with its list at its end, and the list scrolls again after the page has drawn', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_OPEN, { inbox: lines(titles(30)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(`[...document.querySelectorAll('[data-list] li[data-row]')].find(li => li.dataset.row === '0:Task 26').querySelector('.pt-task__title').click()`);
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop = s.scrollHeight; }))(document.querySelector("[data-scroll]"))');
+  assert.equal(await page.poll(SCROLL_END, left => left === 0), 0, 'precondition: the list did not scroll to its end');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  const today = await page.poll(WHEN_AND_PICKER, state => state.open && state.day !== null).then(state => state.day);
+
+  await resize(page, [DUO_OPEN[1], DUO_OPEN[0]]);
+  await page.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))');
+  assert.ok(await page.evaluate('document.querySelector("[data-scroll]").scrollTop') >= 70, 'precondition: the turned list has no room to scroll back 70 px');
+  await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop -= 70; }))(document.querySelector("[data-scroll]"))');
+  await page.evaluate('new Promise(requestAnimationFrame)');
+  assert.deepEqual(await page.evaluate(WHEN_AND_PICKER), { open: true, day: today, whenShown: true, pickerShown: true }, 'a scroll the page makes after a turn should leave the picker open');
+  assert.equal(await page.evaluate('document.activeElement.classList.contains("app__rename")'), false, 'the keyboard should stay on the picker\'s day, not go to the card\'s title');
+});
+
+const PHONE_INSETS = { top: 62, bottom: 34 };
+
+test('a day picker on a phone stays inside the safe area, clear of the home indicator', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: lines(titles(40)) });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.insets(PHONE_INSETS);
+  await page.evaluate('[...document.querySelectorAll("[data-list] li[data-row]")][8].querySelector(".pt-task__title").click()');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  const whenBottom = PHONE[1] - PHONE_INSETS.bottom - 300;
+  await page.evaluate(`(s => s.scrollTop += document.querySelector('[data-list] [data-card-open="when"]').getBoundingClientRect().bottom - ${whenBottom})(document.querySelector('[data-scroll]'))`);
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  assert.equal(await page.poll('!document.querySelector(".app__picker").hidden'), true, 'precondition: When did not open the day picker');
+  const picker = await page.evaluate(BOX('.app__picker'));
+  assert.ok(picker.top >= PHONE_INSETS.top && picker.bottom <= PHONE[1] - PHONE_INSETS.bottom, 'the picker should run between y ' + PHONE_INSETS.top + ' and y ' + (PHONE[1] - PHONE_INSETS.bottom) + ': it runs from ' + picker.top + ' to ' + picker.bottom);
+});
+
+test('the question Empty Trash asks stays, with the keyboard on Cancel, through an unfold and a fold', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { trash: '- [ ] Rake the leaves from:Inbox.md deleted:2026-11-30 ^k3x9ab\n' });
+  await page.poll(TITLE);
+  await tap(page, '.pt-tab[data-view="browse"]');
+  await tap(page, '[data-browse] [data-view="trash"]');
+  assert.equal(await page.poll(TEXT('[data-head] .pt-btn'), label => label === 'Empty Trash'), 'Empty Trash');
+  await tap(page, '[data-head] .pt-btn');
+  assert.equal(await page.poll(TEXT('[data-confirm] > span')), 'Delete 1 task forever?');
+  assert.equal(await page.evaluate(FOCUSED), 'Cancel', 'precondition: the question did not put the keyboard on Cancel');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual([await page.evaluate(TEXT('[data-confirm] > span')), await page.evaluate(FOCUSED)], ['Delete 1 task forever?', 'Cancel'], 'at ' + size.join(' x '));
+  }
+  assert.equal(await page.evaluate('window.__disk.trash.length > 0'), true, 'a fold should delete nothing');
+});
+
+test('an open Repeat dialog keeps its task and its choices through an unfold and a fold', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Water the plants\n' });
+  await page.poll(ROWS, rows => rows.length === 1);
+  await page.evaluate(focusRow('Water the plants'));
+  await page.evaluate(press('r'));
+  assert.equal(await page.poll('document.querySelector("[data-repeat]").open'), true, 'precondition: the Repeat dialog did not open');
+  await page.evaluate('(m => { m.value = "weekly"; m.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("#repeat-mode"))');
+  await page.evaluate('document.querySelector("[data-weekday=wed]").click()');
+  const REPEAT = `(d => ({ open: d.open, task: d.querySelector('[data-repeat-task]').textContent, mode: d.querySelector('#repeat-mode').value,
+    days: [...d.querySelectorAll('[data-weekday][aria-pressed="true"]')].map(b => b.dataset.weekday), focusInside: d.contains(document.activeElement) }))(document.querySelector('[data-repeat]'))`;
+  const chosen = { open: true, task: 'Water the plants', mode: 'weekly', days: ['wed'], focusInside: true };
+  assert.deepEqual(await page.evaluate(REPEAT), chosen, 'precondition: the dialog did not take the choices');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual(await page.evaluate(REPEAT), chosen, 'at ' + size.join(' x '));
+  }
+  await page.evaluate('document.querySelector("[data-repeat-form]").requestSubmit()');
+  assert.equal(await page.poll('window.__disk.inbox', text => text.includes('repeat:')).then(text => text.includes('repeat:')), true, 'OK after a fold should still save the rule');
+});
+
+test('the open keyboard shortcuts dialog keeps its search through an unfold and a fold', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length === 1);
+  await page.evaluate(focusRow('Buy milk'));
+  await page.evaluate(press('?'));
+  assert.equal(await page.poll('document.querySelector("[data-keys]").open'), true, 'precondition: the shortcuts dialog did not open');
+  await page.evaluate(typeIn('#keys-search', 'today', [5, 5]));
+  const KEYS = `(d => ({ open: d.open, search: ${FIELD('#keys-search')}, found: d.querySelectorAll('[data-keys-found] li').length }))(document.querySelector('[data-keys]'))`;
+  const before = await page.evaluate(KEYS);
+  assert.deepEqual([before.open, before.search, before.found > 0], [true, { value: 'today', focused: true, caret: [5, 5] }, true], 'precondition: the search did not run');
+
+  for (const size of [DUO_OPEN, DUO_CLOSED]) {
+    await resize(page, size);
+    assert.deepEqual(await page.evaluate(KEYS), before, 'at ' + size.join(' x '));
+  }
+});
+
+test('the phone layout ends where the design system\'s breakpoint-compact token says', { timeout: 60000 }, async t => {
+  const narrower = `new MutationObserver((_, seen) => { if (!document.documentElement) return; seen.disconnect(); document.documentElement.style.setProperty('--breakpoint-compact', '500px'); }).observe(document, { childList: true });`;
+  const page = await openApp(t, [550, 800], { inbox: '- [ ] Buy milk\n', before: narrower });
+  await page.poll(ROWS, rows => rows.length > 0);
+  assert.equal(await page.evaluate(TEXT('[data-head] .pt-btn')).then(label => label?.startsWith('New task')), true, 'at 550 wide with the token at 500px the header should be the wide one');
+});
+
+const DUO_CLOSED_STRIP = { right: 84, bottom: 34 };
+const BOX = selector => `(r => r && { left: r.left, right: r.right, top: r.top, bottom: r.bottom })(document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect())`;
+const TOKEN_PX = name => `(probe => { probe.style.width = 'var(--${name})'; const px = parseFloat(getComputedStyle(probe).width); probe.remove(); return px; })(document.body.appendChild(document.createElement('div')))`;
+
+test('the closed iPhone Duo keeps a strip at its right for the clock: the tabs, the add button and the new-task form stay clear of it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.insets(DUO_CLOSED_STRIP);
+  const edge = DUO_CLOSED[0] - DUO_CLOSED_STRIP.right;
+  assert.equal(await page.poll(BOX('.app__main'), main => main.right === edge).then(main => main.right), edge, 'precondition: the page did not take the inset');
+
+  const bar = await page.evaluate(BOX('.pt-tabbar'));
+  assert.deepEqual([bar.left, bar.right], [0, DUO_CLOSED[0]], 'the tab bar\'s ground should still reach both edges of the screen');
+  const tabs = await page.evaluate('[...document.querySelectorAll(".pt-tab")].map(tab => (r => [r.left, r.right])(tab.getBoundingClientRect()))');
+  assert.deepEqual(tabs, [0, 1, 2, 3].map(i => [i * edge / 4, (i + 1) * edge / 4]), 'the four tabs should share the width left of the strip');
+
+  const gap = await page.evaluate(TOKEN_PX('size-fab-margin'));
+  const fab = await page.evaluate(BOX('.pt-fab'));
+  assert.deepEqual([edge - fab.right, bar.top - fab.bottom], [gap, gap], 'the add button should sit size-fab-margin from the strip and from the tab bar');
+
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: the sheet did not open');
+  const side = await page.evaluate(TOKEN_PX('space-4'));
+  const sheet = await page.evaluate(BOX('.pt-sheet')), form = await page.evaluate(BOX('.pt-sheet form'));
+  assert.deepEqual([sheet.left, sheet.right], [0, DUO_CLOSED[0]], 'the sheet\'s ground should still reach both edges of the screen');
+  assert.deepEqual([form.left, form.right], [side, edge - side], 'the form should keep space-4 from the screen\'s left edge and from the strip');
+});
+
+const IPAD_NARROW_WINDOW = [375, 1376];
+const appSaysKeyboardCovers = px => `dispatchEvent(new CustomEvent('plaintask:keyboard', { detail: ${px} }))`;
+const SHEET_BUTTONS = '[...document.querySelectorAll(".pt-sheet .pt-composer__actions .pt-btn")].map(button => (r => ({ label: button.innerText, top: r.top, bottom: r.bottom }))(button.getBoundingClientRect()))';
+
+test('the new-task sheet sits on what the app says the keyboard covers, so Cancel and Add task are above the keyboard\'s bar and above its keys', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true, 'precondition: the sheet did not open');
+  assert.equal(await page.poll(BOX('.pt-sheet'), sheet => sheet.bottom === DUO_CLOSED[1]).then(sheet => sheet.bottom), DUO_CLOSED[1], 'precondition: with no keyboard the sheet should end at the screen\'s end');
+
+  for (const [size, covered, what] of [[DUO_CLOSED, 68, 'the keyboard\'s bar alone'], [IPAD_NARROW_WINDOW, 348, 'the keys in a narrow iPad window'], [DUO_CLOSED, 0, 'no keyboard']]) {
+    await resize(page, size);
+    await page.evaluate(appSaysKeyboardCovers(covered));
+    const keyboardTop = size[1] - covered;
+    assert.equal(await page.poll(BOX('.pt-sheet'), sheet => sheet.bottom === keyboardTop).then(sheet => sheet.bottom), keyboardTop, 'the sheet should end where ' + what + ' begins');
+    const buttons = await page.evaluate(SHEET_BUTTONS);
+    assert.deepEqual(buttons.map(button => button.label), ['Cancel', 'Add task'], 'precondition: the sheet holds both buttons');
+    for (const button of buttons) assert.ok(button.top >= 0 && button.bottom <= keyboardTop, button.label + ' should be whole above ' + what + ': it runs from ' + button.top + ' to ' + button.bottom + ', and the keyboard begins at ' + keyboardTop);
+  }
+});
+
+test('a closed new-task sheet stays out of sight while the keyboard is up for a task\'s card', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '[data-list] .pt-task__title');
+  assert.equal(await page.poll('document.querySelector("[data-list] .app__card") !== null'), true, 'precondition: a tap did not open the card');
+  await page.evaluate(appSaysKeyboardCovers(372));
+  assert.equal(await page.poll('getComputedStyle(document.documentElement).getPropertyValue("--keyboard")'), '372px', 'precondition: the page did not take the keyboard\'s height');
+  assert.equal(await page.evaluate(SHEET_OPEN), false, 'precondition: the sheet is closed');
+  const sheet = await page.poll(BOX('.pt-sheet'), box => box.top >= DUO_CLOSED[1]);
+  assert.ok(sheet.top >= DUO_CLOSED[1], 'the closed sheet should start below the screen, not at y ' + sheet.top);
+});
+
+const CARD_BOTTOMS = '["[data-list] input.app__rename", "[data-list] .app__card-tools"].map(selector => document.querySelector(selector).getBoundingClientRect().bottom)';
+
+test('a task\'s card on a low row keeps its title field and its tools above the bar iOS shows for a hardware keyboard, on the last row too', { timeout: 60000 }, async t => {
+  const BAR = 68;
+  for (const [size, row] of [[PHONE_LANDSCAPE, 'low'], [PHONE_LANDSCAPE, 'last'], [DUO_OPEN, 'last']]) {
+    const page = await openApp(t, size, { inbox: lines(titles(20)) });
+    await page.poll(ROWS, rows => rows.length > 0);
+    if (row === 'last') await page.evaluate('(s => new Promise(scrolled => { s.addEventListener("scroll", scrolled, { once: true }); s.scrollTop = s.scrollHeight; }))(document.querySelector("[data-scroll]"))');
+    await page.evaluate(`(bottom => [...document.querySelectorAll('[data-list] li[data-row]')].filter(li => li.getBoundingClientRect().bottom <= bottom).at(-1).querySelector('.pt-task__title').click())(document.querySelector('[data-scroll]').getBoundingClientRect().bottom)`);
+    await page.poll('document.querySelector("[data-list] .app__card") !== null');
+    await page.evaluate('document.querySelector("[data-list] input.app__rename").focus()');
+    await page.evaluate(appSaysKeyboardCovers(BAR));
+    const barTop = size[1] - BAR;
+    const shown = await page.poll(CARD_BOTTOMS, bottoms => bottoms.every(bottom => bottom <= barTop));
+    assert.ok(shown.every(bottom => bottom <= barTop), `at ${size.join(' x ')} on the ${row} row the title field and the tools should end above the bar at y ${barTop}: they end at ${shown.join(' and ')}`);
+    assert.equal(await page.evaluate('document.activeElement.classList.contains("app__rename")'), true, 'the title field keeps the keyboard');
+  }
+});
+
+test('a field that takes the keyboard asks the app to measure the keyboard\'s bar again, since iOS does not report a bar that shows again', { timeout: 60000 }, async t => {
+  const appListens = `window.webkit = { messageHandlers: { screen: { postMessage: message => (window.__asked ??= []).push(message) } } };`;
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n', before: appListens });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '[data-list] .pt-task__title');
+  assert.equal(await page.poll('document.querySelector("[data-list] input.app__rename") !== null'), true, 'precondition: a tap did not open the card');
+  if (!await page.evaluate('document.activeElement.classList.contains("app__rename")')) await tap(page, '[data-list] input.app__rename');
+  assert.equal(await page.poll('document.activeElement.classList.contains("app__rename")'), true, 'precondition: the card\'s title field did not get the keyboard');
+  assert.deepEqual(await page.evaluate('window.__asked'), [null], 'the card\'s title field taking the keyboard should ask the app once to measure the keyboard\'s bar');
+
+  await page.evaluate('document.activeElement.blur(); window.__asked = []');
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll('document.activeElement?.closest(".pt-sheet") !== null'), true, 'precondition: the new-task field did not get the keyboard');
+  assert.deepEqual(await page.evaluate('window.__asked'), [null], 'the new-task field taking the keyboard should ask the app once to measure the keyboard\'s bar');
+});
+
+test('a task\'s day picker on the closed iPhone Duo stays left of the strip that holds its clock', { timeout: 60000 }, async t => {
+  const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.insets(DUO_CLOSED_STRIP);
+  const edge = DUO_CLOSED[0] - DUO_CLOSED_STRIP.right;
+  assert.equal(await page.poll(BOX('.app__main'), main => main.right === edge).then(main => main.right), edge, 'precondition: the page did not take the inset');
+  await tap(page, '[data-list] .pt-task__title');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] .app__card-tools [data-card-open="when"]');
+  assert.equal(await page.poll('!document.querySelector(".app__picker").hidden'), true, 'precondition: When did not open the day picker');
+  const picker = await page.evaluate(BOX('.app__picker'));
+  assert.ok(picker.left >= 0 && picker.right <= edge, 'the picker should run between the screen\'s left edge and the strip at x ' + edge + ': it runs from ' + picker.left + ' to ' + picker.right);
+});
+
+const LANDSCAPE_INSETS = { top: 20, right: 62, bottom: 21, left: 62 };
+
+test('on a wide screen with space kept at its edges the sidebar\'s ground reaches the top, bottom and left edges, and its items and the list stay inside', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE_LANDSCAPE, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.insets(LANDSCAPE_INSETS);
+  const [width, height] = PHONE_LANDSCAPE, { top, right, bottom, left } = LANDSCAPE_INSETS;
+  const sidebar = await page.evaluate(TOKEN_PX('size-sidebar'));
+  assert.deepEqual(await page.poll(BOX('.app__side .pt-sidebar'), box => box.right === left + sidebar), { left: 0, right: left + sidebar, top: 0, bottom: height },
+    'the sidebar\'s ground should run from the screen\'s left edge, top to bottom, and its right edge should be size-sidebar past the inset');
+
+  const item = await page.evaluate(BOX('[data-side] .pt-nav-item')), last = await page.evaluate(BOX('[data-side] .pt-nav-item:last-of-type'));
+  assert.deepEqual([item.left - left, sidebar + left - item.right], [8, 9], 'a sidebar item should keep the sidebar\'s own padding from the inset and from the sidebar\'s line');
+  assert.ok(item.top >= top && last.bottom <= height - bottom, 'the sidebar\'s items should stay between the top and bottom insets');
+
+  const main = await page.evaluate(BOX('.app__main')), head = await page.evaluate(BOX('[data-head] header')), list = await page.evaluate(BOX('[data-scroll]'));
+  assert.deepEqual([main.left, main.right, head.top, list.bottom], [left + sidebar, width - right, top, height - bottom], 'the header and the list should fill the space inside the insets');
 });

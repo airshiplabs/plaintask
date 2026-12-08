@@ -237,6 +237,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const composer = $('[data-composer]');
   $('div', composer).innerHTML = COMPOSER;
   const form = $<HTMLFormElement>('form', composer), input = $<HTMLInputElement>('input', form), error = $('.pt-error', form);
+  let lastFocusedInForm: HTMLElement = input;
+  form.addEventListener('focusin', e => { lastFocusedInForm = e.target as HTMLElement; });
 
   const keys = $<HTMLDialogElement>('[data-keys]');
   keys.innerHTML = KEYS;
@@ -698,6 +700,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     go('openComposer');
     input.value = '';
     clearError();
+    showComposer();
+  }
+  function showComposer() {
     if (shell && narrow()) {
       $('.pt-sheet', shell.sheet).append(form);
       shell.fab.setAttribute('aria-expanded', 'true');
@@ -725,6 +730,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (returnFocus) shell.fab.focus({ preventScroll: true });
     } else if (returnFocus) head.querySelector<HTMLElement>('.pt-btn')?.focus({ preventScroll: true });
     if (restartWaits) restartForUpdate();
+  }
+  function moveComposerToLayout() {
+    const caret = [input.selectionStart, input.selectionEnd, input.selectionDirection ?? undefined] as const;
+    const focused = lastFocusedInForm;
+    hideComposer(false);
+    showComposer();
+    input.setSelectionRange(...caret);
+    if (focused !== input) focused.focus({ preventScroll: true });
   }
   function clearError() {
     error.textContent = '';
@@ -1301,8 +1314,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function placePicker() {
     if (!picking) return;
     const at = picking.opener.getBoundingClientRect(), width = picker.offsetWidth, height = picker.offsetHeight, gap = 4;
-    const left = Math.round(Math.max(8, Math.min(at.left, innerWidth - width - 8)));
-    const top = Math.round(at.bottom + gap + height <= innerHeight - 8 ? at.bottom + gap : Math.max(8, at.top - gap - height));
+    const main = $('.app__main'), box = main.getBoundingClientRect(), { paddingTop, paddingBottom } = getComputedStyle(main);
+    const right = Math.min(innerWidth, box.right), first = Math.max(0, box.top + parseFloat(paddingTop)) + 8, last = Math.min(innerHeight, box.bottom - parseFloat(paddingBottom)) - 8;
+    const left = Math.round(Math.max(8, Math.min(at.left, right - width - 8)));
+    const top = Math.round(at.bottom + gap + height <= last ? at.bottom + gap : Math.max(first, at.top - gap - height));
     picker.style.left = left + 'px';
     picker.style.top = top + 'px';
   }
@@ -1356,8 +1371,25 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   document.addEventListener('mousedown', e => {
     if (picking && e.target instanceof Node && !picker.contains(e.target) && !picking.opener.contains(e.target)) closePicker();
   }, true);
-  addEventListener('resize', () => closePicker());
-  document.addEventListener('scroll', e => { if (picking && e.target instanceof Node && e.target.contains(picking.opener)) closePicker(); }, true);
+  function showOpener() {
+    if (!picking) return;
+    const shown = scroll.getBoundingClientRect(), at = picking.opener.getBoundingClientRect();
+    if (at.top >= shown.top && at.bottom <= shown.bottom) return;
+    scroll.scrollTop += (picking.opener.closest('.pt-task') ?? picking.opener).getBoundingClientRect().top - shown.top;
+  }
+  addEventListener('resize', () => {
+    if (!phone) { closePicker(); return; }
+    requestAnimationFrame(() => { showOpener(); placePicker(); });
+  });
+  document.addEventListener('scroll', e => {
+    if (e.target instanceof Node && picker.contains(e.target)) return;
+    if (!phone) { if (picking && e.target instanceof Node && e.target.contains(picking.opener)) closePicker(); return; }
+    showOpener();
+    placePicker();
+  }, true);
+  for (const scrollByHand of ['wheel', 'touchmove']) document.addEventListener(scrollByHand, e => {
+    if (phone && picking && e.target instanceof Node && !picker.contains(e.target)) closePicker();
+  }, { capture: true, passive: true });
 
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
   let commandFolder: string | null = null;
@@ -1421,10 +1453,27 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (e.target.closest('.pt-btn--ghost')?.closest('form') === form) closeComposer();
   });
 
+  let scrolledToEnd = false, scrollerHeight = scroll.clientHeight;
+  if (phone) {
+    scroll.addEventListener('scroll', () => {
+      const atEnd = scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
+      if (atEnd || scroll.clientHeight === scrollerHeight) scrolledToEnd = atEnd;
+    }, { passive: true });
+    const keepEnd = () => {
+      scrollerHeight = scroll.clientHeight;
+      if (scrolledToEnd) scroll.scrollTop = scroll.scrollHeight;
+    };
+    new ResizeObserver(keepEnd).observe(scroll);
+    addEventListener('resize', keepEnd);
+  }
   phone?.narrow.addEventListener('change', () => {
-    closeComposer(false);
+    const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
+    if (s.composer === 'open') moveComposerToLayout();
     browsing &&= narrow();
+    P.moveIndicator(nav);
     showHeader(text !== null);
+    rows.fit();
+    if (focusedInHeader !== null) [...head.querySelectorAll<HTMLElement>('.pt-btn')].find(button => button.textContent === focusedInHeader)?.focus({ preventScroll: true });
   });
 
   document.addEventListener('focusin', e => {
