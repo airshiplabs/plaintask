@@ -142,7 +142,7 @@ token     = field | tag | id | word
 - `content` splits on runs of spaces and tabs. Each token is a field (5.4), a tag (5.5), an id (5.7) or a word, checked in that order.
 - The **title** is the words, in order, joined by single spaces. A line whose title is empty is not a task.
 
-A reader reads fields, tags and an id anywhere in `content`. A writer adds a new field after the last token that is not an id, so the id stays last, and changes an existing field in place. Renaming a task changes its words and its tags to match the typed text: a tag the text leaves out is removed, a tag it keeps stays where it is, and a new tag is added. The fields, the id, the box and the tick stay.
+A reader reads fields, tags and an id anywhere in `content`. A writer adds a new field after the last token that is not an id, so the id stays last, and changes an existing field in place. Renaming a task changes its words and its tags to match the typed text: a tag the text leaves out is removed, a tag it keeps stays where it is, and a new tag is added. A field the typed text names replaces that field, or is added when the line has none; a later copy of the same key in the typed text is dropped. A field the typed text does not name stays, and so do the id, the box and the tick.
 
 ### 5.4 Fields
 

@@ -343,6 +343,28 @@ test('a rename that would give a task an id it does not have is refused', () => 
   assert.equal(serialize(rename(kept, tasks(kept)[0]!.id, 'Buy ^abc')), '- [ ] Buy ^abc ^k3x9ab\n', 'the line\'s own id stays last');
 });
 
+test('a when, due or repeat typed into a title replaces that field, so the line keeps one of each', () => {
+  const change = (text: string, typed: string) => { const doc = parse(text); return serialize(rename(doc, tasks(doc)[0]!.id, typed)); };
+  const line = (when: string) => `- [ ] Renew passport when:${when}\n`;
+  const once = (text: string, key: string) => assert.equal(text.split(key + ':').length - 1, 1, text);
+  assert.equal(change(line('2026-12-08'), 'Renew passport when:2026-12-15'), line('2026-12-15'), 'a new when replaces the one the task has');
+  once(change(line('2026-12-08'), 'Renew passport when:2026-12-15'), 'when');
+  assert.equal(change('- [ ] Renew passport\n', 'Renew passport when:2026-12-15'), line('2026-12-15'), 'a when on a task with none is added');
+  const same = parse(line('2026-12-08'));
+  assert.equal(rename(same, tasks(same)[0]!.id, 'Renew passport when:2026-12-08'), same, 'typing the same day again changes nothing');
+  assert.equal(change(line('2026-12-08'), 'Renew passport when:someday'), line('someday'), 'someday replaces the day');
+  assert.equal(change(line('2026-12-15'), 'Renew passport when:2026-12-08'), line('2026-12-08'), 'today replaces a later day');
+  assert.equal(change(line('2026-12-08'), 'Renew passport when:2026-12-15 when:2026-12-20'), line('2026-12-15'), 'a second when in the typed text is dropped');
+  assert.equal(change('- [ ] Pay rent due:2026-01-01\n', 'Pay rent due:2026-12-20'), '- [ ] Pay rent due:2026-12-20\n', 'a new due replaces the one the task has');
+  assert.equal(change('- [ ] Pay rent when:2026-12-08\n', 'Pay rent due:2026-12-20'), '- [ ] Pay rent when:2026-12-08 due:2026-12-20\n', 'a due on a task with none is added, and when stays');
+  assert.equal(change('- [ ] Gym repeat:weekly\n', 'Gym repeat:daily'), '- [ ] Gym repeat:daily\n', 'a new repeat replaces the one the task has');
+  assert.equal(change('- [ ] Gym when:2026-12-08 repeat:weekly\n', 'Gym when:2026-12-15'), '- [ ] Gym when:2026-12-15 repeat:weekly\n', 'a field the text leaves out stays');
+  assert.equal(change('- [x] Gym done:2026-12-01\n', 'Gym done:2026-12-08'), '- [x] Gym done:2026-12-08\n', 'done is the same kind of field');
+  const renamed = tasks(parse(change(line('2026-12-08'), 'Renew passport when:2026-12-15')))[0]!;
+  assert.equal(renamed.title, 'Renew passport', 'the old when is not left in the title as a word');
+  assert.equal(renamed.when, '2026-12-15');
+});
+
 test('a renamed task\'s new title is one line with no space around it, and a blank title is refused', () => {
   const doc = parse('- [ ] Buy milk\n');
   const id = tasks(doc)[0]!.id;
