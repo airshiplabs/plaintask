@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { LEASE_MS } from '../packages/core/src/claim.ts';
 import { FileBusy, fsStorage, fnv1a, writeLockPath } from '../apps/cli/src/storage.ts';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
@@ -171,6 +172,77 @@ test('mcp logs a stale lock it clears, and the log is not on stdout', async () =
   assert.match(line.result.content[0].text, /Added to Inbox: Eggs/);
   assert.match(err, new RegExp('cleared a stale lock on tasks\\.md \\(held by ada, pid ' + pid + ' is gone\\)\\.'));
   assert.doesNotMatch(out, /cleared a stale lock/);
+});
+
+test('a claim stamped 300 ms ahead is not replaced', async () => {
+  const { tasks, run, file } = folder();
+  const now = Date.now();
+  const stamp = now + 300;
+  const text = '- [ ] Buy milk claimed:ada@' + stamp + '.0/' + (stamp + LEASE_MS) + '\n';
+  await writeFile(join(tasks, 'Inbox.md'), text);
+  const result = await run(['claim', 'milk'], { PLAINTASK_AGENT: 'bee' });
+  assert.equal(result.code, 1, result.out + result.err);
+  assert.match(result.err, /claimed by ada/);
+  assert.equal(file(), text);
+});
+
+test('a dead cleaner\'s guard does not block, and a live guard still names the holder', async () => {
+  const pid = deadPid();
+  const { tasks, home, run, file } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks, home);
+  await mkdir(dirname(lock), { recursive: true });
+  await writeFile(lock, 'v1 ada ' + pid + ' 0\n');
+  await writeFile(lock + '.clean', 'v1 ' + pid + ' ' + (Date.now() - 2_000) + '\n');
+  const cleared = await run(['claim', 'milk'], { PLAINTASK_AGENT: 'bee' });
+  assert.equal(cleared.code, 0, cleared.err);
+  assert.match(file(), /claimed:bee@/);
+
+  const held = folder('- [ ] Buy milk\n');
+  const live = await writeLockPath(held.tasks);
+  await mkdir(dirname(live), { recursive: true });
+  await writeFile(live, 'v1 ada ' + process.pid + ' ' + Date.now() + '\n');
+  await writeFile(live + '.clean', 'v1 ' + process.pid + ' ' + Date.now() + '\n');
+  await assert.rejects(
+    () => fsStorage(held.tasks, { agent: 'bee', giveUpMs: 250, busyAfterMs: 10_000 }).lock(async () => {}),
+    error => error instanceof FileBusy && error.agent === 'ada',
+  );
+  await rm(live, { force: true });
+  await rm(live + '.clean', { force: true });
+});
+
+async function mcpClaim(tasks, home, agent) {
+  const child = spawn(process.execPath, [BIN, 'mcp', '--folder', tasks], { env: { ...process.env, HOME: home, PLAINTASK_AGENT: agent } });
+  let out = '';
+  child.stdout.on('data', chunk => { out += chunk; });
+  const send = message => { child.stdin.write(JSON.stringify(message) + '\n'); };
+  send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } });
+  send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'change_task', arguments: { task: 'milk', action: 'claim' } } });
+  const line = await new Promise(resolve => {
+    const wait = () => {
+      const rows = out.split('\n').filter(Boolean);
+      if (rows.length >= 2) resolve(JSON.parse(rows[1]));
+      else setTimeout(wait, 15);
+    };
+    wait();
+  });
+  child.kill();
+  return line;
+}
+
+test('one of six or twelve simultaneous claims owns the task', { timeout: 600_000 }, async () => {
+  for (const n of [6, 12]) {
+    for (let round = 0; round < 30; round++) {
+      const { home, run, file } = folder('- [ ] Buy milk\n');
+      const results = await Promise.all(Array.from({ length: n }, (_, i) => run(['claim', 'milk'], { PLAINTASK_AGENT: 'c' + i })));
+      const won = results.filter(result => result.code === 0);
+      assert.equal(won.length, 1, 'cli n=' + n + ' round=' + round + '\n' + results.map(result => result.code + ' ' + result.err.trim()).join('\n'));
+      assert.equal(file().match(/claimed:/g)?.length, 1, 'cli n=' + n + ' round=' + round);
+      const { tasks } = folder('- [ ] Buy milk\n');
+      const lines = await Promise.all(Array.from({ length: n }, (_, i) => mcpClaim(tasks, home, 'm' + i)));
+      const mcpWon = lines.filter(line => line.result && line.result.isError !== true);
+      assert.equal(mcpWon.length, 1, 'mcp n=' + n + ' round=' + round + '\n' + JSON.stringify(lines.map(line => line.result)));
+    }
+  }
 });
 
 test('a stale lock and parallel adds lose nothing', { timeout: 600_000 }, async () => {

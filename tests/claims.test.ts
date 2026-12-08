@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test tests/claims.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, winningClaim, type HybridClock } from '../packages/core/src/claim.ts';
+import { claimLive, earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, SKEW_MS, winningClaim, type HybridClock } from '../packages/core/src/claim.ts';
 import { changeTask, type ClaimSync } from '../packages/core/src/commands.ts';
 import { mergeTexts } from '../packages/core/src/merge.ts';
 import { type FileId, type Storage, type Texts } from '../packages/core/src/folder.ts';
@@ -126,14 +126,29 @@ test('claim, sync, re-read: the earlier agent owns the task and the other backs 
   assert.doesNotMatch(bee.files.inbox, /claimed:bee@/);
 });
 
-test('a claim that cannot be a safe 15-minute lease is not a claim', () => {
+test('a claim that cannot be a safe lease is not a live hold', () => {
   assert.equal(parseClaim('evil@0.0/9007199254740993'), null, 'a number Number cannot hold is not a stamp');
-  assert.equal(isClaim('ada@' + NOW + '.0/' + (NOW + 2 * LEASE_MS + 1)), false, 'the stamp and the end are at most 30 minutes apart');
-  assert.equal(winningClaim(['ada@' + NOW + '.0/' + (NOW + LEASE_MS + 1)], NOW), null, 'an end more than 15 minutes ahead is not a live hold');
   assert.equal(isClaim('ada@' + NOW + '.1000001/' + (NOW + LEASE_MS)), false, 'the counter is bounded');
+  assert.equal(isClaim('ada@' + NOW + '.0/' + NOW), false, 'an end that is not after the stamp is not a claim');
+  const ahead = 'ada@' + (NOW + 300) + '.0/' + (NOW + 300 + LEASE_MS);
+  assert.equal(claimLive(parseClaim(ahead)!, NOW), true, 'a stamp 300 ms ahead, with a full lease, is live');
+  assert.equal(winningClaim(['ada@' + NOW + '.0/' + (NOW + LEASE_MS + SKEW_MS + 1)], NOW), null, 'an end more than the lease plus the skew ahead is not live');
   const ancient = 'ada@0.0/' + LEASE_MS;
   assert.equal(isClaim(ancient), true, 'a lease of exactly 15 minutes is a claim');
-  assert.equal(winningClaim([ancient, 'bee@' + NOW + '.0/' + LIVE], NOW)?.agent, 'bee', 'a stamp from the epoch is not a live hold');
+  assert.equal(winningClaim([ancient, 'bee@' + NOW + '.0/' + LIVE], NOW)?.agent, 'bee', 'a lease that ended in 1970 is not a hold');
+});
+
+test('a renewed claim stays live until its new end, however old the stamp is', async () => {
+  for (const [ageMin, leftMin] of [[16, 14], [20, 10], [25, 5]] as const) {
+    const stamp = NOW - ageMin * 60 * 1000;
+    const expires = NOW + leftMin * 60 * 1000;
+    const value = 'ada@' + stamp + '.0/' + expires;
+    assert.equal(claimLive(parseClaim(value)!, NOW), true, ageMin + ' min old with ' + leftMin + ' min left');
+    const store = memory('- [ ] Buy milk claimed:' + value + '\n');
+    const taken = await changeTask(store, 'claim', 'milk', TODAY, null, { agent: 'bee', nowMs: NOW, clock: fixed(NOW) });
+    assert.equal(taken.kind, 'held', ageMin + '/' + leftMin);
+    assert.match(store.files.inbox, new RegExp('claimed:' + value.replace(/[.]/g, '\\.')));
+  }
 });
 
 test('a received stamp moves a slow clock past it, so the next stamp does not win', () => {

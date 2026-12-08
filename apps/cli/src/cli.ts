@@ -95,7 +95,7 @@ const again = (name: string, args: readonly string[]) => 'plaintask ' + [name, .
 
 const isAction = (name: string): name is Action => ACTIONS.includes(name as Action);
 
-async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string, env: Env, nowMs: number): Promise<Result> {
+async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string, env: Env): Promise<Result> {
   const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, when: 2, due: 2, repeat: 2, delete: 1, restore: 1, claim: 1, release: 1, 'empty-trash': 0 };
   if (!(name in arity)) return misused('"' + name + '" is not a command.');
   if (args.length !== arity[name] && arity[name] === 0) return misused(name + ' takes no arguments, and got ' + args.length + '.');
@@ -125,7 +125,7 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
     if ('refused' in read) return misused(read.refused);
     value = read.value;
   }
-  const outcome = await changeTask(storage, name, first, today, value, { agent: agentOf(env), nowMs });
+  const outcome = await changeTask(storage, name, first, today, value, { agent: agentOf(env) });
   if (outcome.kind === 'done') return done(outcome.line);
   if (outcome.kind === 'several') return several(outcome.matches, first);
   if (outcome.kind === 'held') {
@@ -179,7 +179,7 @@ export async function run(argv: readonly string[], env: Env, now: Date, stdio?: 
         onBusy: holder => stdio?.err?.write('tasks.md is busy (held by ' + holder + '), retrying\u2026\n'),
         log: line => stdio?.err?.write(line + '\n'),
       });
-      return await command(name, args, values, storage, localDate(now), env, now.getTime());
+      return await command(name, args, values, storage, localDate(now), env);
     } catch (e) {
       if (e instanceof FolderGone) return failed('Your task folder cannot be found: ' + folder + '\nSet it again with: plaintask folder <path>');
       if (e instanceof FileBusy) return failed(e.message.replace(/\.$/, ': ' + again(name!, args)));

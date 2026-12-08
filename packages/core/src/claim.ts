@@ -1,8 +1,10 @@
 // claim.ts - a task's claim: who holds it, the hybrid clock that orders two claims, and when the lease ends.
 // Pure. The file format is docs/task-claims.md. Ordering never reads a clock: it compares the stamps already in the claims.
 
-/** How long a new claim lasts. A crashed agent frees the task once this passes. */
+/** How long a new claim lasts. A crashed agent frees the task once this passes. A renewal sets the end this far from the renewal. */
 export const LEASE_MS = 15 * 60 * 1000;
+/** How far ahead of the reader a live claim's end may sit, past the lease. Covers one writer a little ahead of another. */
+export const SKEW_MS = 2 * 60 * 1000;
 /** A claim this agent already holds is renewed only inside this window, so running claim twice in a row writes nothing. */
 export const RENEW_WITHIN_MS = 5 * 60 * 1000;
 
@@ -29,15 +31,15 @@ export interface Claim {
   readonly expires: number;
 }
 
-/** True when `value` is a claim field value (docs/task-claims.md). The numbers are safe integers. The end is after
-    the stamp and at most two leases later: a renewal keeps the original stamp and sets a new end one lease out, so
-    the two numbers can span 30 minutes. A longer span, or a number `Number` cannot hold, is a word in the title. */
+/** True when `value` is a claim field value (docs/task-claims.md). The numbers are safe integers and the end is after
+    the stamp. How far the end may sit ahead of the reader is `claimLive`'s question: a renewal keeps the original
+    stamp, so the two numbers can span more than one lease. A number `Number` cannot hold is a word in the title. */
 export function isClaim(value: string): boolean {
   const match = CLAIM.exec(value);
   if (!match) return false;
   const ms = whole(match[2]!), counter = whole(match[3]!), expires = whole(match[4]!);
   if (ms === null || counter === null || expires === null || counter > MAX_COUNTER) return false;
-  return expires > ms && expires - ms <= 2 * LEASE_MS;
+  return expires > ms;
 }
 
 /** The claim `value` names, or null when it is not a claim value. */
@@ -52,13 +54,11 @@ export function formatClaim(claim: Claim): string {
   return claim.agent + '@' + claim.ms + '.' + claim.counter + '/' + claim.expires;
 }
 
-/** True while `nowMs` is still before the lease ends, the end is at most one lease ahead of `nowMs`, and the stamp is
-    within one lease of `nowMs`. An equal instant has expired. A stamp or an end further off than that is not a hold
-    (docs/task-claims.md). */
+/** True while `nowMs` is before the lease ends, and the end is at most one lease plus `SKEW_MS` ahead of `nowMs`.
+    An equal instant has expired. The stamp is not read: it orders two live claims and nothing else, so a renewal
+    that kept its original stamp stays live until the end it was given (docs/task-claims.md). */
 export function claimLive(claim: Claim, nowMs: number): boolean {
-  if (claim.ms < nowMs - LEASE_MS || claim.ms > nowMs + LEASE_MS) return false;
-  if (claim.expires <= nowMs || claim.expires - nowMs > LEASE_MS) return false;
-  return true;
+  return claim.expires > nowMs && claim.expires <= nowMs + LEASE_MS + SKEW_MS;
 }
 
 /** The claim that wins. The smaller hybrid clock wins; the same clock yields to the agent id that sorts first. */

@@ -158,7 +158,7 @@ async function changeTool(args: Args, storage: Storage, today: string, env: Env)
     if ('refused' in read) return refused(read.refused);
     value = read.value;
   }
-  const outcome = await changeTask(storage, action, task, today, value, { agent: agentOf(env), nowMs: Date.now() });
+  const outcome = await changeTask(storage, action, task, today, value, { agent: agentOf(env) });
   if (outcome.kind === 'done') return said(outcome.line);
   if (outcome.kind === 'held') {
     return refused(action === 'release'

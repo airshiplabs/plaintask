@@ -20,7 +20,7 @@ claimed:{agent}@{millis}.{counter}/{expires}
 | --- | --- |
 | `agent` | Who holds the task. A letter or digit, then up to 63 of those or `.`, `_`, `-`. The CLI and MCP use `$PLAINTASK_AGENT`, or `cli` and `mcp` when it is unset. The app's lock says `app`; the app does not claim tasks. |
 | `millis.counter` | A hybrid logical clock. `millis` is the unix millisecond the writer's clock offered, and `counter` is a whole number. Inside one process the stamp never moves backward: a later tick with a smaller or equal millisecond keeps the physical part and adds one to the counter. |
-| `expires` | The unix millisecond the lease ends. `15` minutes after the claim or the last renewal. A live claim's end is at most 15 minutes ahead of the reader's now. The stamp and the end are at most 30 minutes apart, because a renewal keeps the original stamp and sets a new end. A longer span, or a number JavaScript cannot hold exactly, is not a claim: it is a word in the title. `evil@0.0/9007199254740993` is one of those. |
+| `expires` | The unix millisecond the lease ends. `15` minutes after the claim or the last renewal. A number JavaScript cannot hold exactly is not a claim: it is a word in the title. `evil@0.0/9007199254740993` is one of those. |
 
 Example: `claimed:ada@1733680000000.0/1733680900000`.
 
@@ -34,11 +34,11 @@ Compare the stamps already stored on the claims. Do not read either device's clo
 2. The same `millis`: the smaller `counter` wins.
 3. The same stamp: the agent id that sorts first, byte by byte, wins.
 
-A claim whose `expires` is not after the reader's now is absent. The task is open, and a new claim may take it. Two expired claims leave the task with no claim. A live claim beats an expired one. A stamp more than 15 minutes from the reader's now is not a live hold either: the writer's clock and this one are too far apart to treat the hold as current.
+A claim whose `expires` is not after the reader's now is absent. The task is open, and a new claim may take it. Two expired claims leave the task with no claim. A live claim beats an expired one. An equal instant has expired. The stamp is not part of that decision: a renewal keeps the original stamp, and the hold lasts until the new end.
 
-The reader's clock decides that a hold has ended, and that a stamp is close enough to now to be a hold. It does not decide which of two live claims is first.
+The reader decides liveness at the moment it checks, not from a clock it read when the process started. A claim written a few milliseconds later is still a hold. The end may sit up to 15 minutes plus 2 minutes ahead of that check. The 2 minutes is skew: one writer's clock, or its moment of writing, a little ahead of the reader's. An end further ahead than that is not a hold. A stamp in the future does not, by itself, end a hold.
 
-Renewal keeps the original stamp and only moves `expires`. A renewal that took a new stamp would become the later claim and lose the task. `plaintask claim` renews when 5 minutes or less remain, so running it twice in a row writes nothing. An agent that is still working runs it again at least every 5 minutes. A crashed agent frees the task 15 minutes after its last renewal.
+Renewal keeps the original stamp and only moves `expires`, to 15 minutes after the renewal. A renewal that took a new stamp would become the later claim and lose the task. `plaintask claim` renews when 5 minutes or less remain, so running it twice in a row writes nothing. An agent that is still working runs it again at least every 5 minutes. A crashed agent frees the task 15 minutes after its last renewal, not 15 minutes after the original stamp.
 
 ## The clock, and how far it can be wrong
 
@@ -49,8 +49,8 @@ A clock also absorbs stamps it reads or merges. It moves to the later of its own
 What that does not fix:
 
 - A stamp this device has never read or merged cannot move its clock. The first claim a slow clock makes, before it has seen a later one, can still be earlier. Today the sync step is a re-read, so a stamp that lost the merge and was not written is gone, and a device that never held both copies never absorbs it.
-- A stamp more than 15 minutes from the reader's now is not a live claim. A clock about 16 minutes fast treats a fresh claim as already over. A clock about 16 minutes slow writes a stamp the other device does not treat as a hold.
-- There is no server receive time. The 15-minute lease is the bound on both the hold and the skew. A server stamp, when Pro sync exists, is what would order two claims that never meet on one device.
+- A clock an hour slow writes a lease that has already ended on a correct clock, so that claim is open. A clock more than about 17 minutes fast writes an end the other device does not treat as a hold. Two minutes of that is the skew allowance above; the rest is the lease.
+- There is no server receive time. A server stamp, when Pro sync exists, is what would order two claims that never meet on one device.
 
 ## Claims and the other edits
 
@@ -84,4 +84,4 @@ A waiter retries with a jittered sleep of 20 to 59 milliseconds. The app's wait 
 - MCP answers a tool error whose text starts `file busy:`, which the caller can retry. It does not fail the protocol connection. A stale lock it clears is logged on stderr, never on stdout.
 - The app shows `Saving…` beside the list title once a save has waited about 2 seconds, and takes the save off the screen when it finishes. The app waits up to 30 seconds.
 - A lock whose process is gone is stale after 1 second. That is shorter than the command's 4 second wait, so a killed writer does not make the command fail. A lock whose process is still running is left alone, however old it is. A file that is not a lock line is stale after 30 seconds.
-- The next writer deletes a stale lock only while it holds a second `O_EXCL` file, `write.lock.clean`, and only if the lock's bytes are still the ones it just read. A slower cleaner loses the guard and does not delete. It logs `plaintask: cleared a stale lock on tasks.md (held by {agent}, pid {pid} is gone).` The guard itself is stale after 30 seconds, so a cleaner that died holding it does not block the next one.
+- The next writer deletes a stale lock only while it holds a second `O_EXCL` file, `write.lock.clean`, and only if the lock's bytes are still the ones it just read. A slower cleaner loses the guard and does not delete. It logs `plaintask: cleared a stale lock on tasks.md (held by {agent}, pid {pid} is gone).` The guard's line is `v1 {pid} {unix-ms}`. A guard whose process is gone is removed after 1 second, by renaming it aside and deleting it only when those bytes are still the ones just read. A waiter that finds the guard still there says who holds the lock, from the lock line.

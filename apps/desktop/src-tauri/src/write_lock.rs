@@ -143,26 +143,83 @@ fn stale_owner(path: &Path, bytes: &[u8], now: u128) -> Option<(String, String)>
     old.then(|| ("unknown".to_string(), "?".to_string()))
 }
 
+fn guard_mtime_ms(path: &Path) -> u128 {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+        .map(|age| age.as_millis())
+        .unwrap_or(0)
+}
+
+/// A guard line `v1 {pid} {ms}` is stale when that process is gone and the line is at least a second old.
+/// Any other bytes are stale when the file itself is at least a second old.
+fn guard_is_stale(bytes: &[u8], mtime_ms: u128, now: u128) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    let mut parts = text.trim_end_matches('\n').split(' ');
+    if parts.next() == Some("v1") {
+        if let (Some(pid), Some(at)) = (parts.next(), parts.next()) {
+            if parts.next().is_none() {
+                if let (Ok(pid), Ok(at)) = (pid.parse::<u32>(), at.parse::<u128>()) {
+                    return pid_gone(pid) && now.saturating_sub(at) >= DEAD_MS;
+                }
+            }
+        }
+    }
+    now.saturating_sub(mtime_ms) >= DEAD_MS
+}
+
+/// Renames a stale guard aside and deletes it only when the renamed bytes are the ones just read.
+/// A guard that changed is put back, so a live cleaner is not removed.
+fn take_stale_guard(guard: &Path, now: u128) -> bool {
+    let before = match fs::read(guard) {
+        Ok(bytes) => bytes,
+        Err(_) => return false,
+    };
+    if !guard_is_stale(&before, guard_mtime_ms(guard), now) {
+        return false;
+    }
+    let mine = guard.with_file_name(format!(
+        "{}.{}",
+        guard.file_name().and_then(|name| name.to_str()).unwrap_or("write.lock.clean"),
+        std::process::id()
+    ));
+    if fs::rename(guard, &mine).is_err() {
+        return false;
+    }
+    let got = fs::read(&mine).unwrap_or_default();
+    if got != before {
+        let _ = fs::rename(&mine, guard);
+        return false;
+    }
+    let _ = fs::remove_file(&mine);
+    true
+}
+
 /// Deletes the lock only while this process holds the guard file and the bytes are still the same stale lock.
 /// A second cleaner loses the guard and leaves the lock alone, so a slow cleaner cannot delete a fresh lock.
 fn clear_if_stale(path: &Path) -> Option<(String, String)> {
     let now = now_ms();
     let guard = guard_path(path);
-    let file = match OpenOptions::new().write(true).create_new(true).open(&guard) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            let stale = fs::metadata(&guard)
-                .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|modified| modified.elapsed().ok())
-                .is_some_and(|age| age.as_millis() >= STALE_MS);
-            if stale {
-                let _ = fs::remove_file(&guard);
+    let mut held_guard = None;
+    for _ in 0..2 {
+        match OpenOptions::new().write(true).create_new(true).open(&guard) {
+            Ok(mut file) => {
+                let line = format!("v1 {} {now}\n", std::process::id());
+                let _ = file.write_all(line.as_bytes());
+                held_guard = Some((file, line));
+                break;
             }
-            return None;
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                if take_stale_guard(&guard, now) {
+                    continue;
+                }
+                return None;
+            }
+            Err(_) => return None,
         }
-        Err(_) => return None,
-    };
+    }
+    let (file, line) = held_guard?;
     let cleared = (|| {
         let before = fs::read(path).ok()?;
         let who = stale_owner(path, &before, now)?;
@@ -174,7 +231,9 @@ fn clear_if_stale(path: &Path) -> Option<(String, String)> {
         Some(who)
     })();
     drop(file);
-    let _ = fs::remove_file(&guard);
+    if fs::read(&guard).ok().as_deref() == Some(line.as_bytes()) {
+        let _ = fs::remove_file(&guard);
+    }
     cleared
 }
 

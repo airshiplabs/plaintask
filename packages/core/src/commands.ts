@@ -171,7 +171,8 @@ function absorb(clock: HybridClock, docs: Docs): void {
 }
 
 /** Writes the claim or takes it off, from the files as they are under the lock. A task someone else holds is left as it is. */
-function applyClaim(docs: Docs, action: 'claim' | 'release', text: string, today: string, agent: string, nowMs: number, clock: HybridClock): Docs {
+function applyClaim(docs: Docs, action: 'claim' | 'release', text: string, today: string, agent: string, now: () => number, clock: HybridClock): Docs {
+  const nowMs = now();
   absorb(clock, docs);
   const namedOne = oneOpen(docs, text, today);
   if (namedOne.kind !== 'one') return docs;
@@ -185,7 +186,8 @@ function applyClaim(docs: Docs, action: 'claim' | 'release', text: string, today
   return claimOn(docs, one.file, one.task.id, formatClaim({ agent, ms: stamp.ms, counter: stamp.counter, expires: nowMs + LEASE_MS }));
 }
 
-function afterClaim(action: 'claim' | 'release', one: Found, agent: string, nowMs: number): Outcome {
+function afterClaim(action: 'claim' | 'release', one: Found, agent: string, now: () => number): Outcome {
+  const nowMs = now();
   const claim = parseClaim(one.task.claimed);
   const live = claim !== null && claimLive(claim, nowMs);
   if (action === 'release') {
@@ -200,11 +202,13 @@ function afterClaim(action: 'claim' | 'release', one: Found, agent: string, nowM
 /** Claims or releases, then syncs and reads the task again. The line says what the re-read found. */
 async function settleClaim(storage: Storage, action: 'claim' | 'release', text: string, today: string, options: ClaimOptions): Promise<Outcome> {
   const agent = agentId(options.agent ?? 'cli');
-  const nowMs = options.nowMs ?? Date.now();
+  // A frozen `nowMs` is for tests. A command reads the clock at each check, under the lock and again after it,
+  // so a claim written a few milliseconds later is not treated as already over.
+  const now = () => options.nowMs ?? Date.now();
   const clock = options.clock ?? hybridClock();
   const before = oneOpen(await docsOf(storage), text, today);
   if (before.kind !== 'one') return before;
-  await save(storage, docs => applyClaim(docs, action, text, today, agent, nowMs, clock));
+  await save(storage, docs => applyClaim(docs, action, text, today, agent, now, clock));
   let current = await readFiles(storage);
   if (current === null) throw new FolderGone();
   if (options.sync) {
@@ -215,7 +219,7 @@ async function settleClaim(storage: Storage, action: 'claim' | 'release', text: 
     }
   }
   const after = oneOpen(parseAll(current), text, today);
-  return after.kind === 'one' ? afterClaim(action, after.one, agent, nowMs) : after;
+  return after.kind === 'one' ? afterClaim(action, after.one, agent, now) : after;
 }
 
 /** Does `action` to the task `text` names. `value` is the new title for rename, which must have words (titleOf), the
