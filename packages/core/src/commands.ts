@@ -7,7 +7,7 @@ import {
   rename, reopen, repeatChange, restore, sameTexts, save, schedule, TITLE, trash,
   type Change, type Docs, type FileId, type ListId, type OpenList, type Storage, type Texts,
 } from './folder.ts';
-import { cleanTitle, serialize, titleOf, type Task } from './inbox.ts';
+import { cleanTitle, serialize, tasks, titleOf, type Task } from './inbox.ts';
 
 export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore' | 'claim' | 'release';
 export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release'];
@@ -160,8 +160,19 @@ function oneOpen(docs: Docs, text: string, today: string): { readonly kind: 'one
   return { kind: 'one', one: found[0] };
 }
 
+/** Moves `clock` past every claim in the folder, so the next stamp is after the stamps this read saw. */
+function absorb(clock: HybridClock, docs: Docs): void {
+  for (const file of ['inbox', 'tasks', 'trash'] as const) {
+    for (const task of tasks(docs[file], file === 'trash')) {
+      const claim = parseClaim(task.claimed);
+      if (claim) clock.observe(claim);
+    }
+  }
+}
+
 /** Writes the claim or takes it off, from the files as they are under the lock. A task someone else holds is left as it is. */
 function applyClaim(docs: Docs, action: 'claim' | 'release', text: string, today: string, agent: string, nowMs: number, clock: HybridClock): Docs {
+  absorb(clock, docs);
   const namedOne = oneOpen(docs, text, today);
   if (namedOne.kind !== 'one') return docs;
   const { one } = namedOne;

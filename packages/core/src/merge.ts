@@ -1,6 +1,6 @@
 // merge.ts - merge two copies of a task file. The claim field merges by itself. The rest of a task line merges
 // against their common ancestor when one is given, so a claim never replaces a title and a title edit never drops a claim.
-import { claimLive, formatClaim, parseClaim, winningClaim } from './claim.ts';
+import { claimLive, formatClaim, parseClaim, winningClaim, type HybridClock } from './claim.ts';
 import type { Texts } from './folder.ts';
 import { parse, serialize, taskSlots, type Task } from './inbox.ts';
 
@@ -96,9 +96,26 @@ function mergeFile(local: string, remote: string, nowMs: number, base: string | 
   return text;
 }
 
+/** Moves `clock` past every claim in `text`. A slow clock that has seen a later stamp does not stay behind it. */
+function absorb(clock: HybridClock, text: string, trashed: boolean): void {
+  for (const slot of taskSlots(text, trashed)) {
+    const claim = parseClaim(slot.task.claimed);
+    if (claim) clock.observe(claim);
+  }
+}
+
 /** The two copies merged. `base` is the text both were edited from, when the caller has it. Without it, a task whose
-    words differ keeps the local words and still takes the winning claim. Claims are ordered only by their own stamps. */
-export function mergeTexts(local: Texts, remote: Texts, nowMs: number, base?: Texts): Texts {
+    words differ keeps the local words and still takes the winning claim. Claims are ordered only by their own stamps.
+    When `clock` is given, it absorbs every stamp on both sides before the winner is chosen, including a stamp that loses. */
+export function mergeTexts(local: Texts, remote: Texts, nowMs: number, base?: Texts, clock?: HybridClock): Texts {
+  if (clock) {
+    absorb(clock, local.inbox, false);
+    absorb(clock, local.tasks, false);
+    absorb(clock, local.trash, true);
+    absorb(clock, remote.inbox, false);
+    absorb(clock, remote.tasks, false);
+    absorb(clock, remote.trash, true);
+  }
   return {
     inbox: mergeFile(local.inbox, remote.inbox, nowMs, base?.inbox, false),
     tasks: mergeFile(local.tasks, remote.tasks, nowMs, base?.tasks, false),

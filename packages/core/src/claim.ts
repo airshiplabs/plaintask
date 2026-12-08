@@ -11,6 +11,15 @@ export const AGENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 const CLAIM = /^([A-Za-z0-9][A-Za-z0-9._-]{0,63})@([0-9]+)\.([0-9]+)\/([0-9]+)$/;
 const PLAIN_INT = /^(?:0|[1-9][0-9]*)$/;
+/** A counter above this is not a stamp. One process would have to tick a million times inside one millisecond. */
+const MAX_COUNTER = 1_000_000;
+
+/** A whole number that fits in a safe integer, or null. `9007199254740993` is not one: `Number` rounds it. */
+function whole(raw: string): number | null {
+  if (!PLAIN_INT.test(raw) || raw.length > 16) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && String(n) === raw ? n : null;
+}
 
 /** One claim, parsed. `ms` and `counter` are the hybrid logical clock. `expires` is unix milliseconds. */
 export interface Claim {
@@ -20,10 +29,15 @@ export interface Claim {
   readonly expires: number;
 }
 
-/** True when `value` is a claim field value (docs/task-claims.md). */
+/** True when `value` is a claim field value (docs/task-claims.md). The numbers are safe integers. The end is after
+    the stamp and at most two leases later: a renewal keeps the original stamp and sets a new end one lease out, so
+    the two numbers can span 30 minutes. A longer span, or a number `Number` cannot hold, is a word in the title. */
 export function isClaim(value: string): boolean {
   const match = CLAIM.exec(value);
-  return !!match && PLAIN_INT.test(match[2]!) && PLAIN_INT.test(match[3]!) && PLAIN_INT.test(match[4]!);
+  if (!match) return false;
+  const ms = whole(match[2]!), counter = whole(match[3]!), expires = whole(match[4]!);
+  if (ms === null || counter === null || expires === null || counter > MAX_COUNTER) return false;
+  return expires > ms && expires - ms <= 2 * LEASE_MS;
 }
 
 /** The claim `value` names, or null when it is not a claim value. */
@@ -38,9 +52,13 @@ export function formatClaim(claim: Claim): string {
   return claim.agent + '@' + claim.ms + '.' + claim.counter + '/' + claim.expires;
 }
 
-/** True while `nowMs` is still before the lease ends. An equal instant has expired. */
+/** True while `nowMs` is still before the lease ends, the end is at most one lease ahead of `nowMs`, and the stamp is
+    within one lease of `nowMs`. An equal instant has expired. A stamp or an end further off than that is not a hold
+    (docs/task-claims.md). */
 export function claimLive(claim: Claim, nowMs: number): boolean {
-  return claim.expires > nowMs;
+  if (claim.ms < nowMs - LEASE_MS || claim.ms > nowMs + LEASE_MS) return false;
+  if (claim.expires <= nowMs || claim.expires - nowMs > LEASE_MS) return false;
+  return true;
 }
 
 /** The claim that wins. The smaller hybrid clock wins; the same clock yields to the agent id that sorts first. */
@@ -64,11 +82,16 @@ export function winningClaim(values: readonly (string | undefined)[], nowMs: num
 /** A hybrid logical clock stamp: physical milliseconds plus a counter that moves forward when time does not. */
 export interface HybridStamp { readonly ms: number; readonly counter: number }
 
-/** A clock one process keeps. `tick` is the only way a new claim gets its stamp. */
-export interface HybridClock { tick(nowMs: number): HybridStamp }
+/** A clock one process keeps. `tick` is how a new claim gets its stamp. `observe` is how a stamp read or merged
+    moves this clock up to it, so a slow wall clock does not stay behind a stamp it has seen. */
+export interface HybridClock {
+  tick(nowMs: number): HybridStamp;
+  observe(stamp: HybridStamp): void;
+}
 
 /** A clock that starts at zero. A later `nowMs` advances the physical part and resets the counter; any other `nowMs`
-    keeps the physical part and adds one to the counter, so a stamp never moves backward inside one process. */
+    keeps the physical part and adds one to the counter, so a stamp never moves backward inside one process.
+    `observe` sets the clock to the later of itself and `stamp`, then adds one to the counter. */
 export function hybridClock(): HybridClock {
   let ms = 0;
   let counter = 0;
@@ -77,6 +100,11 @@ export function hybridClock(): HybridClock {
       if (nowMs > ms) { ms = nowMs; counter = 0; }
       else counter += 1;
       return { ms, counter };
+    },
+    observe(stamp: HybridStamp) {
+      if (stamp.ms > ms) { ms = stamp.ms; counter = stamp.counter + 1; }
+      else if (stamp.ms === ms) counter = Math.max(counter, stamp.counter) + 1;
+      else counter += 1;
     },
   };
 }

@@ -66,7 +66,8 @@ pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<bool, String
             fs::set_permissions(&temp, existing.permissions())?;
         }
         file.sync_all()?;
-        fs::rename(&temp, &target)
+        fs::rename(&temp, &target)?;
+        fs::File::open(dir)?.sync_all()
     };
     replace().map_err(|e| {
         let _ = fs::remove_file(&temp); // may not exist; the write's own error is the one to report

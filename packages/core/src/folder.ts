@@ -2,10 +2,11 @@
 // how a change is saved. It reaches the files only through the Storage it is given.
 import { inToday, movedDay, nextDay, plannedByToday, plannedLater } from './dates.ts';
 import {
-  append, complete as completeTask, fromTrash, parse, put, rename as renameTask, reopen as reopenTask, serialize, setClaim, setDue, setRef, setRepeat, setWhen, take,
-  tasks, titleOf, toTrash, withoutTasks,
+  append, complete as completeTask, parse, put, rename as renameTask, reopen as reopenTask, serialize, setClaim, setDue, setRef, setRepeat, setWhen, take,
+  tasks, titleOf,
   type Doc, type Place, type Task, type TaskId,
 } from './inbox.ts';
+import { newRef } from './ref.ts';
 
 /** 'inbox' is Inbox.md: the Inbox list. 'tasks' is Tasks.md: the tasks in no project that have left the Inbox. 'trash' is
     Trash.md: the deleted tasks. */
@@ -209,15 +210,6 @@ export function rename(file: FileId, id: TaskId, title: string): Change {
   return inFile(file, doc => renameTask(doc, id, title));
 }
 
-const REF_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
-function newRef(docs: Docs): string {
-  const used = new Set(FILES.flatMap(file => tasks(docs[file], file === 'trash').map(task => task.ref)));
-  for (;;) {
-    const ref = Array.from({ length: 6 }, () => REF_CHARS[Math.floor(Math.random() * REF_CHARS.length)]).join('');
-    if (!used.has(ref)) return ref;
-  }
-}
-
 /** The folder with this task's claim set to `value`. A task with no id gets one, so a later merge can find it. */
 export function claimOn(docs: Docs, file: FileId, id: TaskId, value: string): Docs {
   const task = tasks(docs[file], file === 'trash').find(one => one.id.title === id.title && one.id.occurrence === id.occurrence);
@@ -315,46 +307,5 @@ export function schedule(file: FileId, task: Task, dates: Dates): Schedule {
   return { apply, undo, lands };
 }
 
-export interface Deletion {
-  /** The task's lines move to the end of Trash.md with `from`, `deleted:<today>` and an id. */
-  readonly apply: Change;
-  /** The task returns to the lines it left, without `from` and `deleted`. Use it only after `apply` has run. */
-  readonly undo: Change;
-}
-
-/** Deleting a task of Inbox.md or Tasks.md, as the task is now, and taking that back (docs/file-format.md 7). */
-export function trash(file: FileId, task: Task, today: string): Deletion {
-  let ref = task.ref, place: Place | null = null;
-  const apply: Change = docs => {
-    ref ??= newRef(docs);
-    const taken = take(setRef(docs[file], task.id, ref), task.id);
-    place = taken.place;
-    return { ...docs, [file]: taken.doc, trash: put(docs.trash, toTrash(taken.lines, FILE_NAME[file], today), null) };
-  };
-  const undo: Change = docs => {
-    const moved = tasks(docs.trash, true).find(other => other.ref === ref);
-    if (!moved) throw new Error('"' + task.title + '" is no longer in ' + FILE_NAME.trash + '.');
-    const taken = take(docs.trash, moved.id, true);
-    return { ...docs, [file]: put(docs[file], fromTrash(taken.lines), place), trash: taken.doc };
-  };
-  return { apply, undo };
-}
-
-/** The file a restored task goes to: the one its `from` names, or Inbox.md when that is no list the app has. */
-function homeOf(task: Task): LiveFile {
-  return LIVE.find(file => FILE_NAME[file].toLowerCase() === task.from?.toLowerCase()) ?? 'inbox';
-}
-
-/** Restores a task of Trash.md: its lines move to the end of the list it was deleted from, without `from` and `deleted`. */
-export function restore(task: Task): Change {
-  return docs => {
-    const taken = take(docs.trash, task.id, true), home = homeOf(task);
-    return { ...docs, [home]: put(docs[home], fromTrash(taken.lines), null), trash: taken.doc };
-  };
-}
-
-/** Empties the Trash: every task of Trash.md goes, with the lines that belong to it. Every other line of the file stays
-    (docs/file-format.md 7). Nothing brings the tasks back. */
-export function emptyTrash(): Change {
-  return docs => ({ ...docs, trash: withoutTasks(docs.trash, true) });
-}
+export type { Deletion } from './trash.ts';
+export { emptyTrash, restore, trash } from './trash.ts';

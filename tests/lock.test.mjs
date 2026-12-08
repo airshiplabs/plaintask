@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { fsStorage, fnv1a, writeLockPath } from '../apps/cli/src/storage.ts';
+import { FileBusy, fsStorage, fnv1a, writeLockPath } from '../apps/cli/src/storage.ts';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
 const BIN = join(tmpdir(), 'plaintask-lock-' + process.pid + '.mjs');
@@ -46,6 +46,13 @@ function deadPid() {
 test('fnv1a matches the desktop lock path', () => {
   assert.equal(fnv1a(Buffer.from('hello')), 'a430d84680aabd0b');
   assert.equal(fnv1a(Buffer.from('/tmp/Tasks')), '5a8a25dc9c70020e');
+});
+
+test('the lock path is the formula the desktop app uses', async () => {
+  const { tasks, home } = folder();
+  const real = await realpath(tasks);
+  const lock = await writeLockPath(tasks, home);
+  assert.equal(lock, join(home, '.config', 'plaintask', 'locks', fnv1a(Buffer.from(real, 'utf8')), 'write.lock'));
 });
 
 test('two local edits of one file both land', async () => {
@@ -119,6 +126,68 @@ test('a stale lock is cleared and the clear is logged', async () => {
   assert.equal(result.code, 0, result.err);
   assert.match(result.err, new RegExp('cleared a stale lock on tasks\\.md \\(held by ada, pid ' + pid + ' is gone\\)\\.'));
   assert.match(file(), /claimed:bee@/);
+});
+
+test('a dead lock is stale after a second, and a live one is not', async () => {
+  const pid = deadPid();
+  const { tasks } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks);
+  await mkdir(dirname(lock), { recursive: true });
+  const young = fsStorage(tasks, { agent: 'bee', giveUpMs: 400, busyAfterMs: 10_000 });
+  await writeFile(lock, 'v1 ada ' + pid + ' ' + Date.now() + '\n');
+  await assert.rejects(() => young.lock(async () => {}), FileBusy);
+  await writeFile(lock, 'v1 ada ' + pid + ' ' + (Date.now() - 2_000) + '\n');
+  let ran = false;
+  await young.lock(async () => { ran = true; });
+  assert.equal(ran, true, 'a dead lock a second old is cleared inside the command\'s wait');
+  await writeFile(lock, 'v1 ada ' + process.pid + ' ' + (Date.now() - 90_000) + '\n');
+  await assert.rejects(() => fsStorage(tasks, { agent: 'bee', giveUpMs: 300, busyAfterMs: 10_000 }).lock(async () => {}), FileBusy);
+  await rm(lock, { force: true });
+});
+
+test('mcp logs a stale lock it clears, and the log is not on stdout', async () => {
+  const { tasks, home } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks, home);
+  await mkdir(dirname(lock), { recursive: true });
+  const pid = deadPid();
+  await writeFile(lock, 'v1 ada ' + pid + ' ' + (Date.now() - 90_000) + '\n');
+  const child = spawn(process.execPath, [BIN, 'mcp', '--folder', tasks], { env: { ...process.env, HOME: home, PLAINTASK_AGENT: 'bee' } });
+  let out = '', err = '';
+  child.stdout.on('data', chunk => { out += chunk; });
+  child.stderr.on('data', chunk => { err += chunk; });
+  const send = message => { child.stdin.write(JSON.stringify(message) + '\n'); };
+  send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } });
+  send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_task', arguments: { title: 'Eggs' } } });
+  const line = await new Promise(resolve => {
+    const wait = () => {
+      const rows = out.split('\n').filter(Boolean);
+      if (rows.length >= 2) resolve(JSON.parse(rows[1]));
+      else setTimeout(wait, 20);
+    };
+    wait();
+  });
+  child.kill();
+  assert.equal(line.result.isError, undefined);
+  assert.match(line.result.content[0].text, /Added to Inbox: Eggs/);
+  assert.match(err, new RegExp('cleared a stale lock on tasks\\.md \\(held by ada, pid ' + pid + ' is gone\\)\\.'));
+  assert.doesNotMatch(out, /cleared a stale lock/);
+});
+
+test('a stale lock and parallel adds lose nothing', { timeout: 600_000 }, async () => {
+  const pid = deadPid();
+  for (const n of [2, 3, 6, 20]) {
+    for (let round = 0; round < 25; round++) {
+      const { tasks, home, run, file } = folder();
+      const lock = await writeLockPath(tasks, home);
+      await mkdir(dirname(lock), { recursive: true });
+      await writeFile(lock, 'v1 ada ' + pid + ' ' + (Date.now() - 90_000) + '\n');
+      const results = await Promise.all(Array.from({ length: n }, (_, i) => run(['add', 'job' + i])));
+      const text = file();
+      const missing = results.filter(result => result.code !== 0).map(result => result.err);
+      assert.deepEqual(missing, [], 'n=' + n + ' round=' + round);
+      for (let i = 0; i < n; i++) assert.ok(text.includes('job' + i), 'n=' + n + ' round=' + round + ' lost job' + i + '\n' + text);
+    }
+  }
 });
 
 test('mcp says file busy and writes nothing when the lock is held', { timeout: 20000 }, async () => {

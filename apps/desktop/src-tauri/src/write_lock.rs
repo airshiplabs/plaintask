@@ -8,6 +8,8 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const STALE_MS: u128 = 30_000;
+/// A lock whose process is gone is stale after this. It is shorter than the command's 4s give-up.
+const DEAD_MS: u128 = 1_000;
 const GIVE_UP_MS: u128 = 30_000;
 const FNV_OFFSET: u64 = 14695981039346656037;
 const FNV_PRIME: u64 = 1099511628211;
@@ -44,13 +46,13 @@ fn agent_ok(agent: &str) -> bool {
     agent.len() <= 64 && chars.all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
 }
 
-/// The lock file for `folder`. Same place as `writeLockPath` in storage.ts: `~/.config/plaintask/locks`, which the
-/// sandboxed app may write and which sync does not copy. The canonical path is hashed so the name fits in one segment.
-pub fn lock_path(folder: &Path) -> PathBuf {
+/// The lock file for `folder`. Same place as `writeLockPath` in storage.ts: `{home}/.config/plaintask/locks/{fnv1a}/write.lock`,
+/// where `fnv1a` is the FNV-1a 64 hex of the folder's canonical path. `home` is the real home from the user database.
+/// In the sandbox `$HOME` is the container, and the command uses the real home, so `$HOME` would be a different lock.
+pub fn lock_path(folder: &Path) -> Result<PathBuf, String> {
     let canonical = fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
     let hex = fnv1a(canonical.as_os_str().as_encoded_bytes());
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    home.join(".config").join("plaintask").join("locks").join(hex).join("write.lock")
+    Ok(crate::link::home()?.join(".config").join("plaintask").join("locks").join(hex).join("write.lock"))
 }
 
 pub struct Held {
@@ -64,8 +66,7 @@ struct LockInfo {
     at: u128,
 }
 
-fn read_lock(path: &Path) -> Option<LockInfo> {
-    let text = fs::read_to_string(path).unwrap_or_default();
+fn parse_lock(text: &str) -> Option<LockInfo> {
     let mut parts = text.trim_end_matches('\n').split(' ');
     if parts.next() != Some("v1") {
         return None;
@@ -79,10 +80,14 @@ fn read_lock(path: &Path) -> Option<LockInfo> {
     Some(LockInfo { agent, pid, at })
 }
 
+fn read_lock(path: &Path) -> Option<LockInfo> {
+    parse_lock(&fs::read_to_string(path).unwrap_or_default())
+}
+
 /// Takes the lock, clearing a stale one on the way. The caller keeps `Held` until `release`.
 pub fn acquire(folder: &Path, agent: &str) -> Result<Held, String> {
     let agent = if agent_ok(agent) { agent } else { "app" };
-    let path = lock_path(folder);
+    let path = lock_path(folder)?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("Could not lock tasks.md: {e}"))?;
     }
@@ -116,12 +121,18 @@ pub fn acquire(folder: &Path, agent: &str) -> Result<Held, String> {
     }
 }
 
-/// Deletes the lock when it is old and its process is gone. Returns the agent and pid it named.
-fn clear_if_stale(path: &Path) -> Option<(String, String)> {
-    let now = now_ms();
-    if let Some(info) = read_lock(path) {
-        if now.saturating_sub(info.at) >= STALE_MS && pid_gone(info.pid) {
-            let _ = fs::remove_file(path);
+fn guard_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".clean");
+    path.with_file_name(name)
+}
+
+/// Who a stale lock names, from the bytes just read. A live process is never stale. A dead one is stale after
+/// `DEAD_MS`. A line that is not a lock is stale when the file's mtime is older than `STALE_MS`.
+fn stale_owner(path: &Path, bytes: &[u8], now: u128) -> Option<(String, String)> {
+    let text = String::from_utf8_lossy(bytes);
+    if let Some(info) = parse_lock(&text) {
+        if pid_gone(info.pid) && now.saturating_sub(info.at) >= DEAD_MS {
             return Some((info.agent, info.pid.to_string()));
         }
         return None;
@@ -129,11 +140,41 @@ fn clear_if_stale(path: &Path) -> Option<(String, String)> {
     let old = fs::metadata(path).and_then(|meta| meta.modified()).ok().is_some_and(|at| {
         at.duration_since(UNIX_EPOCH).map(|age| now.saturating_sub(age.as_millis()) >= STALE_MS).unwrap_or(false)
     });
-    if old {
-        let _ = fs::remove_file(path);
-        return Some(("unknown".to_string(), "?".to_string()));
-    }
-    None
+    old.then(|| ("unknown".to_string(), "?".to_string()))
+}
+
+/// Deletes the lock only while this process holds the guard file and the bytes are still the same stale lock.
+/// A second cleaner loses the guard and leaves the lock alone, so a slow cleaner cannot delete a fresh lock.
+fn clear_if_stale(path: &Path) -> Option<(String, String)> {
+    let now = now_ms();
+    let guard = guard_path(path);
+    let file = match OpenOptions::new().write(true).create_new(true).open(&guard) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let stale = fs::metadata(&guard)
+                .and_then(|meta| meta.modified())
+                .and_then(|modified| modified.elapsed())
+                .is_ok_and(|age| age.as_millis() >= STALE_MS);
+            if stale {
+                let _ = fs::remove_file(&guard);
+            }
+            return None;
+        }
+        Err(_) => return None,
+    };
+    let cleared = (|| {
+        let before = fs::read(path).ok()?;
+        let who = stale_owner(path, &before, now)?;
+        let after = fs::read(path).ok()?;
+        if after != before {
+            return None;
+        }
+        fs::remove_file(path).ok()?;
+        Some(who)
+    })();
+    drop(file);
+    let _ = fs::remove_file(&guard);
+    cleared
 }
 
 /// Drops the lock when this process still holds it. A lock already gone is not an error.
@@ -151,5 +192,27 @@ mod tests {
     fn fnv1a_matches_the_cli() {
         assert_eq!(fnv1a(b"hello"), "a430d84680aabd0b");
         assert_eq!(fnv1a(b"/tmp/Tasks"), "5a8a25dc9c70020e");
+    }
+
+    #[test]
+    fn the_lock_path_uses_the_real_home_not_the_sandbox_home() {
+        let dir = std::env::temp_dir().join(format!("plaintask-lock-home-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let previous = std::env::var_os("HOME");
+        // SAFETY: this test is the only writer of HOME, and it puts the old value back before returning.
+        unsafe { std::env::set_var("HOME", "/not/the/real/home") };
+        let path = lock_path(&dir).unwrap();
+        unsafe {
+            match &previous {
+                Some(value) => std::env::set_var("HOME", value),
+                None => std::env::remove_var("HOME"),
+            }
+        }
+        let home = crate::link::home().unwrap();
+        let hex = fnv1a(fs::canonicalize(&dir).unwrap().as_os_str().as_encoded_bytes());
+        assert_eq!(path, home.join(".config").join("plaintask").join("locks").join(hex).join("write.lock"));
+        assert!(!path.starts_with("/not/the/real/home"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test tests/claims.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { earlierClaim, formatClaim, hybridClock, LEASE_MS, parseClaim, RENEW_WITHIN_MS, type HybridClock } from '../packages/core/src/claim.ts';
+import { earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, winningClaim, type HybridClock } from '../packages/core/src/claim.ts';
 import { changeTask, type ClaimSync } from '../packages/core/src/commands.ts';
 import { mergeTexts } from '../packages/core/src/merge.ts';
 import { type FileId, type Storage, type Texts } from '../packages/core/src/folder.ts';
@@ -18,7 +18,7 @@ function texts(inbox: string, tasksFile = '', trash = ''): Texts {
 }
 
 function fixed(ms: number, counter = 0): HybridClock {
-  return { tick: () => ({ ms, counter }) };
+  return { tick: () => ({ ms, counter }), observe: () => {} };
 }
 
 interface Files { inbox: string; tasks: string; trash: string }
@@ -47,10 +47,11 @@ test('a claim value is one field: agent, hybrid clock, lease end', () => {
 });
 
 test('the earlier hybrid clock wins, and the agent id breaks a tie', () => {
-  const ada = parseClaim('ada@1000.1/9')!, bee = parseClaim('bee@1000.0/9')!, adaLater = parseClaim('ada@1000.2/9')!;
+  const end = 1000 + LEASE_MS;
+  const ada = parseClaim('ada@1000.1/' + end)!, bee = parseClaim('bee@1000.0/' + end)!, adaLater = parseClaim('ada@1000.2/' + end)!;
   assert.equal(earlierClaim(ada, bee).agent, 'bee', 'the smaller counter wins');
   assert.equal(earlierClaim(ada, adaLater).agent, 'ada');
-  assert.equal(earlierClaim(parseClaim('bee@1000.1/9')!, ada).agent, 'ada', 'the same stamp yields to the agent id that sorts first');
+  assert.equal(earlierClaim(parseClaim('bee@1000.1/' + end)!, ada).agent, 'ada', 'the same stamp yields to the agent id that sorts first');
 });
 
 test('a clock inside one process never moves backward', () => {
@@ -81,7 +82,7 @@ test('claims and task text merge independently, and the earliest live claim wins
 });
 
 test('an expired claim is open: it loses to a live one and two expired claims leave none', () => {
-  const expired = 'ada@' + NOW + '.0/' + NOW;
+  const expired = 'ada@' + (NOW - LEASE_MS) + '.0/' + NOW;
   const live = 'bee@' + LATER + '.0/' + LIVE;
   const gone = mergeTexts(texts('- [ ] Call claimed:' + expired + '\n'), texts('- [ ] Call claimed:' + expired + '\n'), LATER);
   assert.equal(gone.inbox, '- [ ] Call\n');
@@ -125,8 +126,46 @@ test('claim, sync, re-read: the earlier agent owns the task and the other backs 
   assert.doesNotMatch(bee.files.inbox, /claimed:bee@/);
 });
 
+test('a claim that cannot be a safe 15-minute lease is not a claim', () => {
+  assert.equal(parseClaim('evil@0.0/9007199254740993'), null, 'a number Number cannot hold is not a stamp');
+  assert.equal(isClaim('ada@' + NOW + '.0/' + (NOW + 2 * LEASE_MS + 1)), false, 'the stamp and the end are at most 30 minutes apart');
+  assert.equal(winningClaim(['ada@' + NOW + '.0/' + (NOW + LEASE_MS + 1)], NOW), null, 'an end more than 15 minutes ahead is not a live hold');
+  assert.equal(isClaim('ada@' + NOW + '.1000001/' + (NOW + LEASE_MS)), false, 'the counter is bounded');
+  const ancient = 'ada@0.0/' + LEASE_MS;
+  assert.equal(isClaim(ancient), true, 'a lease of exactly 15 minutes is a claim');
+  assert.equal(winningClaim([ancient, 'bee@' + NOW + '.0/' + LIVE], NOW)?.agent, 'bee', 'a stamp from the epoch is not a live hold');
+});
+
+test('a received stamp moves a slow clock past it, so the next stamp does not win', () => {
+  const slowMs = NOW - 10 * 60 * 1000;
+  const clock = hybridClock();
+  clock.tick(slowMs);
+  const slow = texts('- [ ] Call claimed:ada@' + slowMs + '.0/' + (slowMs + LEASE_MS) + '\n');
+  const fast = texts('- [ ] Call claimed:bee@' + NOW + '.0/' + LIVE + '\n');
+  const merged = mergeTexts(slow, fast, NOW, undefined, clock);
+  assert.match(merged.inbox, /claimed:ada@/, 'the earlier stamp still wins this merge');
+  const next = clock.tick(slowMs);
+  assert.equal(next.ms, NOW, 'the clock moved up to the later stamp it merged');
+  assert.ok(next.counter > 0);
+  const bee = parseClaim('bee@' + NOW + '.0/' + LIVE)!;
+  assert.equal(earlierClaim({ agent: 'ada', ...next, expires: NOW + LEASE_MS }, bee).agent, 'bee');
+});
+
+test('claiming reads the stamps already in the folder and does not come out earlier', async () => {
+  const slowMs = NOW - 10 * 60 * 1000;
+  const clock = hybridClock();
+  clock.tick(slowMs);
+  const store = memory('- [ ] Call claimed:bee@' + NOW + '.0/' + LIVE + '\n- [ ] Write the note\n');
+  const result = await changeTask(store, 'claim', 'note', TODAY, null, { agent: 'ada', nowMs: slowMs, clock });
+  assert.equal(result.kind, 'done');
+  const claim = parseClaim(tasks(parse(store.files.inbox)).find(task => task.title === 'Write the note')?.claimed);
+  assert.ok(claim);
+  assert.equal(claim.ms, NOW, 'the slow clock moved to the stamp it read');
+  assert.ok(claim.counter > 0);
+});
+
 test('an expired claim can be taken, and a second claim before the renewal window writes nothing', async () => {
-  const store = memory('- [ ] Call the tiler claimed:bee@1.0/' + NOW + '\n');
+  const store = memory('- [ ] Call the tiler claimed:bee@' + (NOW - LEASE_MS) + '.0/' + NOW + '\n');
   const taken = await changeTask(store, 'claim', 'tiler', TODAY, null, { agent: 'ada', nowMs: LATER, clock: fixed(LATER) });
   assert.deepEqual(taken, { kind: 'done', line: 'Claimed: Call the tiler' });
   assert.match(store.files.inbox, /claimed:ada@/);

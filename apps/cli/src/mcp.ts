@@ -101,11 +101,14 @@ const fixedBy = (flag: string | undefined, env: Env): string | null => (flag !==
 
 const agentOf = (env: Env) => env.PLAINTASK_AGENT?.trim() || 'mcp';
 
-async function withFolder(flag: string | undefined, env: Env, job: (storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
+async function withFolder(flag: string | undefined, env: Env, stdio: Stdio, job: (storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
   const folder = await taskFolder(flag, env);
   if (folder === null) return refused(NO_FOLDER);
   try {
-    return await job(fsStorage(folder, { agent: agentOf(env) }), localDate(new Date()));
+    return await job(fsStorage(folder, {
+      agent: agentOf(env),
+      log: line => { stdio.err?.write(line + '\n'); },
+    }), localDate(new Date()));
   } catch (e) {
     if (e instanceof FileBusy) return refused('file busy: ' + e.message);
     if (!(e instanceof FolderGone)) throw e;
@@ -167,12 +170,12 @@ async function changeTool(args: Args, storage: Storage, today: string, env: Env)
     + outcome.matches.map(match => '  ' + match.where + ': ' + match.title).join('\n'));
 }
 
-async function callTool(name: unknown, args: Args, flag: string | undefined, env: Env): Promise<ToolResult> {
+async function callTool(name: unknown, args: Args, flag: string | undefined, env: Env, stdio: Stdio): Promise<ToolResult> {
   if (name === 'task_folder') return folderTool(args, flag, env);
   if (name === 'list_tasks') {
     const list = field(args, 'list');
     if (!oneOf<ListId>(list, LISTS)) return refused(named('list', LISTS));
-    return withFolder(flag, env, async (storage, today) => {
+    return withFolder(flag, env, stdio, async (storage, today) => {
       const tasks = await listTasks(storage, list, today);
       return said(tasks.length ? tasks.map(taskLine).join('\n') : EMPTY[list]);
     });
@@ -181,9 +184,9 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     const title = field(args, 'title'), list = field(args, 'list') ?? 'inbox';
     if (!oneOf<OpenList>(list, OPEN_LISTS)) return refused(named('list', OPEN_LISTS));
     if (!title || !titleOf(title)) return refused('title: ' + NO_TITLE);
-    return withFolder(flag, env, async (storage, today) => said(await addTask(storage, list, title, today)));
+    return withFolder(flag, env, stdio, async (storage, today) => said(await addTask(storage, list, title, today)));
   }
-  if (name === 'change_task') return withFolder(flag, env, (storage, today) => changeTool(args, storage, today, env));
+  if (name === 'change_task') return withFolder(flag, env, stdio, (storage, today) => changeTool(args, storage, today, env));
   return refused('There is no tool "' + String(name) + '". The tools are ' + TOOLS.map(tool => tool.name).join(', ') + '.');
 }
 
@@ -194,7 +197,7 @@ const METHOD_NOT_FOUND = -32601, INVALID_PARAMS = -32602, PARSE_ERROR = -32700, 
 
 /** The answer to one request, or null for a notification. A tool that fails says why in its result, never as a
     protocol error, so the agent reads the reason and can correct its call. */
-async function answer(message: Message, flag: string | undefined, env: Env): Promise<unknown> {
+async function answer(message: Message, flag: string | undefined, env: Env, stdio: Stdio): Promise<unknown> {
   const { id, method, params } = message;
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result });
   const error = (code: number, text: string) => ({ jsonrpc: '2.0', id, error: { code, message: text } });
@@ -215,7 +218,7 @@ async function answer(message: Message, flag: string | undefined, env: Env): Pro
     if (typeof params?.name !== 'string') return error(INVALID_PARAMS, 'tools/call needs params.name.');
     const args = (params.arguments ?? {}) as Args;
     try {
-      return reply(await callTool(params.name, args, flag, env));
+      return reply(await callTool(params.name, args, flag, env, stdio));
     } catch (e) {
       if (e instanceof FileBusy) return reply(refused('file busy: ' + e.message));
       return reply(refused(e instanceof Error ? e.message : String(e)));
@@ -226,7 +229,8 @@ async function answer(message: Message, flag: string | undefined, env: Env): Pro
 
 /** Answers requests from stdin on stdout until stdin closes. Calls run one at a time, in the order they came, so two
     changes sent at once never save over each other. Nothing but JSON-RPC is written to stdout. */
-export async function serve(flag: string | undefined, env: Env, { input, output }: Stdio): Promise<void> {
+export async function serve(flag: string | undefined, env: Env, stdio: Stdio): Promise<void> {
+  const { input, output } = stdio;
   const send = (message: unknown) => { output.write(JSON.stringify(message) + '\n'); };
   let queue = Promise.resolve();
   for await (const line of createInterface({ input, crlfDelay: Infinity })) {
@@ -239,7 +243,7 @@ export async function serve(flag: string | undefined, env: Env, { input, output 
       continue;
     }
     queue = queue
-      .then(() => answer(message, flag, env))
+      .then(() => answer(message, flag, env, stdio))
       .then(reply => { if (reply !== null) send(reply); })
       .catch(e => send({ jsonrpc: '2.0', id: message.id ?? null, error: { code: INTERNAL_ERROR, message: e instanceof Error ? e.message : String(e) } }));
   }

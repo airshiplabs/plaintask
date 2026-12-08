@@ -42,6 +42,8 @@ async function write(folder: string, name: string, text: string): Promise<boolea
       await file.sync();
     } finally { await file.close(); }
     await rename(temp, target);
+    const dir = await open(dirname(target), 'r');
+    try { await dir.sync(); } finally { await dir.close(); }
   } catch (e) {
     await rm(temp, { force: true }).catch(() => undefined);
     throw new Error('Could not save ' + target + ': ' + reason(e));
@@ -96,8 +98,11 @@ export interface LockNotice {
 const GIVE_UP_MS = 4000;
 /** When the busy line is printed. Shorter waits stay quiet. */
 const BUSY_AFTER_MS = 2000;
-/** A lock older than this, whose holder process is gone, is cleared by the next writer. */
+/** A lock line that is not ours, and a cleaner that crashed, are stale after this long. */
 const STALE_MS = 30_000;
+/** A lock whose process is gone is stale after this. It is shorter than the command's give-up, so a killed writer
+    does not make the command fail. A process that is still running is never cleared on age. */
+const DEAD_MS = 1_000;
 
 const FNV_OFFSET = 14695981039346656037n;
 const FNV_PRIME = 1099511628211n;
@@ -129,14 +134,42 @@ function pidGone(pid: number): boolean {
   catch (e) { return code(e) === 'ESRCH'; }
 }
 
-async function heldLock(path: string, now: () => number, staleMs: number): Promise<{ readonly stale: boolean; readonly agent: string; readonly pid: string }> {
-  const text = await readFile(path, 'utf8').catch(() => '');
+function described(text: string, nowMs: number, mtimeStale: boolean): { readonly stale: boolean; readonly agent: string; readonly pid: string } {
   const match = /^v1 (\S+) (\d+) (\d+)\n?$/.exec(text);
   if (match && AGENT.test(match[1]!)) {
-    return { stale: now() - Number(match[3]) >= staleMs && pidGone(Number(match[2])), agent: match[1]!, pid: match[2]! };
+    const gone = pidGone(Number(match[2]));
+    return { stale: gone && nowMs - Number(match[3]) >= DEAD_MS, agent: match[1]!, pid: match[2]! };
   }
-  const stats = await stat(path).catch(() => null);
-  return { stale: stats !== null && now() - stats.mtimeMs >= staleMs, agent: 'unknown', pid: '?' };
+  return { stale: mtimeStale, agent: 'unknown', pid: '?' };
+}
+
+/** Deletes `path` only while this process holds `path.clean` and the bytes are still the same stale lock.
+    A second cleaner loses the guard and leaves the lock alone, so it cannot delete a lock a new holder just wrote. */
+async function clearStale(path: string, now: () => number, staleMs: number): Promise<{ readonly agent: string; readonly pid: string } | null> {
+  const guard = path + '.clean';
+  let file;
+  try { file = await open(guard, 'wx'); }
+  catch (e) {
+    if (code(e) !== 'EEXIST') return null;
+    const stats = await stat(guard).catch(() => null);
+    if (stats && now() - stats.mtimeMs >= staleMs) await rm(guard, { force: true }).catch(() => undefined);
+    return null;
+  }
+  try {
+    const before = await readFile(path).catch(() => null);
+    if (!before) return null;
+    const text = before.toString('utf8');
+    const stats = await stat(path).catch(() => null);
+    const held = described(text, now(), stats !== null && now() - stats.mtimeMs >= staleMs);
+    if (!held.stale) return null;
+    const after = await readFile(path).catch(() => null);
+    if (!after || !after.equals(before)) return null;
+    await rm(path, { force: true });
+    return held;
+  } finally {
+    await file.close();
+    await rm(guard, { force: true }).catch(() => undefined);
+  }
 }
 
 async function releaseLock(path: string, pid: number): Promise<void> {
@@ -162,12 +195,12 @@ async function withLock<T>(folder: string, notice: LockNotice, body: () => Promi
     try { file = await open(path, 'wx'); }
     catch (e) {
       if (code(e) !== 'EEXIST') throw new Error('Could not lock tasks.md: ' + reason(e));
-      const held = await heldLock(path, now, staleMs);
-      if (held.stale) {
-        await rm(path, { force: true }).catch(() => undefined);
-        notice.log?.('plaintask: cleared a stale lock on tasks.md (held by ' + held.agent + ', pid ' + held.pid + ' is gone).');
+      const cleared = await clearStale(path, now, staleMs);
+      if (cleared) {
+        notice.log?.('plaintask: cleared a stale lock on tasks.md (held by ' + cleared.agent + ', pid ' + cleared.pid + ' is gone).');
         continue;
       }
+      const held = described(await readFile(path, 'utf8').catch(() => ''), now(), false);
       if (!warned && now() - start >= busyAfterMs) { warned = true; notice.onBusy?.(held.agent); }
       if (now() - start >= giveUpMs) throw new FileBusy(held.agent);
       await sleep(20 + Math.floor(random() * 40));

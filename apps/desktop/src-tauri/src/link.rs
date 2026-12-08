@@ -19,7 +19,7 @@ pub fn config_dir(identifier: &str) -> Result<PathBuf, String> {
 }
 
 /// The person's home folder. In the sandbox $HOME is the app's container, so this asks the user database.
-fn home() -> Result<PathBuf, String> {
+pub(crate) fn home() -> Result<PathBuf, String> {
     let mut record = std::mem::MaybeUninit::<libc::passwd>::uninit();
     let mut text = [0 as libc::c_char; 4096];
     let mut found = std::ptr::null_mut();

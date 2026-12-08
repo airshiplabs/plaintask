@@ -167,11 +167,14 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     inbox_file::remove_named(&state.get()?, inbox_file::TRASH_FILE_NAME)
 }
 
-/// Takes the folder's write lock and keeps it until `release_write_lock`. A sync command, so the wait does not block
-/// the async runtime. The page calls it around one save.
+/// Takes the folder's write lock and keeps it until `release_write_lock`. The wait runs off the UI thread: a holder
+/// can keep this command for up to 30 seconds, and a sync command would freeze the window for that long.
 #[tauri::command]
-fn acquire_write_lock(state: State<'_, TaskFolder>, locks: State<'_, WriteLock>, agent: String) -> Result<(), String> {
-    let held = write_lock::acquire(&state.get()?, &agent)?;
+async fn acquire_write_lock(state: State<'_, TaskFolder>, locks: State<'_, WriteLock>, agent: String) -> Result<(), String> {
+    let folder = state.get()?;
+    let held = tauri::async_runtime::spawn_blocking(move || write_lock::acquire(&folder, &agent))
+        .await
+        .map_err(|e| format!("Could not lock tasks.md: {e}"))??;
     let mut slot = locks.0.lock().expect("the write lock was poisoned");
     if let Some(previous) = slot.take() {
         write_lock::release(previous);
