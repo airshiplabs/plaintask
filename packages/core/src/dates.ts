@@ -49,6 +49,13 @@ export function shortDate(date: string, today: string): string {
   return DAYS[at.getUTCDay()] + ' ' + at.getUTCDate() + ' ' + MONTHS[at.getUTCMonth()] + year;
 }
 
+/** "Fri, Dec 12", and "Fri, Dec 12, 2027" when the year is not today's. A move toast names a later day this way. */
+export function movedDay(date: string, today: string): string {
+  const at = new Date(utc(date));
+  const year = date.slice(0, 4) === today.slice(0, 4) ? '' : ', ' + date.slice(0, 4);
+  return DAYS[at.getUTCDay()] + ', ' + MONTHS[at.getUTCMonth()] + ' ' + at.getUTCDate() + year;
+}
+
 /** How a past day reads as a heading: "Today", "Yesterday", then the short date. */
 export function pastDayLabel(date: string, today: string): string {
   const days = daysFrom(date, today);

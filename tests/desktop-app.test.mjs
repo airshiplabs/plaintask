@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
+import { movedToast } from '../packages/core/src/folder.ts';
 import { openSite } from './browser.mjs';
 
 before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/desktop/build.mjs', import.meta.url))], { stdio: 'inherit' }); });
@@ -785,9 +786,52 @@ test('the card\'s When opens a day picker on today; a day picked there saves a c
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)}) !== null`), true, 'the card stays open under the picker');
   await page.evaluate(pickDay(IN_A_WEEK));
   assert.equal(await page.poll('window.__disk.tasks', text => text.includes('when:')), `- [ ] Paint the gate when:${IN_A_WEEK}\n`);
-  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Moved to Upcoming: Paint the gate']);
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), [movedToast('anytime', 'tasks', { when: IN_A_WEEK }, TODAY) + 'Paint the gate']);
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the card should close');
   assert.equal(await page.evaluate(PICKER_OPEN), false, 'the picker should close');
+});
+
+test('changing when to a later day names Upcoming and that day, and changing it to today shows nothing', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: `- [ ] Renew passport when:${YESTERDAY}\n` });
+  await page.evaluate(click('[data-view="today"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport'], 'precondition: the task did not show in Today');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(click(CARD + ' [data-chip="when"] .pt-chip__open'));
+  await page.poll(PICKER_OPEN);
+  await page.evaluate(click('.pt-daypicker__today'));
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('when:' + TODAY)), `- [ ] Renew passport when:${TODAY}\n`);
+  assert.deepEqual(await page.evaluate(ROWS), ['Renew passport'], 'a when of today leaves the task in Today');
+  assert.deepEqual(await page.evaluate(TOAST), [], 'a when that leaves the task in the list on screen shows no toast');
+
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(click(CARD + ' [data-chip="when"] .pt-chip__open'));
+  await page.poll(PICKER_OPEN);
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes(IN_A_WEEK)), `- [ ] Renew passport when:${IN_A_WEEK}\n`);
+  assert.deepEqual(await page.evaluate(ROWS), [], 'the task should leave Today');
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), [movedToast('today', 'tasks', { when: IN_A_WEEK }, TODAY) + 'Renew passport']);
+  assert.equal(await page.evaluate(TEXT('[data-toasts] .pt-toast button')), 'Undo');
+});
+
+test('a when typed into a task that leaves the list says where it went, and Show opens that list', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: '- [ ] Sort the shed\n' });
+  await page.evaluate(click('[data-view="anytime"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Sort the shed'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  assert.equal(await page.poll(EDITING), true);
+  await page.evaluate(renameTo(`Sort the shed when:${IN_A_WEEK}`));
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('when:')), `- [ ] Sort the shed when:${IN_A_WEEK}\n`);
+  assert.deepEqual(await page.evaluate(ROWS), [], 'the task should leave Anytime');
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), [movedToast('anytime', 'tasks', { when: IN_A_WEEK }, TODAY) + 'Sort the shed']);
+  assert.equal(await page.evaluate(TEXT('[data-toasts] .pt-toast button')), 'Show');
+  await page.evaluate(LAST_TOAST_BUTTON);
+  assert.deepEqual(await page.poll(CURRENT, current => current[0] === 'upcoming'), ['upcoming']);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.includes('Sort the shed')), ['Sort the shed']);
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Sort the shed');
+  assert.equal(await page.evaluate('document.querySelector("[data-list] .pt-task").classList.contains("is-entering")'), true, 'Show should mark the row');
 });
 
 test('the day picker moves by arrow keys, and Escape closes it back to its button and then closes the card, with nothing written', { timeout: 60000 }, async t => {
@@ -1899,7 +1943,7 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   assert.match(moved, new RegExp('- \\[ \\] Sort the shed\\n- \\[x\\] Mow the lawn done:' + YESTERDAY + '\\n- \\[ \\] Buy milk when:' + IN_A_WEEK + ' \\^[a-z0-9]{6}\\n  - \\[ \\] oat\\n$'),
     'the task and its lines go to the end of Tasks.md with the day and an id');
   assert.equal(await page.evaluate('window.__disk.inbox'), INBOX.replace('- [ ] Buy milk\n  - [ ] oat\n', ''));
-  assert.equal((await page.poll(TOAST, toasts => toasts.length > 0)).at(-1), 'Moved to Upcoming: Buy milk');
+  assert.equal((await page.poll(TOAST, toasts => toasts.length > 0)).at(-1), movedToast('inbox', 'tasks', { when: IN_A_WEEK }, TODAY) + 'Buy milk');
   await page.evaluate(LAST_TOAST_BUTTON);
   const ref = /\^([a-z0-9]{6})/.exec(moved)[1];
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes('Buy milk')), INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`),
@@ -2047,7 +2091,8 @@ test('the repeat dialog names days: weekday toggles, "on the" lines for months, 
   const moved = /Call the tiler when:(\S+)/.exec(tasks)[1];
   assert.ok([1, 4].includes(new Date(moved + 'T12:00').getDay()), 'when moves to a Monday or Thursday: ' + moved);
   assert.ok(moved >= TODAY, 'on or after the day it was planned');
-  assert.equal((await page.evaluate(TOAST)).at(-1), 'Repeats weekly on Mon, Thu: Call the tiler');
+  const said = moved > TODAY ? movedToast('today', 'tasks', { when: moved }, TODAY) + 'Call the tiler' : 'Repeats weekly on Mon, Thu: Call the tiler';
+  assert.equal((await page.evaluate(TOAST)).at(-1), said, 'a when that leaves Today says where the task went');
   await page.evaluate(LAST_TOAST_BUTTON);
   assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('repeat:')), TASKS, 'Undo puts the rule and the when back');
 

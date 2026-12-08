@@ -1,6 +1,6 @@
 // folder.ts - the task folder: which list each task of Inbox.md, Tasks.md and Trash.md is in, each change a person can make, and
 // how a change is saved. It reaches the files only through the Storage it is given.
-import { inToday, nextDay, plannedByToday, plannedLater } from './dates.ts';
+import { inToday, movedDay, nextDay, plannedByToday, plannedLater } from './dates.ts';
 import {
   append, complete as completeTask, fromTrash, parse, put, rename as renameTask, reopen as reopenTask, serialize, setDue, setRef, setRepeat, setWhen, take,
   tasks, titleOf, toTrash, withoutTasks,
@@ -64,8 +64,24 @@ const inFile = (file: FileId, change: (doc: Doc) => Doc): Change => docs => ({ .
 const openTasks = (doc: Doc) => tasks(doc).filter(task => !task.done);
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function listOf(file: LiveFile, task: Task, today: string): OpenList {
+type Dated = { readonly when?: string; readonly due?: string };
+
+/** The list an open task belongs to. An Inbox.md task is in the Inbox whatever its dates. A Tasks.md task is in Today
+    when it is planned or due by today, in Upcoming when it is planned for a later day, and in Anytime otherwise,
+    including `when:someday`. This is the one rule the lists and a move toast both use. */
+function listOf(file: LiveFile, task: Dated, today: string): OpenList {
   return file === 'inbox' ? 'inbox' : inToday(task, today) ? 'today' : plannedLater(task.when, today) ? 'upcoming' : 'anytime';
+}
+
+/** What to say when a task leaves the list on screen, or null when it stays there, so a change that leaves the task
+    in view shows no toast. A later day is named: "Moved to Upcoming · Fri, Dec 12: ". Today, Anytime and the Inbox
+    are named alone. `when:someday` is Anytime, the list the app shows it in. `file` is the file the task is in after
+    the change: an Inbox task given a `when` is then in Tasks.md. */
+export function movedToast(viewing: ListId, file: LiveFile, task: Dated, today: string): string | null {
+  const list = listOf(file, task, today);
+  if (list === viewing) return null;
+  const day = list === 'upcoming' && task.when !== undefined && task.when !== 'someday' ? task.when.slice(0, 10) : '';
+  return 'Moved to ' + TITLE[list] + (day ? ' · ' + movedDay(day, today) : '') + ': ';
 }
 
 /** The open tasks by list, in file order; Upcoming is in order of day. Every open task of Inbox.md is in the Inbox,
