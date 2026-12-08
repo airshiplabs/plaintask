@@ -1,0 +1,148 @@
+// lock.test.mjs - two writers of one task folder, the busy line, and a stale lock.
+//   node --experimental-strip-types --test tests/lock.test.mjs
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { fsStorage, fnv1a, writeLockPath } from '../apps/cli/src/storage.ts';
+
+const path = rel => fileURLToPath(new URL(rel, import.meta.url));
+const BIN = join(tmpdir(), 'plaintask-lock-' + process.pid + '.mjs');
+const made = [];
+before(() => { execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]); });
+after(() => { rmSync(BIN, { force: true }); for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+
+function folder(inbox) {
+  const root = mkdtempSync(join(tmpdir(), 'plaintask-lock-'));
+  made.push(root);
+  const tasks = join(root, 'Tasks'), home = join(root, 'home');
+  mkdirSync(tasks);
+  mkdirSync(home);
+  if (inbox !== undefined) writeFileSync(join(tasks, 'Inbox.md'), inbox);
+  const env = { HOME: home, XDG_CONFIG_HOME: join(home, 'config'), PATH: process.env.PATH };
+  const run = (args, extra = {}) => new Promise(resolve => {
+    const child = spawn(process.execPath, [BIN, '--folder', tasks, ...args], { env: { ...env, ...extra } });
+    let out = '', err = '';
+    child.stdout.on('data', chunk => { out += chunk; });
+    child.stderr.on('data', chunk => { err += chunk; });
+    child.on('close', code => resolve({ code, out, err }));
+  });
+  const file = () => readFileSync(join(tasks, 'Inbox.md'), 'utf8');
+  return { tasks, run, file };
+}
+
+function deadPid() {
+  for (let pid = 1_000_000; pid > 2; pid -= 1) {
+    try { process.kill(pid, 0); }
+    catch (e) { if (e.code === 'ESRCH') return pid; }
+  }
+  throw new Error('no unused pid');
+}
+
+test('fnv1a matches the desktop lock path', () => {
+  assert.equal(fnv1a(Buffer.from('hello')), 'a430d84680aabd0b');
+  assert.equal(fnv1a(Buffer.from('/tmp/Tasks')), '5a8a25dc9c70020e');
+});
+
+test('two local edits of one file both land', async () => {
+  const { tasks } = folder('- [ ] Buy milk\n- [ ] Call the tiler\n');
+  const storage = fsStorage(tasks, { agent: 'ada' });
+  let release = () => {};
+  const gate = new Promise(resolve => { release = resolve; });
+  let opened = () => {};
+  const inside = new Promise(resolve => { opened = resolve; });
+  const first = storage.lock(async () => {
+    const text = await storage.read('inbox');
+    opened();
+    await gate;
+    await storage.write('inbox', text.replace('Buy milk', 'Buy oat milk'));
+  });
+  await inside;
+  const second = storage.lock(async () => {
+    const text = await storage.read('inbox');
+    assert.match(text, /Buy oat milk/, 'the second writer re-read after the lock');
+    assert.match(text, /Call the tiler/);
+    await storage.write('inbox', text.replace('Call the tiler', 'Call the plumber'));
+  });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  release();
+  await first;
+  await second;
+  const text = await readFile(join(tasks, 'Inbox.md'), 'utf8');
+  assert.match(text, /Buy oat milk/);
+  assert.match(text, /Call the plumber/);
+  assert.equal(await readFile(await writeLockPath(tasks), 'utf8').catch(e => e.code), 'ENOENT', 'the lock is gone');
+});
+
+test('two agents claiming one task on one machine leave one owner', async () => {
+  const { run, file } = folder('- [ ] Buy milk\n');
+  const [ada, bee] = await Promise.all([
+    run(['claim', 'milk'], { PLAINTASK_AGENT: 'ada' }),
+    run(['claim', 'milk'], { PLAINTASK_AGENT: 'bee' }),
+  ]);
+  const results = [ada, bee];
+  assert.deepEqual(results.map(result => result.code).sort(), [0, 1]);
+  const winner = results.find(result => result.code === 0);
+  const loser = results.find(result => result.code === 1);
+  assert.equal(winner.out, 'Claimed: Buy milk\n');
+  assert.match(loser.err, /Buy milk is claimed by (ada|bee)/);
+  assert.equal(loser.out, '');
+  const claims = file().match(/claimed:[a-z]+@/g);
+  assert.deepEqual(claims, ['claimed:' + (winner === ada ? 'ada' : 'bee') + '@']);
+});
+
+test('a lock held past two seconds is named, and the command writes nothing', { timeout: 20000 }, async () => {
+  const { tasks, run, file } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks);
+  await mkdir(dirname(lock), { recursive: true });
+  await writeFile(lock, 'v1 ada ' + process.pid + ' ' + Date.now() + '\n');
+  const result = await run(['claim', 'milk'], { PLAINTASK_AGENT: 'bee' });
+  assert.notEqual(result.code, 0);
+  assert.equal(result.out, '');
+  assert.match(result.err, /tasks\.md is busy \(held by ada\), retrying…/);
+  assert.match(result.err, /tasks\.md is busy \(held by ada\)\. Try again: plaintask claim milk/);
+  assert.equal(file(), '- [ ] Buy milk\n');
+  await rm(lock, { force: true });
+});
+
+test('a stale lock is cleared and the clear is logged', async () => {
+  const { tasks, run, file } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks);
+  await mkdir(dirname(lock), { recursive: true });
+  const pid = deadPid();
+  await writeFile(lock, 'v1 ada ' + pid + ' 0\n');
+  const result = await run(['claim', 'milk'], { PLAINTASK_AGENT: 'bee' });
+  assert.equal(result.code, 0, result.err);
+  assert.match(result.err, new RegExp('cleared a stale lock on tasks\\.md \\(held by ada, pid ' + pid + ' is gone\\)\\.'));
+  assert.match(file(), /claimed:bee@/);
+});
+
+test('mcp says file busy and writes nothing when the lock is held', { timeout: 20000 }, async () => {
+  const { tasks } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks);
+  await mkdir(dirname(lock), { recursive: true });
+  await writeFile(lock, 'v1 ada ' + process.pid + ' ' + Date.now() + '\n');
+  const child = spawn(process.execPath, [BIN, 'mcp', '--folder', tasks], { env: { ...process.env, HOME: tmpdir(), PLAINTASK_AGENT: 'bee' } });
+  let out = '';
+  child.stdout.on('data', chunk => { out += chunk; });
+  const send = message => { child.stdin.write(JSON.stringify(message) + '\n'); };
+  send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } });
+  send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'change_task', arguments: { task: 'milk', action: 'claim' } } });
+  const line = await new Promise(resolve => {
+    const wait = () => {
+      const rows = out.split('\n').filter(Boolean);
+      if (rows.length >= 2) resolve(JSON.parse(rows[1]));
+      else setTimeout(wait, 50);
+    };
+    wait();
+  });
+  child.kill();
+  assert.equal(line.result.isError, true);
+  assert.match(line.result.content[0].text, /^file busy: tasks\.md is busy \(held by ada\)\. Try again\./);
+  assert.equal(readFileSync(join(tasks, 'Inbox.md'), 'utf8'), '- [ ] Buy milk\n');
+  await rm(lock, { force: true });
+});

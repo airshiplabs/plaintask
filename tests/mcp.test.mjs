@@ -210,7 +210,7 @@ test('a call that cannot be done is a tool error that says what to do, and write
     [['change_task', { task: 'milk', action: 'repeat', rule: 'daily/0x' }], /"daily\/0x" is not a repeat rule\. Use one such as .+ weekly\/until-2027-06-30, daily\/5x/],
     [['change_task', { task: 'milk', action: 'when' }], /^when needs date: YYYY-MM-DD, or none to remove it\.$/],
     [['change_task', { task: 'milk', action: 'due', date: '2027-13-01' }], /^"2027-13-01" is not a date\. Use YYYY-MM-DD/],
-    [['change_task', { task: 'milk', action: 'finish' }], /^action must be one of: done, reopen, rename, plan, unplan, when, due, repeat, delete, restore\.$/],
+    [['change_task', { task: 'milk', action: 'finish' }], /^action must be one of: done, reopen, rename, plan, unplan, when, due, repeat, delete, restore, claim, release\.$/],
     [['list_tasks', { list: 'someday' }], /^list must be one of: inbox, today, upcoming, anytime, trash\.$/],
     [['add_task', { title: 'Pay rent', list: 'trash' }], /^list must be one of: inbox, today, upcoming, anytime\.$/],
     [['add_task', { title: '   ' }], /^title: /],

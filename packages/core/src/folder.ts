@@ -2,7 +2,7 @@
 // how a change is saved. It reaches the files only through the Storage it is given.
 import { inToday, movedDay, nextDay, plannedByToday, plannedLater } from './dates.ts';
 import {
-  append, complete as completeTask, fromTrash, parse, put, rename as renameTask, reopen as reopenTask, serialize, setDue, setRef, setRepeat, setWhen, take,
+  append, complete as completeTask, fromTrash, parse, put, rename as renameTask, reopen as reopenTask, serialize, setClaim, setDue, setRef, setRepeat, setWhen, take,
   tasks, titleOf, toTrash, withoutTasks,
   type Doc, type Place, type Task, type TaskId,
 } from './inbox.ts';
@@ -38,6 +38,9 @@ export interface Storage {
   write(file: FileId, text: string): Promise<boolean>;
   /** Removes that file. A file that is not there is no error. */
   remove(file: FileId): Promise<void>;
+  /** Runs `body` while this folder's write lock is held. The body reads the files again after the lock is taken.
+      A storage with no lock runs `body` at once: tests keep their files in memory, where nothing else writes. */
+  lock?<T>(body: () => Promise<T>): Promise<T>;
 }
 
 export type Texts = Readonly<Record<FileId, string>>;
@@ -120,8 +123,14 @@ export async function readFiles(storage: Storage): Promise<Texts | null> {
     change made elsewhere since the last read is kept. Only a file the change alters is written. A move alters two: the
     file that gains the task is written first, so a write that fails part-way leaves the task in both files, never in
     neither, and the first file is then put back as it was, or removed when the save made it.
+    When the storage has a lock, the read and the writes share it, and the read is the one after the lock is held.
     Rejects with FolderGone, with Unreadable, with the change's own error, or with the reason a file cannot be saved. */
 export async function save(storage: Storage, change: Change): Promise<Texts> {
+  const run = () => saveUnlocked(storage, change);
+  return storage.lock ? storage.lock(run) : run();
+}
+
+async function saveUnlocked(storage: Storage, change: Change): Promise<Texts> {
   const fresh = await readFiles(storage);
   if (fresh === null) throw new FolderGone();
   const next = change(parseAll(fresh));
@@ -207,6 +216,18 @@ function newRef(docs: Docs): string {
     const ref = Array.from({ length: 6 }, () => REF_CHARS[Math.floor(Math.random() * REF_CHARS.length)]).join('');
     if (!used.has(ref)) return ref;
   }
+}
+
+/** The folder with this task's claim set to `value`. A task with no id gets one, so a later merge can find it. */
+export function claimOn(docs: Docs, file: FileId, id: TaskId, value: string): Docs {
+  const task = tasks(docs[file], file === 'trash').find(one => one.id.title === id.title && one.id.occurrence === id.occurrence);
+  const doc = task?.ref === undefined ? setRef(docs[file], id, newRef(docs)) : docs[file];
+  return { ...docs, [file]: setClaim(doc, id, value) };
+}
+
+/** The folder with this task's claim removed. A task that has none is unchanged. */
+export function clearClaim(docs: Docs, file: FileId, id: TaskId): Docs {
+  return { ...docs, [file]: setClaim(docs[file], id, null) };
 }
 
 export interface Plan {

@@ -165,6 +165,7 @@ Value types:
 | --- | --- | --- |
 | Date | `YYYY-MM-DD` | `2026-12-01` |
 | Date-time | `YYYY-MM-DDTHH:MM`, 24-hour, no time zone | `2026-11-24T18:00` |
+| Claim | `agent@millis.counter/expires` (docs/task-claims.md) | `ada@1733680000000.0/1733680900000` |
 | Path | A path (section 2) | `"Work/Q1 launch.md"` |
 | Repeat rule | `daily`, `weekly`, `monthly`, `yearly`, or `<n>d`, `<n>w`, `<n>m`, `<n>y` for every n days, weeks, months or years, on a fixed schedule; or `after-<n>d`, `after-<n>w`, `after-<n>m`, `after-<n>y` for n days, weeks, months or years after the task is completed. A fixed-schedule rule on weeks, months or years may name the days it lands on after `@` (section 5.9). Any rule may end on a date or after a number of times, after `/` (section 5.10) | `2w`, `after-10d`, `weekly@mon,thu`, `daily/5x` |
 
@@ -181,6 +182,7 @@ Field registry:
 | `cancelled` | Date | The day it was cancelled | All |
 | `from` | Path | The list it was deleted from | Trash |
 | `deleted` | Date | The day it was deleted | Trash |
+| `claimed` | Claim | Who holds the task, the hybrid clock that orders that hold, and the unix millisecond the lease ends. A claim whose `expires` is not after the reader's now is no claim: the task is open. One task has one claim (section 5.4). Ordering and the lease are in docs/task-claims.md | All |
 
 ### 5.5 Tags
 
@@ -209,7 +211,7 @@ id = "^" 1*( lowercase-letter | digit | "-" )
 
 - An id is only an id as the last token on the line. Elsewhere, `^abc` is a word.
 - This is the Markdown block-reference syntax, so other editors can link to a task.
-- A writer adds an id only when it needs to track the task: when it moves the task to another file, when it writes a repeating task's next copy, or when it edits a task during a sync conflict. A writer MUST NOT add ids to tasks it does not otherwise change.
+- A writer adds an id only when it needs to track the task: when it moves the task to another file, when it writes a repeating task's next copy, when it claims the task, or when it edits a task during a sync conflict. A writer MUST NOT add ids to tasks it does not otherwise change.
 - A writer makes a new id of 6 characters from `a`–`z` and `0`–`9`, unique within the root. A reader MUST accept any id that matches the grammar.
 - If two tasks in the root have the same id, a writer MUST give the one in the file written later a new id.
 

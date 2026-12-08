@@ -1,0 +1,74 @@
+# Task claims
+
+How an agent takes a task, how two claims become one, and how writers on one machine avoid losing each other's edits.
+
+## What Pro sync does today
+
+Pro sync is not built. `apps/sync` in the private repo is a reserved folder: "Not started." This repository's format says sync copies files. There is no operation log, no server-side model of a task, and no version vector or CRDT ([file-format.md](file-format.md), principles 4). Conflict copies from Dropbox, iCloud, Google Drive and Syncthing are left for a person to merge. Nothing orders edits, and nothing merges them.
+
+A server receive-time would be a new service. The claim carries its own order instead, so the merge needs no server change.
+
+## The claim field
+
+One field, on any list:
+
+```
+claimed:<agent>@<millis>.<counter>/<expires>
+```
+
+| Part | Meaning |
+| --- | --- |
+| `agent` | Who holds the task. A letter or digit, then up to 63 of those or `.`, `_`, `-`. The CLI and MCP use `$PLAINTASK_AGENT`, or `cli` and `mcp` when it is unset. The app's lock says `app`; the app does not claim tasks. |
+| `millis.counter` | A hybrid logical clock. `millis` is the unix millisecond the writer's clock offered, and `counter` is a whole number. Inside one process the stamp never moves backward: a later tick with a smaller or equal millisecond keeps the physical part and adds one to the counter. |
+| `expires` | The unix millisecond the lease ends. `15` minutes after the claim or the last renewal. |
+
+Example: `claimed:ada@1733680000000.0/1733680900000`.
+
+The field is single-valued, like every other field: the first valid `claimed:` is the claim and a second is a word. A value that does not match the grammar is a word in the title. A claim adds an id when the task has none, so a merge can find the same task after a rename ([file-format.md](file-format.md) 5.7).
+
+## Which claim wins
+
+Compare the stamps already stored on the claims. Do not read either device's clock to decide.
+
+1. The smaller `millis` wins.
+2. The same `millis`: the smaller `counter` wins.
+3. The same stamp: the agent id that sorts first, byte by byte, wins.
+
+A claim whose `expires` is not after the reader's now is absent. The task is open, and a new claim may take it. Two expired claims leave the task with no claim. A live claim beats an expired one.
+
+The lease is the one place a reader uses its own clock, and only to decide that a hold has ended, not which of two live claims is first.
+
+Renewal keeps the original stamp and only moves `expires`. A renewal that took a new stamp would become the later claim and lose the task. `plaintask claim` renews when 5 minutes or less remain, so running it twice in a row writes nothing. An agent that is still working runs it again at least every 5 minutes. A crashed agent frees the task 15 minutes after its last renewal.
+
+## Claims and the other edits
+
+`mergeTexts` in `packages/core/src/merge.ts` merges one file's claim fields on their own.
+
+- Matched tasks (same id, or else the same title, or else the same number of leftover tasks in file order) keep one claim, the winner above.
+- With the common ancestor: a side that did not change the other tokens yields to the side that did. A rename on one side and a claim on the other both survive.
+- Without the ancestor: the other tokens stay with the copy being updated, and the winning claim is written onto them. A claim still does not delete those tokens, and a text edit still does not delete a live claim.
+
+Pro sync, when it reconciles two copies, calls `mergeTexts` with the ancestor when it has one.
+
+## Claim, then sync, then read
+
+`plaintask claim` and `change_task` action `claim`:
+
+1. Under the write lock, read the files and write the claim when the task is open, the claim has expired, or this agent holds it and the renewal window is open. Someone else's live claim is left as it is.
+2. Sync. Today that is a re-read: a sync client that replaced the file in between is what the next step sees. A caller can pass a merge of the other copy (`ClaimSync`).
+3. Read the task again. This agent still holds it: print `Claimed: <title>` and exit 0. Someone else holds it: exit 1, write nothing of ours, and say who holds it. `release` takes this agent's claim off, and leaves someone else's.
+
+Offline, both agents can hold the task until the next sync. The merge then leaves one, and the other backs off at its next claim. The file is never half-written.
+
+## The local write lock
+
+Every read-modify-write of the task files holds one lock for the whole read and the writes, then re-reads after the lock is taken. The new text still goes to a temporary file that is renamed into place.
+
+The lock is an `O_EXCL` file, not a claim. It lives at `{temp}/plaintask-locks/{fnv1a}/{write.lock}`, where `fnv1a` is the FNV-1a 64 hex of the folder's canonical path. Sync does not copy it. The file is one line, `v1 <agent> <pid> <unix-ms>`.
+
+A waiter retries with a jittered sleep of 20 to 59 milliseconds.
+
+- For the CLI, once the wait passes about 2 seconds, stderr gets `tasks.md is busy (held by <agent>), retrying…`. At about 4 seconds it exits 1 with `tasks.md is busy (held by <agent>). Try again: plaintask <the same command>`, and the files are unchanged.
+- MCP answers a tool error whose text starts `file busy:`, which the caller can retry. It does not fail the protocol connection.
+- The app shows `Saving…` beside the list title once a save has waited about 2 seconds, and takes the save off the screen when it finishes. The app waits up to 30 seconds.
+- A lock older than 30 seconds whose pid is not running is stale. The next writer deletes it and logs `plaintask: cleared a stale lock on tasks.md (held by <agent>, pid <pid> is gone).`

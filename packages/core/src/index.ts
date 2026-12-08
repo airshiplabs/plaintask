@@ -12,4 +12,6 @@ export {
   repeatChange, restore, sameTexts, save, schedule, TITLE, trash, Unreadable,
   type Change, type Completion, type Dates, type Deletion, type Docs, type FileId, type ListId, type OpenList, type Plan, type Schedule, type Storage, type Texts,
 } from './folder.ts';
-export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type Match, type Outcome } from './commands.ts';
+export { AGENT, agentId, claimLive, earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, winningClaim, type Claim, type HybridClock, type HybridStamp } from './claim.ts';
+export { mergeTexts } from './merge.ts';
+export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';

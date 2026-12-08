@@ -10,6 +10,11 @@ await mount({
   folder: () => call<string | null>('folder'),
   chooseFolder: start => call<string | null>('choose_folder', { start }),
   cliFolder: () => call<string | null>('cli_folder'),
+  lock: async body => {
+    await call('acquire_write_lock', { agent: 'app' });
+    try { return await body(); }
+    finally { await call('release_write_lock'); }
+  },
   read: file => call<string | null>({ inbox: 'read_inbox', tasks: 'read_tasks', trash: 'read_trash' }[file]),
   write: (file, text) => call<boolean>({ inbox: 'write_inbox', tasks: 'write_tasks', trash: 'write_trash' }[file], { text }),
   remove: file => call<void>({ inbox: 'remove_inbox', tasks: 'remove_tasks', trash: 'remove_trash' }[file]),

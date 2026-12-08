@@ -33,7 +33,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Use one task folder in the desktop app and here | `plaintask link` | `Linked. The desktop app and plaintask use: /Users/you/Tasks` |
 | Print the version | `plaintask --version` | `0.1.0` |
 | See a list | `plaintask list today` | One task per line: `- Call the tiler when:2026-12-01 #home` |
-| See a list as data | `plaintask list today --json` | An array of `{"title", "when", "due", "repeat", "tags"}` |
+| See a list as data | `plaintask list today --json` | An array of `{"title", "when", "due", "repeat", "claimed", "tags"}`. `claimed` is there only when the task has one |
 | Add a task to the Inbox | `plaintask add "Call the tiler"` | `Added to Inbox: Call the tiler` |
 | Add a task to another list | `plaintask add "Pay rent" --to today` | `Added to Today: Pay rent` |
 | Complete a task | `plaintask done tiler` | `Completed: Call the tiler` |
@@ -51,6 +51,8 @@ node apps/cli/dist/plaintask.mjs --help
 | Stop a task repeating | `plaintask repeat tiler never` | `Stopped repeating: Call the tiler` |
 | Delete a task | `plaintask delete tiler` | `Moved to Trash: Call the tiler` |
 | Restore a deleted task | `plaintask restore tiler` | `Restored: Call the tiler` |
+| Claim a task, then sync and re-read | `plaintask claim tiler` | `Claimed: Call the tiler` |
+| Give up a claim this command holds | `plaintask release tiler` | `Released: Call the tiler` |
 | Delete every task in the Trash forever | `plaintask empty-trash` | `Trash is empty` |
 
 The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` prints the deleted tasks, the day deleted last first, each with `deleted:<day>`. A task cannot be added to `trash`.
@@ -59,7 +61,7 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 - **A title can hold fields and tags**, as in the file: `plaintask add "Renew passport due:2027-01-15 #admin"`.
 - **A rename sets the tags too.** The new title is the task's words and its tags: `plaintask rename tiler "Call the plumber #home"` keeps `#home` and removes every other tag. The dates and the repeat rule stay.
 - **A repeat rule** is written as in the file ([docs/file-format.md](https://github.com/airshiplabs/plaintask/blob/main/docs/file-format.md) 5.4, 5.9 and 5.10): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it. Any rule may end after `/`: `weekly/until-2027-06-30` writes no copy planned after that day, and `daily/5x` is 5 times, this task included, so each copy has one fewer (`daily/4x`) and completing the `1x` task writes no copy. To remove an end, set the rule without it.
-- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore`, `empty-trash`, `link` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy.
+- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore`, `claim`, `release`, `empty-trash`, `link` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy. `claim` renews its lease only in the last 5 minutes, so a second run before that writes nothing. The agent name is `$PLAINTASK_AGENT`, or `cli` when it is unset.
 - **A failed command writes nothing.** Exit 0: done. Exit 1: could not do it; stderr says why and what to do. Exit 2: wrong usage.
 - **The task folder** is `--folder <path>`, else `$PLAINTASK_ROOT`, else the path set with `plaintask folder <path>`, else the desktop app's folder. The set path is kept as one line in `$XDG_CONFIG_HOME/plaintask/folder`, or `~/.config/plaintask/folder`.
 - **No setup beside the desktop app.** With no folder set, every command works on the folder the desktop app uses, and saves nothing. `plaintask folder <path>` gives the folder to a desktop app that has none: it opens the app on it, behind the other windows. An app with a folder of its own is left alone, and no app installed is no error. An app first run after the CLI offers the CLI's folder: one button, then Open in the folder panel.
@@ -83,7 +85,7 @@ With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same 
 | --- | --- | --- |
 | `list_tasks` | The tasks of one list, one per line | `list` |
 | `add_task` | Add a task to a list, the Inbox by default | `add` |
-| `change_task` | `done`, `reopen`, `rename` (with `title`), `plan`, `unplan`, `repeat` (with `rule`), `delete` or `restore` one task | each of those |
+| `change_task` | `done`, `reopen`, `rename` (with `title`), `plan`, `unplan`, `when`, `due`, `repeat` (with `rule`), `delete`, `restore`, `claim` or `release` one task | each of those |
 | `task_folder` | `show`, `set` (with `path`) or `link` the task folder | `folder`, `link` |
 
 There is no tool to empty the Trash. It deletes tasks for good, so only a person does it, in the app or with `plaintask empty-trash`. An agent can move a task to the Trash and restore it.
@@ -96,7 +98,7 @@ Each answer is the line the command prints. A call that cannot be done changes n
 - A save keeps the file's permissions and follows a symlink, but does not keep extended attributes (Finder tags), the ACL, the owner or the creation date. The desktop app keeps them.
 - `reopen` on a completed repeating task reopens that line only. Its next copy stays and the `repeat` rule stays on the copy. Undo in the desktop app removes the copy and puts the rule back.
 - `repeat` shows no dates before it saves. The desktop app's dialog shows the next four.
-- The CLI and the desktop app do not lock the files. If both save within the same few milliseconds, the later save wins.
+- A save holds a short lock, then re-reads and renames a temporary file into place, so two writers on one machine do not drop each other's edits. The lock is outside the task folder. [docs/task-claims.md](https://github.com/airshiplabs/plaintask/blob/main/docs/task-claims.md) is the claim field, the merge rule and that lock.
 - `delete` names open tasks only: a completed task cannot be deleted. The desktop app cannot delete one either.
 - `empty-trash` asks nothing and has no undo: the tasks in the Trash are gone once it runs. The desktop app asks "Delete N tasks forever?" first.
 - Everything the desktop app lists under "Not built yet": Someday, projects, areas, due dates and tags as controls, reordering, a view of completed tasks.

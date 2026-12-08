@@ -6,6 +6,7 @@ mod inbox_file;
 mod link;
 mod settings;
 mod update;
+mod write_lock;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -19,6 +20,9 @@ const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct TaskFolder(Mutex<Option<PathBuf>>);
+
+#[derive(Default)]
+struct WriteLock(Mutex<Option<write_lock::Held>>);
 
 impl TaskFolder {
     fn set(&self, folder: Option<PathBuf>) {
@@ -163,6 +167,27 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     inbox_file::remove_named(&state.get()?, inbox_file::TRASH_FILE_NAME)
 }
 
+/// Takes the folder's write lock and keeps it until `release_write_lock`. A sync command, so the wait does not block
+/// the async runtime. The page calls it around one save.
+#[tauri::command]
+fn acquire_write_lock(state: State<'_, TaskFolder>, locks: State<'_, WriteLock>, agent: String) -> Result<(), String> {
+    let held = write_lock::acquire(&state.get()?, &agent)?;
+    let mut slot = locks.0.lock().expect("the write lock was poisoned");
+    if let Some(previous) = slot.take() {
+        write_lock::release(previous);
+    }
+    *slot = Some(held);
+    Ok(())
+}
+
+/// Drops the write lock `acquire_write_lock` took. A second call, with none held, does nothing.
+#[tauri::command]
+fn release_write_lock(locks: State<'_, WriteLock>) {
+    if let Some(held) = locks.0.lock().expect("the write lock was poisoned").take() {
+        write_lock::release(held);
+    }
+}
+
 #[tauri::command]
 fn ready(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
     if measuring() {
@@ -213,6 +238,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(TaskFolder::default())
+        .manage(WriteLock::default())
         // A page whose script failed never calls `ready`. Show its window anyway, so the failure is a visible
         // broken page and not an app with no window.
         .on_page_load(|webview, payload| {
@@ -239,7 +265,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {
