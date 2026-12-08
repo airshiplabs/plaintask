@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - End a repeating task on a date or after a number of times, with Ends in the Repeat dialog ([#92])
 - A Close button on the Keyboard shortcuts list, for screens with no Escape key ([#104])
 - Double-click a task or press Return to open its card: rename it, plan it for today or set its repeat ([#125])
-- A task's card shows its dates and repeat as chips, and When and Due open a day picker ([#128])
+- A task's card shows its dates and repeat as chips, and When and Due open a day picker. ([#128])
 - A right-click on a task opens a menu of its actions, When… and Due… included ([#126])
 
 ### Fixed
