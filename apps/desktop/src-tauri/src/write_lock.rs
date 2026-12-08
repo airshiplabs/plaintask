@@ -182,21 +182,29 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let held = acquire(&dir, "app").unwrap();
         let lock = lock_path(&dir).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let script = r#"
-import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock';
-import { open } from 'node:fs/promises';
-const file = await open(process.argv[1], 'r+');
-const start = Date.now();
-try { await tryLockExclusive(file.fd); console.log('got ' + (Date.now() - start)); }
-catch (e) { console.log('busy ' + (Date.now() - start) + ' ' + (e.code || e.message)); }
-"#;
+        let cli = fs::canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/cli"))
+            .expect("the CLI package");
+        let script_path = cli.join(format!("flock-cross-{}.mjs", std::process::id()));
+        fs::write(&script_path, "\
+import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock';\n\
+import { open } from 'node:fs/promises';\n\
+const file = await open(process.argv[2], 'r+');\n\
+const start = Date.now();\n\
+try { await tryLockExclusive(file.fd); console.log('got ' + (Date.now() - start)); }\n\
+catch (e) { console.log('busy ' + (Date.now() - start) + ' ' + (e.code || e.message)); }\n\
+").expect("script");
+        let node = std::env::var_os("NODE_BINARY").map(PathBuf::from).unwrap_or_else(|| {
+            std::env::var_os("PATH").and_then(|path| {
+                std::env::split_paths(&path).map(|dir| dir.join("node")).find(|bin| bin.is_file())
+            }).unwrap_or_else(|| PathBuf::from("node"))
+        });
         let lock_arg = lock.to_string_lossy().into_owned();
-        let out = std::process::Command::new("node")
-            .current_dir(repo.join("apps/cli"))
-            .args(["--input-type=module", "-e", script, &lock_arg])
+        let out = std::process::Command::new(&node)
+            .arg(&script_path)
+            .arg(&lock_arg)
             .output()
-            .expect("node");
+            .unwrap_or_else(|e| panic!("could not run {node:?}: {e}"));
+        let _ = fs::remove_file(&script_path);
         let text = String::from_utf8_lossy(&out.stdout);
         assert!(text.starts_with("busy"), "{text} {}", String::from_utf8_lossy(&out.stderr));
         assert!(text.split_whitespace().nth(1).unwrap_or("9999").parse::<u128>().unwrap_or(9999) < 500, "{text}");
