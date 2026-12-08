@@ -21,15 +21,18 @@ function fixed(ms: number, counter = 0): HybridClock {
   return { tick: () => ({ ms, counter }) };
 }
 
-function memory(inbox = ''): Storage & { files: Texts; writes: number } {
-  const store = {
-    files: texts(inbox),
-    writes: 0,
-    async read(file: FileId) { return store.files[file]; },
-    async write(file: FileId, text: string) { store.files[file] = text; store.writes += 1; return false; },
-    async remove(file: FileId) { store.files[file] = ''; },
+interface Files { inbox: string; tasks: string; trash: string }
+
+function memory(inbox = ''): Storage & { files: Files; writes: number } {
+  const files: Files = { inbox, tasks: '', trash: '' };
+  let writes = 0;
+  return {
+    files,
+    get writes() { return writes; },
+    async read(file: FileId) { return files[file]; },
+    async write(file: FileId, text: string) { files[file] = text; writes += 1; return false; },
+    async remove(file: FileId) { files[file] = ''; },
   };
-  return store;
 }
 
 const claimOf = (inbox: string) => tasks(parse(inbox))[0]?.claimed;
