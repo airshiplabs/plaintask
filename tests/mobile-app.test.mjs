@@ -333,7 +333,6 @@ test('a tap on a task opens its card, a tap elsewhere closes it, and a tap on a 
 
   await tap(page, '.pt-view-h--large h2');
   assert.equal(await page.poll('document.querySelector("[data-list] .app__card") === null'), true, 'a tap elsewhere should close the card');
-  await page.poll('document.querySelector(".pt-task.is-card-closing, .app__card-shell") === null');
   assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk\n- [ ] Call mum\n', 'an unchanged title is not written');
   // The close folds for 160ms and the rows under it do not take a tap while they slide.
   await page.poll('document.querySelector(".pt-task.is-card-closing, .app__card-shell, [data-card-move]") === null');
