@@ -2,7 +2,7 @@
 //   node --test tests/check-pr.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isAgent, problems } from '../scripts/check-pr.mjs';
+import { isAgent, isMotionChange, problems } from '../scripts/check-pr.mjs';
 
 const FOOTER = 'Claude Code session: abc123';
 const ok = { body: `## Summary\n\nFixes a thing.\n\n${FOOTER}\n`, number: '130', changed: ['packages/core/src/inbox.ts'] };
@@ -65,6 +65,46 @@ test('a picture inside a comment, a fence, or inline code does not count', () =>
     assert.match(problems({ ...ok, changed, body: shots(inside) }).join('\n'), /before\/after screenshots/);
   }
   assert.deepEqual(problems({ ...ok, changed, body: shots(`${pair}\n<!-- ![x](https://github.com/user-attachments/assets/c) -->`) }), []);
+});
+
+test('hidden markdown and a titled image follow CommonMark', () => {
+  const changed = ['apps/desktop/src/settings.css'];
+  const hidden = [
+    '``![before](https://github.com/user-attachments/assets/a)``\n``![after](https://github.com/user-attachments/assets/b)``',
+    '    ![before](https://github.com/user-attachments/assets/a)\n    ![after](https://github.com/user-attachments/assets/b)',
+    '\t![before](https://github.com/user-attachments/assets/a)\n\t![after](https://github.com/user-attachments/assets/b)',
+    '````\n```\n![before](https://github.com/user-attachments/assets/a)\n![after](https://github.com/user-attachments/assets/b)\n```\n````',
+    '~~~~\n~~~\n![before](https://github.com/user-attachments/assets/a)\n![after](https://github.com/user-attachments/assets/b)\n~~~\n~~~~',
+  ];
+  for (const inside of hidden) {
+    assert.match(problems({ ...ok, changed, body: shots(inside) }).join('\n'), /before\/after screenshots/);
+  }
+  const afterFence = '```\n<!--\n```\n![before](https://github.com/user-attachments/assets/a)\n![after](https://github.com/user-attachments/assets/b)';
+  assert.deepEqual(problems({ ...ok, changed, body: shots(afterFence) }), [], 'a comment mark inside a fence does not hide the pictures after it');
+  const titled = '![before](https://x.com/b.png "t")\n![after](https://x.com/a.png "t")';
+  assert.deepEqual(problems({ ...ok, changed, body: shots(titled) }), []);
+  const tags = '<img src="https://example.com/a.png">\n<img src="https://example.com/b.png">';
+  assert.deepEqual(problems({ ...ok, changed, body: shots(tags) }), []);
+});
+
+test('animation or motion needs a screencast in Screenshots', () => {
+  const still = ['apps/desktop/src/app.css'];
+  assert.equal(isMotionChange(still[0], 'color: red;'), false);
+  assert.equal(isMotionChange(still[0], '@keyframes rise { from { opacity: 0; } }'), true);
+  assert.equal(isMotionChange(still[0], 'animation: rise 160ms;'), true);
+  assert.equal(isMotionChange(still[0], 'transition: opacity 160ms;'), true);
+  assert.equal(isMotionChange(still[0], 'class="animate-spin"'), true);
+  assert.equal(isMotionChange('apps/desktop/src/use-motion.ts', ''), true);
+  assert.deepEqual(problems({ ...ok, changed: still, body: shots(pair) }), [], 'a colour line in app.css is not motion');
+  const diffs = { 'apps/desktop/src/app.css': '@keyframes rise { from { opacity: 0; } }' };
+  assert.match(problems({ ...ok, changed: still, diffs, body: shots(pair) }).join('\n'), /demo screencast/);
+  const withVideo = `${pair}\n\nhttps://github.com/user-attachments/assets/clip`;
+  assert.deepEqual(problems({ ...ok, changed: still, diffs, body: shots(withVideo) }), []);
+  const withTag = `${pair}\n\n<video src="https://example.com/demo.mp4"></video>`;
+  assert.deepEqual(problems({ ...ok, changed: still, diffs, body: shots(withTag) }), []);
+  const named = ['apps/desktop/src/card-animation.css'];
+  assert.match(problems({ ...ok, changed: named, body: shots(pair) }).join('\n'), /demo screencast/);
+  assert.deepEqual(problems({ ...ok, changed: named, body: `No UI evidence: the animation is not something a person sees\n\n${FOOTER}` }), []);
 });
 
 test('a Before or After sub-heading stays inside Screenshots', () => {
