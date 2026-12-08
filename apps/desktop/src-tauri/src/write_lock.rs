@@ -153,8 +153,9 @@ fn clear_if_stale(path: &Path) -> Option<(String, String)> {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             let stale = fs::metadata(&guard)
                 .and_then(|meta| meta.modified())
-                .and_then(|modified| modified.elapsed())
-                .is_ok_and(|age| age.as_millis() >= STALE_MS);
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age.as_millis() >= STALE_MS);
             if stale {
                 let _ = fs::remove_file(&guard);
             }
