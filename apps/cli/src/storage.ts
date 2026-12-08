@@ -1,6 +1,6 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
 import type { Stats } from 'node:fs';
-import { chmod, mkdir, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { chmod, link, mkdir, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AGENT, FILE_NAME, FolderGone, type Storage } from '@plaintask/core';
@@ -164,29 +164,48 @@ function guardStale(text: string, mtimeMs: number, now: () => number): boolean {
   return pidGone(Number(match[1])) && now() - Number(match[2]) >= DEAD_MS;
 }
 
-/** Claims a stale guard by renaming it aside, and deletes it only when the renamed bytes are the ones just read.
-    A live cleaner, or a guard that changed, is put back. Returns true when this process removed the guard. */
+const sameFile = (a: Stats, b: Stats) => a.ino === b.ino && a.dev === b.dev;
+
+/** One cleaner may remove a stale guard. `link` to `guard.holder` fails if that name exists, so only one caller
+    wins it, and the link is dropped when it is not the inode just read. The guard name is removed only when it
+    still names that inode. Nothing is renamed back onto the path. */
 async function takeStaleGuard(guard: string, now: () => number): Promise<boolean> {
   let file;
   try { file = await open(guard, 'r'); }
   catch { return false; }
-  let before: Buffer;
-  let mtimeMs: number;
+  let identity: Stats;
+  let text: string;
   try {
-    const stats = await file.stat();
-    before = await file.readFile();
-    mtimeMs = stats.mtimeMs;
+    identity = await file.stat();
+    text = (await file.readFile()).toString('utf8');
   } finally { await file.close(); }
-  if (!guardStale(before.toString('utf8'), mtimeMs, now)) return false;
-  const mine = guard + '.' + process.pid;
-  try { await rename(guard, mine); }
-  catch { return false; }
-  const got = await readFile(mine).catch(() => Buffer.alloc(0));
-  if (!got.equals(before)) {
-    await rename(mine, guard).catch(() => undefined);
+  if (!guardStale(text, identity.mtimeMs, now)) return false;
+  const holder = guard + '.holder';
+  if (!await claimHolder(guard, holder, identity, now)) return false;
+  const current = await stat(guard).catch(() => null);
+  const same = current !== null && sameFile(current, identity);
+  if (same) await rm(guard, { force: true }).catch(() => undefined);
+  await rm(holder, { force: true }).catch(() => undefined);
+  return same;
+}
+
+/** Links `guard` to `holder`. The link does not replace an existing file. Returns true when `holder` is the inode
+    `identity` names. A claim left by a crash is removed only after it is a second old, then tried once more. */
+async function claimHolder(guard: string, holder: string, identity: Stats, now: () => number): Promise<boolean> {
+  try { await link(guard, holder); }
+  catch (e) {
+    if (code(e) !== 'EEXIST') return false;
+    const held = await stat(holder).catch(() => null);
+    if (!held || now() - held.mtimeMs < DEAD_MS) return false;
+    await rm(holder, { force: true }).catch(() => undefined);
+    try { await link(guard, holder); }
+    catch { return false; }
+  }
+  const held = await stat(holder).catch(() => null);
+  if (!held || !sameFile(held, identity)) {
+    await rm(holder, { force: true }).catch(() => undefined);
     return false;
   }
-  await rm(mine, { force: true }).catch(() => undefined);
   return true;
 }
 
@@ -219,14 +238,17 @@ async function clearStale(path: string, now: () => number, staleMs: number): Pro
       const again = Buffer.alloc(before.length);
       if (before.length > 0) await lock.read(again, 0, before.length, 0);
       if (!again.equals(before)) return { cleared: false, ...held };
-      // The guard is held, so no other cleaner can replace this file between the read and the delete.
+      const current = await stat(path).catch(() => null);
+      if (!current || !sameFile(current, stats)) return { cleared: false, ...held };
+      // The guard is held, and the path still names the inode just read. The caller then takes write.lock with O_EXCL.
       await rm(path, { force: true }); // codeql[js/file-system-race]
       return { cleared: true, ...held };
     } finally { await lock.close(); }
   } finally {
+    const ours = await file.stat().catch(() => null);
+    const current = await stat(guard).catch(() => null);
     await file.close();
-    const still = await readFile(guard, 'utf8').catch(() => '');
-    if (still === line) await rm(guard, { force: true }).catch(() => undefined);
+    if (ours && current && sameFile(current, ours)) await rm(guard, { force: true }).catch(() => undefined);
   }
 }
 

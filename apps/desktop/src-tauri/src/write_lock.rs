@@ -2,7 +2,8 @@
 //! The same path and file bytes as apps/cli/src/storage.ts. docs/task-claims.md.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -143,15 +144,6 @@ fn stale_owner(path: &Path, bytes: &[u8], now: u128) -> Option<(String, String)>
     old.then(|| ("unknown".to_string(), "?".to_string()))
 }
 
-fn guard_mtime_ms(path: &Path) -> u128 {
-    fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
-        .map(|age| age.as_millis())
-        .unwrap_or(0)
-}
-
 /// A guard line `v1 {pid} {ms}` is stale when that process is gone and the line is at least a second old.
 /// Any other bytes are stale when the file itself is at least a second old.
 fn guard_is_stale(bytes: &[u8], mtime_ms: u128, now: u128) -> bool {
@@ -169,31 +161,58 @@ fn guard_is_stale(bytes: &[u8], mtime_ms: u128, now: u128) -> bool {
     now.saturating_sub(mtime_ms) >= DEAD_MS
 }
 
-/// Renames a stale guard aside and deletes it only when the renamed bytes are the ones just read.
-/// A guard that changed is put back, so a live cleaner is not removed.
+fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    a.ino() == b.ino() && a.dev() == b.dev()
+}
+
+fn holder_path(guard: &Path) -> PathBuf {
+    let mut name = guard.file_name().unwrap_or_default().to_os_string();
+    name.push(".holder");
+    guard.with_file_name(name)
+}
+
+fn mtime_ms(meta: &fs::Metadata) -> u128 {
+    meta.modified().ok().and_then(|modified| modified.duration_since(UNIX_EPOCH).ok()).map(|age| age.as_millis()).unwrap_or(0)
+}
+
+/// One cleaner may remove a stale guard. `hard_link` to `guard.holder` fails when that name exists, so only one
+/// caller wins it, and the link is removed when it is not the inode just read. The guard name is removed only when
+/// it still names that inode. Nothing is renamed back onto the path.
 fn take_stale_guard(guard: &Path, now: u128) -> bool {
-    let before = match fs::read(guard) {
-        Ok(bytes) => bytes,
+    let mut file = match fs::File::open(guard) {
+        Ok(file) => file,
         Err(_) => return false,
     };
-    if !guard_is_stale(&before, guard_mtime_ms(guard), now) {
+    let identity = match file.metadata() {
+        Ok(meta) => meta,
+        Err(_) => return false,
+    };
+    let mut before = Vec::new();
+    if file.read_to_end(&mut before).is_err() || !guard_is_stale(&before, mtime_ms(&identity), now) {
         return false;
     }
-    let mine = guard.with_file_name(format!(
-        "{}.{}",
-        guard.file_name().and_then(|name| name.to_str()).unwrap_or("write.lock.clean"),
-        std::process::id()
-    ));
-    if fs::rename(guard, &mine).is_err() {
+    let holder = holder_path(guard);
+    if fs::hard_link(guard, &holder).is_err() {
+        let Ok(held) = fs::metadata(&holder) else { return false };
+        if now.saturating_sub(mtime_ms(&held)) < DEAD_MS {
+            return false;
+        }
+        let _ = fs::remove_file(&holder);
+        if fs::hard_link(guard, &holder).is_err() {
+            return false;
+        }
+    }
+    let Ok(claimed) = fs::metadata(&holder) else { return false };
+    if !same_file(&claimed, &identity) {
+        let _ = fs::remove_file(&holder);
         return false;
     }
-    let got = fs::read(&mine).unwrap_or_default();
-    if got != before {
-        let _ = fs::rename(&mine, guard);
-        return false;
+    let same = fs::metadata(guard).ok().is_some_and(|current| same_file(&current, &identity));
+    if same {
+        let _ = fs::remove_file(guard);
     }
-    let _ = fs::remove_file(&mine);
-    true
+    let _ = fs::remove_file(&holder);
+    same
 }
 
 /// Deletes the lock only while this process holds the guard file and the bytes are still the same stale lock.
@@ -219,20 +238,33 @@ fn clear_if_stale(path: &Path) -> Option<(String, String)> {
             Err(_) => return None,
         }
     }
-    let (file, line) = held_guard?;
+    let (file, _line) = held_guard?;
     let cleared = (|| {
-        let before = fs::read(path).ok()?;
+        let mut lock = fs::File::open(path).ok()?;
+        let identity = lock.metadata().ok()?;
+        let mut before = Vec::new();
+        lock.read_to_end(&mut before).ok()?;
         let who = stale_owner(path, &before, now)?;
-        let after = fs::read(path).ok()?;
+        lock.seek(SeekFrom::Start(0)).ok()?;
+        let mut after = Vec::new();
+        lock.read_to_end(&mut after).ok()?;
         if after != before {
             return None;
         }
+        let current = fs::metadata(path).ok()?;
+        if !same_file(&current, &identity) {
+            return None;
+        }
+        // The caller takes write.lock with O_EXCL after this returns. Clearing is not ownership.
         fs::remove_file(path).ok()?;
         Some(who)
     })();
+    let ours = file.metadata().ok();
     drop(file);
-    if fs::read(&guard).ok().as_deref() == Some(line.as_bytes()) {
-        let _ = fs::remove_file(&guard);
+    if let Some(ours) = ours {
+        if fs::metadata(&guard).ok().is_some_and(|current| same_file(&current, &ours)) {
+            let _ = fs::remove_file(&guard);
+        }
     }
     cleared
 }
@@ -274,5 +306,56 @@ mod tests {
         assert_eq!(path, home.join(".config").join("plaintask").join("locks").join(hex).join("write.lock"));
         assert!(!path.starts_with("/not/the/real/home"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn unused_pid() -> u32 {
+        for pid in (2..1_000_000).rev() {
+            if pid_gone(pid) {
+                return pid;
+            }
+        }
+        1_000_000
+    }
+
+    /// A dead lock and a leftover stale guard, then several writers. Each adds one to a counter while it holds the lock.
+    #[test]
+    fn a_leftover_stale_guard_does_not_lose_an_edit() {
+        for &n in &[6usize, 20] {
+            for round in 0..30 {
+                let dir = std::env::temp_dir().join(format!("plaintask-stale-guard-{}-{n}-{round}", std::process::id()));
+                let _ = fs::remove_dir_all(&dir);
+                fs::create_dir_all(&dir).unwrap();
+                fs::write(dir.join("count"), b"0").unwrap();
+                let lock = lock_path(&dir).unwrap();
+                if let Some(parent) = lock.parent() {
+                    fs::create_dir_all(parent).unwrap();
+                }
+                let pid = unused_pid();
+                fs::write(&lock, format!("v1 ada {pid} 0\n")).unwrap();
+                let guard = guard_path(&lock);
+                let old = now_ms().saturating_sub(2_000);
+                fs::write(&guard, format!("v1 {pid} {old}\n")).unwrap();
+                let mut threads = Vec::new();
+                for _ in 0..n {
+                    let folder = dir.clone();
+                    threads.push(std::thread::spawn(move || {
+                        let held = acquire(&folder, "app").expect("acquire");
+                        let count_path = folder.join("count");
+                        let value: u32 = fs::read_to_string(&count_path).unwrap().trim().parse().unwrap();
+                        fs::write(&count_path, (value + 1).to_string()).unwrap();
+                        release(held);
+                    }));
+                }
+                for thread in threads {
+                    thread.join().unwrap();
+                }
+                let got: u32 = fs::read_to_string(dir.join("count")).unwrap().trim().parse().unwrap();
+                assert_eq!(got, n as u32, "n={n} round={round}");
+                let _ = fs::remove_file(&lock);
+                let _ = fs::remove_file(&guard);
+                let _ = fs::remove_file(holder_path(&guard));
+                let _ = fs::remove_dir_all(&dir);
+            }
+        }
     }
 }

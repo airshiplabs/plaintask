@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -241,6 +241,34 @@ test('one of six or twelve simultaneous claims owns the task', { timeout: 600_00
       const lines = await Promise.all(Array.from({ length: n }, (_, i) => mcpClaim(tasks, home, 'm' + i)));
       const mcpWon = lines.filter(line => line.result && line.result.isError !== true);
       assert.equal(mcpWon.length, 1, 'mcp n=' + n + ' round=' + round + '\n' + JSON.stringify(lines.map(line => line.result)));
+    }
+  }
+});
+
+test('a leftover stale guard and parallel adds lose nothing, and only one writer logs the clear', { timeout: 300_000 }, async () => {
+  const pid = deadPid();
+  for (const kind of ['line', 'empty']) {
+    for (const n of [6, 20]) {
+      for (let round = 0; round < 30; round++) {
+        const { tasks, home, run, file } = folder();
+        const lock = await writeLockPath(tasks, home);
+        await mkdir(dirname(lock), { recursive: true });
+        await writeFile(lock, 'v1 ada ' + pid + ' ' + (Date.now() - 90_000) + '\n');
+        const guard = lock + '.clean';
+        if (kind === 'empty') {
+          await writeFile(guard, '');
+          const old = new Date(Date.now() - 31_000);
+          await utimes(guard, old, old);
+        } else {
+          await writeFile(guard, 'v1 ' + pid + ' ' + (Date.now() - 2_000) + '\n');
+        }
+        const results = await Promise.all(Array.from({ length: n }, (_, i) => run(['add', 'job' + i])));
+        const failed = results.filter(result => result.code !== 0).map(result => result.err);
+        assert.deepEqual(failed, [], kind + ' n=' + n + ' round=' + round);
+        const clears = results.reduce((count, result) => count + (result.err.match(/cleared a stale lock/g)?.length ?? 0), 0);
+        assert.ok(clears <= 1, kind + ' n=' + n + ' round=' + round + ' logged the clear ' + clears + ' times');
+        for (let i = 0; i < n; i++) assert.ok(file().includes('job' + i), kind + ' n=' + n + ' round=' + round + ' lost job' + i);
+      }
     }
   }
 });
