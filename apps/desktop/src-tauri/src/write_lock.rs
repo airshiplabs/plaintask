@@ -182,8 +182,9 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let held = acquire(&dir, "app").unwrap();
         let lock = lock_path(&dir).unwrap();
-        let cli = fs::canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/cli"))
-            .expect("the CLI package");
+        // src-tauri is apps/desktop/src-tauri, so the CLI package is three levels up.
+        let cli_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../apps/cli");
+        let cli = fs::canonicalize(&cli_path).unwrap_or_else(|e| panic!("{}: {e}", cli_path.display()));
         let script_path = cli.join(format!("flock-cross-{}.mjs", std::process::id()));
         fs::write(&script_path, "\
 import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock';\n\
