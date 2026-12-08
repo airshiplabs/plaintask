@@ -839,13 +839,6 @@ test('with a hardware keyboard, Escape from a menu of the Repeat form closes it 
   }
 });
 
-test('the page turns off the zoom iOS makes when a field with small text takes focus', () => {
-  const html = readFileSync(new URL('../apps/mobile/src/index.html', import.meta.url), 'utf8');
-  const viewport = /<meta name="viewport" content="([^"]*)">/.exec(html)?.[1].split(',').map(part => part.trim());
-  assert.ok(viewport?.includes('maximum-scale=1'), 'the viewport should hold maximum-scale=1: ' + viewport);
-  assert.ok(viewport.includes('viewport-fit=cover') && viewport.includes('width=device-width'), 'the viewport should still cover the screen: ' + viewport);
-});
-
 test('from 375 to 1366 wide and 320 to 1024 tall, the Inbox under a long toast has nothing cut off or scrolling sideways, and no text over other text of its own layer', { timeout: 300000 }, async t => {
   const page = await openApp(t, SIZES[0], DISK);
   await page.poll(ROWS, rows => rows.length > 0);
