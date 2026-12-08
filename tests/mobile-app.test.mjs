@@ -355,12 +355,14 @@ test('a tap on a task\'s When icon opens a day picker that fits the screen, and 
 test('a phone asks before a typed When replaces one, and Cancel leaves the typed title', { timeout: 60000 }, async t => {
   const dayFromToday = days => { const now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
   const today = dayFromToday(0), next = dayFromToday(7);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !/^\d{4}-\d{2}-\d{2}$/.test(next)) throw new Error('not a day');
   const page = await openApp(t, PHONE, { inbox: `- [ ] Renew passport when:${today}\n` });
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport']);
   await tap(page, '[data-list] .pt-task__title');
   await page.poll('document.querySelector("[data-list] .app__rename") !== null');
-  const typed = `Renew passport when:${next}`;
-  await page.evaluate(`(() => { const field = document.querySelector("[data-list] .app__rename"); field.value = ${JSON.stringify(typed)}; field.dispatchEvent(new Event("input", { bubbles: true })); field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()`);
+  const typed = 'Renew passport when:' + next;
+  // next is only digits and dashes, so it can sit inside the quoted string the page runs.
+  await page.evaluate('(() => { const field = document.querySelector("[data-list] .app__rename"); field.value = "Renew passport when:' + next + '"; field.dispatchEvent(new Event("input", { bubbles: true })); field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()');
   assert.equal(await page.poll('document.querySelector("[data-overwrite]")?.open === true'), true, 'replacing a When asks first');
   assert.equal(await page.evaluate('document.querySelector("[data-overwrite] h2").textContent'), 'Change When from ' + movedDay(today, today) + ' to ' + movedDay(next, today) + '?');
   await tap(page, '[data-overwrite] .pt-btn--ghost');
