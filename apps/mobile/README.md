@@ -24,15 +24,14 @@ Once per Mac:
 
 ## Commands
 
-Run from the repo root.
+The scripts are in `scripts` in `apps/mobile/package.json`; run them from the repo root with `pnpm --filter @plaintask/mobile <script>`. What they do not say:
 
-| Command | Does |
-| --- | --- |
-| `pnpm install --frozen-lockfile` | Installs the Tauri CLI and the page's packages |
-| `pnpm --filter @plaintask/mobile build` | Builds the page into `dist/` |
-| `pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug` | Builds `src-tauri/gen/apple/build/arm64-sim/Plaintask.app` for the simulator. CI runs it on macOS when the app or the page it mounts changes (`.github/workflows/mobile-ios.yml`) |
+- `pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug` builds `src-tauri/gen/apple/build/arm64-sim/Plaintask.app` for the simulator. CI runs it on macOS when the app or the page it mounts changes (`.github/workflows/mobile-ios.yml`).
+- The `tauri` crate must stay on the same minor version as `@tauri-apps/api`, or the build stops. `src-tauri/Cargo.lock` pins it to the desktop app's version.
 
-The `tauri` crate must stay on the same minor version as `@tauri-apps/api`, or the build stops. `src-tauri/Cargo.lock` pins it to the desktop app's version.
+## Checking it
+
+The `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md`) drives the page in headless Chrome and the built app in the iOS Simulator; `docs/feature-map/mobile/` holds the recipe for each feature. The simulator tier needs the setup above and `brew install xcodegen`. The iPhone Duo's hinge, the on-screen keyboard's setting and a key pressed while no text field has the keyboard need the simulator tool, which a person at the Mac allows once per simulator.
 
 ## Layout
 

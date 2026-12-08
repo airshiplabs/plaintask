@@ -78,7 +78,7 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 
 ## Not mapped
 
-- `apps/mobile`: the iPhone and iPad app. `tests/mobile-app.test.mjs` drives its page; only `card-open-tap` is mapped here.
+- `apps/mobile`: the iPhone and iPad app, mapped in [`mobile/`](./mobile/README.md). Here only `card-open-tap` is mapped.
 - `apps/cli`: the `plaintask` command (`apps/cli/README.md`, `tests/cli.test.mjs`). `docs/cli-principles.md` maps each feature across the app, the CLI and MCP.
 - `packages/design-system`: the component previews.
 - Developer commands in `apps/desktop/README.md`: `measure`, the speed budgets, the release build.

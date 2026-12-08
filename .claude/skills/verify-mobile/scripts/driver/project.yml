@@ -1,0 +1,25 @@
+name: VerifyMobileDriver
+options:
+  bundleIdPrefix: com.airshiplabs.plaintask.verify
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  VerifyMobileDriver:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Driver
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.airshiplabs.plaintask.verify.driver
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  VerifyMobileDriver:
+    build:
+      targets:
+        VerifyMobileDriver: [test]
+    test:
+      targets:
+        - VerifyMobileDriver
