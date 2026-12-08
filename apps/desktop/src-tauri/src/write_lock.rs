@@ -77,7 +77,13 @@ pub fn acquire(folder: &Path, agent: &str) -> Result<Held, String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("Could not lock tasks.md: {e}"))?;
     }
-    let mut file = OpenOptions::new().read(true).write(true).create(true).open(&path)
+    // Keep whatever the file already says until this process holds the lock. The name is overwritten after that.
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
         .map_err(|e| format!("Could not lock tasks.md: {e}"))?;
     let start = now_ms();
     loop {
