@@ -44,11 +44,13 @@ fn agent_ok(agent: &str) -> bool {
     agent.len() <= 64 && chars.all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
 }
 
-/// The lock file for `folder`. The canonical path is hashed, so the name fits in one path segment.
+/// The lock file for `folder`. Same place as `writeLockPath` in storage.ts: `~/.config/plaintask/locks`, which the
+/// sandboxed app may write and which sync does not copy. The canonical path is hashed so the name fits in one segment.
 pub fn lock_path(folder: &Path) -> PathBuf {
     let canonical = fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
     let hex = fnv1a(canonical.as_os_str().as_encoded_bytes());
-    std::env::temp_dir().join("plaintask-locks").join(hex).join("write.lock")
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    home.join(".config").join("plaintask").join("locks").join(hex).join("write.lock")
 }
 
 pub struct Held {

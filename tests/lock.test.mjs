@@ -32,7 +32,7 @@ function folder(inbox) {
     child.on('close', code => resolve({ code, out, err }));
   });
   const file = () => readFileSync(join(tasks, 'Inbox.md'), 'utf8');
-  return { tasks, run, file };
+  return { tasks, home, env, run, file };
 }
 
 function deadPid() {
@@ -96,8 +96,8 @@ test('two agents claiming one task on one machine leave one owner', async () => 
 });
 
 test('a lock held past two seconds is named, and the command writes nothing', { timeout: 20000 }, async () => {
-  const { tasks, run, file } = folder('- [ ] Buy milk\n');
-  const lock = await writeLockPath(tasks);
+  const { tasks, home, run, file } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks, home);
   await mkdir(dirname(lock), { recursive: true });
   await writeFile(lock, 'v1 ada ' + process.pid + ' ' + Date.now() + '\n');
   const result = await run(['claim', 'milk'], { PLAINTASK_AGENT: 'bee' });
@@ -110,8 +110,8 @@ test('a lock held past two seconds is named, and the command writes nothing', { 
 });
 
 test('a stale lock is cleared and the clear is logged', async () => {
-  const { tasks, run, file } = folder('- [ ] Buy milk\n');
-  const lock = await writeLockPath(tasks);
+  const { tasks, home, run, file } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks, home);
   await mkdir(dirname(lock), { recursive: true });
   const pid = deadPid();
   await writeFile(lock, 'v1 ada ' + pid + ' 0\n');
@@ -122,11 +122,11 @@ test('a stale lock is cleared and the clear is logged', async () => {
 });
 
 test('mcp says file busy and writes nothing when the lock is held', { timeout: 20000 }, async () => {
-  const { tasks } = folder('- [ ] Buy milk\n');
-  const lock = await writeLockPath(tasks);
+  const { tasks, home } = folder('- [ ] Buy milk\n');
+  const lock = await writeLockPath(tasks, home);
   await mkdir(dirname(lock), { recursive: true });
   await writeFile(lock, 'v1 ada ' + process.pid + ' ' + Date.now() + '\n');
-  const child = spawn(process.execPath, [BIN, 'mcp', '--folder', tasks], { env: { ...process.env, HOME: tmpdir(), PLAINTASK_AGENT: 'bee' } });
+  const child = spawn(process.execPath, [BIN, 'mcp', '--folder', tasks], { env: { ...process.env, HOME: home, PLAINTASK_AGENT: 'bee' } });
   let out = '';
   child.stdout.on('data', chunk => { out += chunk; });
   const send = message => { child.stdin.write(JSON.stringify(message) + '\n'); };

@@ -1,7 +1,7 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
 import type { Stats } from 'node:fs';
 import { chmod, mkdir, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AGENT, FILE_NAME, FolderGone, type Storage } from '@plaintask/core';
 
@@ -113,12 +113,14 @@ export function fnv1a(bytes: Uint8Array): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-/** The lock file for this folder. It lives outside the folder, so sync never copies it. */
-export async function writeLockPath(folder: string): Promise<string> {
+/** The lock file for this folder. It lives in `~/.config/plaintask/locks`, the directory the desktop app is already
+    allowed to write, not the task folder (sync would copy it) and not the system temp directory. `home` is the
+    process home; tests pass the home they give the command. */
+export async function writeLockPath(folder: string, home = homedir()): Promise<string> {
   let real: string;
   try { real = await realpath(folder); }
   catch (e) { if (code(e) === 'ENOENT') throw new FolderGone(); throw e; }
-  return join(tmpdir(), 'plaintask-locks', fnv1a(Buffer.from(real, 'utf8')), 'write.lock');
+  return join(home, '.config', 'plaintask', 'locks', fnv1a(Buffer.from(real, 'utf8')), 'write.lock');
 }
 
 function pidGone(pid: number): boolean {

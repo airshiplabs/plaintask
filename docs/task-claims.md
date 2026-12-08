@@ -64,7 +64,7 @@ Offline, both agents can hold the task until the next sync. The merge then leave
 
 Every read-modify-write of the task files holds one lock for the whole read and the writes, then re-reads after the lock is taken. The new text still goes to a temporary file that is renamed into place.
 
-The lock is an `O_EXCL` file, not a claim. It lives at `{temp}/plaintask-locks/{fnv1a}/{write.lock}`, where `fnv1a` is the FNV-1a 64 hex of the folder's canonical path. Sync does not copy it. The file is one line, `v1 <agent> <pid> <unix-ms>`.
+The lock is an `O_EXCL` file, not a claim. It lives at `~/.config/plaintask/locks/{fnv1a}/write.lock`, where `fnv1a` is the FNV-1a 64 hex of the folder's canonical path. That directory is the one the desktop app is already allowed to write, so the app and the command take the same lock. It is not in the task folder, so sync does not copy it, and it is not in the system temp directory. The file is one line, `v1 <agent> <pid> <unix-ms>`.
 
 A waiter retries with a jittered sleep of 20 to 59 milliseconds.
 
