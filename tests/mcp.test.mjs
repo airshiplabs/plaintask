@@ -4,7 +4,7 @@
 //   node --test tests/mcp.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -17,7 +17,10 @@ const BIN = process.env.PLAINTASK_BIN ?? join(built, 'plaintask.mjs');
 const command = BIN.endsWith('.mjs') ? [process.execPath, BIN] : [BIN];
 
 const made = [built], servers = [];
-before(() => { if (!process.env.PLAINTASK_BIN) execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]); });
+before(() => {
+  if (!process.env.PLAINTASK_BIN) execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]);
+  if (!existsSync(join(built, 'node_modules'))) symlinkSync(path('../apps/cli/node_modules'), join(built, 'node_modules'), 'dir');
+});
 after(() => {
   for (const server of servers) server.kill();
   for (const dir of made) rmSync(dir, { recursive: true, force: true });

@@ -177,7 +177,6 @@ export async function run(argv: readonly string[], env: Env, now: Date, stdio?: 
       const storage = fsStorage(folder, {
         agent,
         onBusy: holder => stdio?.err?.write('tasks.md is busy (held by ' + holder + '), retrying\u2026\n'),
-        log: line => stdio?.err?.write(line + '\n'),
       });
       return await command(name, args, values, storage, localDate(now), env);
     } catch (e) {
