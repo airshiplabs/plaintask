@@ -1,11 +1,11 @@
 # Rename a task
 
-Return on a focused row, or a double-click on a title, opens the textbox `Rename: <old title>` in place, with the title all selected. It is the title of the task's card ([Open a task's card](./task-card.md)). The field holds the words, then the tags (`Order floor tiles #call`). Return or leaving the field saves; Escape keeps the old title. A save changes only the line's words and tags; the box, the tick, the fields, a last `^id`, the spacing and the line ending stay. A double-click on the checkbox or the empty part of a row does not open the field; there is no rename button or menu.
+Return on a focused row, or a double-click on the row, opens the textbox `Rename: <old title>` in place, with the title all selected. It is the title of the task's card ([Open a task's card](./task-card.md)). The field holds the words, then the tags (`Order floor tiles #call`). Return or leaving the field saves; Escape keeps the old title. A save changes only the line's words and tags; the box, the tick, the fields, a last `^id`, the spacing and the line ending stay. A double-click on the checkbox does not open the field; a double-click on the rest of the row, including the empty part beside the title, does. There is no rename button or menu.
 
 ## Sub-features
 
 - `rename-open-return` — Return on a focused row opens the field with the title selected; the task is not ticked. Covered by: desktop-app.test.mjs "Return on a focused row edits its title in place"
-- `rename-open-double-click` — a double-click on a title opens the same field. Covered by: desktop-app.test.mjs "a double-click on a title edits it"
+- `rename-open-double-click` — a double-click on a row opens the same field, including on the empty part beside the title, and when the second click is the only signal. Covered by: desktop-app.test.mjs "a double-click on a title edits it"; desktop-app.test.mjs "a double-click on a task row opens its edit view"
 - `rename-save-return` — Return saves; the row and checkbox name show the new title, the keyboard returns to the row, the count is unchanged, no toast. Covered by: desktop-app.test.mjs "Return on a focused row edits its title in place"
 - `rename-save-blur` — leaving the field saves a changed title. Covered by: desktop-app.test.mjs "clicking away from the field saves a changed title"
 - `rename-title-trimmed` — the new title is written with no space around it. Covered by: inbox.test.ts "a renamed task's new title is one line with no space around it"

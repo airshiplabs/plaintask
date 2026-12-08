@@ -698,6 +698,37 @@ test('Return on a focused row edits its title in place, and Return again saves o
   assert.deepEqual(await page.evaluate(TOAST), [], 'a rename leaves the task in view, so there is no toast');
 });
 
+/** A click with an explicit click count. Detail 2 is the second click of a double-click, and this sends no dblclick:
+    WebKit drops that event where the page sets user-select: none. */
+const clickCount = (selector, detail) => `document.querySelector(${js(selector)}).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: ${detail} }))`;
+
+test('a double-click on a task row opens its edit view, and a single click only selects the row', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: THREE });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+
+  const body = '[data-list] li:nth-child(2) .pt-task__body';
+  await page.evaluate(clickCount(body, 1));
+  assert.equal(await page.evaluate(EDITING), false, 'one click on a row should not open the edit view');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'one click should select the row');
+
+  await page.evaluate(doubleClick(body));
+  assert.equal(await page.poll(EDITING), true, 'a double-click on the row, not only its title, should open the edit view');
+  assert.equal(await page.evaluate(`document.querySelector(${js(RENAME)}).value`), 'Call mum');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.poll(EDITING, editing => !editing), false, 'precondition: Escape did not close the field');
+
+  await page.evaluate(clickCount('[data-list] li:nth-child(3) .pt-task', 2));
+  assert.equal(await page.poll(EDITING), true, 'the second click of a double-click should open the edit view when dblclick does not fire');
+  assert.equal(await page.evaluate(`document.querySelector(${js(RENAME)}).value`), 'Water plants');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.poll(EDITING, editing => !editing), false, 'precondition: Escape did not close the field');
+
+  await page.evaluate(doubleClick('[data-list] .pt-check'));
+  await page.evaluate(clickCount('[data-list] .pt-check', 2));
+  assert.equal(await page.evaluate(EDITING), false, 'a double-click on the checkbox should tick the task and not open the edit view');
+  assert.equal(await page.evaluate('document.querySelector("[data-list] .pt-check").getAttribute("aria-checked")'), 'true');
+});
+
 test('a double-click on a title edits it, and Escape leaves the task as it was', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: THREE });
   assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
