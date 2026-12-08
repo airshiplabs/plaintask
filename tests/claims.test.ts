@@ -147,7 +147,7 @@ test('a renewed claim stays live until its new end, however old the stamp is', a
     const store = memory('- [ ] Buy milk claimed:' + value + '\n');
     const taken = await changeTask(store, 'claim', 'milk', TODAY, null, { agent: 'bee', nowMs: NOW, clock: fixed(NOW) });
     assert.equal(taken.kind, 'held', ageMin + '/' + leftMin);
-    assert.match(store.files.inbox, new RegExp('claimed:' + value.replace(/[.]/g, '\\.')));
+    assert.ok(store.files.inbox.includes('claimed:' + value), ageMin + '/' + leftMin);
   }
 });
 
