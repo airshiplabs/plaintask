@@ -22,14 +22,13 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - env:
           BODY: ${{ github.event.pull_request.body }}
           NUMBER: ${{ github.event.pull_request.number }}
@@ -37,10 +36,13 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
-          # Run the base branch's checker, so a PR cannot loosen the rules it is judged by. Only the PR that
-          # adds the checker runs its own copy, since the base has none yet.
-          # The copy sits in scripts/ so Node resolves markdown-it from this repo. $RUNNER_TEMP is outside it.
-          checker="scripts/check-pr.base.mjs"
-          trap 'rm -f "$checker"' EXIT
-          git show "origin/$BASE_REF:scripts/check-pr.mjs" > "$checker" 2>/dev/null || cp scripts/check-pr.mjs "$checker"
-          printf '%s\n' "$BODY" | node "$checker" --number "$NUMBER" --base "origin/$BASE_REF" --head-ref "$HEAD_REF"
+          # The checker and its packages come from the base branch, installed outside this checkout.
+          # Node resolves markdown-it from that install, not from a dependency the pull request chose.
+          # The shell stays in the checkout, so the checker's git diff is this pull request.
+          # The first pull request to add the checker has none on the base yet, so that one uses its own copy.
+          base="$RUNNER_TEMP/base"
+          mkdir -p "$base/scripts"
+          if git cat-file -e "origin/$BASE_REF:scripts/check-pr.mjs" 2>/dev/null; then src="origin/$BASE_REF"; else src=HEAD; fi
+          for f in package.json pnpm-lock.yaml pnpm-workspace.yaml scripts/check-pr.mjs; do git show "$src:$f" > "$base/$f"; done
+          (cd "$base" && pnpm install --frozen-lockfile --ignore-scripts)
+          printf '%s\n' "$BODY" | node "$base/scripts/check-pr.mjs" --number "$NUMBER" --base "origin/$BASE_REF" --head-ref "$HEAD_REF"
