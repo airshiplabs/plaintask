@@ -143,9 +143,10 @@ function described(text: string, nowMs: number, mtimeStale: boolean): { readonly
   return { stale: mtimeStale, agent: 'unknown', pid: '?' };
 }
 
-/** Deletes `path` only while this process holds `path.clean` and the bytes are still the same stale lock.
-    A second cleaner loses the guard and leaves the lock alone, so it cannot delete a lock a new holder just wrote. */
-async function clearStale(path: string, now: () => number, staleMs: number): Promise<{ readonly agent: string; readonly pid: string } | null> {
+/** While this process holds `path.clean`, reads the lock and deletes it only when the bytes are still the same
+    stale lock. A second cleaner loses the guard and leaves the lock alone, so it cannot delete a fresh one.
+    Returns the holder when the lock was read, with `cleared` when this process deleted it. */
+async function clearStale(path: string, now: () => number, staleMs: number): Promise<{ readonly cleared: boolean; readonly agent: string; readonly pid: string } | null> {
   const guard = path + '.clean';
   let file;
   try { file = await open(guard, 'wx'); }
@@ -156,16 +157,21 @@ async function clearStale(path: string, now: () => number, staleMs: number): Pro
     return null;
   }
   try {
-    const before = await readFile(path).catch(() => null);
-    if (!before) return null;
-    const text = before.toString('utf8');
-    const stats = await stat(path).catch(() => null);
-    const held = described(text, now(), stats !== null && now() - stats.mtimeMs >= staleMs);
-    if (!held.stale) return null;
-    const after = await readFile(path).catch(() => null);
-    if (!after || !after.equals(before)) return null;
-    await rm(path, { force: true });
-    return held;
+    let lock;
+    try { lock = await open(path, 'r'); }
+    catch { return null; }
+    try {
+      const stats = await lock.stat();
+      const before = await lock.readFile();
+      const held = described(before.toString('utf8'), now(), now() - stats.mtimeMs >= staleMs);
+      if (!held.stale) return { cleared: false, ...held };
+      const again = Buffer.alloc(before.length);
+      if (before.length > 0) await lock.read(again, 0, before.length, 0);
+      if (!again.equals(before)) return { cleared: false, ...held };
+      // The guard is held, so no other cleaner can replace this file between the read and the delete.
+      await rm(path, { force: true }); // codeql[js/file-system-race]
+      return { cleared: true, ...held };
+    } finally { await lock.close(); }
   } finally {
     await file.close();
     await rm(guard, { force: true }).catch(() => undefined);
@@ -195,14 +201,14 @@ async function withLock<T>(folder: string, notice: LockNotice, body: () => Promi
     try { file = await open(path, 'wx'); }
     catch (e) {
       if (code(e) !== 'EEXIST') throw new Error('Could not lock tasks.md: ' + reason(e));
-      const cleared = await clearStale(path, now, staleMs);
-      if (cleared) {
-        notice.log?.('plaintask: cleared a stale lock on tasks.md (held by ' + cleared.agent + ', pid ' + cleared.pid + ' is gone).');
+      const looked = await clearStale(path, now, staleMs);
+      if (looked?.cleared) {
+        notice.log?.('plaintask: cleared a stale lock on tasks.md (held by ' + looked.agent + ', pid ' + looked.pid + ' is gone).');
         continue;
       }
-      const held = described(await readFile(path, 'utf8').catch(() => ''), now(), false);
-      if (!warned && now() - start >= busyAfterMs) { warned = true; notice.onBusy?.(held.agent); }
-      if (now() - start >= giveUpMs) throw new FileBusy(held.agent);
+      const holder = looked?.agent ?? 'unknown';
+      if (!warned && now() - start >= busyAfterMs) { warned = true; notice.onBusy?.(holder); }
+      if (now() - start >= giveUpMs) throw new FileBusy(holder);
       await sleep(20 + Math.floor(random() * 40));
       continue;
     }
