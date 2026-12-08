@@ -131,17 +131,10 @@ export async function writeLockPath(folder: string, home = realHome()): Promise<
   return join(home, '.config', 'plaintask', 'locks', fnv1a(Buffer.from(real, 'utf8')), 'write.lock');
 }
 
-/** Opens the lock file, creating it if it is not there. An existing file is not truncated. */
-async function openLock(path: string) {
-  try { return await open(path, 'r+'); }
-  catch (e) {
-    if (code(e) !== 'ENOENT') throw e;
-    try { return await open(path, 'wx+'); }
-    catch (e2) {
-      if (code(e2) === 'EEXIST') return await open(path, 'r+');
-      throw e2;
-    }
-  }
+/** Opens the lock file, creating it if it is not there. One open, with no check before it.
+    `a+` does not truncate a file another writer already holds. */
+function openLock(path: string) {
+  return open(path, 'a+');
 }
 
 /** The agent named in the lock file, or `unknown`. This is only for the busy line. */
