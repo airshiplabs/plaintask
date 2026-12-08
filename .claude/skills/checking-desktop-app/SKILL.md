@@ -32,7 +32,7 @@ To check an update, follow "A real install" in `docs/feature-map/check-for-updat
 
 ## What counts as checked
 
-- UI changes need before/after screenshots, and interactions or animations need a short demo screencast. A pull request is not verified without them in its body: attach them with the `pr-ui-evidence` skill before you open it.
+- UI changes need before/after screenshots, and interactions or animations need a short demo screencast. A pull request is not verified without them in its Visual evidence section: attach them with the `pr-ui-evidence` skill before you open it. Never commit the files.
 - WebKit pauses painting in a window behind another, so a capture can show an earlier frame. Judge state from the file on disk and the accessibility tree; bring the window to the front only for a claim about what is drawn.
 - After each step, compare `Inbox.md` on disk with the bytes you expect (`cmp`). A row on screen does not show what was written.
 

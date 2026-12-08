@@ -1,5 +1,6 @@
 # Holds each pull request body to the rules in scripts/check-pr.mjs: the agent session footer, no unchecked box,
-# evidence for a UI change, and changelog entries that cite the PR. An edit to the body runs it again.
+# an image or video link in "## Visual evidence" for a UI change (or a ticked N/A with a reason), and changelog
+# entries that cite the PR. An edit to the body runs it again.
 name: Pull request
 
 on:
