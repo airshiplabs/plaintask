@@ -47,4 +47,4 @@ pnpm check:specs
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). UI changes need before/after screenshots, and interactions or animations need a short demo screencast.

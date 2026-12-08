@@ -36,6 +36,7 @@ A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock ba
 
 ## Proof standards
 
+- UI changes need before/after screenshots, and interactions or animations need a short demo screencast. A pull request is not verified without them in its body: attach them with the `pr-ui-evidence` skill before you open it.
 - Drive the person's own path: the click or key a person uses. A helper command a person has no equivalent for proves nothing.
 - Snapshot before the action and after it; the transcript records the action between them.
 - A row on screen does not show what was written. After each change compare the file's bytes: `file --run <id> | cmp - <(printf '...')` (add `--tasks` or `--trash` for those files).
