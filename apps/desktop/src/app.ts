@@ -811,7 +811,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const atMidnight = () => { newDay(); setTimeout(atMidnight, untilMidnight(new Date()) + 1000); };
   setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
-  /** Return on a row, a double-click on its title, or a tap on a phone: opens the task's card in the row. Its title is a field
+  /** Return on a row, a double-click on the row, or a tap on a phone: opens the task's card in the row. Its title is a field
       holding the words and tags; under it are the task's plan, due day and repeat, with the buttons T and R have.
       Return, or the keyboard leaving the card, saves the title; Escape keeps the old one. False when the card cannot open. */
   function startRename(li: HTMLElement): boolean {
@@ -1045,8 +1045,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       else if (chip && e.target.closest('.pt-chip__clear')) clearField(chip.dataset.chip as CardKind);
       else if (chip && e.target.closest('.pt-chip__open')) openField(chip.dataset.chip as CardKind, $('.pt-chip__open', chip));
     }
-    // On a phone a tap on a row opens its card, as a double-click does with a mouse.
-    else if (rowOf(e.target) && !e.target.closest('input')) { if (!(phone && startRename(rowOf(e.target)!))) check(rowOf(e.target)!).focus(); }
+    // On a phone a tap on a row opens its card. With a mouse, one click selects the row and the second click of a
+    // double-click opens the card. The title is only as wide as its words, so the rest of the row counts too.
+    // WebKit sends no dblclick where the page sets user-select: none (the whole window), so that second click, detail 2,
+    // is what opens the card there. The dblclick listener below covers the other browsers.
+    else if (rowOf(e.target) && !e.target.closest('input')) {
+      const li = rowOf(e.target)!;
+      if (!phone && e.detail > 1) startRename(li);
+      else if (!(phone && startRename(li))) check(li).focus();
+    }
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
     else if (e.target.closest('[data-tabs] .pt-fab')) { if (s.composer === 'open') closeComposer(); else openComposer(); }
@@ -1071,8 +1078,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (task) picked[shown] = rowKey(task);
   });
 
+  // A double-click anywhere on the row opens the card. The checkbox, Move to Trash and Restore keep their own clicks.
   document.addEventListener('dblclick', e => {
-    const li = rowOf(e.target, '.pt-task__title');
+    if (!(e.target instanceof Element) || e.target.closest('button, input')) return;
+    const li = rowOf(e.target);
     if (li) startRename(li);
   });
 

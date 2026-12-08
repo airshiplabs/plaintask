@@ -40,7 +40,7 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__rename { font: inherit; color: var(--ink); background: transparent; border: 0; padding: 0; margin: 0; width: 100%; min-width: 0; }
 .app__rename[aria-invalid="true"] { outline-color: var(--danger); }
 
-/* A task's card: Return, a double-click on the title, or a tap on a phone opens the row into a raised card. The title is the
+/* A task's card: Return, a double-click on the row, or a tap on a phone opens the row into a raised card. The title is the
    rename field; under it, a chip for each of the plan, the due day and the repeat the task has, and at the end an icon for each
    it has not. The row's own meta and dates give way to these. */
 .pt-task.is-card, .pt-task.is-card:hover, .pt-task.is-card:focus-within { background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); border-radius: var(--radius-lg); }

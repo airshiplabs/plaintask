@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Double-clicking a task opens its card, including the space beside the title ([#145])
+
 ## [0.7.0] - 2026-12-08
 
 ### Added
@@ -166,6 +170,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#126]: https://github.com/airshiplabs/plaintask/pull/126
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
+[#145]: https://github.com/airshiplabs/plaintask/pull/145
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
