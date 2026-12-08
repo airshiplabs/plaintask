@@ -2,8 +2,8 @@
 //
 // A file is kept as its lines, each with the exact line ending that followed it, so serialize(parse(text)) === text
 // for any text. Each edit touches as little as it can: completing a task changes its mark and adds its done date, renaming
-// one changes its words, planning one changes its `when` field, adding one appends a line, completing a repeating one also
-// writes its next copy under it, and moving one to another file
+// one changes its words and any field the new text names, planning one changes its `when` field, adding one appends a
+// line, completing a repeating one also writes its next copy under it, and moving one to another file
 // takes its line and the lines that belong to it out of one file and puts them in the other. Every line the app does not
 // understand (headings, notes, front matter, indented subtasks) is carried through unchanged and never shown.
 //
@@ -155,6 +155,27 @@ function dropToken(content: string, tokens: readonly Token[], token: Token): str
 function dropField(content: string, key: FieldKey): string {
   const tokens = tokenize(content), field = fieldOf(tokens, key);
   return field ? dropToken(content, tokens, field) : content;
+}
+
+/** The first valid field of each key in `text`, and the token index of every valid field, a later copy of a key included.
+    A reader keeps the first of a key and reads the rest as words (docs/file-format.md 5.4), so a rename drops those copies
+    and writes the first value with setField, which replaces the line's field or adds one. */
+function fieldsTyped(text: string): { readonly drop: readonly number[]; readonly set: readonly { readonly key: FieldKey; readonly value: string }[] } {
+  const seen = new Set<FieldKey>();
+  const drop: number[] = [];
+  const set: { key: FieldKey; value: string }[] = [];
+  tokenize(text).forEach((token, at) => {
+    const match = FIELD.exec(text.slice(token.start, token.end));
+    if (!match) return;
+    const key = match[1] as FieldKey;
+    const value = fieldValue(key, match[2]!);
+    if (value === null) return;
+    drop.push(at);
+    if (seen.has(key)) return;
+    seen.add(key);
+    set.push({ key, value });
+  });
+  return { drop, set };
 }
 
 export function parse(text: string): Doc {
@@ -337,10 +358,12 @@ export function setWhen(doc: Doc, id: TaskId, when: string | null): Doc {
   return withTask(doc, locate(doc, id), null, content => (when === null ? dropField(content, 'when') : setField(content, 'when', when)));
 }
 
-/** Gives a task the words and tags of the typed text: a tag the text leaves out is removed, one it keeps stays where it is,
-    and the rest of the text goes where the first word was. The box, the tick, the fields, the id and the space around them
-    stay. Text with the words and tags the line has returns the file as it was. Throws NO_TITLE for text with no words, or if
-    the task is not in the file. Throws if the new line would end with a `^word` the old line did not end with: a reader
+/** Gives a task the words, tags and fields of the typed text. A tag the text leaves out is removed, one it keeps stays
+    where it is, and the words go where the first word was. A field the text names (`when`, `due`, `repeat`, `done`,
+    `cancelled`) replaces that field, or is added when the line has none; a later copy of the same key is dropped. A
+    field the text does not name stays, and so do the box, the tick, the id and the space around them. Text with the
+    words, tags and fields the line has returns the file as it was. Throws NO_TITLE for text with no words, or if the
+    task is not in the file. Throws if the new line would end with a `^word` the old line did not end with: a reader
     would take it for the task's id. */
 export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
   const typed = cleanTitle(rawTitle);
@@ -348,6 +371,7 @@ export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
   const task = locate(doc, id);
   const dropAt = (text: string, at: number) => { const tokens = tokenize(text); return dropToken(text, tokens, tokens[at]!); };
   const descending = (a: number, b: number) => b - a;
+  const fields = fieldsTyped(typed);
   const renamed = withTask(doc, task, null, content => {
     const tokens = tokenize(content);
     const typedTags = tokenize(typed).map(token => (token.kind === 'tag' ? typed.slice(token.start, token.end) : null));
@@ -359,12 +383,13 @@ export function rename(doc: Doc, id: TaskId, rawTitle: string): Doc {
       typedTags[match] = null;
       kept.push(match);
     });
-    const title = kept.sort(descending).reduce((text, at) => dropAt(text, at), typed);
+    const title = [...kept, ...fields.drop].sort(descending).reduce((text, at) => dropAt(text, at), typed);
     const first = tokens.findIndex(token => token.kind === 'word');
     if (title !== id.title) tokens.forEach((token, at) => { if (token.kind === 'word' && at !== first) gone.push(at); });
     const others = gone.sort(descending).reduce((text, at) => dropAt(text, at), content);
     const word = tokenize(others)[first - gone.filter(at => at < first).length]!;
-    const written = title === id.title ? others : others.slice(0, word.start) + title + others.slice(word.end);
+    let written = title === id.title ? others : others.slice(0, word.start) + title + others.slice(word.end);
+    for (const field of fields.set) written = setField(written, field.key, field.value);
     const ref = readContent(written).ref;
     if (ref !== readContent(content).ref) throw new Error(`A title cannot end with ^${ref}: the file reads a last ^${ref} as the task's id.`);
     return written;

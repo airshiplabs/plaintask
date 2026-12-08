@@ -399,6 +399,42 @@ test('emptying a Trash that holds no task writes nothing, and a byte order mark 
   assert.equal((await save(only, emptyTrash())).trash, '﻿');
 });
 
+test('a when typed into a title replaces the one the task has, and the move toast names where that task went', () => {
+  const today = '2026-12-08';
+  const apply = (text: string, typed: string) => {
+    const before = docsOf('', text);
+    const open = listsOf(before, today);
+    const task = open.today[0] ?? open.upcoming[0] ?? open.anytime[0]!;
+    return rename('tasks', task.id, typed)(before);
+  };
+  const later = apply(`- [ ] Renew passport when:${today} #trip\n`, 'Renew passport when:2026-12-15 #trip');
+  const moved = listsOf(later, today).upcoming[0]!;
+  assert.equal(later.tasks[0]!.text, '- [ ] Renew passport when:2026-12-15 #trip');
+  assert.equal(moved.title, 'Renew passport');
+  assert.equal(moved.when, '2026-12-15');
+  assert.equal(movedToast('today', 'tasks', moved, today), 'Moved to Upcoming · Tue, Dec 15: ');
+
+  const added = apply('- [ ] Sort the shed\n', 'Sort the shed when:2026-12-15');
+  assert.equal(added.tasks[0]!.text, '- [ ] Sort the shed when:2026-12-15');
+  assert.equal(movedToast('anytime', 'tasks', listsOf(added, today).upcoming[0]!, today), 'Moved to Upcoming · Tue, Dec 15: ');
+
+  const someday = apply(`- [ ] Renew passport when:${today}\n`, 'Renew passport when:someday');
+  assert.equal(someday.tasks[0]!.text, '- [ ] Renew passport when:someday');
+  assert.equal(movedToast('today', 'tasks', listsOf(someday, today).anytime[0]!, today), 'Moved to Anytime: ');
+
+  const back = apply('- [ ] Renew passport when:2026-12-15\n', `Renew passport when:${today}`);
+  assert.equal(back.tasks[0]!.text, `- [ ] Renew passport when:${today}`);
+  assert.equal(movedToast('upcoming', 'tasks', listsOf(back, today).today[0]!, today), 'Moved to Today: ');
+
+  const same = apply(`- [ ] Renew passport when:${today}\n`, `Renew passport when:${today}`);
+  assert.equal(same.tasks[0]!.text, `- [ ] Renew passport when:${today}`);
+  assert.equal(movedToast('today', 'tasks', listsOf(same, today).today[0]!, today), null, 'the same day leaves the task in Today, so no toast');
+
+  const due = apply('- [ ] Pay rent\n', `Pay rent due:${today}`);
+  assert.equal(due.tasks[0]!.text, `- [ ] Pay rent due:${today}`);
+  assert.equal(movedToast('anytime', 'tasks', listsOf(due, today).today[0]!, today), 'Moved to Today: ', 'a typed due that puts the task in Today fires the same toast');
+});
+
 test('a move toast names the list the task lands in, and a later day, and says nothing when it stays', () => {
   const today = '2026-12-08';
   assert.equal(movedToast('today', 'tasks', { when: '2026-12-11' }, today), 'Moved to Upcoming · Fri, Dec 11: ');
