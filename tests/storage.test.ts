@@ -12,11 +12,12 @@ import type { FileId, Storage } from '../packages/core/src/folder.ts';
 interface Made { readonly storage: Storage; remove(): Promise<void> }
 
 async function inMemory(): Promise<Made> {
-  let files: Record<FileId, string> | null = { inbox: '', tasks: '', trash: '' };
+  let files: Partial<Record<FileId, string>> | null = {};
   return {
     storage: {
-      async read(file) { return files ? files[file] : null; },
-      async write(file, text) { if (!files) throw new Error('Could not save: the folder is gone'); files[file] = text; },
+      async read(file) { return files ? files[file] ?? '' : null; },
+      async write(file, text) { if (!files) throw new Error('Could not save: the folder is gone'); const made = files[file] === undefined; files[file] = text; return made; },
+      async remove(file) { if (files) delete files[file]; },
     },
     async remove() { files = null; },
   };
@@ -57,6 +58,16 @@ for (const [kind, make] of [['in memory', inMemory], ['on disk', onDisk]] as con
     assert.equal(await storage.read('tasks'), '- [ ] Two\n');
   });
 
+  test('a write says whether it made the file, and a removed file reads as an empty text (' + kind + ')', async () => {
+    const { storage } = await make();
+    assert.equal(await storage.write('trash', ''), true, 'the first write makes Trash.md');
+    assert.equal(await storage.write('trash', '- [ ] Old\n'), false, 'a second write replaces it');
+    await storage.remove('trash');
+    assert.equal(await storage.read('trash'), '');
+    assert.equal(await storage.write('trash', '- [ ] Old\n'), true, 'a write after the remove makes it again');
+    await storage.remove('inbox');
+  });
+
   test('a folder that is gone reads as null, and a write to it is refused (' + kind + ')', async () => {
     const { storage, remove } = await make();
     await remove();
@@ -71,6 +82,14 @@ test('reading a folder creates no file in it', async () => {
   await fsStorage(folder).read('inbox');
   await fsStorage(folder).read('tasks');
   assert.deepEqual(await readdir(folder), []);
+});
+
+test('removing a file removes only that file', async () => {
+  const folder = await tempFolder();
+  await fsStorage(folder).write('inbox', '- [ ] One\n');
+  await fsStorage(folder).write('trash', '');
+  await fsStorage(folder).remove('trash');
+  assert.deepEqual(await readdir(folder), ['Inbox.md']);
 });
 
 test('the bytes on disk are the text as UTF-8, and a write leaves no temporary file', async () => {

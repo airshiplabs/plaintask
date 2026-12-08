@@ -33,8 +33,11 @@ export interface Storage {
   /** The text of Inbox.md, Tasks.md or Trash.md, '' when the folder has none yet, or null when the folder itself is gone (moved,
       renamed, deleted or unmounted). Rejects with an Error whose message is the reason it cannot be read. */
   read(file: FileId): Promise<string | null>;
-  /** Replaces the text of that file. Rejects with an Error whose message is the reason it cannot be saved. */
-  write(file: FileId, text: string): Promise<void>;
+  /** Replaces the text of that file. Resolves true when the folder had no such file and the write made it. Rejects with
+      an Error whose message is the reason it cannot be saved. */
+  write(file: FileId, text: string): Promise<boolean>;
+  /** Removes that file. A file that is not there is no error. */
+  remove(file: FileId): Promise<void>;
 }
 
 export type Texts = Readonly<Record<FileId, string>>;
@@ -116,7 +119,7 @@ export async function readFiles(storage: Storage): Promise<Texts | null> {
 /** Saves one change and resolves with the text of every file as they then are. It reads the files again first, so a
     change made elsewhere since the last read is kept. Only a file the change alters is written. A move alters two: the
     file that gains the task is written first, so a write that fails part-way leaves the task in both files, never in
-    neither, and the first file is then put back as it was.
+    neither, and the first file is then put back as it was, or removed when the save made it.
     Rejects with FolderGone, with Unreadable, with the change's own error, or with the reason a file cannot be saved. */
 export async function save(storage: Storage, change: Change): Promise<Texts> {
   const fresh = await readFiles(storage);
@@ -125,11 +128,11 @@ export async function save(storage: Storage, change: Change): Promise<Texts> {
   const out: Texts = { inbox: serialize(next.inbox), tasks: serialize(next.tasks), trash: serialize(next.trash) };
   const growth = (file: FileId) => out[file].length - fresh[file].length;
   const altered = FILES.filter(file => out[file] !== fresh[file]).sort((a, b) => growth(b) - growth(a));
-  const saved: FileId[] = [];
+  const saved: { readonly file: FileId; readonly made: boolean }[] = [];
   try {
-    for (const file of altered) { await storage.write(file, out[file]); saved.push(file); }
+    for (const file of altered) saved.push({ file, made: await storage.write(file, out[file]) });
   } catch (e) {
-    for (const file of saved) await storage.write(file, fresh[file]).catch(() => undefined);
+    for (const { file, made } of saved) await (made ? storage.remove(file) : storage.write(file, fresh[file])).catch(() => undefined);
     throw e;
   }
   return out;

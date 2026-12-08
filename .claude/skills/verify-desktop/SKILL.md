@@ -66,7 +66,7 @@ A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock ba
 
 ## The mobile app's page
 
-`launch --app mobile` serves the mobile app's page (`apps/mobile/dist`) with its phone shell on a touch screen; `help` lists its flags (`--viewport`, `--insets`, `--text-size`). `click` then sends a touch. It is the page tier of the `verify-mobile` skill, whose simulator tier covers WKWebView, the on-screen keyboard and the Rust file layer.
+`launch --app mobile` serves the mobile app's page (`apps/mobile/dist`) with its phone shell on a touch screen; `help` lists its flags (`--viewport`, `--insets`, `--text-size`). `click` then sends a touch. It refuses `--no-folder` and `--panel`: the mobile app has no folder to choose. It is the page tier of the `verify-mobile` skill, whose simulator tier covers WKWebView, the on-screen keyboard and the Rust file layer.
 
 ## What the page tier does not prove
 

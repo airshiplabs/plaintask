@@ -185,6 +185,7 @@
   .pt-tab, .pt-back, .pt-nav-item { min-height: var(--size-target); }
   .pt-trash-btn { opacity: 1; }
 }
+.pt-root:is([data-platform="ios"], [data-platform="android"]) .pt-toast > span { white-space: normal; }
 /* Android: the current tab's icon sits in a pill, and back is an arrow with no label. */
 .pt-root[data-platform="android"] .pt-tab[aria-current="true"] .pt-icon { width: 56px; height: 30px; padding: 3px 16px; border-radius: var(--radius-pill); background: var(--accent-soft); transform: none; box-sizing: border-box; }
 .pt-root[data-platform="android"] .pt-tab .pt-icon { width: 56px; height: 30px; padding: 3px 16px; box-sizing: border-box; }

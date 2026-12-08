@@ -124,8 +124,13 @@ async fn read_inbox(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-async fn write_inbox(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
+async fn write_inbox(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
     inbox_file::write(&state.get()?, &text)
+}
+
+#[tauri::command]
+async fn remove_inbox(state: State<'_, TaskFolder>) -> Result<(), String> {
+    inbox_file::remove_named(&state.get()?, inbox_file::FILE_NAME)
 }
 
 #[tauri::command]
@@ -134,8 +139,13 @@ async fn read_tasks(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-async fn write_tasks(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
+async fn write_tasks(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
     inbox_file::write_named(&state.get()?, inbox_file::TASKS_FILE_NAME, &text)
+}
+
+#[tauri::command]
+async fn remove_tasks(state: State<'_, TaskFolder>) -> Result<(), String> {
+    inbox_file::remove_named(&state.get()?, inbox_file::TASKS_FILE_NAME)
 }
 
 #[tauri::command]
@@ -144,8 +154,13 @@ async fn read_trash(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<(), String> {
+async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
     inbox_file::write_named(&state.get()?, inbox_file::TRASH_FILE_NAME, &text)
+}
+
+#[tauri::command]
+async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
+    inbox_file::remove_named(&state.get()?, inbox_file::TRASH_FILE_NAME)
 }
 
 #[tauri::command]
@@ -224,7 +239,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, read_tasks, write_tasks, read_trash, write_trash, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

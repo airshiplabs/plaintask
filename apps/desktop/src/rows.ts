@@ -37,6 +37,7 @@ export interface Rows {
   taskOf(li: Element): Task | undefined;
   /** The staying row at this place if it is drawn. */
   row(at: number): HTMLElement | undefined;
+  byKey(key: string): HTMLElement | undefined;
   /** The staying row at this place, drawn and scrolled into view. */
   reveal(at: number): HTMLElement | undefined;
   /** Marks a row as folding away. */
@@ -174,6 +175,7 @@ export function rowList(list: HTMLElement, scroller: HTMLElement, draw: (task: T
     indexOf(li) { const row = of(li); return row && !row.leaving ? staying().indexOf(row) : -1; },
     taskOf(li) { const row = of(li); return row && !row.leaving ? row.task : undefined; },
     row(place) { const el = at(place)?.el; return el?.isConnected ? el : undefined; },
+    byKey(key) { const el = staying().find(r => r.key === key)?.el; return el?.isConnected ? el : undefined; },
     reveal,
     leave(li) {
       const row = of(li);

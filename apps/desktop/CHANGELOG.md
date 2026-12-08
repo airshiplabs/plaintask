@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Double-clicking a task opens its card, including the space beside the title ([#145])
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
+- A tick or a delete that cannot be saved no longer shows a toast saying it worked ([#114])
+- A click that lands after a reread of the files acts on the task it went down on, or on nothing ([#114])
+- A delete refused by a read-only file no longer leaves an empty Trash.md behind ([#114])
 
 ## [0.7.0] - 2026-12-08
 
@@ -172,6 +175,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#104]: https://github.com/airshiplabs/plaintask/pull/104
 [#105]: https://github.com/airshiplabs/plaintask/pull/105
 [#106]: https://github.com/airshiplabs/plaintask/pull/106
+[#114]: https://github.com/airshiplabs/plaintask/pull/114
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#126]: https://github.com/airshiplabs/plaintask/pull/126
 [#128]: https://github.com/airshiplabs/plaintask/pull/128

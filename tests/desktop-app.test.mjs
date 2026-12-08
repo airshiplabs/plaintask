@@ -43,6 +43,9 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'write_tasks') { if (disk.writeError) throw disk.writeError; disk.tasks = args.text; disk.taskWrites.push(args.text); return null; }
       if (command === 'read_trash') { if (disk.readError) throw disk.readError; return disk.gone ? null : disk.trash; }
       if (command === 'write_trash') { if (disk.writeError) throw disk.writeError; disk.trash = args.text; disk.trashWrites.push(args.text); return null; }
+      if (command === 'remove_inbox') { disk.inbox = ''; return null; }
+      if (command === 'remove_tasks') { disk.tasks = ''; return null; }
+      if (command === 'remove_trash') { disk.trash = ''; return null; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'ready' || command === 'first_frame') return null;
@@ -664,7 +667,7 @@ test('a tick that cannot be saved says why and puts the row back unticked', { ti
   const page = await openApp(t, { inbox: THREE, writeError: 'Could not save /Users/test/Tasks/Inbox.md: Permission denied' });
   assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
   await page.evaluate(tick(0));
-  assert.ok((await page.poll(TOAST, toasts => toasts.length > 1)).includes('Could not save /Users/test/Tasks/Inbox.md: Permission denied'));
+  assert.deepEqual(await page.poll(TOAST, toasts => toasts.length === 1 && toasts[0] !== 'Completed: Buy milk'), ['Could not save /Users/test/Tasks/Inbox.md: Permission denied'], 'the toast that said the tick worked should go, with its Undo');
   assert.deepEqual(await page.evaluate(STAYING), ['Buy milk', 'Call mum', 'Water plants']);
   assert.equal(await page.evaluate('document.querySelector("[data-list] .pt-check").getAttribute("aria-checked")'), 'false');
   assert.equal(await page.evaluate(TEXT('[data-badge="inbox"]')), '3');
@@ -2050,6 +2053,38 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   assert.equal(await page.evaluate('window.__disk.inbox'), inbox, 'and nothing is written');
 });
 
+const TRASH_READS = 'window.__disk.calls.filter(command => command === "read_trash").length';
+const toastsOnceRefusedAndReadAgain = async (page, reads) => { await page.poll(TRASH_READS, count => count >= reads + 2); return page.evaluate(TOAST); };
+
+test('a day from the card or the menu, and a title from the card, that cannot be saved each say why with no toast that says it worked', { timeout: 60000 }, async t => {
+  const refused = 'Could not save /Users/test/Tasks/Inbox.md: Permission denied';
+  const page = await openApp(t, { inbox: THREE, writeError: refused });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+  await page.evaluate(doubleClick('[data-list] li:nth-child(1) .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  await page.evaluate(click(CARD + ' [data-card-open="when"]'));
+  assert.equal(await page.poll(PICKER_OPEN), true, 'precondition: When did not open the picker');
+  let reads = await page.evaluate(TRASH_READS);
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.deepEqual(await toastsOnceRefusedAndReadAgain(page, reads), [refused], 'a When day from the card');
+
+  await page.evaluate(rightClickRow('Call mum'));
+  await page.evaluate(chooseFromMenu('due'));
+  assert.equal(await page.poll(PICKER_OPEN), true, 'precondition: Due… did not open the picker');
+  reads = await page.evaluate(TRASH_READS);
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.deepEqual(await toastsOnceRefusedAndReadAgain(page, reads), [refused, refused], 'a Due day from the menu');
+
+  await page.evaluate(doubleClick('[data-list] li:nth-child(3) .pt-task__title'));
+  await page.evaluate(renameTo('Water the ferns'));
+  reads = await page.evaluate(TRASH_READS);
+  await page.evaluate(press('Enter'));
+  assert.deepEqual(await toastsOnceRefusedAndReadAgain(page, reads), [refused, refused, refused], 'a title from the card');
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk', 'Call mum', 'Water plants']);
+  assert.equal(await page.evaluate('window.__disk.inbox'), THREE);
+  assert.equal(await page.evaluate('window.__disk.tasks'), '');
+});
+
 const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
 
 test('the repeat dialog ends a rule on a date or after a number of times, and opens on the end a task has', { timeout: 60000 }, async t => {
@@ -2302,7 +2337,7 @@ test('a delete that cannot be saved says why, puts the row back and leaves the f
   const page = await openLists(t, { inboxWriteError: 'Could not save /Users/test/Tasks/Inbox.md: Permission denied' });
   await page.evaluate(press('j'));
   await page.evaluate(press('Delete'));
-  assert.ok((await page.poll(TOASTS, toasts => toasts.length === 2)).includes('Could not save /Users/test/Tasks/Inbox.md: Permission denied'));
+  assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length === 1 && !toasts[0].startsWith('Moved to Trash:')), ['Could not save /Users/test/Tasks/Inbox.md: Permission denied'], 'the toast that said the delete worked should go, with its Undo');
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES);
   assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
   assert.deepEqual([await page.evaluate('window.__disk.inbox'), await page.evaluate('window.__disk.trash')], [INBOX, ''], 'Trash.md is put back as it was');

@@ -11,7 +11,8 @@ await mount({
   chooseFolder: start => call<string | null>('choose_folder', { start }),
   cliFolder: () => call<string | null>('cli_folder'),
   read: file => call<string | null>({ inbox: 'read_inbox', tasks: 'read_tasks', trash: 'read_trash' }[file]),
-  write: (file, text) => call<void>({ inbox: 'write_inbox', tasks: 'write_tasks', trash: 'write_trash' }[file], { text }),
+  write: (file, text) => call<boolean>({ inbox: 'write_inbox', tasks: 'write_tasks', trash: 'write_trash' }[file], { text }),
+  remove: file => call<void>({ inbox: 'remove_inbox', tasks: 'remove_tasks', trash: 'remove_trash' }[file]),
   badge: count => call<void>('set_badge', { count }),
   onUpdate: async ({ offer, restart }) => {
     await listen<string>('update-available', e => offer(e.payload));

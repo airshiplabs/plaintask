@@ -11,7 +11,8 @@
 // What differs from the app: the write is a plain overwrite, not inbox_file.rs's temporary file and
 // rename (write-probe.rs checks that), and the engine is the browser you open it in, not WKWebView.
 import { createServer } from 'node:http';
-import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,8 +50,12 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
       catch { throw `${path} is not UTF-8 text, so Plaintask will not change it.`; }
     }
     if (name === 'write_inbox' || name === 'write_tasks' || name === 'write_trash') {
-      const path = file();
+      const path = file(), made = !existsSync(path);
       try { await writeFile(path, args.text); } catch (e) { throw `Could not save ${path}: ${e.message}`; }
+      return made;
+    }
+    if (name === 'remove_inbox' || name === 'remove_tasks' || name === 'remove_trash') {
+      try { await rm(file(), { force: true }); } catch (e) { throw `Could not remove ${file()}: ${e.message}`; }
       return null;
     }
     if (name === 'set_badge') { dock = args.count; return null; }

@@ -14,7 +14,7 @@ export interface Backend extends Storage {
   /** The task folder's path, or null when the person has not chosen one. */
   folder(): Promise<string | null>;
   /** Asks the person for a folder. Null when they cancel. */
-  chooseFolder(start?: string): Promise<string | null>;
+  chooseFolder?(start?: string): Promise<string | null>;
   /** The folder the `plaintask` command uses, or null when it has none. The app cannot open it until the person picks it. */
   cliFolder(): Promise<string | null>;
   /** Shows this number on the app's Dock icon. 0 removes it. */
@@ -62,9 +62,9 @@ function rowOf(target: EventTarget | null, part?: string): HTMLElement | null {
   return target.closest<HTMLElement>('li[data-row]');
 }
 
-const notice = (title: string, body: string, button: string) =>
+const notice = (title: string, body: string, button: string | null) =>
   '<div class="pt-empty" role="status"><span class="pt-empty__mark">' + P.icon('folder') + '</span><strong>' + esc(title) + '</strong><span>' + esc(body) + '</span>' +
-  '<span class="app__choose" data-choose>' + P.Button({ label: button, variant: 'primary' }) + '</span></div>';
+  (button === null ? '' : '<span class="app__choose" data-choose>' + P.Button({ label: button, variant: 'primary' }) + '</span>') + '</div>';
 
 const COMPOSER =
   '<form class="pt-composer pt-composer--card" novalidate>' + P.Field({ id: 'composer-title', name: 'title', label: 'Task', placeholder: 'e.g. Call the tiler' }) +
@@ -158,7 +158,7 @@ const cardHTML = (fields: readonly CardField[]) =>
     '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__card-tool" data-card-open="' + kind + '" aria-label="' + CARD_TOOL[kind] + '" title="' + CARD_TOOL[kind] + '">' + P.icon(CARD_ICON[kind]) + '</button>').join('') +
   '</div></div>';
 
-const folderGone = () => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', 'Choose folder');
+const folderGone = (button: string | null) => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', button);
 
 const isList = (id: string | undefined): id is ListId => LISTS.includes(id as ListId);
 const EMPTY: Record<ListId, string> = {
@@ -181,6 +181,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** On a phone: the Browse screen shows in place of the list. */
   let browsing = false;
   const narrow = () => phone?.narrow.matches ?? false;
+  const offer = (button: string) => backend.chooseFolder ? button : null;
   const shell = phone && (() => {
     const app = $('.app');
     app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab })) }) + '</div>' +
@@ -562,8 +563,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const load = (redraw = false) => inTurn(async () => {
     let fresh: Texts | null;
     try { fresh = await readFiles(backend); }
-    catch (e) { showNotice('unreadable', notice('Could not open ' + FILE_NAME[e instanceof Unreadable ? e.file : 'inbox'], reason(e), 'Choose another folder')); return; }
-    if (fresh === null) { showNotice('gone', folderGone()); return; }
+    catch (e) { showNotice('unreadable', notice('Could not open ' + FILE_NAME[e instanceof Unreadable ? e.file : 'inbox'], reason(e), offer('Choose another folder'))); return; }
+    if (fresh === null) { showNotice('gone', folderGone(offer('Choose folder'))); return; }
     go('shown');
     if (text && sameTexts(fresh, text) && !redraw) return;
     const drawn = text !== null;
@@ -573,6 +574,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showTasks(parseAll(fresh), drawn);
   });
   const failed = (e: unknown) => { toast(reason(e)); return load(true); };
+  const failedAfter = (said: HTMLElement) => (e: unknown) => { dismiss(said); return failed(e); };
 
   /** Saves one change, waits until no edit or read is left in the queue, and resolves with the files as they then are: this
       change and every one asked for while it waited, such as a tick clicked while a rename was saving. A caller draws that,
@@ -582,7 +584,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     await inTurn(async () => {
       let out: Texts;
       try { out = await save(backend, change); }
-      catch (e) { if (e instanceof FolderGone) showNotice('gone', folderGone()); throw e; }
+      catch (e) { if (e instanceof FolderGone) showNotice('gone', folderGone(offer('Choose folder'))); throw e; }
       if (text !== null) text = out;   // over a notice the notice stays: only a read draws the list again
     });
     let last: Promise<unknown>;
@@ -692,10 +694,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const started = performance.now();
     P.complete($('.pt-task', li), leave(li, from));
     const done = completion(file, task, localDate(new Date()));
-    P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file, done.undo); });
+    const said = P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file, done.undo); });
     // Draws the list from the saved file, which holds what another editor changed since the last read. With no such
     // change the file's open tasks are the rows on screen less the ticked one, and rows.show() then changes nothing.
-    edit(done.apply).then(saved => { if (saved) showTasks(saved); }).catch(failed);
+    edit(done.apply).then(saved => { if (saved) showTasks(saved); }).catch(failedAfter(said));
     performance.measure('plaintask:tick', { start: started });
   }
 
@@ -707,8 +709,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const file = fileOf(from);
     P.trash($('.pt-task', li), leave(li, from));
     const deleted = trashTask(file, task, localDate(new Date()));
-    P.toast(toasts, 'Moved to Trash: ' + task.title, 'Undo', () => { void undo(li, task.id, file, deleted.undo); });
-    edit(deleted.apply).then(saved => { if (saved) showTasks(saved); }).catch(failed);
+    const said = P.toast(toasts, 'Moved to Trash: ' + task.title, 'Undo', () => { void undo(li, task.id, file, deleted.undo); });
+    edit(deleted.apply).then(saved => { if (saved) showTasks(saved); }).catch(failedAfter(said));
   }
 
   /** Restore on a Trash row. Moves the task's lines to the end of the list it was deleted from. */
@@ -1237,7 +1239,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
   let commandFolder: string | null = null;
   async function choose() {
-    if (!(await backend.chooseFolder(commandFolder ?? undefined))) return;
+    if (!(await backend.chooseFolder?.(commandFolder ?? undefined))) return;
     commandFolder = null;
     go('folderPicked');
     await load();
@@ -1247,6 +1249,21 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   form.addEventListener('submit', e => { e.preventDefault(); void add(); });
   input.addEventListener('input', clearError);
+
+  const keyOfRow = (li: Element | null) => { const task = li && rows.taskOf(li); return task ? rowKey(task) : null; };
+  let pressed: { key: string | null } | null = null;
+  document.addEventListener('pointerdown', e => { pressed = { key: keyOfRow(rowOf(e.target)) }; }, true);
+  document.addEventListener('click', e => {
+    const aimed = pressed;
+    pressed = null;
+    const landed = rowOf(e.target);
+    if (!aimed || e.detail === 0 || !landed || keyOfRow(landed) === aimed.key) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const li = aimed.key === null ? undefined : rows.byKey(aimed.key);
+    const part = ['.pt-check', '.pt-trash-btn', '.pt-restore'].find(selector => (e.target as Element).closest(selector));
+    li?.querySelector(part ?? '.pt-task__title')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  }, true);
 
   document.addEventListener('click', e => {
     if (!(e.target instanceof Element)) return;
@@ -1340,12 +1357,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   let folder: string | null;
   try { folder = await backend.folder(); }
-  catch (e) { showNotice('folderFailed', notice('Could not open your task folder', reason(e), 'Choose folder')); return; }
+  catch (e) { showNotice('folderFailed', notice('Could not open your task folder', reason(e), offer('Choose folder'))); return; }
   if (folder !== null) { go('folderFound'); await load(); }
   else {
     commandFolder = await backend.cliFolder().catch(() => null);
     showNotice('folderNone', commandFolder === null
-      ? notice('Choose a folder for your tasks', 'Plaintask keeps them there as plain Markdown files.', 'Choose folder')
+      ? notice('Choose a folder for your tasks', 'Plaintask keeps them there as plain Markdown files.', offer('Choose folder'))
       : notice('Use the plaintask command\'s folder?', 'Press Open in the folder panel to use ' + commandFolder, 'Use this folder'));
   }
 }

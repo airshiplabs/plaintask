@@ -1,11 +1,11 @@
 ---
 name: verify-mobile
-description: Launch the Plaintask iPhone and iPad app (apps/mobile) in the iOS Simulator on a disposable task folder, drive it with real touches and hardware keys, and capture proof - accessibility tree, Apple's accessibility audit, screenshot and the bytes of Inbox.md, Tasks.md and Trash.md. Load this skill before you prove that a mobile app feature works, reproduce a mobile app bug, or write or run a recipe in docs/feature-map/mobile. For layout, tokens and pixels of the mobile page in Chrome, it sends you to verify-desktop's `--app mobile` and `inspect-ui-pixels/scripts/inspect-ui.mjs`.
+description: Launch the Plaintask iPhone and iPad app (apps/mobile) in the iOS Simulator on files you give it, drive it with real touches and hardware keys, and capture proof - accessibility tree, Apple's accessibility audit, screenshot and the bytes of Inbox.md, Tasks.md and Trash.md. Load this skill before you prove that a mobile app feature works, reproduce a mobile app bug, or write or run a recipe in docs/feature-map/mobile. For layout, tokens and pixels of the mobile page in Chrome, it sends you to verify-desktop's `--app mobile` and `inspect-ui-pixels/scripts/inspect-ui.mjs`.
 ---
 
 # Verify the mobile app
 
-The mobile app is the desktop app's page in a WKWebView, with a phone shell under 600 points wide, on a Rust layer that reads and writes three files in a task folder. The helper drives the built app in the iOS Simulator through one XCUITest session, which sends real touches and keys and reads the tree VoiceOver reads. Each step is one shell command, so a proof is a list of commands and their output.
+The mobile app is the desktop app's page in a WKWebView, with a phone shell under 600 points wide, on a Rust layer that reads and writes three files in the folder `Tasks` of the app's shared container (its App Group). The app has no folder to choose. The helper drives the built app in the iOS Simulator through one XCUITest session, which sends real touches and keys and reads the tree VoiceOver reads. Each step is one shell command, so a proof is a list of commands and their output.
 
 Commands, flags, targets and exit codes:
 
@@ -20,15 +20,16 @@ Per-feature recipes, handles and the baseline folder are in `docs/feature-map/mo
 | Tier | Runs | Use it for |
 | --- | --- | --- |
 | Page | The built page (`apps/mobile/dist`) in headless Chrome with a touch screen: `control-desktop.mjs launch --app mobile`, then `inspect-ui-pixels/scripts/inspect-ui.mjs` | Layout at a width, the phone shell, tokens, touch-target sizes, pixels, the bytes the page writes |
-| Simulator | The built app in the iOS Simulator, on a task folder under `.verify/<id>/` on the Mac: `control-mobile.mjs` | WKWebView, real touches, the on-screen keyboard, hardware keys, rotation, Dynamic Type, the iPad's window width, VoiceOver's names, the Rust file layer |
+| Simulator | The built app in the iOS Simulator, on the task folder in its shared container, which the simulator keeps on the Mac's disk: `control-mobile.mjs` | WKWebView, real touches, the on-screen keyboard, hardware keys, rotation, Dynamic Type, the iPad's window width, VoiceOver's names, the Rust file layer |
 
 Use the page tier for every check it covers: it starts in seconds and measures to the pixel. On it, capture the phone shell and the sidebar layout (`--viewport 1032x1376 --insets 32,0,20,0`), light and dark, and one capture at the largest text size.
 
 ## A run
 
-1. `launch --device <class> --run <id>`. It boots the simulator, builds the app and the driver when their sources changed, installs a fresh copy, seeds a task folder and launches with it chosen; it is ready when it prints `ready:`. With a simulator to create and builds to make it takes minutes. On a Mac busy with other simulators raise `VERIFY_LAUNCH_WAIT` and `VERIFY_STEP_WAIT`. A failed `launch` removes what it started and keeps the driver's log in `evidence/`: run it again, since some failures (`the driver has stopped`, `Timed out waiting for AX loaded notification`, `Lost pending connection to the test runner`) pass on the next try.
-2. `doctor --run <id>` whenever a command fails in a way you did not expect. It says when an app source changed after the build.
-3. Drive, capture, then `cleanup --run <id>`, a failed run included; `delete-simulators` when no run follows. Give each agent its own run ids and `VERIFY_SIM_PREFIX`: one simulator takes one run at a time. Keep at most two booted.
+1. `launch --device <class> --run <id>`. It boots the simulator, builds the app and the driver when their sources changed, installs a fresh copy, writes the seed files into the app's task folder and launches; it is ready when it prints `ready:`. With a simulator to create and builds to make it takes minutes. On a Mac busy with other simulators raise `VERIFY_LAUNCH_WAIT` and `VERIFY_STEP_WAIT`. A failed `launch` removes what it started and keeps the driver's log in `evidence/`: run it again, since some failures (`the driver has stopped`, `Timed out waiting for AX loaded notification`, `Lost pending connection to the test runner`) pass on the next try.
+2. The task folder is `Tasks` in the app's shared container on the Mac (`xcrun simctl get_app_container <device> <bundle id> group.<bundle id>`); `launch` and `snapshot` print it as `folder:`. `--no-inbox` with no `--tasks` or `--trash` leaves no folder, as on a first launch. A shell command that writes a file there is a change from outside the app: `background`, the write, then `foreground`, which makes the page read the three files again; `wait` for a control before the next `tap`, since on the iPad the driver read the window at half its size right after it. The next `launch` on that simulator deletes the folder.
+3. `doctor --run <id>` whenever a command fails in a way you did not expect. It says when an app source changed after the build.
+4. Drive, capture, then `cleanup --run <id>`, a failed run included; `delete-simulators` when no run follows. Give each agent its own run ids and `VERIFY_SIM_PREFIX`: one simulator takes one run at a time. Keep at most two booted.
 
 ## Proof standards
 
@@ -84,7 +85,8 @@ Page tier: Chrome stands in for the safe-area insets and the iOS text size. Of t
 
 Simulator tier:
 
-- A real device: the launch-argument folder, the status bar and the keyboard are the simulator's. The Files picker, iCloud Drive folders and file coordination with another app are not covered.
+- A real device: the status bar and the keyboard are the simulator's, and the simulator gives the app its shared container with no signing team. On a device the container needs a development team and a provisioning profile that lists the App Group; no device build has been made.
+- A widget or a share extension writing the files while the app is open. `background`, a shell write, then `foreground` stands in for it.
 - A real hardware keyboard, and whether one sends a key to the page with no field focused.
 - VoiceOver's speech: the tree holds the names and roles VoiceOver reads, and `audit` checks them; reading order by ear is not checked.
 - The hinge's fold in the page: at half open the page reports no viewport segments.
