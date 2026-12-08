@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import markdownit from 'markdown-it';
 
 /** Paths whose change can alter what a person sees, so the PR shows it or says why not (the pr-ui-evidence skill).
  *  packages/design-system is the UI package (there is no packages/ui). tokens.css sits with tokens.json.
@@ -21,13 +22,34 @@ const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
 const UNCHECKED = /^\s*[-*] \[ \]/m;
 const NO_EVIDENCE = /^No UI evidence: \S.{19,}/m; // a reason of a few words, not a placeholder
-const SCREENSHOT = /!\[[^\]]*\]\(\s*https?:\/\/[^)\s]+\s*\)|<img\b[^>]*\bsrc="https?:\/\/[^"]+"/gi;
 const UI_RULE = 'UI changes need before/after screenshots in the "## Screenshots" section, including a tweak to copy, spacing, or colour, and interactions or animations need a short demo screencast (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "';
-
+const MOTION_RULE = 'interactions or animations need a short demo screencast in the "## Screenshots" section (a video link or a video tag), or say why not in a line starting "No UI evidence: "';
 const COMMENT_OPEN = '<!' + '--';
 const COMMENT_CLOSE = '--' + '>';
+const HTTP = /^https?:\/\//i;
+const VIDEO_URL = /\.(?:mp4|webm|mov)(?:[?#]|$)/i;
+const ATTACHMENT = /^https:\/\/github\.com\/user-attachments\//i;
+// Added lines only. A filename match needs no diff. CSS motion is transition/animation/@keyframes.
+// Motion utilities are class-like tokens: animate-*, motion-*, transition-*.
+const MOTION_NAME = /anim|motion|transition/i;
+const MOTION_ADDED = /@keyframes\b|animation(?:-[a-z]+)?\s*:|transition(?:-[a-z]+)?\s*:|(?:^|[\s"'`])(?:animate-|motion-|transition-)[\w-]+/;
+const md = markdownit({ html: true, linkify: true });
 
-/** Drop HTML comments, including one that never closes. A closed comment cannot leave its opening mark behind. */
+/** True when this change is animation or motion: the file name says so, or an added line does. */
+export function isMotionChange(path, added = '') {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return MOTION_NAME.test(name) || MOTION_ADDED.test(added);
+}
+
+function attr(token, name) {
+  return token.attrs?.find(pair => pair[0] === name)?.[1] ?? '';
+}
+
+function isVideoUrl(url) {
+  return HTTP.test(url) && (VIDEO_URL.test(url) || ATTACHMENT.test(url));
+}
+
+/** Drop HTML comments, including one that never closes. Used on one HTML node, not the whole body. */
 function stripHtmlComments(text) {
   let out = '';
   let i = 0;
@@ -42,37 +64,84 @@ function stripHtmlComments(text) {
   return out;
 }
 
-/** Markdown a reviewer can see: HTML comments, fenced code, and inline code are not on the page. */
-function visibleMarkdown(text) {
-  return stripHtmlComments(text.replace(/\r\n/g, '\n'))
-    .replace(/(^|\n)```[^\n]*\n[\s\S]*?\n```/g, '$1')
-    .replace(/(^|\n)~~~[^\n]*\n[\s\S]*?\n~~~/g, '$1')
-    .replace(/`[^`\n]*`/g, '');
-}
-
-/** Text under "## Screenshots" until the next heading of the same or higher level. A ### Before stays inside. */
-function screenshotsSection(visible) {
-  const lines = visible.split('\n');
-  const start = lines.findIndex(line => /^## Screenshots\b/.test(line));
-  if (start === -1) return '';
-  const body = [];
-  for (let i = start + 1; i < lines.length; i++) {
-    const marks = /^(#+)\s/.exec(lines[i]);
-    if (marks && marks[1].length <= 2) break;
-    body.push(lines[i]);
+function tagSrcs(html, tag) {
+  const srcs = [];
+  const lower = html.toLowerCase();
+  const needle = `<${tag}`;
+  let i = 0;
+  while ((i = lower.indexOf(needle, i)) !== -1) {
+    const end = html.indexOf('>', i);
+    const chunk = html.slice(i, end === -1 ? html.length : end);
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(chunk);
+    if (src) srcs.push(src[1]);
+    i += needle.length;
   }
-  return body.join('\n');
+  return srcs;
 }
 
-function screenshotCount(text) {
-  return [...text.matchAll(SCREENSHOT)].length;
+function htmlEvidence(raw) {
+  const visible = stripHtmlComments(raw);
+  const shots = tagSrcs(visible, 'img').filter(src => HTTP.test(src)).length;
+  const video = /<video\b/i.test(visible) && tagSrcs(visible, 'video').concat(tagSrcs(visible, 'source')).some(src => HTTP.test(src));
+  return { shots, video };
+}
+
+function textOf(token) {
+  if (!token.children) return '';
+  let text = '';
+  for (const child of token.children) {
+    if (child.type === 'text') text += child.content;
+    else if (child.type === 'softbreak' || child.type === 'hardbreak') text += '\n';
+  }
+  return text;
+}
+
+/** Screenshots and screencasts a person can see under ## Screenshots, plus the visible text of the body. */
+function readEvidence(body) {
+  const tokens = md.parse(body.replace(/\r\n/g, '\n'), {});
+  let inSection = false;
+  let shots = 0;
+  let video = false;
+  const visible = [];
+  const addHtml = (content) => {
+    const found = htmlEvidence(content);
+    shots += found.shots;
+    video = video || found.video;
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === 'heading_open') {
+      const level = Number(token.tag.slice(1));
+      if (level <= 2) {
+        const inline = tokens[i + 1];
+        const title = inline?.type === 'inline' ? inline.content.trim() : '';
+        inSection = level === 2 && /^Screenshots\b/.test(title);
+      }
+      continue;
+    }
+    if (token.type === 'fence' || token.type === 'code_block') continue;
+    if (token.type === 'html_block') {
+      if (inSection) addHtml(token.content);
+      continue;
+    }
+    if (token.type !== 'inline' || !token.children) continue;
+    const text = textOf(token);
+    if (text.trim()) visible.push(text);
+    if (!inSection) continue;
+    for (const child of token.children) {
+      if (child.type === 'image' && HTTP.test(attr(child, 'src'))) shots += 1;
+      else if (child.type === 'link_open' && isVideoUrl(attr(child, 'href'))) video = true;
+      else if (child.type === 'html_inline') addHtml(child.content);
+    }
+  }
+  return { shots, video, visible: visible.join('\n') };
 }
 
 /** An agent wrote the PR: its branch is one an agent harness names, or its body carries an agent's attribution. */
 export const isAgent = (headRef, body) => /^(claude|codex)\//.test(headRef) || /Generated (with|by) \[?(Claude Code|Codex)|claude\.ai\/code\/session_|^(Claude Code|Codex) session: /m.test(body);
 
 /** The problems with a PR, each one line saying what to change. `added` maps a changed CHANGELOG.md to its added lines. */
-export function problems({ body, number, changed, added = {}, agent = true, onMain = () => false }) {
+export function problems({ body, number, changed, added = {}, diffs = {}, agent = true, onMain = () => false }) {
   const found = [];
   const lines = body.replace(/\r\n/g, '\n').trimEnd().split('\n');
   while (lines.length > 0 && (lines.at(-1).trim() === '' || TRAILER.test(lines.at(-1).trim()))) lines.pop();
@@ -82,14 +151,15 @@ export function problems({ body, number, changed, added = {}, agent = true, onMa
   if (UNCHECKED.test(body)) {
     found.push('an unchecked "- [ ]" box blocks merging: check it once done, or write a known miss or a deferred step as a plain bullet');
   }
-  const visible = visibleMarkdown(body);
-  const shots = screenshotCount(screenshotsSection(visible));
+  const evidence = readEvidence(body);
+  const optOut = NO_EVIDENCE.test(evidence.visible);
   const ui = changed.filter(path => !path.endsWith('.md') && UI_PATHS.some(re => re.test(path)));
-  // Two screenshots are before and after. The check cannot tell a colour tweak from an animation in the
-  // same file, so a video does not replace them and two screenshots pass without one. The skill still
-  // requires the screencast when the change is an interaction or an animation.
-  if (ui.length > 0 && shots < 2 && !NO_EVIDENCE.test(visible)) {
+  const motion = changed.filter(path => isMotionChange(path, diffs[path] ?? ''));
+  if (ui.length > 0 && evidence.shots < 2 && !optOut) {
     found.push(`this PR changes what a person sees (${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', ...' : ''}): ${UI_RULE}`);
+  }
+  if (motion.length > 0 && !evidence.video && !optOut) {
+    found.push(`this PR changes an animation or an interaction (${motion.slice(0, 3).join(', ')}${motion.length > 3 ? ', ...' : ''}): ${MOTION_RULE}`);
   }
   for (const [path, entries] of Object.entries(added)) {
     for (const entry of entries.filter(line => /^- /.test(line))) {
@@ -125,9 +195,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(2);
   }
   const changed = execFileSync('git', ['diff', '--name-only', `${values.base}...HEAD`], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const diffs = {};
+  for (const path of changed) {
+    const diff = execFileSync('git', ['diff', '--unified=0', `${values.base}...HEAD`, '--', path], { encoding: 'utf8' });
+    diffs[path] = diff.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++')).map(line => line.slice(1)).join('\n');
+  }
   const body = readFileSync(0, 'utf8');
   const found = problems({
-    body, number: values.number, changed,
+    body, number: values.number, changed, diffs,
     added: addedChangelogLines(values.base, changed), agent: isAgent(values['head-ref'], body),
     onMain: sha => spawnSync('git', ['merge-base', '--is-ancestor', sha, values.base]).status === 0,
   });
