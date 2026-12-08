@@ -156,10 +156,21 @@
 .pt-sheet-host { position: relative; overflow: hidden; }
 .pt-scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity var(--d-3); z-index: 20; }
 .pt-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; padding: var(--space-2) var(--space-4) 40px; transform: translateY(105%); transition: transform var(--d-3) var(--ease-out); z-index: 21; box-shadow: var(--shadow-3); }
-.pt-sheet::before { content: ""; display: block; width: var(--size-grabber); height: 5px; border-radius: 3px; background: var(--surface-2); margin: 0 auto var(--space-3); }
+.pt-sheet::before, .pt-sheet-dialog[open]::before { content: ""; display: block; width: var(--size-grabber); height: 5px; border-radius: 3px; background: var(--surface-2); margin: 0 auto var(--space-3); }
 .pt-sheet h3 { margin: 0 0 var(--space-3); font-size: var(--text-headline); font-weight: 600; }
 .pt-sheet-host.is-open .pt-scrim { opacity: 1; pointer-events: auto; }
 .pt-sheet-host.is-open .pt-sheet { transform: none; }
+@media (max-width: 599px), (max-height: 499px) {   /* breakpoint-compact, breakpoint-short */
+  .pt-sheet-dialog[open] { position: fixed; inset: calc(var(--inset-top) + var(--space-2)) 0 0; box-sizing: border-box; display: flex; flex-direction: column; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0 var(--inset-right) var(--inset-bottom) var(--inset-left); overflow: hidden; border: 0; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); }
+  .pt-sheet-dialog[open]::before { flex: none; margin-top: var(--space-2); }
+  .pt-sheet-dialog .pt-sheet-dialog__body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0 var(--space-4); overflow-y: auto; overscroll-behavior: contain; }
+  .pt-sheet-dialog .pt-sheet-dialog__body > * { flex: none; }
+  .pt-sheet-dialog .pt-sheet-dialog__head { position: sticky; top: 0; z-index: 1; margin: 0; font-size: var(--text-headline); font-weight: 600; background: var(--surface); }
+  .pt-sheet-dialog .pt-sheet-dialog__actions { position: sticky; bottom: 0; z-index: 1; margin-top: auto; background: var(--surface); }
+}
+@media (min-width: 600px) and (min-height: 500px) {   /* breakpoint-compact, breakpoint-short */
+  .pt-sheet-dialog[open]::before { content: none; }
+}
 
 /* Toast */
 .pt-toasts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); justify-items: center; }

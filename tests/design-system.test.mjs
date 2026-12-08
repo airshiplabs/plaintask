@@ -100,13 +100,14 @@ test('the type scale is in rem, at the pixel sizes of the default text size, and
     const px = name => { probe.style.width = 'var(' + name + ')'; return getComputedStyle(probe).width; };
     const names = ['large-title', 'view-title', 'title', 'headline', 'body', 'callout', 'caption', 'tab-label', 'tag'];
     return { rem: names.map(n => raw('--text-' + n)), px: names.map(n => px('--text-' + n)),
-      sizes: ['icon-lg', 'icon-fab', 'icon-back', 'header-large', 'grabber'].map(n => raw('--size-' + n)),
-      breakpoint: raw('--breakpoint-compact'), insets: ['top', 'right', 'bottom', 'left'].map(side => px('--inset-' + side)) };
+      sizes: ['icon-lg', 'icon-fab', 'icon-back', 'header-large', 'grabber', 'fab-gap', 'toast-gap'].map(n => raw('--size-' + n)),
+      breakpoint: raw('--breakpoint-compact'), short: raw('--breakpoint-short'), insets: ['top', 'right', 'bottom', 'left'].map(side => px('--inset-' + side)) };
   })()`);
   assert.ok(read.rem.every(value => /^[\d.]+rem$/.test(value)), 'every type size is in rem: ' + read.rem.join(', '));
   assert.deepEqual(read.px, ['32px', '30px', '22px', '17px', '14px', '12.5px', '11px', '10.5px', '11px'], 'at the default text size the scale is what it was in px');
-  assert.deepEqual(read.sizes, ['24px', '26px', '20px', '92px', '36px']);
+  assert.deepEqual(read.sizes, ['24px', '26px', '20px', '92px', '36px', '20px', '20px']);
   assert.equal(read.breakpoint, '600px');
+  assert.equal(read.short, '500px');
   assert.deepEqual(read.insets, ['0px', '0px', '0px', '0px'], 'a screen with no notch or home indicator has no inset');
 });
 
@@ -245,4 +246,41 @@ test('Chip names its words and its ×, and marks a due day that is soon', () => 
   const html = window.Plaintask.Chip({ key: 'due', label: 'Due soon · Mon', name: 'Due soon · Mon', icon: 'upcoming', clear: 'Remove due day', soon: true });
   assert.match(html, /^<span class="pt-chip" data-chip="due"><button type="button" class="pt-chip__open pt-due-soon" aria-label="Due soon · Mon">/);
   assert.match(html, /<button type="button" class="pt-chip__clear" aria-label="Remove due day">/);
+});
+
+test('SheetDialog puts its title in a heading and its actions after the body, inside one form', () => {
+  const window = {};
+  runInNewContext(readDesignSystem('components/bundle.js'), { window, navigator: { userAgent: '', platform: '' } });
+  const html = window.Plaintask.SheetDialog({ title: 'Call <the> tiler', body: '<p>Every week</p>', actions: '<button>OK</button>' });
+  assert.equal(html, '<dialog class="pt-sheet-dialog" aria-label="Call &lt;the&gt; tiler"><form class="pt-sheet-dialog__body" method="dialog"><h2 class="pt-sheet-dialog__head">Call &lt;the&gt; tiler</h2><p>Every week</p><div class="pt-sheet-dialog__actions"><button>OK</button></div></form></dialog>');
+});
+
+const SHEET_DIALOG_STYLE = `(async () => {
+  await Promise.all(['/tokens.css', '/components/bundle.css'].map(href => new Promise((done, fail) => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: done, onerror: fail })))));
+  await new Promise((done, fail) => document.head.append(Object.assign(document.createElement('script'), { src: '/components/bundle.js', onload: done, onerror: fail })));
+  const root = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'pt-root' }));
+  root.innerHTML = window.Plaintask.SheetDialog({ title: 'Call the tiler', body: '<p style="height: 2000px">Every week</p>', actions: '<button class="pt-btn">OK</button>' });
+  const dialog = root.querySelector('dialog'), body = dialog.querySelector('form');
+  dialog.showModal();
+  const token = name => { const probe = root.appendChild(document.createElement('div')); probe.style.cssText = 'width: var(' + name + ')'; const px = getComputedStyle(probe).width; probe.remove(); return px; };
+  const style = getComputedStyle(dialog), grabber = getComputedStyle(dialog, '::before'), r = dialog.getBoundingClientRect();
+  return {
+    sheet: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, space2: parseFloat(token('--space-2')),
+    radius: style.borderTopLeftRadius === token('--radius-sheet') && style.borderTopRightRadius === token('--radius-sheet') && style.borderBottomLeftRadius === '0px',
+    grabber: grabber.content !== 'none' && grabber.width === token('--size-grabber'),
+    bodyScrolls: body.scrollHeight > body.clientHeight && getComputedStyle(body).overflowY === 'auto',
+    pinned: ['.pt-sheet-dialog__head', '.pt-sheet-dialog__actions'].map(sel => getComputedStyle(dialog.querySelector(sel)).position),
+  };
+})()`;
+
+test('SheetDialog is a full-height sheet with a grabber in a window under 600 wide or 500 tall, and not in a larger one', { timeout: 60000 }, async t => {
+  for (const [width, height, sheet] of [[375, 667, true], [852, 393, true], [800, 600, false]]) {
+    await t.test(width + ' x ' + height, async t => {
+      const page = await openSite(t, 'packages/design-system', width, height);
+      const read = await page.evaluate(SHEET_DIALOG_STYLE);
+      if (!sheet) return assert.deepEqual([read.radius, read.grabber], [false, false]);
+      assert.deepEqual(read.sheet, { left: 0, top: read.space2, right: width, bottom: height }, 'from space-2 under the top to the bottom, side to side');
+      assert.deepEqual([read.radius, read.grabber, read.bodyScrolls, read.pinned], [true, true, true, ['sticky', 'sticky']]);
+    });
+  }
 });
