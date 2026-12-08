@@ -116,7 +116,7 @@ async function connect(url, onEvent = () => {}) {
     path and query to open, '' for the folder's index; `touch` makes the page a touch screen, with no hover,
     whatever pointer the machine reports.
     Everything started here is stopped and removed when the test ends, whatever its outcome; Chrome itself, when the file's tests end. */
-export async function openSite(t, site, width, height, { before, page = '', touch = false } = {}) {
+export async function openSite(t, site, width, height, { before, page = '', touch = false, motion = 'no-preference' } = {}) {
   await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
   const undo = [];   // newest first
   t.after(async () => { for (const step of undo) await step(); });
@@ -149,7 +149,7 @@ export async function openSite(t, site, width, height, { before, page = '', touc
 
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   // the scenes rest under reduced motion: the machine's own setting must not decide the test
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
   // a headless page does not hold the keyboard, and a page without it gets no focus or blur events: tests of leaving a field need them
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });

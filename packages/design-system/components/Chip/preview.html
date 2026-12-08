@@ -1,4 +1,4 @@
-<!-- @dsCard group="Tasks" height=136 -->
+<!-- @dsCard group="Tasks" height=200 -->
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Chip</title>
@@ -11,7 +11,8 @@ var P = window.Plaintask;
 document.getElementById('s').innerHTML = [
   P.Chip({ key: 'when', label: 'Tomorrow', name: 'When: Tomorrow', icon: 'today', clear: 'Remove plan' }),
   P.Chip({ key: 'due', label: 'Due soon · Mon', name: 'Due soon · Mon', icon: 'upcoming', clear: 'Remove due day', soon: true }),
-  P.Chip({ key: 'repeat', label: 'Every 2 weeks', name: 'Repeat: Every 2 weeks', icon: 'repeat', clear: 'Stop repeating' })
+  P.Chip({ key: 'repeat', label: 'Every 2 weeks', name: 'Repeat: Every 2 weeks', icon: 'repeat', clear: 'Stop repeating' }),
+  '<div class="pt-root" data-platform="ios" style="width: 120px">' + P.Chip({ key: 'repeat', label: 'Every 2 weeks on Monday', name: 'Repeat: Every 2 weeks on Monday', icon: 'repeat', clear: 'Stop repeating' }) + '</div>'
 ].join('');
 </script>
 </body>

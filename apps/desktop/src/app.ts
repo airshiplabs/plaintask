@@ -195,7 +195,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function showShell() {
     if (!shell) return;
     const tab = browsing || BROWSED.includes(shown) ? 'browse' : shown;
-    for (const item of shell.tabs.querySelectorAll<HTMLElement>('[data-view]')) item.setAttribute('aria-current', String(item.dataset.view === tab));
+    for (const item of shell.tabs.querySelectorAll<HTMLElement>('[data-view]')) item.setAttribute('aria-selected', String(item.dataset.view === tab));
     shell.browse.hidden = !browsing;
     scroll.hidden = browsing;
     shell.fab.hidden = browsing || shown === 'trash' || text === null;
@@ -1301,8 +1301,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function placePicker() {
     if (!picking) return;
     const at = picking.opener.getBoundingClientRect(), width = picker.offsetWidth, height = picker.offsetHeight, gap = 4;
-    const left = Math.round(Math.max(8, Math.min(at.left, innerWidth - width - 8)));
-    const top = Math.round(at.bottom + gap + height <= innerHeight - 8 ? at.bottom + gap : Math.max(8, at.top - gap - height));
+    const safe = getComputedStyle($('.app')), first = 8 + parseFloat(safe.paddingTop), last = innerHeight - 8 - parseFloat(safe.paddingBottom);
+    const left = Math.round(Math.max(8 + parseFloat(safe.paddingLeft), Math.min(at.left, innerWidth - width - 8 - parseFloat(safe.paddingRight))));
+    const top = Math.round(at.bottom + gap + height <= last ? at.bottom + gap : Math.max(first, at.top - gap - height));
     picker.style.left = left + 'px';
     picker.style.top = top + 'px';
   }

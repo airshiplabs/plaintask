@@ -63,7 +63,7 @@ evidence goes to .verify/<id>/evidence/ with transcript.log, one line per drive 
   window --min <points> --max <points>
                                  iPad: drag the window's resize handle until its width is in that range; the iPad Pro 13-inch stops at 375, 605 and 1032
   setting text-size <size> | appearance light|dark
-                                 the simulator's Dynamic Type size or appearance; the page reads the text size when it loads, so relaunch after it
+                                 the simulator's Dynamic Type size or appearance; the page follows the text size with no relaunch
 
   snapshot [--save <name>] [--springboard]
                                  state lines and the accessibility tree; --save writes evidence/<name>.snapshot.txt;
@@ -512,7 +512,7 @@ const commands = {
     if (name === 'text-size' && TEXT_SIZES.includes(value)) {
       simctl('ui', info.udid, 'content_size', value);
       fs.writeFileSync(paths(run).runFile, JSON.stringify({ ...info, textSize: value }, null, 2));
-      console.log('text size is now ' + value + '. The page reads it when it loads: run `relaunch`.');
+      console.log('text size is now ' + value + '. The page follows it with no relaunch.');
     } else if (name === 'appearance' && ['light', 'dark'].includes(value)) {
       simctl('ui', info.udid, 'appearance', value);
       await sleep(APPEARANCE_FADE);

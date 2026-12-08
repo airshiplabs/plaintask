@@ -374,8 +374,7 @@ async function daemon(launchFile) {
     return made;
   }
 
-  const IOS_TEXT_SIZE = mobile && '<script>(() => { const font = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, "font");' +
-    ' Object.defineProperty(CSSStyleDeclaration.prototype, "font", { ...font, set(value) { if (value === "-apple-system-body") this.fontSize = "' + mobile.bodyPx + 'px"; else font.set.call(this, value); } }); })();</script>\n';
+  const IOS_TEXT_SIZE = mobile && '<script>document.documentElement.style.setProperty("--system-text-size", "' + mobile.bodyPx + 'px");</script>\n';
   // @tauri-apps/api/event's listen calls transformCallback for the handler's id, then invokes plugin:event|listen.
   const STAND_IN = (IOS_TEXT_SIZE || '') + '<script>let nextCallback = 1; window.__callbacks = {}; window.__TAURI_INTERNALS__ = { transformCallback: callback => { const id = nextCallback++; window.__callbacks[id] = callback; return id; }, invoke: async (command, args) => {' +
     ' const answer = await (await fetch("/__tauri/" + encodeURIComponent(command), { method: "POST", body: JSON.stringify(args ?? {}) })).json();' +

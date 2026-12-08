@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app keeps its task files on the device and no longer asks for a folder ([#114])
 - Changing a When, Due day, Repeat, Done or Cancelled that already has a value asks first ([#155])
+- VoiceOver reads the tab bar as tabs and says which one is selected ([#117])
 
 ### Fixed
 
@@ -31,10 +32,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A delete refused by a read-only file no longer leaves an empty Trash.md behind ([#114])
 - A new task with a when leaves the Inbox for the list that day belongs to ([#161])
 - A title made only of when: tokens is refused, the same as one when: token ([#172])
+- At the largest text sizes no label is cut off and no screen scrolls sideways ([#117])
+- Text follows a text size change while the app is open ([#117])
+- Tabs, sidebar items, back buttons, new-task and Repeat fields, menus, toasts: 48 points or taller ([#117])
+- A row's checkbox, Move to Trash and Restore and a toast's Undo take a 48 by 48 point touch ([#117])
+- A task's card, its chips and its day picker grow with the text size and cut nothing off ([#117])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
 [#114]: https://github.com/airshiplabs/plaintask/pull/114
+[#117]: https://github.com/airshiplabs/plaintask/pull/117
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
 [#148]: https://github.com/airshiplabs/plaintask/pull/148

@@ -1,7 +1,7 @@
 // Plaintask — generated from tokens.json by build-tokens.mjs. Do not edit.
 // Holds: each colour as 0xAARRGGBB for light and for dark; spacing, radius and sizes in dp; each type size, a name
 // that starts with text, in sp at the default text size.
-// CSS only, not in this file: shadow-1, shadow-2, shadow-3, breakpoint-compact, inset-top, inset-right, inset-bottom, inset-left, font-sans, font-mono.
+// CSS only, not in this file: shadow-1, shadow-2, shadow-3, size-control-line, size-tab-min, size-sidebar-max, size-title-share, size-shortcut-keys, size-shortcut-column, size-text-min, size-list-min, size-pinned-min, size-count-digits, size-day-min, size-day-picker-head-line, root-text-size, root-system-text-size, breakpoint-compact, inset-top, inset-right, inset-bottom, inset-left, font-sans, font-mono.
 package com.airshiplabs.plaintask.tokens
 
 data class PlaintaskColor(val light: Long, val dark: Long)
@@ -43,6 +43,7 @@ object PlaintaskTokens {
     const val sizeGrabber: Double = 36.0
     const val sizeChip: Double = 28.0
     const val sizeDay: Double = 32.0
+    const val sizeWeekday: Double = 24.0
     const val sizeDayPicker: Double = 252.0
     const val textLargeTitle: Double = 32.0
     const val textViewTitle: Double = 30.0
