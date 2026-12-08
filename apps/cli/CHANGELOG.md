@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Claim a task, or give the claim back, from the command and over MCP ([#158])
+
 ### Fixed
 
 - A delete refused by a read-only file no longer leaves an empty Trash.md, in the CLI and over MCP ([#114])
@@ -66,3 +70,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#130]: https://github.com/airshiplabs/plaintask/pull/130
 [#138]: https://github.com/airshiplabs/plaintask/pull/138
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
+[#158]: https://github.com/airshiplabs/plaintask/pull/158
