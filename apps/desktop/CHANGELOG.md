@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Opening a task grows its card out of the row, and closing folds it back ([#150])
+- Changing a When, Due day, Repeat, Done or Cancelled that already has a value asks first ([#155])
 
 ### Fixed
 
@@ -182,6 +183,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#145]: https://github.com/airshiplabs/plaintask/pull/145
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
 [#150]: https://github.com/airshiplabs/plaintask/pull/150
+[#155]: https://github.com/airshiplabs/plaintask/pull/155
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

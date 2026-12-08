@@ -1,9 +1,9 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf, movedToast,
+  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
-  type Change, type Dates, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
+  type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
 import { addDays, addMonths } from './picker.ts';
 import { rowList } from './rows.ts';
@@ -343,7 +343,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   repeatDialog.addEventListener('click', e => {
     const at = e.target instanceof Element ? e.target : null;
     if (e.target === repeatDialog || at?.closest('[data-repeat-cancel]')) closeRepeat();
-    else if (at?.closest('[data-repeat-stop]')) closeRepeat(null);
+    else if (at?.closest('[data-repeat-stop]')) void commitRepeat(null);
     const weekday = at?.closest<HTMLElement>('[data-weekday]');
     if (weekday) weekday.setAttribute('aria-pressed', String(weekday.getAttribute('aria-pressed') !== 'true'));
     if (at?.closest('[data-day-add]')) {
@@ -360,8 +360,93 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     e.preventDefault();
     const rule = repeatOfDialog();
     if (typeof rule !== 'string') { repeatError.textContent = rule === repeatUntil ? NOT_A_DAY : NOT_A_COUNT; rule.setAttribute('aria-invalid', 'true'); P.shake(rule); rule.focus(); return; }
-    closeRepeat(rule);
+    void commitRepeat(rule);
   });
+
+  const overwriteDialog = document.createElement('dialog');
+  overwriteDialog.className = 'app__overwrite';
+  overwriteDialog.dataset.overwrite = '';
+  $('.app').append(overwriteDialog);
+  const META_NAME: Record<MetaField, string> = { when: 'When', due: 'Due day', repeat: 'Repeat', done: 'Done', cancelled: 'Cancelled' };
+  /** A field's value as a person reads it. A day is "Tue, Dec 8", the same words a move toast uses, with none for a clear. */
+  const metaValue = (field: MetaField, value: string | null, today: string) => {
+    if (value === null) return 'none';
+    if (field === 'repeat') return repeatLabel(value);
+    if (field === 'when' && value === 'someday') return 'Someday';
+    const time = field === 'when' && value.length > 10 ? ' ' + value.slice(11) : '';
+    return movedDay(value.slice(0, 10), today) + time;
+  };
+  const overwriteQuestion = (change: MetadataChange, today: string) =>
+    'Change ' + META_NAME[change.field] + ' from ' + metaValue(change.field, change.from, today) + ' to ' + metaValue(change.field, change.to, today) + '?';
+  /** Asks before a save replaces or clears a field that already has a value. Confirm applies it, and Return does when
+      Confirm has the keyboard. Return on Cancel, Cancel, and Escape keep the old value. No changes resolves without a
+      dialog. Focus starts on Confirm and stays in the dialog. */
+  function askOverwrite(changes: readonly MetadataChange[]): Promise<boolean> {
+    if (!changes.length) return Promise.resolve(true);
+    const questions = changes.map(change => overwriteQuestion(change, day));
+    const heading = questions.length === 1 ? questions[0]! : 'Change these details?';
+    const items = questions.length === 1 ? '' : '<ul class="app__overwrite-list">' + questions.map(q => '<li>' + esc(q) + '</li>').join('') + '</ul>';
+    overwriteDialog.innerHTML = '<form class="app__overwrite-body">' +
+      '<h2 id="overwrite-title">' + esc(heading) + '</h2>' + items +
+      '<div class="pt-composer__actions">' + P.Button({ label: 'Cancel', variant: 'ghost' }) +
+      P.Button({ label: 'Confirm', variant: 'primary', type: 'submit' }) + '</div></form>';
+    overwriteDialog.setAttribute('aria-modal', 'true');
+    overwriteDialog.setAttribute('aria-labelledby', 'overwrite-title');
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const confirmBtn = $<HTMLButtonElement>('.pt-btn--primary', overwriteDialog);
+    const cancelBtn = $<HTMLButtonElement>('.pt-btn--ghost', overwriteDialog);
+    confirmBtn.autofocus = true;
+    return new Promise(resolve => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        overwriteDialog.removeEventListener('cancel', onCancel);
+        overwriteDialog.removeEventListener('keydown', onKey);
+        form.removeEventListener('submit', onSubmit);
+        cancelBtn.removeEventListener('click', onCancelClick);
+        if (overwriteDialog.open) overwriteDialog.close();
+        if (!ok && previous && previous.isConnected && !overwriteDialog.contains(previous)) previous.focus();
+        resolve(ok);
+      };
+      const onCancel = (e: Event) => { e.preventDefault(); finish(false); };
+      const onCancelClick = () => finish(false);
+      const onSubmit = (e: Event) => { e.preventDefault(); finish(true); };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); return; }
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(document.activeElement !== cancelBtn); return; }
+        if (e.key !== 'Tab') return;
+        const order = [cancelBtn, confirmBtn];
+        const at = order.indexOf(document.activeElement as HTMLButtonElement);
+        const next = order[(at + (e.shiftKey ? -1 : 1) + order.length) % order.length]!;
+        if (at === -1 || next !== document.activeElement) { e.preventDefault(); next.focus(); }
+      };
+      const form = $<HTMLFormElement>('form', overwriteDialog);
+      overwriteDialog.addEventListener('cancel', onCancel);
+      overwriteDialog.addEventListener('keydown', onKey);
+      form.addEventListener('submit', onSubmit);
+      cancelBtn.addEventListener('click', onCancelClick);
+      overwriteDialog.showModal();
+      confirmBtn.focus();
+    });
+  }
+  /** Metadata a save would replace or clear. An edit the file would refuse (no words, a new id) reports nothing here;
+      the save itself reports that. */
+  function overwritesFor(id: TaskId, edit: MetadataEdit): MetadataChange[] {
+    if (!text) return [];
+    try { return metadataEditOverwrites(parseAll(text)[fileOf(shown)], id, edit); } catch { return []; }
+  }
+  /** OK or Don't repeat. A rule that would replace or clear a set field asks first and, if refused, leaves the dialog
+      open with the choice still in it. */
+  async function commitRepeat(rule: string | null) {
+    const li = repeating?.li;
+    const task = li ? rows.taskOf(li) : undefined;
+    if (task && rule !== (task.repeat ?? null)) {
+      const changes = overwritesFor(task.id, { repeat: rule });
+      if (changes.length && !(await askOverwrite(changes))) return;
+    }
+    closeRepeat(rule);
+  }
 
   /** R on a row, then a choice. Writes the task's `repeat` field, or removes it for null; Undo puts the old field, `when` and `due` back.
       A rule that moves the task out of the list on screen says where it went, instead of how it repeats. */
@@ -429,9 +514,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
   let renamed: HTMLElement | null = null;   // the row whose title is a field or is saving, while s.rename is not 'none'
   /** The task's card open now, with its title field: drop() takes it away with no save, keep() puts the old title back,
-      settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays,
-      and leave() saves it as the keyboard leaving the card does. */
-  let field: { drop(): void; keep(): void; settle(): Promise<HTMLElement | undefined>; leave(): void; input: HTMLInputElement } | null = null;
+      settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays
+      or the person refuses a metadata change. A patch is a field the card's control is about to write, confirmed with the
+      title in one dialog. leave() saves it as the keyboard leaving the card does. */
+  let field: { drop(): void; keep(): void; settle(patch?: MetadataEdit): Promise<HTMLElement | undefined>; leave(): void; input: HTMLInputElement } | null = null;
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
   let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
@@ -1031,7 +1117,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     input.focus({ preventScroll: true });
     input.select();
 
-    let settled = false;
+    let settled = false, asking = false;   // asking: the overwrite dialog is up, so a blur must not save again
     const listening = new AbortController();
     /** Takes the card away and shows the title again. The shell shrinks back into the row after the field is gone. */
     const close = () => {
@@ -1066,8 +1152,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       go('keepRename');
       if (returnFocus) check(li).focus({ preventScroll: true });
     };
-    const save = async (byKey: boolean): Promise<HTMLElement | undefined> => {
-      if (settled) return undefined;
+    const save = async (byKey: boolean, patch?: MetadataEdit): Promise<HTMLElement | undefined> => {
+      if (settled || asking) return undefined;
       const title = cleanTitle(input.value);
       const named = titleOf(title) !== '';
       if (!named && byKey) {
@@ -1078,7 +1164,19 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         input.focus();
         return undefined;
       }
-      if (!named || title === opened) { keep(byKey); return li; }
+      if (!named) { keep(byKey); return li; }
+      const titleChanged = title !== opened;
+      const hasPatch = patch !== undefined && (patch.when !== undefined || patch.due !== undefined || patch.repeat !== undefined);
+      if (!titleChanged && !hasPatch) { keep(byKey); return li; }
+      const changes = overwritesFor(id, { ...(titleChanged && { title }), ...patch });
+      if (changes.length) {
+        asking = true;
+        const ok = await askOverwrite(changes);
+        asking = false;
+        if (settled) return undefined;
+        if (!ok) { input.focus(); return undefined; }
+      }
+      if (!titleChanged) { keep(byKey); return li; }
       settled = true;
       field = null;
       listening.abort();
@@ -1105,21 +1203,25 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         return undefined;
       }
     };
-    field = { drop, keep: () => keep(false), settle: () => save(true), leave: () => void save(false), input };
+    field = { drop, keep: () => keep(false), settle: patch => save(true, patch), leave: () => void save(false), input };
     const on = { signal: listening.signal };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save(true); } }, on);
-    body.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keep(true); } }, on);
+    body.addEventListener('keydown', e => { if (e.key === 'Escape' && !overwriteDialog.open) { e.preventDefault(); e.stopPropagation(); keep(true); } }, on);
     input.addEventListener('input', () => input.removeAttribute('aria-invalid'), on);
     // A click on the card keeps the keyboard in the title field: WebKit gives a clicked button no focus, so the field would lose it to nothing.
     card.addEventListener('mousedown', e => { e.preventDefault(); }, on);
     // The day picker is the card's too, though it is drawn over the page so the row's fold does not clip it.
-    body.addEventListener('focusout', e => { if (!(e.relatedTarget instanceof Node && (body.contains(e.relatedTarget) || picker.contains(e.relatedTarget)))) void save(false); }, on);
+    body.addEventListener('focusout', e => {
+      if (asking || overwriteDialog.open) return;
+      if (!(e.relatedTarget instanceof Node && (body.contains(e.relatedTarget) || picker.contains(e.relatedTarget) || overwriteDialog.contains(e.relatedTarget)))) void save(false);
+    }, on);
     return true;
   }
 
-  /** A button on the open card: saves the title as Return does, then acts on the task's row once the card is closed. */
-  async function fromCard(act: (li: HTMLElement, task: Task) => unknown) {
-    const li = await field?.settle();
+  /** A button on the open card: saves the title as Return does, then acts on the task's row once the card is closed.
+      `patch` is confirmed together with the title, so the action does not ask a second time. */
+  async function fromCard(act: (li: HTMLElement, task: Task) => unknown, patch?: MetadataEdit) {
+    const li = await field?.settle(patch);
     const task = li && rows.taskOf(li);
     if (li && task) act(li, task);
   }
@@ -1129,10 +1231,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (picking?.opener === opener) closePicker(true);
     else if (renamed) openPicker(kind, opener, renamed);
   }
-  /** A chip's ×: takes the field off the task. */
+  /** A chip's ×: takes the field off the task. Clearing a set field asks first; Cancel leaves the card and the field. */
   function clearField(kind: CardKind) {
-    if (kind === 'repeat') void fromCard(li => saveRepeat(li, null));
-    else void fromCard((li, task) => saveDates(li, task, { [kind]: null }));
+    const patch: MetadataEdit = { [kind]: null };
+    if (kind === 'repeat') void fromCard(li => saveRepeat(li, null), patch);
+    else void fromCard((li, task) => saveDates(li, task, { [kind]: null }), patch);
   }
 
   /** When… or Due… in a row's menu: opens the task's card with that field's day picker open. */
@@ -1185,12 +1288,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     picker.style.left = left + 'px';
     picker.style.top = top + 'px';
   }
-  /** A day chosen in the picker: saves the title as Return does, then writes the day. */
+  /** A day chosen in the picker: saves the title as Return does, then writes the day. A day that replaces one the task
+      already has asks first, together with any field the title would replace. */
   function pick(date: string) {
     const kind = picking?.kind;
     if (!kind) return;
     closePicker();
-    void fromCard((li, task) => { if (dayOf(task[kind]) !== date) void saveDates(li, task, { [kind]: date }); });
+    const patch: MetadataEdit = { [kind]: date };
+    void fromCard((li, task) => { if (dayOf(task[kind]) !== date) void saveDates(li, task, { [kind]: date }); }, patch);
   }
   picker.addEventListener('mousedown', e => { e.preventDefault(); });   // WebKit gives a clicked button no focus: keep the keyboard where it is
   picker.addEventListener('click', e => {
@@ -1318,6 +1423,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   });
 
   document.addEventListener('keydown', e => {
+    if (overwriteDialog.open) return;
     if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
     if (repeatDialog.open) return;
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }

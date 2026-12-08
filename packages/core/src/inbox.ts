@@ -10,7 +10,7 @@
 // A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
 // The title is the words.
 
-import { datesForRule, isDate, isRepeatRule, nextDates, nextRule } from './dates.ts';
+import { datesForRule, isDate, isRepeatRule, nextDates, nextRule, repeatChoice, repeatRule } from './dates.ts';
 
 export type Ending = '' | '\n' | '\r\n';
 export interface Line { readonly text: string; readonly ending: Ending }
@@ -356,6 +356,84 @@ export function setDue(doc: Doc, id: TaskId, due: string | null): Doc {
 /** Sets a task's `when` field, in place if it has one, or removes it for null. Throws if the task is not in the file. */
 export function setWhen(doc: Doc, id: TaskId, when: string | null): Doc {
   return withTask(doc, locate(doc, id), null, content => (when === null ? dropField(content, 'when') : setField(content, 'when', when)));
+}
+
+/** The metadata fields a task line can hold. A missing field is empty. `from` and `deleted` belong to Trash and are not here. */
+export const META_FIELDS = ['when', 'due', 'repeat', 'done', 'cancelled'] as const;
+export type MetaField = (typeof META_FIELDS)[number];
+export interface TaskMetadata {
+  readonly when?: string; readonly due?: string; readonly repeat?: string; readonly done?: string; readonly cancelled?: string;
+}
+/** A save that would replace or clear a metadata field that already has a value. `to` is null when the save would clear it. */
+export interface MetadataChange { readonly field: MetaField; readonly from: string; readonly to: string | null }
+/** A title is applied first, then `when`, `due` and `repeat`, so a control wins over a token of the same field. */
+export interface MetadataEdit {
+  readonly title?: string; readonly when?: string | null; readonly due?: string | null; readonly repeat?: string | null;
+}
+
+function contentText(doc: Doc, task: Found): string {
+  return doc[task.line]!.text.slice(task.mark + 3);
+}
+
+function metadataOf(content: string): TaskMetadata {
+  const tokens = tokenize(content);
+  const meta: { -readonly [K in MetaField]?: string } = {};
+  for (const field of META_FIELDS) {
+    const value = fieldOf(tokens, field)?.value;
+    if (value !== undefined) meta[field] = value;
+  }
+  return meta;
+}
+
+/** The task on this line. A rename keeps the line and can change the title, so the id is read again from that line. */
+function taskOnLine(doc: Doc, line: number): Found {
+  const seen = new Map<string, number>();
+  let found: Found | undefined;
+  eachTask(doc, (at, mark, done, content) => {
+    const occurrence = seen.get(content.title) ?? 0;
+    seen.set(content.title, occurrence + 1);
+    if (at !== line) return false;
+    found = { id: { title: content.title, occurrence }, done, line: at, mark, content };
+    return true;
+  });
+  if (!found) throw new Error('the task is no longer in the file.');
+  return found;
+}
+
+/** Whether two repeat values are one rule. `weekly` and `1w` both mean every week, so replacing one with the other is
+    not a change. A value that is not a rule is only equal to itself, which the caller already handled. */
+function sameRepeat(from: string, to: string): boolean {
+  return isRepeatRule(from) && isRepeatRule(to) && repeatRule(repeatChoice(from)) === repeatRule(repeatChoice(to));
+}
+
+/** Fields `before` already has that `after` would change. Clearing a set field is a change. A field that was empty is
+    not, and neither is one that keeps its value or a repeat that is the same rule in another spelling. */
+export function metadataOverwrites(before: TaskMetadata, after: TaskMetadata): MetadataChange[] {
+  const changes: MetadataChange[] = [];
+  for (const field of META_FIELDS) {
+    const from = before[field];
+    if (from === undefined) continue;
+    const to = after[field] ?? null;
+    if (to === from || (field === 'repeat' && to !== null && sameRepeat(from, to))) continue;
+    changes.push({ field, from, to });
+  }
+  return changes;
+}
+
+/** The metadata overwrites `edit` would make. Throws what rename, setWhen, setDue or setRepeat throw. */
+export function metadataEditOverwrites(doc: Doc, id: TaskId, edit: MetadataEdit): MetadataChange[] {
+  const task = locate(doc, id);
+  const before = metadataOf(contentText(doc, task));
+  let next = doc;
+  let current = id;
+  if (edit.title !== undefined) {
+    next = rename(next, current, edit.title);
+    current = taskOnLine(next, task.line).id;
+  }
+  if (edit.when !== undefined) next = setWhen(next, current, edit.when);
+  if (edit.due !== undefined) next = setDue(next, current, edit.due);
+  if (edit.repeat !== undefined) next = setRepeat(next, current, edit.repeat);
+  return metadataOverwrites(before, metadataOf(contentText(next, taskOnLine(next, task.line))));
 }
 
 /** Gives a task the words, tags and fields of the typed text. A tag the text leaves out is removed, one it keeps stays
