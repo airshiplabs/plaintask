@@ -5,14 +5,14 @@ description: UI changes need before/after screenshots, and interactions or anima
 
 # Show the UI change in the PR
 
-UI changes need before/after screenshots, and interactions or animations need a short demo screencast. Capture them and attach them before you open the pull request: a pull request is not verified without them.
+UI changes need before/after screenshots, and interactions or animations need a short demo screencast. A tweak to copy, spacing, or colour is still a UI change. Capture them and attach them in `## Screenshots` before you open the pull request. Never commit the files.
 
-A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless the body holds an image or an mp4, or a line starting `No UI evidence: ` that says why. It cannot tell a still from a flow, so it accepts either. It cannot see every visible change, such as a message a Rust command returns: when unsure, treat it as UI.
+A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless `## Screenshots` holds two screenshots a person can see, or a line starting `No UI evidence: ` says why. A picture in an HTML comment, a fenced sample, or inline code does not count. A `### Before` or `### After` heading stays inside the section. The check cannot tell a colour tweak from an animation in the same file, so a video does not replace the two screenshots, and the screencast for an interaction or an animation is still required here even though two screenshots pass the check. It cannot see every visible change, such as a message a Rust command returns: when unsure, treat it as UI.
 
 ## Pick and capture
 
-- A state that stays on screen (layout, colour, text, an icon): before/after screenshots. Add a dark-mode shot (`launch --theme dark`) when it touches colour.
-- An interaction or an animation, or anything that depends on order or timing: a short demo screencast (a screen recording or a video, a subtitled `demo.mp4`), as well as the before/after screenshots.
+- A state that stays on screen (layout, colour, text, an icon, copy, spacing): before/after screenshots. A tweak to copy, spacing, or colour still needs them. Add a dark-mode shot (`launch --theme dark`) when it touches colour.
+- An interaction or an animation, or anything that depends on order or timing: a short demo screencast (a screen recording or a video, a subtitled `demo.mp4`), as well as the before/after screenshots. The screencast is mandatory for that change.
 - Take the "before" picture before your first UI edit. If you missed it, run the same recipe from a worktree of `origin/main`.
 - Never use the person's own task folder or the installed app.
 
@@ -33,8 +33,10 @@ Open every picture. Watch the video as a contact sheet, `ffmpeg -v error -i demo
 
 ## Attach
 
-Before you open the PR, check the upload can run: `gh api graphql -f query='{viewer{login}}'`. Some hosts, such as Claude Code cloud sessions, refuse it with HTTP 403. Then ask the user once, before the PR opens, which route to take: commit the files to the branch and link them, or send them to the user to drag into the PR. Do not open the PR without evidence and report the gap afterwards.
+Put the before and after screenshots, and the screencast when the change is an interaction or an animation, in the `## Screenshots` section. Drag the files onto the pull request, or paste an uploaded link. Never commit them to a branch.
 
-Upload with the `bostonaholic:attaching-pr-screenshots` skill, into one `## Screenshots` section, each picture named by what it shows ("Before: ...", "After: ..."). It refuses a body with a word in angle brackets: write placeholders in braces. To replace evidence, remove the whole section first, then attach every current file in one run. Run `pr-session-footer` after each attach.
+Name each picture by what it shows ("Before: ...", "After: ..."). A `### Before` or `### After` heading stays inside the section. Write placeholders in braces. Run `pr-session-footer` after the last edit to the body.
+
+A picture inside a comment, a fenced sample, or inline code does not count. If this host cannot upload, send the files to the person to drag on. Do not commit them, and do not open the PR with neither the screenshots nor a reason.
 
 If you cannot capture the change, say why in a `No UI evidence: ` line and tell the user.

@@ -47,4 +47,4 @@ pnpm check:specs
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). UI changes need before/after screenshots, and interactions or animations need a short demo screencast.
+See [CONTRIBUTING.md](CONTRIBUTING.md). UI changes need before/after screenshots in the pull request's Screenshots section, including a tweak to copy, spacing, or colour, and interactions or animations need a short demo screencast. Never commit those files.

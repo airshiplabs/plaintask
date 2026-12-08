@@ -8,9 +8,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-/** Paths whose change can alter what a person sees, so the PR shows it or says why not (the pr-ui-evidence skill). */
+/** Paths whose change can alter what a person sees, so the PR shows it or says why not (the pr-ui-evidence skill).
+ *  packages/design-system is the UI package (there is no packages/ui). tokens.css sits with tokens.json.
+ *  .tsx and .jsx sit with .ts so a later component file counts. A .css file outside these trees does not. */
 export const UI_PATHS = [
-  /^apps\/desktop\/src\/.*\.(html|css|ts)$/, /^apps\/mobile\/src\//, /^packages\/design-system\/(components\/|tokens\.json$|assets\/)/,
+  /^apps\/desktop\/src\/.*\.(html|css|ts|tsx|jsx)$/, /^apps\/mobile\/src\//, /^packages\/design-system\/(components\/|tokens\.(json|css)$|assets\/)/,
   // The native layer draws too: window settings, icons, menus, the Dock badge, About, Settings and the update dialog.
   /^apps\/(desktop|mobile)\/src-tauri\/(tauri\.conf\.json$|icons\/)/, /^apps\/desktop\/src-tauri\/src\/(main|about|settings|update)\.rs$/,
 ];
@@ -18,8 +20,54 @@ const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 // Lines a harness or bot may append after the footer when it posts the body: a rule and an attribution line.
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
 const UNCHECKED = /^\s*[-*] \[ \]/m;
-const EVIDENCE = /!\[[^\]]*\]\(https?:\/\/[^)]+\)|<img\s[^>]*src="https?:|<video\s[^>]*src="https?:|https?:\/\/\S+\.mp4\b|https:\/\/github\.com\/user-attachments\//i;
 const NO_EVIDENCE = /^No UI evidence: \S.{19,}/m; // a reason of a few words, not a placeholder
+const SCREENSHOT = /!\[[^\]]*\]\(\s*https?:\/\/[^)\s]+\s*\)|<img\b[^>]*\bsrc="https?:\/\/[^"]+"/gi;
+const UI_RULE = 'UI changes need before/after screenshots in the "## Screenshots" section, including a tweak to copy, spacing, or colour, and interactions or animations need a short demo screencast (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "';
+
+const COMMENT_OPEN = '<!' + '--';
+const COMMENT_CLOSE = '--' + '>';
+
+/** Drop HTML comments, including one that never closes. A closed comment cannot leave its opening mark behind. */
+function stripHtmlComments(text) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const start = text.indexOf(COMMENT_OPEN, i);
+    if (start === -1) return out + text.slice(i);
+    out += text.slice(i, start);
+    const end = text.indexOf(COMMENT_CLOSE, start + COMMENT_OPEN.length);
+    if (end === -1) return out;
+    i = end + COMMENT_CLOSE.length;
+  }
+  return out;
+}
+
+/** Markdown a reviewer can see: HTML comments, fenced code, and inline code are not on the page. */
+function visibleMarkdown(text) {
+  return stripHtmlComments(text.replace(/\r\n/g, '\n'))
+    .replace(/(^|\n)```[^\n]*\n[\s\S]*?\n```/g, '$1')
+    .replace(/(^|\n)~~~[^\n]*\n[\s\S]*?\n~~~/g, '$1')
+    .replace(/`[^`\n]*`/g, '');
+}
+
+/** Text under "## Screenshots" until the next heading of the same or higher level. A ### Before stays inside. */
+function screenshotsSection(visible) {
+  const lines = visible.split('\n');
+  const start = lines.findIndex(line => /^## Screenshots\b/.test(line));
+  if (start === -1) return '';
+  const body = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const marks = /^(#+)\s/.exec(lines[i]);
+    if (marks && marks[1].length <= 2) break;
+    body.push(lines[i]);
+  }
+  return body.join('\n');
+}
+
+function screenshotCount(text) {
+  return [...text.matchAll(SCREENSHOT)].length;
+}
+
 /** An agent wrote the PR: its branch is one an agent harness names, or its body carries an agent's attribution. */
 export const isAgent = (headRef, body) => /^(claude|codex)\//.test(headRef) || /Generated (with|by) \[?(Claude Code|Codex)|claude\.ai\/code\/session_|^(Claude Code|Codex) session: /m.test(body);
 
@@ -34,11 +82,14 @@ export function problems({ body, number, changed, added = {}, agent = true, onMa
   if (UNCHECKED.test(body)) {
     found.push('an unchecked "- [ ]" box blocks merging: check it once done, or write a known miss or a deferred step as a plain bullet');
   }
+  const visible = visibleMarkdown(body);
+  const shots = screenshotCount(screenshotsSection(visible));
   const ui = changed.filter(path => !path.endsWith('.md') && UI_PATHS.some(re => re.test(path)));
-  // One picture or one video passes this check: it cannot tell a still from a flow. The pr-ui-evidence
-  // skill still requires before/after screenshots, and a demo screencast for an interaction or an animation.
-  if (ui.length > 0 && !EVIDENCE.test(body) && !NO_EVIDENCE.test(body)) {
-    found.push(`this PR changes what a person sees (${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', ...' : ''}): UI changes need before/after screenshots, and interactions or animations need a short demo screencast (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "`);
+  // Two screenshots are before and after. The check cannot tell a colour tweak from an animation in the
+  // same file, so a video does not replace them and two screenshots pass without one. The skill still
+  // requires the screencast when the change is an interaction or an animation.
+  if (ui.length > 0 && shots < 2 && !NO_EVIDENCE.test(visible)) {
+    found.push(`this PR changes what a person sees (${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', ...' : ''}): ${UI_RULE}`);
   }
   for (const [path, entries] of Object.entries(added)) {
     for (const entry of entries.filter(line => /^- /.test(line))) {
