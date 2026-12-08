@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 
 - repeat takes a rule with an end, weekly/until-2027-06-30 or daily/5x, in the CLI and over MCP ([#92])
@@ -16,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A command run twice on "Learn Italian" no longer changes "Learn Italian verbs" the second time ([#130])
 - MCP's refusal of a repeat rule lists every rule it takes, as the CLI's does ([#130])
+- MCP's list_tasks declares all four tool hints, so directories that require them accept the server ([#138])
 - rename replaces a when, due or repeat typed in the new title ([#148])
 
 ## [0.2.0] - 2026-12-02
@@ -40,7 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
 - With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.2.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.3.0...HEAD
+[0.3.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.2.0...cli-v0.3.0
 [0.2.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.1.0...cli-v0.2.0
 [0.1.0]: https://github.com/airshiplabs/plaintask/releases/tag/cli-v0.1.0
 [#41]: https://github.com/airshiplabs/plaintask/pull/41
@@ -55,4 +59,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#92]: https://github.com/airshiplabs/plaintask/pull/92
 [#124]: https://github.com/airshiplabs/plaintask/pull/124
 [#130]: https://github.com/airshiplabs/plaintask/pull/130
+[#138]: https://github.com/airshiplabs/plaintask/pull/138
 [#148]: https://github.com/airshiplabs/plaintask/pull/148

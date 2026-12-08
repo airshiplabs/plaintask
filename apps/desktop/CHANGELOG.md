@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Opening a task grows its card out of the row, and closing folds it back ([#150])
+
 ### Fixed
 
 - Double-clicking a task opens its card, including the space beside the title ([#145])
@@ -173,6 +177,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
 [#145]: https://github.com/airshiplabs/plaintask/pull/145
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
+[#150]: https://github.com/airshiplabs/plaintask/pull/150
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
