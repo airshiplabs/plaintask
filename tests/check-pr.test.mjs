@@ -24,9 +24,11 @@ test('an unchecked box fails and says to write a plain bullet; a checked one pas
   assert.deepEqual(problems({ ...ok, body: `- [x] Check in the window\n\n${FOOTER}` }), []);
 });
 
-test('a UI change needs a picture, a video or a reason', () => {
+test('a UI change needs before/after screenshots, a demo screencast, or a reason', () => {
   const changed = ['apps/desktop/src/app.css'];
-  assert.match(problems({ ...ok, changed }).join('\n'), /screenshot or a demo\.mp4/);
+  const missing = problems({ ...ok, changed }).join('\n');
+  assert.match(missing, /before\/after screenshots/);
+  assert.match(missing, /demo screencast/);
   assert.deepEqual(problems({ ...ok, changed, body: `![before](https://github.com/user-attachments/assets/x)\n\n${FOOTER}` }), []);
   assert.deepEqual(problems({ ...ok, changed, body: `https://example.com/demo.mp4\n\n${FOOTER}` }), []);
   assert.match(problems({ ...ok, changed, body: `See demo.mp4 and ![](before.png)\n\n${FOOTER}` }).join('\n'), /screenshot/, 'a file name is not a picture: it needs a URL');
@@ -34,7 +36,7 @@ test('a UI change needs a picture, a video or a reason', () => {
   assert.match(problems({ ...ok, changed, body: `No UI evidence: x\n\n${FOOTER}` }).join('\n'), /screenshot/, 'a placeholder is not a reason');
   assert.deepEqual(problems({ ...ok, changed: ['apps/desktop/src-tauri/src/inbox_file.rs', 'apps/desktop/README.md', 'packages/design-system/components/Chip/README.md'] }), [], 'the file layer and docs are not UI');
   for (const path of ['apps/desktop/src-tauri/tauri.conf.json', 'apps/desktop/src-tauri/src/main.rs', 'apps/desktop/src-tauri/icons/icon.png']) {
-    assert.match(problems({ ...ok, changed: [path] }).join('\n'), /screenshot or a demo\.mp4/, `${path} draws native UI`);
+    assert.match(problems({ ...ok, changed: [path] }).join('\n'), /before\/after screenshots/, `${path} draws native UI`);
   }
 });
 

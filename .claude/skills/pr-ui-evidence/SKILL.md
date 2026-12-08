@@ -1,16 +1,18 @@
 ---
 name: pr-ui-evidence
-description: Show a UI change in its pull request with screenshots, a subtitled demo.mp4, or both. Load before you run gh pr create or gh pr edit --body on a branch that changes what a person sees in the desktop app, or when asked what proof a UI PR needs.
+description: UI changes need before/after screenshots, and interactions or animations need a short demo screencast. Load before you run gh pr create or gh pr edit --body on a branch that changes what a person sees, and attach them before the pull request opens.
 ---
 
 # Show the UI change in the PR
 
-A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless the body holds an image or an mp4, or a line starting `No UI evidence: ` that says why. It cannot see every visible change, such as a message a Rust command returns: when unsure, treat it as UI.
+UI changes need before/after screenshots, and interactions or animations need a short demo screencast. Capture them and attach them before you open the pull request: a pull request is not verified without them.
+
+A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless the body holds an image or an mp4, or a line starting `No UI evidence: ` that says why. It cannot tell a still from a flow, so it accepts either. It cannot see every visible change, such as a message a Rust command returns: when unsure, treat it as UI.
 
 ## Pick and capture
 
-- A state that stays on screen (layout, colour, text, an icon): screenshots, before and after when it changes UI that already exists. Add a dark-mode shot (`launch --theme dark`) when it touches colour.
-- A flow, an animation, or anything that depends on order or timing: a subtitled `demo.mp4`. Both when the flow ends in a state worth a still.
+- A state that stays on screen (layout, colour, text, an icon): before/after screenshots. Add a dark-mode shot (`launch --theme dark`) when it touches colour.
+- An interaction or an animation, or anything that depends on order or timing: a short demo screencast (a screen recording or a video, a subtitled `demo.mp4`), as well as the before/after screenshots.
 - Take the "before" picture before your first UI edit. If you missed it, run the same recipe from a worktree of `origin/main`.
 - Never use the person's own task folder or the installed app.
 
