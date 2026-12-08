@@ -5,7 +5,7 @@ export {
   type RepeatMode, type RepeatUnit,
 } from './dates.ts';
 export {
-  add, added, complete, completion, doneOf, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf, parseAll, planForToday, readFiles, rename, reopen,
+  add, added, complete, completion, doneOf, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf, movedToast, parseAll, planForToday, readFiles, rename, reopen,
   repeatChange, restore, sameTexts, save, schedule, TITLE, trash, Unreadable,
   type Change, type Completion, type Dates, type Deletion, type Docs, type FileId, type ListId, type OpenList, type Plan, type Schedule, type Storage, type Texts,
 } from './folder.ts';

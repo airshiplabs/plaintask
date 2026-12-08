@@ -1,6 +1,6 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf,
+  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
   type Change, type Dates, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
@@ -362,11 +362,13 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     closeRepeat(rule);
   });
 
-  /** R on a row, then a choice. Writes the task's `repeat` field, or removes it for null; Undo puts the old field, `when` and `due` back. */
+  /** R on a row, then a choice. Writes the task's `repeat` field, or removes it for null; Undo puts the old field, `when` and `due` back.
+      A rule that moves the task out of the list on screen says where it went, instead of how it repeats. */
   async function saveRepeat(li: HTMLElement, rule: string | null) {
     const task = rows.taskOf(li);
     if (!task || rule === (task.repeat ?? null)) return;
-    const change = repeatChange(fileOf(shown), task, rule);
+    const from = shown;
+    const change = repeatChange(fileOf(from), task, rule);
     const run = async (edited: Change) => {
       const saved = await edit(edited);
       if (!saved) return null;
@@ -376,15 +378,31 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       return saved;
     };
     try {
-      if (!await run(change.apply)) return;
-      const said = rule === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ';
+      const saved = await run(change.apply);
+      if (!saved) return;
+      const home = fileOf(from) === 'inbox' ? 'inbox' : 'tasks';
+      const next = placed(saved, home, other => (other.ref !== undefined && other.ref === task.ref) || rowKey(other) === rowKey(task));
+      const where = next ? movedToast(from, home, next.task, day) : null;
+      const said = where ?? (rule === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ');
       P.toast(toasts, said + task.title, 'Undo', () => { run(change.undo).catch(failed); });
     } catch (e) { await failed(e); }
   }
   keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
   /** The day a field shows for a `when` or `due`: a date-time shows its day, `someday` shows none. */
   const dayOf = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
-  /** Writes the task's new `when` and `due`. An Inbox task given a `when` moves to Tasks.md, as T does; Undo puts it back. */
+  /** The file a task is in once `dates` are saved. An Inbox task given a `when` moves to Tasks.md; any other change stays in its file. */
+  function fileAfter(from: ListId, dates: Dates): 'inbox' | 'tasks' {
+    return from === 'inbox' && typeof dates.when !== 'string' ? 'inbox' : 'tasks';
+  }
+  /** The task's dates once `dates` are saved: a date sets the field, null removes it, and a field left out stays. */
+  function dated(task: Task, dates: Dates): { when?: string; due?: string } {
+    return {
+      when: dates.when === undefined ? task.when : dates.when ?? undefined,
+      due: dates.due === undefined ? task.due : dates.due ?? undefined,
+    };
+  }
+  /** Writes the task's new `when` and `due`. An Inbox task given a `when` moves to Tasks.md, as T does; Undo puts it back.
+      A change that leaves the task in the list on screen says nothing when it is a `when`, and says the due day when it is only a `due`. */
   async function saveDates(li: HTMLElement, task: Task, dates: Dates) {
     const from = shown, at = rows.indexOf(li), today = localDate(new Date());
     const change = schedule(fileOf(from), task, dates);
@@ -398,10 +416,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         const next = rows.reveal(index);
         if (next) check(next).focus({ preventScroll: true });
       }
-      const said = now !== from ? 'Moved to ' + TITLE[now] + ': '
-        : dates.when !== undefined && dates.due !== undefined ? 'Dates set: '
-        : dates.when !== undefined ? scheduledLine('when', dates.when, today) : scheduledLine('due', dates.due ?? null, today);
-      P.toast(toasts, said + task.title, 'Undo', () => { run(change.undo).catch(failed); });
+      const where = movedToast(from, fileAfter(from, dates), dated(task, dates), day);
+      const said = where ?? (dates.when !== undefined ? null : scheduledLine('due', dates.due ?? null, today));
+      if (said) P.toast(toasts, said + task.title, 'Undo', () => { run(change.undo).catch(failed); });
     } catch (e) { await failed(e); }
   }
 
@@ -726,8 +743,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   async function planForToday(li: HTMLElement) {
     const task = rows.taskOf(li);
     if (!task || s.rename !== 'none') return;
-    const from = shown, at = rows.indexOf(li);
-    const plan = planTask(fileOf(from), task, localDate(new Date()));
+    const from = shown, at = rows.indexOf(li), today = localDate(new Date());
+    const plan = planTask(fileOf(from), task, today);
     const run = async (change: Change) => { const saved = await edit(change); return saved && { docs: saved, listed: showTasks(saved) }; };
     try {
       const done = await run(plan.apply);
@@ -738,7 +755,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         const next = rows.reveal(index);
         if (next) check(next).focus({ preventScroll: true });
       }
-      const said = now !== from ? 'Moved to ' + TITLE[now] + ': ' : plan.removes ? 'Plan removed: ' : 'Planned for today: ';
+      const where = movedToast(from, 'tasks', { when: plan.removes ? undefined : today, due: task.due }, day);
+      const said = where ?? (plan.removes ? 'Plan removed: ' : 'Planned for today: ');
       P.toast(toasts, said + task.title, 'Undo', () => { run(plan.undo).catch(failed); });
     } catch (e) { await failed(e); }
   }
@@ -776,6 +794,35 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     confirming = false;
     browsing = true;
     showHeader(text !== null);
+  }
+
+  const LISTS_IN = { inbox: ['inbox'], tasks: ['today', 'upcoming', 'anytime'] } as const;
+  /** An open task `match` finds in `file`, and the list it is in. A task of the other file with the same title is not it. */
+  function placed(docs: Docs, file: 'inbox' | 'tasks', match: (task: Task) => boolean): { list: OpenList; task: Task } | undefined {
+    const lists = listsOf(docs, day);
+    for (const list of LISTS_IN[file]) {
+      const found = lists[list].find(match);
+      if (found) return { list, task: found };
+    }
+    return undefined;
+  }
+  /** The task a rename left in `file`, found by its id when the words are unchanged, or by the new title when only one task there has it. */
+  function afterRename(docs: Docs, file: 'inbox' | 'tasks', before: Task, words: string): { list: OpenList; task: Task } | undefined {
+    if (before.ref !== undefined) {
+      const byRef = placed(docs, file, other => other.ref === before.ref);
+      if (byRef) return byRef;
+    }
+    if (words === before.title) return placed(docs, file, other => rowKey(other) === rowKey(before));
+    const lists = listsOf(docs, day);
+    const hits = LISTS_IN[file].flatMap(list => lists[list].filter(task => task.title === words).map(task => ({ list, task })));
+    return hits.length === 1 ? hits[0] : undefined;
+  }
+  /** Opens `list` and marks the task's row, as Show on a move toast does. */
+  function showMoved(list: ListId, task: Task) {
+    picked[list] = rowKey(task);
+    select(list);
+    const li = rowOf(document.activeElement, '.pt-check');
+    if (li) P.enter($('.pt-task', li));
   }
 
   function select(next: ListId) {
@@ -870,6 +917,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       settled = true;
       field = null;
       listening.abort();
+      const from = shown;
       go('saveRename');
       try {
         const saved = await edit(rename(file, id, title));
@@ -878,6 +926,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         close();
         if (!saved) return undefined;
         showTasks(saved);
+        const found = file === 'trash' ? undefined : afterRename(saved, file, task, titleOf(title));
+        const where = found ? movedToast(from, file === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
+        // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
+        if (where && found) P.toast(toasts, where + found.task.title, 'Show', () => { showMoved(found.list, found.task); });
         const renamed = byKey ? rows.reveal(at) : rows.row(at);
         if (renamed && byKey) check(renamed).focus({ preventScroll: true });
         return renamed;
