@@ -19,9 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The app keeps its task files on the device and no longer asks for a folder ([#114])
-
-### Changed
-
 - Changing a When, Due day, Repeat, Done or Cancelled that already has a value asks first ([#155])
 
 ### Fixed
