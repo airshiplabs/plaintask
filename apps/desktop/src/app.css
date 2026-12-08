@@ -4,7 +4,7 @@ html, body { height: 100%; margin: 0; }
 body { background: var(--surface); overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
 body input { user-select: text; -webkit-user-select: text; cursor: text; }
 
-.app { display: grid; grid-template-columns: var(--size-sidebar) 1fr; height: 100vh; }
+.app { display: grid; grid-template-columns: var(--size-sidebar) 1fr; height: 100vh; --card-ms: 240ms; --card-ease: cubic-bezier(.22, 1.08, .36, 1); }
 
 /* The window has no title bar: its top strip drags the window, and the traffic lights sit over the sidebar. */
 .app__drag { position: fixed; inset: 0 0 auto 0; height: var(--space-5); z-index: 5; }
@@ -42,17 +42,35 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 
 /* A task's card: Return, a double-click on the row, or a tap on a phone opens the row into a raised card. The title is the
    rename field; under it, a chip for each of the plan, the due day and the repeat the task has, and at the end an icon for each
-   it has not. The row's own meta and dates give way to these. */
-.pt-task.is-card, .pt-task.is-card:hover, .pt-task.is-card:focus-within { background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); border-radius: var(--radius-lg); }
+   it has not. The row's own meta and dates give way to these.
+   The shell grows out of the row (240ms) and, on close, back into it (160ms). The layout takes its final size at once and the
+   shell and the rows around it only move by transform, so nothing animates height. --card-ms and --card-ease name the direction
+   in play: no token is 160ms, and the design system's spring bounces too far for this. */
+.pt-task.is-card, .pt-task.is-card:hover, .pt-task.is-card:focus-within,
+.pt-task.is-card-closing, .pt-task.is-card-closing:hover, .pt-task.is-card-closing:focus-within {
+  position: relative; isolation: isolate; background: transparent; box-shadow: none; border-radius: var(--radius-lg);
+}
+/* The shell is the card's surface and shadow. It is scaled from the row's box; the words are not, so they stay sharp. */
+.app__card-shell { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-2); transform-origin: top center; pointer-events: none; }
 /* The title field is a block a whole 20px tall (its line box is 19.6px), so the lines under it start on whole pixels and their icons draw sharp. */
 .pt-task.is-card .app__rename { display: block; height: 20px; }
-/* The row's fold wrapper clips what overflows it, so the card's shadow is drawn inside its padding. */
+/* The row's fold wrapper clips what overflows it. While the card is open or still closing, let the shadow (and the shrinking shell) paint past the row. */
+.pt-collapse:has(> div > .pt-task.is-card),
+.pt-collapse:has(> div > .pt-task.is-card-closing) { position: relative; z-index: 2; }
+.pt-collapse:has(> div > .pt-task.is-card) > div,
+.pt-collapse:has(> div > .pt-task.is-card-closing) > div { overflow: visible; }
 .pt-collapse > :has(> .pt-task.is-card) { padding-block: var(--space-2); }
 .pt-task.is-card .pt-task__meta, .pt-task.is-card .pt-task__side { display: none; }
 .app__card { display: flex; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-callout); color: var(--muted); }
 .app__card-chips { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); flex: 1; min-width: 0; }
 .app__card-tools { display: flex; gap: var(--space-1); margin-left: auto; }
 .app__card-tool .pt-icon { width: 16px; height: 16px; }
+/* The title, then When, Due day and Repeat. The delay is set in the page, one step apart, after the shell has started. */
+@keyframes app-card-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.app__card-rise { animation: app-card-rise 160ms var(--ease-out) both; }
+/* The other rows dim and soften while a card is open, and come back as it closes. The fold's own opacity is on the row, not this inner box. */
+[data-list] .pt-collapse > div { transition: opacity var(--card-ms) var(--card-ease), filter var(--card-ms) var(--card-ease); }
+.app.is-card-open [data-list] .pt-collapse:not(:has(.pt-task.is-card)):not(:has(.pt-task.is-card-closing)) > div { opacity: 0.8; filter: blur(0.4px); }
 /* The card's day picker (the design system's DayPicker), drawn over the page under the chip or icon that opened it, so the row's fold does not clip it. */
 .app__picker { position: fixed; z-index: 20; }
 

@@ -772,6 +772,86 @@ test('a double-click opens the task\'s card: a chip for each field it has, an ic
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Paint the fence', 'the keyboard should be back on the row');
 });
 
+/** Where the card's shell and the rows around it are, in the same turn as the open or close: before the motion's next frame. */
+const CARD_MOTION = `(() => {
+  const shell = document.querySelector('.app__card-shell');
+  const field = document.querySelector(${js(RENAME)});
+  const rows = [...document.querySelectorAll('[data-list] li[data-row]')].map(li => li.style.transform);
+  const delays = [...document.querySelectorAll('.app__card-rise')].map(el => parseFloat(getComputedStyle(el).animationDelay));
+  return { shell: shell && shell.style.transform, rows, delays, focused: document.activeElement === field,
+    selected: !!(field && field.selectionStart === 0 && field.selectionEnd === field.value.length),
+    open: !!document.querySelector('.pt-task.is-card'), closing: !!document.querySelector('.pt-task.is-card-closing'),
+    field: !!field };
+})()`;
+const motionMs = delays => delays.map(n => n > 1 ? Math.round(n) : Math.round(n * 1000));
+
+test('the card grows out of its row and closes back into it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: THREE });
+  assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
+
+  const middle = await page.evaluate(`(() => { ${doubleClick('[data-list] li:nth-child(2) .pt-task__title')}; return ${CARD_MOTION}; })()`);
+  assert.equal(middle.open, true, 'the middle row should open its card in the same turn');
+  assert.equal(middle.focused, true, 'the title field should have the keyboard');
+  assert.equal(middle.selected, true, 'the title should be selected');
+  assert.match(middle.shell, /^scaleY\(0\.\d+\)$/, 'the shell should start scaled down to the row');
+  assert.equal(middle.rows[0], '', 'the row above should stay put');
+  assert.match(middle.rows[2], /^translateY\(-/, 'the row below should start up where it was, then slide down');
+  assert.deepEqual(motionMs(middle.delays), [24, 48, 72, 96], 'the title, When, Due day and Repeat should follow 24ms apart');
+  await page.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  const growing = await page.evaluate('getComputedStyle(document.querySelector(".app__card-shell")).transform');
+  assert.match(growing, /^matrix\(1, 0, 0, 0\.\d+, /, 'the shell should be growing, not jumping to full size');
+
+  await page.poll('document.querySelector(".app__card-shell")?.style.transform ?? ""', value => value === '');
+  assert.equal(await page.evaluate(EDITING), true, 'the card should stay open once the motion ends');
+  assert.equal(await page.evaluate('document.querySelector(".app__card-shell").style.transform'), '', 'the shell should finish at its full size');
+  assert.equal(await page.evaluate('[...document.querySelectorAll("[data-card-move]")].length'), 0, 'a finished motion should not leave a row transformed');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'the keyboard should still be in the open row');
+
+  await page.evaluate(press('Escape'));
+  const closing = await page.evaluate(CARD_MOTION);
+  assert.equal(closing.field, false, 'Escape should take the field away at once');
+  assert.equal(closing.open, false, 'Escape should drop the open card at once');
+  assert.equal(closing.closing, true, 'the shell should still be shrinking into the row');
+  assert.match(closing.shell, /^scaleY\([1-9]/, 'closing should start from the open shell');
+  await page.poll('document.querySelector(".pt-task.is-card-closing, .app__card-shell, [data-card-move]") === null');
+  assert.equal(await page.evaluate('document.querySelector(".pt-task.is-card, .pt-task.is-card-closing, .app__card-shell, [data-card-move]")'), null, 'the close should finish back in the row');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Call mum', 'the keyboard should be back on the row');
+  assert.deepEqual(await page.evaluate(WRITES), [], 'nothing should be written');
+
+  const first = await page.evaluate(`(() => { ${doubleClick('[data-list] li:nth-child(1) .pt-task__title')}; return ${CARD_MOTION}; })()`);
+  assert.match(first.shell, /^scaleY\(0\./, 'the first row should grow from its own box');
+  assert.match(first.rows[1], /^translateY\(-/, 'the rows under the first should slide down');
+  await page.evaluate(press('Escape'));
+  await page.poll('document.querySelector(".pt-task.is-card-closing, .app__card-shell") === null');
+
+  const last = await page.evaluate(`(() => { ${doubleClick('[data-list] li:nth-child(3) .pt-task__title')}; return ${CARD_MOTION}; })()`);
+  assert.match(last.shell, /^scaleY\(0\./, 'the last row should grow from its own box');
+  assert.equal(last.rows[0], '', 'a row above the last should not move');
+  assert.equal(last.rows[1], '', 'only rows below the opened one slide');
+  const rushed = await page.evaluate(`(() => { ${press('Escape')}; return ${CARD_MOTION}; })()`);
+  assert.equal(rushed.field, false, 'Escape during the open should close the field at once');
+  assert.equal(rushed.open, false, 'Escape during the open should not leave the card open');
+  await page.poll('document.querySelector(".pt-task.is-card-closing, .app__card-shell") === null');
+  assert.equal(await page.evaluate('document.querySelector(".pt-task.is-card, .pt-task.is-card-closing, .app__card-shell")'), null, 'a close during the open should still finish');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Water plants');
+
+  await page.evaluate(`(() => {
+    const was = window.matchMedia;
+    window.matchMedia = query => query === '(prefers-reduced-motion: reduce)'
+      ? { matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; } }
+      : was(query);
+  })()`);
+  const still = await page.evaluate(`(() => { ${doubleClick('[data-list] li:nth-child(2) .pt-task__title')}; return ${CARD_MOTION}; })()`);
+  assert.equal(still.shell, '', 'reduced motion should not scale the shell');
+  assert.deepEqual(still.rows, ['', '', ''], 'reduced motion should not slide the other rows');
+  assert.equal(still.open, true, 'reduced motion should still open the card');
+  assert.equal(still.focused, true, 'the title field should still take the keyboard');
+  assert.equal(still.selected, true, 'the title should still be selected');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.evaluate(CARD_MOTION + '.open'), false);
+  assert.equal(await page.evaluate('document.querySelector(".pt-task.is-card-closing, .app__card-shell")'), null, 'reduced motion should close without a shrinking shell');
+});
+
 test('the card\'s When opens a day picker on today; a day picked there saves a changed title first, then plans the task for it', { timeout: 60000 }, async t => {
   const page = await openApp(t, { tasks: '- [ ] Paint the fence\n' });
   await page.evaluate(click('[data-view="anytime"]'));

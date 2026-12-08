@@ -811,6 +811,140 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const atMidnight = () => { newDay(); setTimeout(atMidnight, untilMidnight(new Date()) + 1000); };
   setTimeout(atMidnight, untilMidnight(new Date()) + 1000);
 
+  /** Opening grows the shell out of the row (240ms, a slight settle); closing folds it back (160ms). The layout takes its
+      final size in the same turn, and the inverse transform hides that jump, so height is never animated. A second open
+      or close starts again from what is on screen: Escape in the middle does not leave the card half open. */
+  const CARD_OPEN_MS = 240, CARD_CLOSE_MS = 160;
+  const CARD_OPEN_EASE = 'cubic-bezier(.22, 1.08, .36, 1)';   // a slight settle; the design system's spring bounces too far
+  const CARD_CLOSE_EASE = 'cubic-bezier(.2, .8, .2, 1)';       // the same curve as --ease-out
+  const RISE_MS = 24;
+  let motionFrame = 0, motionGen = 0, motionPending = false;
+  let cardAnims: Animation[] = [];
+  const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function clearMoveMarks(): void {
+    for (const el of list.querySelectorAll<HTMLElement>('[data-card-move]')) {
+      el.style.transform = '';
+      el.style.pointerEvents = '';
+      delete el.dataset.cardMove;
+    }
+  }
+  function haltMotion(): void {
+    if (motionFrame) cancelAnimationFrame(motionFrame);
+    motionFrame = 0;
+    motionGen += 1;
+    motionPending = false;
+    for (const anim of cardAnims) anim.cancel();
+    cardAnims = [];
+    clearMoveMarks();
+  }
+  /** Drops a shell that has finished shrinking. An open card's shell stays: it is the card's surface. */
+  function stripClosing(): void {
+    for (const task of list.querySelectorAll<HTMLElement>('.pt-task.is-card-closing')) {
+      task.classList.remove('is-card-closing');
+      task.style.transform = '';
+      task.querySelector('.app__card-shell')?.remove();
+    }
+    const app = $('.app');
+    app.classList.remove('is-card-closing');
+    if (!document.querySelector('.pt-task.is-card')) app.classList.remove('is-card-open');
+  }
+  function ensureShell(task: HTMLElement): void {
+    if (task.querySelector('.app__card-shell')) return;
+    const shell = document.createElement('div');
+    shell.className = 'app__card-shell';
+    shell.setAttribute('aria-hidden', 'true');
+    task.prepend(shell);
+  }
+  /** The title, then When, Due day and Repeat, each a step after the shell starts growing.
+      Reduced motion leaves them where they are: the card appears whole. */
+  function riseIn(field: HTMLElement, card: HTMLElement): void {
+    if (prefersReducedMotion()) return;
+    const parts: HTMLElement[] = [field];
+    for (const kind of ['when', 'due', 'repeat'] as const) {
+      const part = card.querySelector<HTMLElement>('[data-chip="' + kind + '"]') ?? card.querySelector<HTMLElement>('[data-card-open="' + kind + '"]');
+      if (part) parts.push(part);
+    }
+    parts.forEach((el, i) => { el.classList.add('app__card-rise'); el.style.animationDelay = (RISE_MS + i * RISE_MS) + 'ms'; });
+  }
+  /** Plays `mutate` (the card appearing or disappearing) and moves the shell and the other rows from where they were. */
+  function playCardMotion(ms: number, ease: string, mutate: () => void, tasks: readonly HTMLElement[]): void {
+    const app = $('.app');
+    app.style.setProperty('--card-ms', ms + 'ms');
+    app.style.setProperty('--card-ease', ease);
+    if (prefersReducedMotion()) { haltMotion(); mutate(); stripClosing(); return; }
+    const rowsBefore = new Map<HTMLElement, { top: number }>();
+    for (const li of list.querySelectorAll<HTMLElement>('li[data-row]')) rowsBefore.set(li, { top: li.getBoundingClientRect().top });
+    const shellsBefore = new Map<HTMLElement, { top: number; height: number }>();
+    const seen = new Set<HTMLElement>(tasks);
+    for (const task of list.querySelectorAll<HTMLElement>('.pt-task.is-card, .pt-task.is-card-closing')) seen.add(task);
+    for (const task of seen) {
+      if (!task.isConnected) continue;
+      const shell = task.querySelector<HTMLElement>('.app__card-shell');
+      const rect = task.getBoundingClientRect();
+      shellsBefore.set(task, { top: rect.top, height: shell ? shell.getBoundingClientRect().height : rect.height });
+    }
+    haltMotion();
+    const gen = motionGen;
+    mutate();
+    const moves: { el: HTMLElement; transform: string }[] = [];
+    for (const li of list.querySelectorAll<HTMLElement>('li[data-row]')) {
+      const before = rowsBefore.get(li);
+      if (!before) continue;
+      const dy = before.top - li.getBoundingClientRect().top;
+      if (Math.abs(dy) >= 0.5) moves.push({ el: li, transform: 'translateY(' + dy + 'px)' });
+    }
+    for (const [task, before] of shellsBefore) {
+      if (!task.isConnected) continue;
+      const dy = before.top - task.getBoundingClientRect().top;
+      if (Math.abs(dy) >= 0.5) moves.push({ el: task, transform: 'translateY(' + dy + 'px)' });
+      const shell = task.querySelector<HTMLElement>('.app__card-shell');
+      if (!shell) continue;
+      const height = shell.getBoundingClientRect().height;
+      const scale = height > 0 ? before.height / height : 1;
+      if (Number.isFinite(scale) && Math.abs(scale - 1) >= 0.012) moves.push({ el: shell, transform: 'scaleY(' + scale + ')' });
+      else if (!task.classList.contains('is-card')) { shell.remove(); task.classList.remove('is-card-closing'); }
+    }
+    for (const move of moves) {
+      move.el.style.transform = move.transform;
+      move.el.dataset.cardMove = '';
+      if (move.el.tagName === 'LI') move.el.style.pointerEvents = 'none';   // a sliding row is not where the pointer sees it
+    }
+    motionPending = true;
+    const stillMoving = (anim: Animation) => {
+      const target = anim.effect instanceof KeyframeEffect ? anim.effect.target : null;
+      const state = anim.playState as string;   // 'pending' until the first frame; the DOM lib here does not name it
+      return target instanceof HTMLElement && target.isConnected && (state === 'running' || state === 'pending');
+    };
+    const clean = () => {
+      if (gen !== motionGen || motionPending) return;
+      if (cardAnims.some(stillMoving)) return;
+      clearMoveMarks();
+      stripClosing();
+    };
+    // The inverse transform is already on the element, so the first paint shows the row where it was. The animation
+    // plays on top of that inline transform; clearing the inline style is what the finish does, once the animation
+    // has arrived, so the row does not snap back to the start.
+    motionFrame = requestAnimationFrame(() => {
+      if (gen !== motionGen) return;
+      motionFrame = 0;
+      motionPending = false;
+      for (const move of moves) {
+        if (!move.el.isConnected || !move.el.style.transform) continue;
+        const from = move.el.style.transform;
+        const anim = move.el.animate([{ transform: from }, { transform: 'none' }], { duration: ms, easing: ease, fill: 'forwards' });
+        anim.addEventListener('finish', () => {
+          const target = anim.effect instanceof KeyframeEffect ? anim.effect.target : null;
+          if (target instanceof HTMLElement) target.style.transform = '';
+          anim.cancel();
+          clean();
+        });
+        cardAnims.push(anim);
+      }
+      clean();
+    });
+    window.setTimeout(clean, ms + 100);
+  }
+
   /** Return on a row, a double-click on the row, or a tap on a phone: opens the task's card in the row. Its title is a field
       holding the words and tags; under it are the task's plan, due day and repeat, with the buttons T and R have.
       Return, or the keyboard leaving the card, saves the title; Escape keeps the old one. False when the card cannot open. */
@@ -824,17 +958,25 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     input.value = opened;
     input.autocomplete = 'off';
     input.setAttribute('aria-label', 'Rename: ' + id.title);
-    label.hidden = true;
-    label.after(input);
     const fields: CardField[] = [];
     if (task.when !== undefined) { const label = whenLabel(task.when, day); fields.push({ kind: 'when', label, name: 'When: ' + label, clear: 'Remove plan' }); }
     if (task.due !== undefined) { const label = dueLabel(task.due, day); fields.push({ kind: 'due', label, name: label, soon: dueSoon(task.due, day), clear: 'Remove due day' }); }
     if (task.repeat !== undefined) { const label = repeatLabel(task.repeat); fields.push({ kind: 'repeat', label, name: 'Repeat: ' + label, clear: 'Stop repeating' }); }
-    body.insertAdjacentHTML('beforeend', cardHTML(fields));
+    playCardMotion(CARD_OPEN_MS, CARD_OPEN_EASE, () => {
+      label.hidden = true;
+      label.after(input);
+      body.insertAdjacentHTML('beforeend', cardHTML(fields));
+      const openedCard = $('.app__card', body);
+      row.classList.add('is-card');
+      row.classList.remove('is-card-closing');
+      ensureShell(row);
+      $('.app').classList.add('is-card-open');
+      $('.app').classList.remove('is-card-closing');
+      // Whole-pixel widths, as the header's button has, so a chip's hover fill ends on a pixel edge.
+      for (const chip of openedCard.querySelectorAll<HTMLElement>('.pt-chip')) { const width = chip.getBoundingClientRect().width; if (width) chip.style.width = Math.ceil(width) + 'px'; }
+      riseIn(input, openedCard);
+    }, [row]);
     const card = $('.app__card', body);
-    row.classList.add('is-card');
-    // Whole-pixel widths, as the header's button has, so a chip's hover fill ends on a pixel edge.
-    for (const chip of card.querySelectorAll<HTMLElement>('.pt-chip')) { const width = chip.getBoundingClientRect().width; if (width) chip.style.width = Math.ceil(width) + 'px'; }
     renamed = li;
     go('startRename');
     input.focus({ preventScroll: true });
@@ -842,13 +984,27 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
     let settled = false;
     const listening = new AbortController();
-    /** Takes the card away and shows the title again. */
+    /** Takes the card away and shows the title again. The shell shrinks back into the row after the field is gone. */
     const close = () => {
       closePicker();
-      input.remove();
-      card.remove();
-      row.classList.remove('is-card');
-      label.hidden = false;
+      if (!row.isConnected) {
+        input.remove();
+        card.remove();
+        row.classList.remove('is-card', 'is-card-closing');
+        label.hidden = false;
+        if (!document.querySelector('.pt-task.is-card')) $('.app').classList.remove('is-card-open', 'is-card-closing');
+        return;
+      }
+      if (!row.classList.contains('is-card') && !row.classList.contains('is-card-closing')) return;
+      playCardMotion(CARD_CLOSE_MS, CARD_CLOSE_EASE, () => {
+        input.remove();
+        card.remove();
+        row.classList.remove('is-card');
+        row.classList.add('is-card-closing');
+        label.hidden = false;
+        const app = $('.app');
+        if (!document.querySelector('.pt-task.is-card')) { app.classList.remove('is-card-open'); app.classList.add('is-card-closing'); }
+      }, [row]);
     };
     const drop = () => {
       settled = true;   // before the field leaves the page, so the blur that may cause does not save it
@@ -865,7 +1021,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (settled) return undefined;
       const title = cleanTitle(input.value);
       const named = titleOf(title) !== '';
-      if (!named && byKey) { input.setAttribute('aria-invalid', 'true'); P.shake(row); input.focus(); return undefined; }
+      if (!named && byKey) {
+        row.getAnimations().forEach(anim => anim.cancel());   // the shake owns the row's transform; the shell keeps growing
+        row.style.transform = '';
+        input.setAttribute('aria-invalid', 'true');
+        P.shake(row);
+        input.focus();
+        return undefined;
+      }
       if (!named || title === opened) { keep(byKey); return li; }
       settled = true;
       field = null;
