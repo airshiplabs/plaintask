@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A command run twice on "Learn Italian" no longer changes "Learn Italian verbs" the second time ([#130])
 - MCP's refusal of a repeat rule lists every rule it takes, as the CLI's does ([#130])
+- rename replaces a when, due or repeat typed in the new title ([#148])
 
 ## [0.2.0] - 2026-12-02
 
@@ -54,3 +55,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#92]: https://github.com/airshiplabs/plaintask/pull/92
 [#124]: https://github.com/airshiplabs/plaintask/pull/124
 [#130]: https://github.com/airshiplabs/plaintask/pull/130
+[#148]: https://github.com/airshiplabs/plaintask/pull/148

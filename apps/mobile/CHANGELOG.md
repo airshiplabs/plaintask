@@ -15,7 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tap a task to open its card: rename it, plan it for today or set its repeat ([#125])
 - A phone can set a task's when and due days: tap the task, then its When or Due icon. ([#128])
 
+### Fixed
+
+- Typing a new when, due or repeat into a task replaces the one it has ([#148])
+
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
+[#148]: https://github.com/airshiplabs/plaintask/pull/148
