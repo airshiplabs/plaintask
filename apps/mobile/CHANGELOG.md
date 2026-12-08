@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app keeps its task files on the device and no longer asks for a folder ([#114])
 
+### Changed
+
+- Changing a When, Due day, Repeat, Done or Cancelled that already has a value asks first ([#155])
+
 ### Fixed
 
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
@@ -35,3 +39,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
+[#155]: https://github.com/airshiplabs/plaintask/pull/155
