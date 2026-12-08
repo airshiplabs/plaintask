@@ -989,6 +989,27 @@ test('replacing a When that already has a day asks first, and Confirm and Return
   assert.equal(await page.evaluate(EDITING), false, 'the card closes once the change is saved');
 });
 
+test('Return on Cancel keeps the file as it was', { timeout: 60000 }, async t => {
+  const before = `- [ ] Renew passport when:${YESTERDAY}\n`;
+  const page = await openApp(t, { tasks: before });
+  await page.evaluate(click('[data-view="today"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  const typed = `Renew passport when:${IN_A_WEEK}`;
+  await page.evaluate(renameTo(typed));
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.evaluate(OVERWRITE_OPEN), true);
+  await page.evaluate(tab(false));
+  assert.equal(await page.evaluate('document.activeElement.textContent'), 'Cancel', 'Tab moves to Cancel');
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.evaluate(OVERWRITE_OPEN), false, 'Return on Cancel cancels');
+  assert.equal(await page.evaluate('window.__disk.tasks'), before, 'the file is byte-identical');
+  assert.equal(await page.evaluate('window.__disk.taskWrites.length'), 0, 'nothing is written');
+  assert.equal(await page.evaluate(EDITING), true, 'the card stays open');
+  assert.equal(await page.evaluate(`document.querySelector(${js(RENAME)}).value`), typed, 'the typed text stays');
+});
+
 test('Cancel and Escape keep the old metadata and the typed text', { timeout: 60000 }, async t => {
   const page = await openApp(t, { tasks: `- [ ] Renew passport when:${YESTERDAY} due:${TODAY}\n` });
   await page.evaluate(click('[data-view="today"]'));
@@ -1044,6 +1065,18 @@ test('a metadata field that was empty, or set to the value it has, is saved with
   assert.equal(await page.evaluate(OVERWRITE_OPEN), false, 'typing the same day asks nothing');
   assert.equal(await page.evaluate('window.__disk.taskWrites.length'), 1, 'and writes nothing more');
   assert.equal(await page.evaluate(EDITING), false);
+});
+
+test('replacing weekly with 1w asks nothing', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: '- [ ] Call the tiler repeat:weekly\n' });
+  await page.evaluate(click('[data-view="anytime"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Call the tiler'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo('Call the tiler repeat:1w'));
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.evaluate(OVERWRITE_OPEN), false, 'weekly and 1w are the same rule');
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes('repeat:1w')), '- [ ] Call the tiler repeat:1w\n');
 });
 
 test('one save that changes several metadata fields asks about every change in one dialog', { timeout: 60000 }, async t => {

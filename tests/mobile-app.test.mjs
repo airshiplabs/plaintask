@@ -366,6 +366,7 @@ test('a phone asks before a typed When replaces one, and Cancel leaves the typed
   await page.evaluate('(() => { const field = document.querySelector("[data-list] .app__rename"); field.value = "Renew passport when:' + next + '"; field.dispatchEvent(new Event("input", { bubbles: true })); field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()');
   assert.equal(await page.poll('document.querySelector("[data-overwrite]")?.open === true'), true, 'replacing a When asks first');
   assert.equal(await page.evaluate('document.querySelector("[data-overwrite] h2").textContent'), 'Change When from ' + movedDay(today, today) + ' to ' + movedDay(next, today) + '?');
+  assert.equal(await page.evaluate('[...document.querySelectorAll("[data-overwrite] .pt-btn")].every(b => b.getBoundingClientRect().height >= 44)'), true, 'Cancel and Confirm are at least 44 px tall');
   await tap(page, '[data-overwrite] .pt-btn--ghost');
   assert.equal(await page.evaluate('document.querySelector("[data-overwrite]").open'), false, 'Cancel dismisses the question');
   assert.equal(await page.evaluate('document.querySelector("[data-list] .app__rename").value'), typed, 'the typed title stays');

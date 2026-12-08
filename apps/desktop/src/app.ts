@@ -378,8 +378,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   };
   const overwriteQuestion = (change: MetadataChange, today: string) =>
     'Change ' + META_NAME[change.field] + ' from ' + metaValue(change.field, change.from, today) + ' to ' + metaValue(change.field, change.to, today) + '?';
-  /** Asks before a save replaces or clears a field that already has a value. Confirm and Return apply it; Cancel and
-      Escape keep the old value. No changes resolves without a dialog. Focus starts on Confirm and stays in the dialog. */
+  /** Asks before a save replaces or clears a field that already has a value. Confirm applies it, and Return does when
+      Confirm has the keyboard. Return on Cancel, Cancel, and Escape keep the old value. No changes resolves without a
+      dialog. Focus starts on Confirm and stays in the dialog. */
   function askOverwrite(changes: readonly MetadataChange[]): Promise<boolean> {
     if (!changes.length) return Promise.resolve(true);
     const questions = changes.map(change => overwriteQuestion(change, day));
@@ -413,7 +414,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       const onSubmit = (e: Event) => { e.preventDefault(); finish(true); };
       const onKey = (e: KeyboardEvent) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); return; }
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(true); return; }
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(document.activeElement !== cancelBtn); return; }
         if (e.key !== 'Tab') return;
         const order = [cancelBtn, confirmBtn];
         const at = order.indexOf(document.activeElement as HTMLButtonElement);

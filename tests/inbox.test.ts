@@ -371,12 +371,18 @@ test('a save asks only about a metadata field that already has a different value
   const overwrites = (edit: Parameters<typeof metadataEditOverwrites>[2]) => metadataEditOverwrites(doc, id, edit);
   assert.deepEqual(metadataOverwrites({ when: '2026-12-08' }, { when: '2026-12-15' }), [{ field: 'when', from: '2026-12-08', to: '2026-12-15' }]);
   assert.deepEqual(metadataOverwrites({ when: '2026-12-08' }, { when: '2026-12-08' }), [], 'the same value is not a change');
+  assert.deepEqual(metadataOverwrites({ repeat: 'weekly' }, { repeat: '1w' }), [], 'weekly and 1w are the same rule');
+  assert.deepEqual(metadataOverwrites({ repeat: '1w' }, { repeat: 'weekly' }), [], '1w and weekly are the same rule');
+  assert.deepEqual(metadataOverwrites({ repeat: 'weekly' }, { repeat: '2w' }), [{ field: 'repeat', from: 'weekly', to: '2w' }], 'every two weeks is a different rule');
+  assert.deepEqual(metadataOverwrites({ repeat: '1w@mon' }, { repeat: 'weekly@mon' }), [], 'a named day uses the same spelling');
+  assert.deepEqual(metadataOverwrites({ repeat: 'weekly@mon' }, { repeat: '1w@thu' }), [{ field: 'repeat', from: 'weekly@mon', to: '1w@thu' }], 'a different day is a different rule');
   assert.deepEqual(metadataOverwrites({}, { when: '2026-12-08' }), [], 'an empty field is not a change');
   assert.deepEqual(metadataOverwrites({ when: '2026-12-08', due: '2026-12-09' }, {}), [
     { field: 'when', from: '2026-12-08', to: null }, { field: 'due', from: '2026-12-09', to: null },
   ], 'clearing a set field is a change');
   assert.deepEqual(overwrites({ title: 'Renew passport' }), [], 'words alone leave the fields');
   assert.deepEqual(overwrites({ title: 'Renew passport when:2026-12-08' }), [], 'typing the same day changes nothing');
+  assert.deepEqual(overwrites({ title: 'Renew passport when:2026-12-08 due:2026-12-09 repeat:1w' }), [], 'typing 1w over weekly changes nothing');
   assert.deepEqual(overwrites({ title: 'Renew passport when:2026-12-15' }), [{ field: 'when', from: '2026-12-08', to: '2026-12-15' }]);
   assert.deepEqual(overwrites({ title: 'Renew the passport when:2026-12-20 due:2026-12-21 repeat:daily done:2026-12-01' }), [
     { field: 'when', from: '2026-12-08', to: '2026-12-20' },

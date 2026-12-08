@@ -10,7 +10,7 @@
 // A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
 // The title is the words.
 
-import { datesForRule, isDate, isRepeatRule, nextDates, nextRule } from './dates.ts';
+import { datesForRule, isDate, isRepeatRule, nextDates, nextRule, repeatChoice, repeatRule } from './dates.ts';
 
 export type Ending = '' | '\n' | '\r\n';
 export interface Line { readonly text: string; readonly ending: Ending }
@@ -400,15 +400,21 @@ function taskOnLine(doc: Doc, line: number): Found {
   return found;
 }
 
+/** Whether two repeat values are one rule. `weekly` and `1w` both mean every week, so replacing one with the other is
+    not a change. A value that is not a rule is only equal to itself, which the caller already handled. */
+function sameRepeat(from: string, to: string): boolean {
+  return isRepeatRule(from) && isRepeatRule(to) && repeatRule(repeatChoice(from)) === repeatRule(repeatChoice(to));
+}
+
 /** Fields `before` already has that `after` would change. Clearing a set field is a change. A field that was empty is
-    not, and neither is one that keeps its value. */
+    not, and neither is one that keeps its value or a repeat that is the same rule in another spelling. */
 export function metadataOverwrites(before: TaskMetadata, after: TaskMetadata): MetadataChange[] {
   const changes: MetadataChange[] = [];
   for (const field of META_FIELDS) {
     const from = before[field];
     if (from === undefined) continue;
     const to = after[field] ?? null;
-    if (to === from) continue;
+    if (to === from || (field === 'repeat' && to !== null && sameRepeat(from, to))) continue;
     changes.push({ field, from, to });
   }
   return changes;

@@ -26,4 +26,6 @@
   .app__sheet .pt-composer { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
   .app__toasts { bottom: calc(var(--inset-bottom) + 96px); }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
+  /* The overwrite dialog's buttons keep their type, colour and padding. A finger needs 44px of height. */
+  .app__overwrite .pt-btn { box-sizing: border-box; min-height: 44px; }
 }
