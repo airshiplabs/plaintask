@@ -265,6 +265,31 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   for (const pinned of [repeatHead, repeatActions]) keepFocusClearOfThePinnedParts.observe(pinned, { box: 'border-box' });
   const keyboardStartsOnRepeatDialog = phone !== undefined;
   if (keyboardStartsOnRepeatDialog) repeatDialog.tabIndex = -1;
+  const opensAMenuOnIOS = (control: Element) => control.matches('select, input[type="date"]');
+  function keysWithNoMenuOnIOS(e: KeyboardEvent) {
+    const at = e.target instanceof HTMLElement ? e.target : null;
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const controls = [...repeatForm.querySelectorAll<HTMLElement>('select, input, button')].filter(control => control.getClientRects().length > 0);
+      const from = at ? controls.indexOf(at) : -1, step = e.shiftKey ? -1 : 1;
+      const next = controls[from < 0 ? (step < 0 ? controls.length - 1 : 0) : (from + step + controls.length) % controls.length];
+      setTimeout(() => {
+        next?.focus();
+        if (next instanceof HTMLInputElement && !opensAMenuOnIOS(next)) next.select();
+      });
+    } else if (e.key === 'Enter' && !(at instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      repeatForm.requestSubmit();
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && at && opensAMenuOnIOS(at)) {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      if (at instanceof HTMLSelectElement) at.selectedIndex = Math.min(Math.max(at.selectedIndex + step, 0), at.options.length - 1);
+      else if (at instanceof HTMLInputElement && !at.value) at.value = localDate(new Date());
+      else if (at instanceof HTMLInputElement) at.stepUp(-step);
+      at.dispatchEvent(new Event(at instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    }
+  }
+  if (keyboardStartsOnRepeatDialog) repeatDialog.addEventListener('keydown', keysWithNoMenuOnIOS);
   /** The named days the panel holds now, and a yearly rule's month. */
   function daysOfDialog(): { days: string[]; month: string } {
     const toggles = [...repeatDays.querySelectorAll<HTMLElement>('[data-weekday][aria-pressed="true"]')].map(b => b.dataset.weekday!);

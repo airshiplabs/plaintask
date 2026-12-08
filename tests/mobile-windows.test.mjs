@@ -738,6 +738,107 @@ test('Tab and Shift-Tab bring each control of the Repeat sheet into view between
   assert.deepEqual(found, []);
 });
 
+const IOS_OPENS_A_MENU_THAT_TAKES_THE_KEYBOARD = `{ window.__menusOpened = []; let keyed = false;
+  const menuLike = el => el instanceof HTMLSelectElement || el.type === 'date', name = el => el.id || el.getAttribute('aria-label');
+  addEventListener('keydown', () => { keyed = true; setTimeout(() => { keyed = false; }); }, true);
+  addEventListener('keydown', e => { if (!e.defaultPrevented && ['Enter', ' ', 'ArrowUp', 'ArrowDown'].includes(e.key) && menuLike(e.target)) window.__menusOpened.push(e.key + ' on ' + name(e.target)); });
+  document.addEventListener('focusin', e => { if (keyed && menuLike(e.target)) window.__menusOpened.push('focus on ' + name(e.target)); }); }`;
+const keyOf = (name, code, windowsVirtualKeyCode, text) => ({ key: name, code, windowsVirtualKeyCode, ...(text && { text }) });
+const ENTER_KEY = keyOf('Enter', 'Enter', 13, '\r'), UP_KEY = keyOf('ArrowUp', 'ArrowUp', 38), DOWN_KEY = keyOf('ArrowDown', 'ArrowDown', 40);
+const numberKey = n => keyOf(n, 'Digit' + n, 48 + Number(n), n);
+const FOCUSED_CONTROL = '(el => el.matches("[data-repeat]") ? "the Repeat dialog" : el.id ? "#" + el.id : el.getAttribute("aria-label") || el.textContent.trim())(document.activeElement)';
+const AFTER_THE_PAGE_MOVES_THE_KEYBOARD = 'new Promise(done => setTimeout(done))';
+async function strikeAndSettle(page, pressed) {
+  await strike(page, pressed);
+  await page.evaluate(AFTER_THE_PAGE_MOVES_THE_KEYBOARD);
+}
+async function tabTo(page, control, backwards = false) {
+  const passed = [];
+  for (let i = 0; i < 40; i++) {
+    await strikeAndSettle(page, backwards ? SHIFT_TAB_KEY : TAB_KEY);
+    passed.push(await page.evaluate(FOCUSED_CONTROL));
+    if (passed.at(-1) === control) return passed;
+  }
+  assert.fail('Tab never reached ' + control + ': ' + passed.join(', '));
+}
+async function openRepeatByKeys(t, size, title) {
+  const page = await openApp(t, size, { ...DISK, insets: size[0] < 600 ? INSETS_OF_THE_SMALLEST_IPAD_WINDOW : undefined });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await page.evaluate(IOS_OPENS_A_MENU_THAT_TAKES_THE_KEYBOARD);
+  await page.evaluate(focusRow(title));
+  await strike(page, R_KEY);
+  assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+  return page;
+}
+const LINE_OF = title => `window.__disk.inbox.split('\\n').find(line => line.startsWith('- [ ] ' + ${JSON.stringify(title)}))`;
+const KEYS_ONLY_WINDOWS = [[375, SMALLEST_IPAD_WINDOW], [1032, 1376]];
+
+test('with a hardware keyboard and no menu, Tab reaches every control of the Repeat form, Space sets a weekday, the arrow keys set a menu, and Return applies', { timeout: 180000 }, async t => {
+  for (const size of KEYS_ONLY_WINDOWS) {
+    const at = size.join(' x ') + ': ';
+    const page = await openRepeatByKeys(t, size, 'Buy milk');
+    const visited = await tabTo(page, 'OK');
+    for (const control of ['#repeat-mode', '#repeat-count', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', '#repeat-ends', 'Cancel', 'OK']) {
+      assert.ok(visited.includes(control), at + 'Tab should reach ' + control + ': ' + visited.join(', '));
+    }
+    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], at + 'Tab should open no menu that takes the keyboard');
+    await tabTo(page, '#repeat-count');
+    await strike(page, numberKey('2'));
+    await tabTo(page, 'Tuesday');
+    await strike(page, SPACE_KEY);
+    await tabTo(page, '#repeat-ends');
+    await strikeAndSettle(page, DOWN_KEY);
+    await strikeAndSettle(page, DOWN_KEY);
+    await tabTo(page, '#repeat-left');
+    await strike(page, numberKey('3'));
+    await strike(page, ENTER_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, at + 'Return in Times should apply the form');
+    assert.equal(await page.poll(LINE_OF('Buy milk'), line => line?.includes('repeat:')), '- [ ] Buy milk repeat:2w@tue/3x', at + 'the keys should write the rule');
+    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], at + 'no key should open a menu that takes the keyboard');
+  }
+});
+
+test('with a hardware keyboard and no menu, the arrow keys set the day rule and the last day, and Return on a menu applies the form', { timeout: 180000 }, async t => {
+  for (const size of KEYS_ONLY_WINDOWS) {
+    const at = size.join(' x ') + ': ';
+    const page = await openRepeatByKeys(t, size, 'Buy milk');
+    await tabTo(page, '#repeat-mode');
+    await strikeAndSettle(page, DOWN_KEY);
+    assert.equal(await page.evaluate('document.querySelector("#repeat-mode").value'), 'monthly', 'precondition: ' + at + 'Down did not choose monthly');
+    await tabTo(page, 'Add a day');
+    await strike(page, ENTER_KEY);
+    await tabTo(page, 'Day', true);
+    await strikeAndSettle(page, DOWN_KEY);
+    await tabTo(page, 'Which day', true);
+    await strikeAndSettle(page, DOWN_KEY);
+    await tabTo(page, '#repeat-ends');
+    await strikeAndSettle(page, DOWN_KEY);
+    await tabTo(page, '#repeat-until');
+    await strikeAndSettle(page, UP_KEY);
+    await strikeAndSettle(page, UP_KEY);
+    await tabTo(page, '#repeat-ends', true);
+    const tomorrow = await page.evaluate(`(d => (d.setDate(d.getDate() + 1), [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')))(new Date())`);
+    await strike(page, ENTER_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, at + 'Return on the Ends menu should apply the form');
+    assert.equal(await page.poll(LINE_OF('Buy milk'), line => line?.includes('repeat:')), '- [ ] Buy milk repeat:monthly@2mon/until-' + tomorrow, at + 'the keys should write the rule');
+    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], at + 'no key should open a menu that takes the keyboard');
+  }
+});
+
+test('with a hardware keyboard, Escape from a menu of the Repeat form closes it and writes nothing', { timeout: 180000 }, async t => {
+  for (const size of KEYS_ONLY_WINDOWS) {
+    const at = size.join(' x ') + ': ';
+    const page = await openRepeatByKeys(t, size, 'Buy milk');
+    const before = await page.evaluate('window.__disk.inbox');
+    await tabTo(page, '#repeat-mode');
+    await strikeAndSettle(page, DOWN_KEY);
+    await strike(page, ESCAPE_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, at + 'Escape should close the form');
+    assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', at + 'the keyboard should go back to the task\'s row');
+    assert.equal(await page.evaluate('window.__disk.inbox'), before, at + 'Escape should write nothing');
+  }
+});
+
 test('the page turns off the zoom iOS makes when a field with small text takes focus', () => {
   const html = readFileSync(new URL('../apps/mobile/src/index.html', import.meta.url), 'utf8');
   const viewport = /<meta name="viewport" content="([^"]*)">/.exec(html)?.[1].split(',').map(part => part.trim());
