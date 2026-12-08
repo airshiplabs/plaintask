@@ -24,36 +24,56 @@ test('an unchecked box fails and says to write a plain bullet; a checked one pas
   assert.deepEqual(problems({ ...ok, body: `- [x] Check in the window\n\n${FOOTER}` }), []);
 });
 
-test('a UI change needs before/after screenshots, a demo screencast, or a reason in the Visual evidence section', () => {
+const pair = [
+  '### Before',
+  '',
+  '![before](https://github.com/user-attachments/assets/a)',
+  '',
+  '### After',
+  '',
+  '![after](https://github.com/user-attachments/assets/b)',
+].join('\n');
+const shots = (inside) => `## Screenshots\n\n${inside}\n\n${FOOTER}`;
+
+test('a UI change needs before and after screenshots in Screenshots, or a reason', () => {
   const changed = ['apps/desktop/src/app.css'];
-  const section = (inside) => `## Visual evidence\n\n${inside}\n\n${FOOTER}`;
   const missing = problems({ ...ok, changed }).join('\n');
   assert.match(missing, /before\/after screenshots/);
   assert.match(missing, /demo screencast/);
-  assert.match(missing, /screenshot or a demo\.mp4/);
-  assert.deepEqual(problems({ ...ok, changed, body: section('![before](https://github.com/user-attachments/assets/x)') }), []);
-  assert.deepEqual(problems({ ...ok, changed, body: section('https://example.com/demo.mp4') }), []);
-  assert.deepEqual(problems({ ...ok, changed, body: section('<video src="https://github.com/user-attachments/assets/clip.mov"></video>') }), [], 'a drag-drop video link counts');
-  assert.match(problems({ ...ok, changed, body: section('See demo.mp4 and ![](before.png)') }).join('\n'), /screenshot/, 'a file name is not a picture: it needs a URL');
-  assert.match(problems({ ...ok, changed, body: `![before](https://github.com/user-attachments/assets/x)\n\n${FOOTER}` }).join('\n'), /Visual evidence/, 'a picture outside the section does not count');
-  assert.match(problems({ ...ok, changed, body: `No UI evidence: the change only renames a CSS variable\n\n${FOOTER}` }).join('\n'), /Visual evidence/, 'the old opt-out line is not the section');
-  assert.deepEqual(problems({ ...ok, changed, body: section('- [x] N/A: no UI change — the change only renames a CSS variable') }), []);
-  assert.deepEqual(problems({ ...ok, changed, body: section('- [x] N/A: no UI change\nReason: the change only renames a CSS variable') }), []);
-  assert.match(problems({ ...ok, changed, body: section('- [x] N/A: no UI change — x') }).join('\n'), /placeholder is not a reason/);
-  const openBox = section('![after](https://github.com/user-attachments/assets/x)\n\n- [ ] N/A: no UI change');
-  const open = problems({ ...ok, changed, body: openBox });
-  assert.match(open.join('\n'), /plain bullet/, 'an open N/A box still blocks merge once a picture is attached');
-  assert.equal(open.some(line => /screenshot/.test(line)), false);
+  assert.deepEqual(problems({ ...ok, changed, body: shots(pair) }), []);
+  assert.match(problems({ ...ok, changed, body: shots('![before](https://github.com/user-attachments/assets/a)') }).join('\n'), /before\/after screenshots/, 'one picture is not before and after');
+  assert.match(problems({ ...ok, changed, body: shots('https://example.com/demo.mp4') }).join('\n'), /before\/after screenshots/, 'a video does not replace the two screenshots');
+  assert.match(problems({ ...ok, changed, body: shots('See demo.mp4 and ![](before.png)') }).join('\n'), /screenshot/, 'a file name is not a picture: it needs a URL');
+  assert.match(problems({ ...ok, changed, body: `![before](https://github.com/user-attachments/assets/a)\n\n![after](https://github.com/user-attachments/assets/b)\n\n${FOOTER}` }).join('\n'), /Screenshots/, 'pictures outside the section do not count');
+  assert.deepEqual(problems({ ...ok, changed, body: `No UI evidence: the change only renames a CSS variable\n\n${FOOTER}` }), []);
+  assert.match(problems({ ...ok, changed, body: `No UI evidence: x\n\n${FOOTER}` }).join('\n'), /screenshot/, 'a placeholder is not a reason');
+  assert.match(problems({ ...ok, changed, body: `<!-- No UI evidence: the change only renames a CSS variable -->\n\n${FOOTER}` }).join('\n'), /screenshot/, 'a reason in a comment is not visible');
   assert.deepEqual(problems({ ...ok, changed: ['apps/desktop/src-tauri/src/inbox_file.rs', 'apps/desktop/README.md', 'packages/design-system/components/Chip/README.md', 'notes.css'] }), [], 'the file layer, docs and a css file outside the UI trees are not UI');
   for (const path of ['apps/desktop/src-tauri/tauri.conf.json', 'apps/desktop/src-tauri/src/main.rs', 'apps/desktop/src-tauri/icons/icon.png', 'packages/design-system/tokens.css', 'apps/desktop/src/app.tsx', 'apps/mobile/src/mobile.css']) {
     assert.match(problems({ ...ok, changed: [path] }).join('\n'), /before\/after screenshots/, `${path} draws UI`);
   }
 });
 
-test('a ticked N/A box needs a reason even when no UI path changed', () => {
-  const body = `## Visual evidence\n\n- [x] N/A: no UI change — x\n\n${FOOTER}`;
-  assert.match(problems({ ...ok, body }).join('\n'), /placeholder is not a reason/);
-  assert.deepEqual(problems({ ...ok, body: `## Visual evidence\n\n- [x] N/A: no UI change — documentation only, no screen change\n\n${FOOTER}` }), []);
+test('a picture inside a comment, a fence, or inline code does not count', () => {
+  const changed = ['apps/desktop/src/settings.css'];
+  const hidden = [
+    '<!-- ![before](https://github.com/user-attachments/assets/a) -->\n![after](https://github.com/user-attachments/assets/b)',
+    '```\n![before](https://github.com/user-attachments/assets/a)\n![after](https://github.com/user-attachments/assets/b)\n```',
+    '`![before](https://github.com/user-attachments/assets/a)` `![after](https://github.com/user-attachments/assets/b)`',
+  ];
+  for (const inside of hidden) {
+    assert.match(problems({ ...ok, changed, body: shots(inside) }).join('\n'), /before\/after screenshots/);
+  }
+  assert.deepEqual(problems({ ...ok, changed, body: shots(`${pair}\n<!-- ![x](https://github.com/user-attachments/assets/c) -->`) }), []);
+});
+
+test('a Before or After sub-heading stays inside Screenshots', () => {
+  const changed = ['apps/desktop/src/app.ts'];
+  assert.deepEqual(problems({ ...ok, changed, body: shots(pair) }), [], '### Before and ### After stay in the section');
+  const nextSection = `## Screenshots\n\n![before](https://github.com/user-attachments/assets/a)\n\n## Notes\n\n### After\n\n![after](https://github.com/user-attachments/assets/b)\n\n${FOOTER}`;
+  assert.match(problems({ ...ok, changed, body: nextSection }).join('\n'), /before\/after screenshots/, 'the next heading of the same level ends the section');
+  const higher = `## Screenshots\n\n![before](https://github.com/user-attachments/assets/a)\n\n# Notes\n\n![after](https://github.com/user-attachments/assets/b)\n\n${FOOTER}`;
+  assert.match(problems({ ...ok, changed, body: higher }).join('\n'), /before\/after screenshots/, 'a higher heading ends the section');
 });
 
 test('a changelog entry added by the PR cites the PR, or a commit', () => {

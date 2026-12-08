@@ -2,17 +2,13 @@
 
 What changed, and why.
 
-## Visual evidence
+## Screenshots
 
-Screenshots are required for any UI change. A tweak to copy, spacing, or colour still needs a screenshot. Show before and after where something changed. Include desktop and mobile widths when both are affected, and light and dark when colour or theme is relevant.
+UI changes need before and after screenshots here, including a tweak to copy, spacing, or colour. An interaction or an animation also needs a short demo screencast.
 
-A demo screencast is required when this pull request includes interaction or animation.
+Attach the files in this description (drag them onto the pull request, or paste an uploaded link). Never commit them to a branch.
 
-Attach screenshots and screencasts in this description (drag them onto the pull request, or paste an uploaded link). Never commit them to a branch.
-
-Tick the box and write the reason after it when nothing on screen changes. Delete the box once a screenshot or a screencast is attached: an open box blocks merge.
-
-- [ ] N/A: no UI change
+When nothing on screen changes, add a line that starts with `No UI evidence:` and give the reason.
 
 ## Testing
 

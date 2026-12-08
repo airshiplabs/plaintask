@@ -1,18 +1,18 @@
 ---
 name: pr-ui-evidence
-description: UI changes need before/after screenshots in a Visual evidence section, and interactions or animations need a short demo screencast. Load before you run gh pr create or gh pr edit --body on a branch that changes what a person sees, or when asked what proof a UI PR needs.
+description: UI changes need before/after screenshots, and interactions or animations need a short demo screencast. Load before you run gh pr create or gh pr edit --body on a branch that changes what a person sees, and attach them before the pull request opens.
 ---
 
 # Show the UI change in the PR
 
-UI changes need before/after screenshots, and interactions or animations need a short demo screencast. Capture them and attach them in `## Visual evidence` before you open the pull request. Never commit the files.
+UI changes need before/after screenshots, and interactions or animations need a short demo screencast. A tweak to copy, spacing, or colour is still a UI change. Capture them and attach them in `## Screenshots` before you open the pull request. Never commit the files.
 
-A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless the `## Visual evidence` section holds an image or a video link, or the box `N/A: no UI change` is ticked there with a reason of a few words. It cannot tell a still from a flow, so a screenshot or a video link passes the check. A picture elsewhere in the body does not count, and a line starting `No UI evidence:` does not count. It cannot see every visible change, such as a message a Rust command returns: when unsure, treat it as UI.
+A reviewer must see the change without building the branch. CI (`scripts/check-pr.mjs`) fails a PR that touches its `UI_PATHS` unless `## Screenshots` holds two screenshots a person can see, or a line starting `No UI evidence: ` says why. A picture in an HTML comment, a fenced sample, or inline code does not count. A `### Before` or `### After` heading stays inside the section. The check cannot tell a colour tweak from an animation in the same file, so a video does not replace the two screenshots, and the screencast for an interaction or an animation is still required here even though two screenshots pass the check. It cannot see every visible change, such as a message a Rust command returns: when unsure, treat it as UI.
 
 ## Pick and capture
 
-- A state that stays on screen (layout, colour, text, an icon, copy, spacing): before/after screenshots. A tweak to copy, spacing, or colour still needs one. Desktop and mobile widths when both are affected. Light and dark (`launch --theme dark`) when colour or theme is relevant.
-- An interaction or an animation, or anything that depends on order or timing: a short demo screencast (a screen recording or a video, a subtitled `demo.mp4`), as well as the before/after screenshots.
+- A state that stays on screen (layout, colour, text, an icon, copy, spacing): before/after screenshots. A tweak to copy, spacing, or colour still needs them. Add a dark-mode shot (`launch --theme dark`) when it touches colour.
+- An interaction or an animation, or anything that depends on order or timing: a short demo screencast (a screen recording or a video, a subtitled `demo.mp4`), as well as the before/after screenshots. The screencast is mandatory for that change.
 - Take the "before" picture before your first UI edit. If you missed it, run the same recipe from a worktree of `origin/main`.
 - Never use the person's own task folder or the installed app.
 
@@ -33,10 +33,10 @@ Open every picture. Watch the video as a contact sheet, `ffmpeg -v error -i demo
 
 ## Attach
 
-Put every screenshot and screencast in the `## Visual evidence` section of the pull request description. Drag the files onto the pull request, or paste an uploaded link. Never commit them to a branch.
+Put the before and after screenshots, and the screencast when the change is an interaction or an animation, in the `## Screenshots` section. Drag the files onto the pull request, or paste an uploaded link. Never commit them to a branch.
 
-Name each picture by what it shows ("Before: ...", "After: ..."). Write placeholders in braces: a body with a word in angle brackets is awkward to upload later. An open box blocks merge, so delete the `N/A: no UI change` line once a screenshot or a screencast is attached. Run `pr-session-footer` after the last edit to the body.
+Name each picture by what it shows ("Before: ...", "After: ..."). A `### Before` or `### After` heading stays inside the section. Write placeholders in braces. Run `pr-session-footer` after the last edit to the body.
 
-A tool that writes a `## Screenshots` heading does not satisfy the check. Move those links under `## Visual evidence`. If this host cannot upload, send the files to the person to drag on. Do not commit them, and do not open the PR with neither a link nor a reason.
+A picture inside a comment, a fenced sample, or inline code does not count. If this host cannot upload, send the files to the person to drag on. Do not commit them, and do not open the PR with neither the screenshots nor a reason.
 
-If you cannot capture the change, tick `N/A: no UI change` in that section, write the reason after the box, and tell the user.
+If you cannot capture the change, say why in a `No UI evidence: ` line and tell the user.

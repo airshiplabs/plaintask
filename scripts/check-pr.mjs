@@ -20,26 +20,35 @@ const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 // Lines a harness or bot may append after the footer when it posts the body: a rule and an attribution line.
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
 const UNCHECKED = /^\s*[-*] \[ \]/m;
-const EVIDENCE = /!\[[^\]]*\]\(https?:\/\/[^)]+\)|<img\s[^>]*src="https?:|<video\s[^>]*src="https?:|https?:\/\/\S+\.mp4\b|https:\/\/github\.com\/user-attachments\//i;
-const MIN_REASON = 20; // a few words, matching the old "No UI evidence:" bar, so "x" is not a reason
+const NO_EVIDENCE = /^No UI evidence: \S.{19,}/m; // a reason of a few words, not a placeholder
+const SCREENSHOT = /!\[[^\]]*\]\(\s*https?:\/\/[^)\s]+\s*\)|<img\b[^>]*\bsrc="https?:\/\/[^"]+"/gi;
+const UI_RULE = 'UI changes need before/after screenshots in the "## Screenshots" section, including a tweak to copy, spacing, or colour, and interactions or animations need a short demo screencast (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "';
 
-/** Text under the first "## Visual evidence" heading, up to the next h2. Null when that heading is absent. */
-function visualEvidenceSection(body) {
-  const lines = body.replace(/\r\n/g, '\n').split('\n');
-  const start = lines.findIndex(line => /^## Visual evidence\b/.test(line));
-  if (start === -1) return null;
-  const next = lines.findIndex((line, index) => index > start && /^## /.test(line));
-  return lines.slice(start + 1, next === -1 ? lines.length : next).join('\n');
+/** Markdown a reviewer can see: HTML comments, fenced code, and inline code are not on the page. */
+function visibleMarkdown(text) {
+  return text.replace(/\r\n/g, '\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/(^|\n)```[^\n]*\n[\s\S]*?\n```/g, '$1')
+    .replace(/(^|\n)~~~[^\n]*\n[\s\S]*?\n~~~/g, '$1')
+    .replace(/`[^`\n]*`/g, '');
 }
 
-/** Words written with a ticked "N/A: no UI change" box inside the section. Null when that box is not ticked. */
-function naReason(section) {
-  if (section === null) return null;
-  const ticked = /^\s*[-*] \[[xX]\][ \t]+N\/A: no UI change\b(.*)$/m.exec(section);
-  if (!ticked) return null;
-  const sameLine = ticked[1].replace(/^[\s.:;—–-]+/, '').trim();
-  const reasonLine = /^[ \t]*Reason:[ \t]*(.*)$/m.exec(section);
-  return [sameLine, (reasonLine?.[1] ?? '').trim()].filter(Boolean).join(' ');
+/** Text under "## Screenshots" until the next heading of the same or higher level. A ### Before stays inside. */
+function screenshotsSection(visible) {
+  const lines = visible.split('\n');
+  const start = lines.findIndex(line => /^## Screenshots\b/.test(line));
+  if (start === -1) return '';
+  const body = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const marks = /^(#+)\s/.exec(lines[i]);
+    if (marks && marks[1].length <= 2) break;
+    body.push(lines[i]);
+  }
+  return body.join('\n');
+}
+
+function screenshotCount(text) {
+  return [...text.matchAll(SCREENSHOT)].length;
 }
 
 /** An agent wrote the PR: its branch is one an agent harness names, or its body carries an agent's attribution. */
@@ -56,18 +65,14 @@ export function problems({ body, number, changed, added = {}, agent = true, onMa
   if (UNCHECKED.test(body)) {
     found.push('an unchecked "- [ ]" box blocks merging: check it once done, or write a known miss or a deferred step as a plain bullet');
   }
-  const section = visualEvidenceSection(body);
-  const evidence = section !== null && EVIDENCE.test(section);
-  const reason = naReason(section);
-  const accepted = reason !== null && reason.length >= MIN_REASON;
-  if (reason !== null && !accepted) {
-    found.push('the ticked "N/A: no UI change" box needs a reason of a few words (a placeholder is not a reason)');
-  }
+  const visible = visibleMarkdown(body);
+  const shots = screenshotCount(screenshotsSection(visible));
   const ui = changed.filter(path => !path.endsWith('.md') && UI_PATHS.some(re => re.test(path)));
-  // One picture or one video passes this check: it cannot tell a still from a flow. The pr-ui-evidence
-  // skill still requires before/after screenshots, and a demo screencast for an interaction or an animation.
-  if (ui.length > 0 && !evidence && !accepted) {
-    found.push(`this PR changes what a person sees (${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', ...' : ''}): UI changes need before/after screenshots, and interactions or animations need a short demo screencast, in the "## Visual evidence" section (pr-ui-evidence skill). A screenshot or a demo.mp4 link there passes this check, or tick "N/A: no UI change" with a reason`);
+  // Two screenshots are before and after. The check cannot tell a colour tweak from an animation in the
+  // same file, so a video does not replace them and two screenshots pass without one. The skill still
+  // requires the screencast when the change is an interaction or an animation.
+  if (ui.length > 0 && shots < 2 && !NO_EVIDENCE.test(visible)) {
+    found.push(`this PR changes what a person sees (${ui.slice(0, 3).join(', ')}${ui.length > 3 ? ', ...' : ''}): ${UI_RULE}`);
   }
   for (const [path, entries] of Object.entries(added)) {
     for (const entry of entries.filter(line => /^- /.test(line))) {
