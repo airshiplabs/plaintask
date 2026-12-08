@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { movedDay } from '../packages/core/src/dates.ts';
 import { openSite } from './browser.mjs';
 
 before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mobile/build.mjs', import.meta.url))], { stdio: 'inherit' }); });
@@ -349,4 +350,24 @@ test('a tap on a task\'s When icon opens a day picker that fits the screen, and 
   assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".pt-chip__clear")).opacity'), '1', 'with no hover, a chip\'s × always shows');
   await tap(page, '.pt-daypicker__today');
   assert.match(await page.poll('window.__disk.tasks ?? ""', text => text.includes('Buy milk')), /- \[ \] Buy milk repeat:weekly when:\d{4}-\d{2}-\d{2} \^[a-z0-9]{6}\n/, 'Today should move the task to Today');
+});
+
+test('a phone asks before a typed When replaces one, and Cancel leaves the typed title', { timeout: 60000 }, async t => {
+  const dayFromToday = days => { const now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+  const today = dayFromToday(0), next = dayFromToday(7);
+  const page = await openApp(t, PHONE, { inbox: `- [ ] Renew passport when:${today}\n` });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport']);
+  await tap(page, '[data-list] .pt-task__title');
+  await page.poll('document.querySelector("[data-list] .app__rename") !== null');
+  const typed = `Renew passport when:${next}`;
+  await page.evaluate(`(() => { const field = document.querySelector("[data-list] .app__rename"); field.value = ${JSON.stringify(typed)}; field.dispatchEvent(new Event("input", { bubbles: true })); field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()`);
+  assert.equal(await page.poll('document.querySelector("[data-overwrite]")?.open === true'), true, 'replacing a When asks first');
+  assert.equal(await page.evaluate('document.querySelector("[data-overwrite] h2").textContent'), 'Change When from ' + movedDay(today, today) + ' to ' + movedDay(next, today) + '?');
+  await tap(page, '[data-overwrite] .pt-btn--ghost');
+  assert.equal(await page.evaluate('document.querySelector("[data-overwrite]").open'), false, 'Cancel dismisses the question');
+  assert.equal(await page.evaluate('document.querySelector("[data-list] .app__rename").value'), typed, 'the typed title stays');
+  assert.equal(await page.evaluate('window.__disk.inbox'), `- [ ] Renew passport when:${today}\n`, 'the old day stays');
+  await page.evaluate('document.querySelector("[data-list] .app__rename").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))');
+  await tap(page, '[data-overwrite] .pt-btn--primary');
+  assert.equal(await page.poll('window.__disk.inbox', text => text.includes(next)), `- [ ] Renew passport when:${next}\n`, 'Confirm applies the new day');
 });

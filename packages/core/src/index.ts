@@ -1,7 +1,10 @@
 // index.ts - what @plaintask/core gives the desktop app, the CLI and the MCP server.
-export { cleanTitle, NO_TITLE, titleOf, type Task, type TaskId } from './inbox.ts';
 export {
-  dueLabel, dueSoon, isDate, isRepeatRule, localDate, ordinal, pastDayLabel, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel,
+  cleanTitle, metadataEditOverwrites, metadataOverwrites, NO_TITLE, titleOf,
+  type MetadataChange, type MetadataEdit, type MetaField, type Task, type TaskId, type TaskMetadata,
+} from './inbox.ts';
+export {
+  dueLabel, dueSoon, isDate, isRepeatRule, localDate, movedDay, ordinal, pastDayLabel, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel,
   type RepeatMode, type RepeatUnit,
 } from './dates.ts';
 export {

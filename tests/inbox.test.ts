@@ -3,7 +3,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"      (pnpm test:perf runs the speed budget)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { append, complete, parse, put, rename, reopen, serialize, setRef, setRepeat, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
+import { append, complete, metadataEditOverwrites, metadataOverwrites, parse, put, rename, reopen, serialize, setRef, setRepeat, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
 
 const titles = (text: string) => tasks(parse(text)).map(t => (t.done ? 'x ' : '. ') + t.title);
 /** the positions at which two strings of the same length differ */
@@ -363,6 +363,43 @@ test('a when, due or repeat typed into a title replaces that field, so the line 
   const renamed = tasks(parse(change(line('2026-12-08'), 'Renew passport when:2026-12-15')))[0]!;
   assert.equal(renamed.title, 'Renew passport', 'the old when is not left in the title as a word');
   assert.equal(renamed.when, '2026-12-15');
+});
+
+test('a save asks only about a metadata field that already has a different value, and clearing one counts', () => {
+  const doc = parse('- [ ] Renew passport when:2026-12-08 due:2026-12-09 repeat:weekly\n');
+  const id = tasks(doc)[0]!.id;
+  const overwrites = (edit: Parameters<typeof metadataEditOverwrites>[2]) => metadataEditOverwrites(doc, id, edit);
+  assert.deepEqual(metadataOverwrites({ when: '2026-12-08' }, { when: '2026-12-15' }), [{ field: 'when', from: '2026-12-08', to: '2026-12-15' }]);
+  assert.deepEqual(metadataOverwrites({ when: '2026-12-08' }, { when: '2026-12-08' }), [], 'the same value is not a change');
+  assert.deepEqual(metadataOverwrites({}, { when: '2026-12-08' }), [], 'an empty field is not a change');
+  assert.deepEqual(metadataOverwrites({ when: '2026-12-08', due: '2026-12-09' }, {}), [
+    { field: 'when', from: '2026-12-08', to: null }, { field: 'due', from: '2026-12-09', to: null },
+  ], 'clearing a set field is a change');
+  assert.deepEqual(overwrites({ title: 'Renew passport' }), [], 'words alone leave the fields');
+  assert.deepEqual(overwrites({ title: 'Renew passport when:2026-12-08' }), [], 'typing the same day changes nothing');
+  assert.deepEqual(overwrites({ title: 'Renew passport when:2026-12-15' }), [{ field: 'when', from: '2026-12-08', to: '2026-12-15' }]);
+  assert.deepEqual(overwrites({ title: 'Renew the passport when:2026-12-20 due:2026-12-21 repeat:daily done:2026-12-01' }), [
+    { field: 'when', from: '2026-12-08', to: '2026-12-20' },
+    { field: 'due', from: '2026-12-09', to: '2026-12-21' },
+    { field: 'repeat', from: 'weekly', to: 'daily' },
+  ], 'done was empty, so it is not listed');
+  assert.deepEqual(overwrites({ when: null }), [{ field: 'when', from: '2026-12-08', to: null }], 'a control that clears when');
+  assert.deepEqual(overwrites({ due: '2026-12-09' }), [], 'setting due to the day it has');
+  assert.deepEqual(overwrites({ title: 'Renew passport when:2026-12-20', when: '2026-12-15' }), [{ field: 'when', from: '2026-12-08', to: '2026-12-15' }], 'the control wins over the typed day');
+  const open = parse('- [ ] Gym when:2026-12-08 done:2026-12-01 cancelled:2026-11-30\n');
+  assert.deepEqual(metadataEditOverwrites(open, tasks(open)[0]!.id, { title: 'Gym done:2026-12-08 cancelled:2026-12-01' }), [
+    { field: 'done', from: '2026-12-01', to: '2026-12-08' },
+    { field: 'cancelled', from: '2026-11-30', to: '2026-12-01' },
+  ], 'done and cancelled are fields too, and when stays');
+  const moved = parse('- [ ] Gym when:2026-12-08 due:2026-12-09 repeat:weekly\n');
+  assert.deepEqual(metadataEditOverwrites(moved, tasks(moved)[0]!.id, { repeat: 'weekly@thu' }), [
+    { field: 'when', from: '2026-12-08', to: '2026-12-10' },
+    { field: 'due', from: '2026-12-09', to: '2026-12-11' },
+    { field: 'repeat', from: 'weekly', to: 'weekly@thu' },
+  ], 'a named day moves when and due with the rule');
+  assert.deepEqual(metadataEditOverwrites(parse('- [ ] Gym\n'), tasks(parse('- [ ] Gym\n'))[0]!.id, { repeat: 'weekly@thu' }), [], 'a new repeat on a task with no when asks about nothing');
+  const second = parse('- [ ] Buy milk when:2026-12-01\n- [ ] Buy milk when:2026-12-08\n');
+  assert.deepEqual(metadataEditOverwrites(second, tasks(second)[1]!.id, { title: 'Buy milk when:2026-12-15' }), [{ field: 'when', from: '2026-12-08', to: '2026-12-15' }], 'the second task of a title, not the first');
 });
 
 test('a renamed task\'s new title is one line with no space around it, and a blank title is refused', () => {

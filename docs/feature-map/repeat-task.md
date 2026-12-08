@@ -1,6 +1,6 @@
 # Repeat a task
 
-`R` (or `r`) on a focused row, or Repeat on the task's card, opens the dialog `Repeat`, headed with the task's title; `R` has no button. It writes `repeat:<rule>` on the task's line (`repeat:weekly`, `repeat:2w`, `repeat:after-10d`, `repeat:weekly@mon,thu`, `repeat:daily/5x`; `docs/file-format.md` 5.4, 5.9, 5.10). Ticking a repeating task closes it without `repeat` and writes the next open copy directly under its lines, with a new id and its next `when` and `due` (5.8); the copy shows in whichever list its dates put it. `repeat:<rule>` typed in a new task's title or in the file works the same.
+`R` (or `r`) on a focused row, or Repeat on the task's card, opens the dialog `Repeat`, headed with the task's title; `R` has no button. It writes `repeat:<rule>` on the task's line. OK or Don't repeat asks first when that would replace or clear a Repeat, When or Due the task already has ([Open a task's card](./task-card.md)); Cancel leaves the dialog open. A task that did not repeat does not ask. (`repeat:weekly`, `repeat:2w`, `repeat:after-10d`, `repeat:weekly@mon,thu`, `repeat:daily/5x`; `docs/file-format.md` 5.4, 5.9, 5.10). Ticking a repeating task closes it without `repeat` and writes the next open copy directly under its lines, with a new id and its next `when` and `due` (5.8); the copy shows in whichever list its dates put it. `repeat:<rule>` typed in a new task's title or in the file works the same.
 
 ## Sub-features
 
