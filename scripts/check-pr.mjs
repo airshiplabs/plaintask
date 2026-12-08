@@ -24,10 +24,27 @@ const NO_EVIDENCE = /^No UI evidence: \S.{19,}/m; // a reason of a few words, no
 const SCREENSHOT = /!\[[^\]]*\]\(\s*https?:\/\/[^)\s]+\s*\)|<img\b[^>]*\bsrc="https?:\/\/[^"]+"/gi;
 const UI_RULE = 'UI changes need before/after screenshots in the "## Screenshots" section, including a tweak to copy, spacing, or colour, and interactions or animations need a short demo screencast (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "';
 
+const COMMENT_OPEN = '<!' + '--';
+const COMMENT_CLOSE = '--' + '>';
+
+/** Drop HTML comments, including one that never closes. A closed comment cannot leave its opening mark behind. */
+function stripHtmlComments(text) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const start = text.indexOf(COMMENT_OPEN, i);
+    if (start === -1) return out + text.slice(i);
+    out += text.slice(i, start);
+    const end = text.indexOf(COMMENT_CLOSE, start + COMMENT_OPEN.length);
+    if (end === -1) return out;
+    i = end + COMMENT_CLOSE.length;
+  }
+  return out;
+}
+
 /** Markdown a reviewer can see: HTML comments, fenced code, and inline code are not on the page. */
 function visibleMarkdown(text) {
-  return text.replace(/\r\n/g, '\n')
-    .replace(/<!--[\s\S]*?-->/g, '')
+  return stripHtmlComments(text.replace(/\r\n/g, '\n'))
     .replace(/(^|\n)```[^\n]*\n[\s\S]*?\n```/g, '$1')
     .replace(/(^|\n)~~~[^\n]*\n[\s\S]*?\n~~~/g, '$1')
     .replace(/`[^`\n]*`/g, '');
