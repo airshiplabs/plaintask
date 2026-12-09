@@ -5,7 +5,7 @@
 // one changes its words and any field the new text names, planning one changes its `when` field, adding one appends a
 // line, completing a repeating one also writes its next copy under it, and moving one to another file
 // takes its line and the lines that belong to it out of one file and puts them in the other. Every line the app does not
-// understand (headings, notes, front matter, indented subtasks) is carried through unchanged and never shown.
+// understand (headings, notes, front matter, indented checklist items) is carried through unchanged and never shown.
 //
 // A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
 // The title is the words.
@@ -46,7 +46,7 @@ export const NO_TITLE = 'Give the task a name first.';
 
 const BOM = '﻿';
 const TASK = /^- \[([ xX])\] (.*)$/;
-const CHECKLIST_ITEM = /^([ \t]+- \[)[xX](\] )/;   // at the left margin: an indented line is a subtask, which the app does not show yet
+const CHECKLIST_ITEM = /^([ \t]+- \[)[xX](\] )/;   // at the left margin: an indented line is a checklist item, which the app does not show yet
 const FENCE = '---';
 const CODE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;   // CommonMark: a backtick fence's info string has no backtick
 const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;   // the opening fence's character, at least as many of it

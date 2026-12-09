@@ -8,7 +8,7 @@ import {
 } from './inbox.ts';
 import { newRef } from './ref.ts';
 
-/** 'inbox' is Inbox.md: the Inbox list. 'tasks' is Tasks.md: the tasks in no project that have left the Inbox. 'trash' is
+/** 'inbox' is Inbox.md: the Inbox view. 'tasks' is Tasks.md: the tasks in no project that have left the Inbox. 'trash' is
     Trash.md: the deleted tasks. */
 export type FileId = 'inbox' | 'tasks' | 'trash';
 const FILES: readonly FileId[] = ['inbox', 'tasks', 'trash'];
@@ -24,8 +24,8 @@ export const LISTS: readonly ListId[] = ['inbox', 'today', 'upcoming', 'anytime'
 export const TITLE: Readonly<Record<ListId, string>> = { inbox: 'Inbox', today: 'Today', upcoming: 'Upcoming', anytime: 'Anytime', trash: 'Trash' };
 const FILE: Readonly<Record<ListId, FileId>> = { inbox: 'inbox', today: 'tasks', upcoming: 'tasks', anytime: 'tasks', trash: 'trash' };
 
-/** The file that holds a list's tasks. The Inbox list is Inbox.md and Trash is Trash.md, line for line. The other lists
-    are views of Tasks.md. */
+/** The file that holds a view's tasks. The Inbox view is Inbox.md and Trash is Trash.md, line for line. The other views
+    are computed from Tasks.md. */
 export function fileOf(list: ListId): FileId {
   return FILE[list];
 }
@@ -73,9 +73,9 @@ const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type Dated = { readonly when?: string; readonly due?: string };
 
-/** The list an open task belongs to. An Inbox.md task is in the Inbox whatever its dates. A Tasks.md task is in Today
+/** The view an open task belongs to. An Inbox.md task is in the Inbox whatever its dates. A Tasks.md task is in Today
     when it is planned or due by today, in Upcoming when it is planned for a later day, and in Anytime otherwise,
-    including `when:someday`. This is the one rule the lists and a move toast both use. */
+    including `when:someday`. This is the one rule the views and a move toast both use. */
 function listOf(file: LiveFile, task: Dated, today: string): OpenList {
   return file === 'inbox' ? 'inbox' : inToday(task, today) ? 'today' : plannedLater(task.when, today) ? 'upcoming' : 'anytime';
 }
@@ -91,9 +91,9 @@ export function movedToast(viewing: ListId, file: LiveFile, task: Dated, today: 
   return 'Moved to ' + TITLE[list] + (day ? ' · ' + movedDay(day, today) : '') + ': ';
 }
 
-/** The open tasks by list, in file order; Upcoming is in order of day. Every open task of Inbox.md is in the Inbox,
+/** The open tasks by view, in file order; Upcoming is in order of day. Every open task of Inbox.md is in the Inbox,
     whatever its dates. A task of Tasks.md is in Today when it is planned or due by today, in Upcoming when it is planned
-    for a later day, and in Anytime otherwise. Trash is every task of Trash.md, open or done, and in no other list: the
+    for a later day, and in Anytime otherwise. Trash is every task of Trash.md, open or done, and in no other view: the
     day deleted last comes first, and a task with no `deleted` comes after the rest. */
 export function listsOf(docs: Docs, today: string): Record<ListId, Task[]> {
   const lists: Record<ListId, Task[]> = { inbox: [], today: [], upcoming: [], anytime: [], trash: tasks(docs.trash, true) };
@@ -148,7 +148,7 @@ async function saveUnlocked(storage: Storage, change: Change): Promise<Texts> {
   return out;
 }
 
-/** Adds an open task to a list, as the last line of that list's file. A task added to Today is planned for today, and
+/** Adds an open task to a view, as the last line of that view's file. A task added to Today is planned for today, and
     one added to Upcoming for tomorrow, unless its title already says when. Every recognized `when:` leaves the title.
     The first is the day: `today`, `tomorrow`, `mon` or `monday` is written as that date, and a date, a date-time or
     `someday` stays as typed. A later one is removed. A `when:` this writer does not know stays. A task added to the

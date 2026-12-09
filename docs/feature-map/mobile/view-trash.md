@@ -4,7 +4,7 @@ Trash lists every task of `Trash.md`. `Restore: <title>` on a row moves the task
 
 ## Sub-features
 
-Each recipe starts with Trash on screen (`lists-trash` in [View the lists](./view-lists.md)) and follows the one before it.
+Each recipe starts with Trash on screen (`lists-trash` in [View the views](./view-lists.md)) and follows the one before it.
 
 - `trash-restore` — `Restore` moves the task back. Covered by: desktop-app.test.mjs "Restore moves a task to the end of the list it was deleted from"
 

@@ -9,7 +9,7 @@ Files follow "Shape of a feature file" in [the desktop index](../README.md). No 
 ## Features
 
 - [Files on the device](./on-device-files.md): the first launch, where the three files are, rereading them on return to the app, and moving a task folder between the device and the desktop app or `plaintask`.
-- [View the lists](./view-lists.md): Inbox, Today, Upcoming, Anytime and Trash in both layouts.
+- [View the views](./view-lists.md): Inbox, Today, Upcoming, Anytime and Trash in both layouts.
 - [Add a task](./add-task.md): the + button, the sheet, the header button.
 - [Complete a task and Undo](./complete-task.md): a tap on the checkbox, Undo.
 - [Delete a task and Undo](./delete-task.md): the row's Move to Trash button, Undo.
@@ -25,7 +25,7 @@ Files follow "Shape of a feature file" in [the desktop index](../README.md). No 
   ```sh
   mkdir -p .verify/mobile
   D="$(date +%F)"; T="$(date -v+1d +%F)"
-  printf '# Inbox\n\n- [ ] Buy milk\n- [ ] Call mum\n  - [ ] a subtask the app leaves alone\n- [x] Done already\n- [ ] Water plants\n' > .verify/mobile/Inbox.md
+  printf '# Inbox\n\n- [ ] Buy milk\n- [ ] Call mum\n  - [ ] a checklist item the app leaves alone\n- [x] Done already\n- [ ] Water plants\n' > .verify/mobile/Inbox.md
   printf -- "- [ ] Pay rent when:$D\n- [ ] Book flights when:$T\n- [ ] Paint the fence\n" > .verify/mobile/Tasks.md
   printf -- "# Trash\n\n- [ ] Rake the leaves from:Inbox.md deleted:2026-11-30 ^k3x9ab\n- [ ] Old rope from:Tasks.md deleted:2026-11-30 ^ghi789\n" > .verify/mobile/Trash.md
   control-mobile launch --device iphone --inbox .verify/mobile/Inbox.md --tasks .verify/mobile/Tasks.md --trash .verify/mobile/Trash.md

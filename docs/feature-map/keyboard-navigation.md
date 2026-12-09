@@ -12,7 +12,7 @@
 | `R`, `r` | a row | opens `Repeat` | [repeat-task](./repeat-task.md) |
 | Delete, Backspace | a row | moves to Trash | [delete-task](./delete-task.md) |
 | Return, Space | a Trash row's `Restore` | restores | [view-trash](./view-trash.md) |
-| Command-1 … Command-5 | anywhere | shows a list | this file |
+| Command-1 … Command-5 | anywhere | shows a view | this file |
 | `?` | not a text field | opens the shortcuts list | [keyboard-shortcuts-help](./keyboard-shortcuts-help.md) |
 
 ## Sub-features
@@ -24,7 +24,7 @@
 - `nav-skip-leaving` — a row folding away after a tick is skipped. No test: drive it: `press j`, then one command `type " j"` (Space and `j` a few ms apart); `snapshot` shows `focus: checkbox "Complete: Call mum"` while `wait --selector 'li[data-row="0:Buy milk"][data-leaving]' --timeout 100` still finds the ticked row.
 - `nav-keys-in-field` — `j`, `k`, `n` and the arrows are left to a text field. Covered by: desktop-app.test.mjs "Escape and Cancel close the form without adding, and N typed in the field is a letter"; desktop-app.test.mjs "a double-click on a title edits it"
 - `nav-modifiers-ignored` — a key with Command, Control or Option held is left alone, except Command-1 to Command-5. Covered by: desktop-app.test.mjs "Command-1 to Command-5 show the Inbox" (Command and Command-Shift). No test for Control and Option: drive it: `press j --mod ctrl`, `press k --mod alt`, `press n --mod ctrl`; `snapshot` keeps `focus: the document, no element` and the `Task` textbox stays gone.
-- `nav-list-jump` — Command-1 … 5 show a list wherever the keyboard is, closing an open form and saving a changed rename first; Command-6, Command-Shift-2 and a bare `2` do nothing. Covered by: desktop-app.test.mjs "Command-1 to Command-5 show the Inbox"; desktop-app.test.mjs "Command-2 with the new-task form open closes the form"
+- `nav-list-jump` — Command-1 … 5 show a view wherever the keyboard is, closing an open form and saving a changed rename first; Command-6, Command-Shift-2 and a bare `2` do nothing. Covered by: desktop-app.test.mjs "Command-1 to Command-5 show the Inbox"; desktop-app.test.mjs "Command-2 with the new-task form open closes the form"
 - `nav-form-open` — row keys do nothing while the new-task form is open, even with its field unfocused. No test: drive it: `press n`, `click --selector '[data-list]'`, `press j`; `snapshot` shows `focus: the document, no element` and `wait --role textbox --name "Task"` finds the field.
 - `nav-list-hints` — Command held alone for 300 ms shows `⌘1` … `⌘5` on the sidebar items in place of the counts; they hide when Command comes up or the window loses focus, and stay out of the items' names. Covered by: desktop-app.test.mjs "holding Command shows each list's key in the sidebar"
 - `nav-needs-inbox` — with a notice in place of the list, row keys and `N` do nothing. Covered by: desktop-app.test.mjs "a folder that is moved away says it cannot be found" (`N`). No test for `j`/`k`: drive it: `launch --no-folder`, `press j`, `press k`; `snapshot` shows `focus: the document, no element` and `read_inbox 0`.

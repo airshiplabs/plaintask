@@ -1,6 +1,6 @@
 # Plaintask desktop
 
-The desktop app, built with Tauri 2: five lists, Inbox, Today, Upcoming, Anytime and Trash, read from `Inbox.md`, `Tasks.md` and `Trash.md` in a folder the person picks. A Rust layer owns the folder, the file and updates; a page draws the list with the design system's own `tokens.css`, `bundle.css` and `bundle.js` (`packages/design-system`). macOS first: the sandbox entitlements, the folder bookmark, Sparkle's updates and the window's traffic lights are the macOS-specific parts.
+The desktop app, built with Tauri 2: five views, Inbox, Today, Upcoming, Anytime and Trash, read from `Inbox.md`, `Tasks.md` and `Trash.md` in a folder the person picks. A Rust layer owns the folder, the file and updates; a page draws the list with the design system's own `tokens.css`, `bundle.css` and `bundle.js` (`packages/design-system`). macOS first: the sandbox entitlements, the folder bookmark, Sparkle's updates and the window's traffic lights are the macOS-specific parts.
 
 Open source under the MIT License. Plaintask Sync and the agent log are not started.
 

@@ -414,7 +414,7 @@ const tick = n => `document.querySelectorAll("[data-list] li:not([data-leaving])
 const STAYING = '[...document.querySelectorAll("[data-list] li:not([data-leaving]) .pt-task__title")].map(e => e.textContent)';
 const TOAST = '[...document.querySelectorAll("[data-toasts] .pt-toast")].map(e => e.querySelector("span").textContent)';
 const FOCUSED_ROW = 'document.activeElement.closest("[data-list] li")?.querySelector(".pt-task__title").textContent ?? null';
-const THREE = '# Inbox\r\n\r\n- [ ] Buy milk\r\n- [ ] Call mum\r\n  - [ ] a subtask the app leaves alone\r\n- [ ] Water plants\r\n';
+const THREE = '# Inbox\r\n\r\n- [ ] Buy milk\r\n- [ ] Call mum\r\n  - [ ] a checklist item the app leaves alone\r\n- [ ] Water plants\r\n';
 
 test('ticking a task changes one character of the file at once, celebrates, folds the row away and offers Undo', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: THREE });

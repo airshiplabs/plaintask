@@ -4,7 +4,7 @@ Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliver
 
 ## Rules
 
-- Accurate today: macOS on Apple Silicon only, never "desktop and mobile". No Obsidian plugin, no agent log, no search, no projects view.
+- Accurate today: macOS on Apple Silicon only, never "desktop and mobile". No Obsidian plugin, no agent log, no Find, no projects view.
 - **Pro and sync stay out of every channel** until sync works ([#178](https://github.com/airshiplabs/plaintask/issues/178)). Matthew's decision, Dec 9, 2026.
 - Tool names: the six new names (`view`, `capture`, `plan`, `done`, `projects`, `find`) appear only in posts marked **[after #184]**. Until then say what an agent can do, with no tool names.
 - Help first, then product. Disclose that Plaintask is ours in any reply. If a reply already says "we built", skip a second disclosure line.
@@ -76,7 +76,7 @@ Greg submits listings Dec 23 after #193 merges ([#188](https://github.com/airshi
 | 60 characters | A to-do app for Mac that keeps tasks in Markdown files |
 | One line (~100) | A free, open-source Mac to-do app that stores tasks in plain Markdown, so your AI agents work on the same list. |
 | Short (~250) | Plaintask is a free, open-source to-do app for Mac. Your tasks live in plain Markdown files in a folder you own. A command line and an MCP server let Claude Code, Cursor and Codex read and change the same list, and every change is one line you can read. |
-| Long (~600) | Plaintask keeps your to-do list in plain Markdown files: `Inbox.md`, `Tasks.md` and `Trash.md` in a folder you choose. The Mac app (Apple Silicon) shows Inbox, Today, Upcoming and Anytime, with dates, deadlines and repeating tasks. The `plaintask` command line and the MCP server work on the same files, so AI agents like Claude Code, Cursor and Codex can add, plan and finish tasks beside you. Each change is one line in a file, so `git diff` shows what an agent did. Free, MIT licensed, no account. |
+| Long (~600) | Plaintask keeps your to-do list in plain Markdown files: `Inbox.md`, `Tasks.md` and `Trash.md` in a folder you choose. The Mac app (Apple Silicon) shows Inbox, Today, Upcoming and Anytime, with dates, due dates and repeating tasks. The `plaintask` command line and the MCP server work on the same files, so AI agents like Claude Code, Cursor and Codex can add, plan and finish tasks beside you. Each change is one line in a file, so `git diff` shows what an agent did. Free, MIT licensed, no account. |
 | MCP registries (server listing) | Plaintask MCP server: lets Claude, Cursor and other MCP clients read and change a Markdown to-do list. Run `npx -y plaintask mcp`. Free, open source. |
 | Tags | markdown, todo, tasks, mcp, ai-agents, open-source, macos, cli |
 | Categories | Productivity, Developer tools, AI agents |
