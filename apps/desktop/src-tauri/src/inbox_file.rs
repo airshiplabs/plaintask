@@ -76,9 +76,24 @@ pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<bool, String
     Ok(existing.is_none())
 }
 
+/// A conflict copy lives in the folder itself. Merge also writes `.plaintask/ignore` and moves the copy under
+/// `.plaintask/conflicts/`. Any other path is refused.
+fn allowed(rel: &str) -> bool {
+    if !rel.contains('/') {
+        return !rel.is_empty() && rel != "." && rel != "..";
+    }
+    if rel == ".plaintask/ignore" {
+        return true;
+    }
+    match rel.strip_prefix(".plaintask/conflicts/") {
+        Some(name) if !name.is_empty() && !name.contains('/') => true,
+        _ => false,
+    }
+}
+
 /// A path relative to the task folder. `..` and an absolute path are outside it, so they are refused.
 pub fn rooted(folder: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
-    if rel.is_empty()
+    if !allowed(rel)
         || rel.starts_with('/')
         || rel.contains('\\')
         || rel.contains('\0')
@@ -87,6 +102,13 @@ pub fn rooted(folder: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
         return Err(format!("{rel} is outside the task folder."));
     }
     Ok(folder.join(rel))
+}
+
+/// True when `path` is a symlink whose target is outside the task folder. A missing file is not.
+fn escapes(folder: &Path, path: &Path) -> bool {
+    let Ok(root) = fs::canonicalize(folder) else { return false };
+    let Ok(target) = fs::canonicalize(path) else { return false };
+    !target.starts_with(&root)
 }
 
 /// File names in the folder itself, or None when the folder is gone. A directory is not a file.
@@ -112,6 +134,9 @@ pub fn list_root(folder: &Path) -> Result<Option<Vec<String>>, String> {
 /// The file's text, an empty string when it is not there, or None when the folder itself is gone.
 pub fn read_path(folder: &Path, rel: &str) -> Result<Option<String>, String> {
     let path = rooted(folder, rel)?;
+    if escapes(folder, &path) {
+        return Err(format!("{} is outside the task folder.", path.display()));
+    }
     match fs::read(&path) {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| format!("{} is not UTF-8 text, so Plaintask will not change it.", path.display())),
         Err(e) if e.kind() == io::ErrorKind::NotFound => match fs::metadata(folder) {
@@ -127,13 +152,21 @@ pub fn read_path(folder: &Path, rel: &str) -> Result<Option<String>, String> {
 /// Replaces the file's text, as `write_named` does, for any path inside the folder. A parent folder such as
 /// `.plaintask/` is made. The task folder itself is not.
 pub fn write_path(folder: &Path, rel: &str, text: &str) -> Result<bool, String> {
+    // A save of the three task files follows a symlink, as write_named always has. Any other file stays in the folder:
+    // a symlink that points out of it is refused, and the write does not resolve the path first.
+    if rel == FILE_NAME || rel == TASKS_FILE_NAME || rel == TRASH_FILE_NAME {
+        return write_named(folder, rel, text);
+    }
     let named = rooted(folder, rel)?;
+    if escapes(folder, &named) {
+        return Err(format!("{} is outside the task folder.", named.display()));
+    }
     if let Some(parent) = named.parent() {
         if parent != folder {
             fs::create_dir_all(parent).map_err(|e| format!("Could not save {}: {e}", named.display()))?;
         }
     }
-    let target = fs::canonicalize(&named).unwrap_or(named);
+    let target = named;
     let dir = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
     let file_name = target.file_name().and_then(|name| name.to_str()).unwrap_or("file");
     let temp = dir.join(format!(".{file_name}.{}.tmp", std::process::id()));
@@ -165,15 +198,26 @@ pub fn write_path(folder: &Path, rel: &str, text: &str) -> Result<bool, String> 
 pub fn move_path(folder: &Path, from: &str, to: &str) -> Result<(), String> {
     let src = rooted(folder, from)?;
     let dest = rooted(folder, to)?;
-    if dest.exists() {
-        return Err(format!("{to} is already there, so the copy was not moved."));
+    if escapes(folder, &src) {
+        return Err(format!("{} is outside the task folder.", src.display()));
     }
     if let Some(parent) = dest.parent() {
         if parent != folder {
             fs::create_dir_all(parent).map_err(|e| format!("Could not move {from}: {e}"))?;
         }
     }
-    fs::rename(&src, &dest).map_err(|e| format!("Could not move {from}: {e}"))
+    // Claim the destination before the rename, so a file that appears in between is not replaced.
+    match fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            return Err(format!("{to} is already there, so the copy was not moved."));
+        }
+        Err(e) => return Err(format!("Could not move {from}: {e}")),
+    }
+    fs::rename(&src, &dest).map_err(|e| {
+        let _ = fs::remove_file(&dest);
+        format!("Could not move {from}: {e}")
+    })
 }
 
 /// Removes the file. A file that is not there is no error.

@@ -2,11 +2,11 @@
 // (apps/cli/src/storage.ts) and against a Storage kept in memory, and what the one on disk refuses.
 //   node --experimental-strip-types --test tests/storage.test.ts
 import assert from 'node:assert/strict';
-import { chmod, link, lstat, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fsStorage } from '../apps/cli/src/storage.ts';
+import { fsStorage, moveRel, readRel } from '../apps/cli/src/storage.ts';
 import type { FileId, Storage } from '../packages/core/src/folder.ts';
 
 interface Made { readonly storage: Storage; remove(): Promise<void> }
@@ -139,4 +139,21 @@ test('a read-only file is refused and left as it is', async () => {
   await assert.rejects(fsStorage(folder).write('inbox', '- [x] One\n'), /is read-only or locked, so Plaintask will not change it\.$/);
   assert.equal(await readFile(path, 'utf8'), '- [ ] One\n');
   assert.deepEqual(await readdir(folder), ['Inbox.md']);
+});
+
+test('a symlink that points out of the folder is not read or moved, and a nested path is refused', async () => {
+  const folder = await tempFolder(), outside = await tempFolder(), secret = join(outside, 'secret');
+  await writeFile(secret, 'secret\n');
+  await symlink(secret, join(folder, 'Inbox 2.md'));
+  await assert.rejects(readRel(folder, 'Inbox 2.md'), /outside the task folder/);
+  await assert.rejects(moveRel(folder, 'Inbox 2.md', '.plaintask/conflicts/Inbox 2.md'), /outside the task folder/);
+  assert.equal(await readFile(secret, 'utf8'), 'secret\n');
+  await writeFile(join(folder, 'Notes.md'), 'copy\n');
+  await assert.rejects(moveRel(folder, 'Notes.md', 'notes/secret.md'), /outside the task folder/);
+  const archive = join(folder, '.plaintask', 'conflicts', 'Notes.md');
+  await mkdir(join(folder, '.plaintask', 'conflicts'), { recursive: true });
+  await writeFile(archive, 'kept\n');
+  await assert.rejects(moveRel(folder, 'Notes.md', '.plaintask/conflicts/Notes.md'), /already there/);
+  assert.equal(await readFile(join(folder, 'Notes.md'), 'utf8'), 'copy\n');
+  assert.equal(await readFile(archive, 'utf8'), 'kept\n');
 });

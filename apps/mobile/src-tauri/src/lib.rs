@@ -70,9 +70,24 @@ fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// A conflict copy lives in the folder itself. Merge also writes `.plaintask/ignore` and moves the copy under
+/// `.plaintask/conflicts/`. Any other path is refused.
+fn allowed(rel: &str) -> bool {
+    if !rel.contains('/') {
+        return !rel.is_empty() && rel != "." && rel != "..";
+    }
+    if rel == ".plaintask/ignore" {
+        return true;
+    }
+    match rel.strip_prefix(".plaintask/conflicts/") {
+        Some(name) if !name.is_empty() && !name.contains('/') => true,
+        _ => false,
+    }
+}
+
 /// A path relative to the task folder. `..` and an absolute path are outside it, so they are refused.
 fn rooted(folder: &Path, rel: &str) -> Result<PathBuf, String> {
-    if rel.is_empty()
+    if !allowed(rel)
         || rel.starts_with('/')
         || rel.contains('\\')
         || rel.contains('\0')
@@ -83,12 +98,22 @@ fn rooted(folder: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(folder.join(rel))
 }
 
+/// True when `path` is a symlink whose target is outside the task folder. A missing file is not.
+fn escapes(folder: &Path, path: &Path) -> bool {
+    let Ok(root) = fs::canonicalize(folder) else { return false };
+    let Ok(target) = fs::canonicalize(path) else { return false };
+    !target.starts_with(&root)
+}
+
 fn write_file(folder: &Path, name: &str, text: &str) -> Result<bool, String> {
     write_path(folder, name, text)
 }
 
 fn write_path(folder: &Path, rel: &str, text: &str) -> Result<bool, String> {
     let target = rooted(folder, rel)?;
+    if escapes(folder, &target) {
+        return Err(format!("{} is outside the task folder.", target.display()));
+    }
     let parent = target.parent().unwrap_or(folder);
     if parent != folder {
         fs::create_dir_all(parent).map_err(|e| format!("Could not save {}: {e}", target.display()))?;
@@ -117,6 +142,9 @@ fn read_path(folder: &Path, rel: &str) -> Result<Option<String>, String> {
         return Ok(None);
     }
     let path = rooted(folder, rel)?;
+    if escapes(folder, &path) {
+        return Err(format!("{} is outside the task folder.", path.display()));
+    }
     let name = path.file_name().and_then(|item| item.to_str()).unwrap_or(rel);
     match fs::read_to_string(&path) {
         Ok(text) => Ok(Some(text)),
@@ -146,15 +174,23 @@ fn list_root(folder: &Path) -> Result<Option<Vec<String>>, String> {
 fn move_path(folder: &Path, from: &str, to: &str) -> Result<(), String> {
     let src = rooted(folder, from)?;
     let dest = rooted(folder, to)?;
-    if dest.exists() {
-        return Err(format!("{to} is already there, so the copy was not moved."));
+    if escapes(folder, &src) {
+        return Err(format!("{} is outside the task folder.", src.display()));
     }
     if let Some(parent) = dest.parent() {
         if parent != folder {
             fs::create_dir_all(parent).map_err(|e| format!("Could not move {from}: {e}"))?;
         }
     }
-    fs::rename(&src, &dest).map_err(|e| format!("Could not move {from}: {e}"))
+    match fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+        Ok(_) => {}
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(format!("{to} is already there, so the copy was not moved.")),
+        Err(e) => return Err(format!("Could not move {from}: {e}")),
+    }
+    fs::rename(&src, &dest).map_err(|e| {
+        let _ = fs::remove_file(&dest);
+        format!("Could not move {from}: {e}")
+    })
 }
 
 fn remove_file(folder: &Path, name: &str) -> Result<(), String> {

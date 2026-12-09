@@ -2,7 +2,7 @@
 import type { Stats } from 'node:fs';
 import { chmod, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import {
   AGENT, conflictArchiveName, conflictCopies, FILE_NAME, FolderGone, keptLine, keptPaths, mergeConflictText, mergedLine, withKeep,
   type ConflictCopy, type Storage,
@@ -24,12 +24,34 @@ async function read(folder: string, name: string): Promise<string | null> {
   catch { throw new Error(path + ' is not UTF-8 text, so Plaintask will not change it.'); }
 }
 
+const STANDARD_FILE = new Set(['Inbox.md', 'Tasks.md', 'Trash.md']);
+
+/** A conflict copy lives in the folder itself. Merge also writes `.plaintask/ignore` and moves the copy under
+    `.plaintask/conflicts/`. Any other path is refused, so a command cannot rewrite a nested file. */
+function allowed(rel: string): boolean {
+  if (!rel.includes('/')) return rel !== '' && rel !== '.' && rel !== '..';
+  if (rel === '.plaintask/ignore') return true;
+  const prefix = '.plaintask/conflicts/';
+  const name = rel.startsWith(prefix) ? rel.slice(prefix.length) : '';
+  return name.length > 0 && !name.includes('/');
+}
+
 /** A path relative to the task folder. `..`, an absolute path and an empty segment stay outside, so they are refused. */
 function rooted(folder: string, rel: string): string {
-  if (rel.startsWith('/') || rel.includes('\\') || rel.includes('\0') || rel.split('/').some(part => part === '' || part === '.' || part === '..')) {
+  if (!allowed(rel) || rel.startsWith('/') || rel.includes('\\') || rel.includes('\0') || rel.split('/').some(part => part === '' || part === '.' || part === '..')) {
     throw new Error(rel + ' is outside the task folder.');
   }
   return join(folder, rel);
+}
+
+/** Refuses a symlink whose target is outside the task folder. A missing file is not one. The three task files are
+    not checked on a save: a save of those follows a symlink, as it always has. */
+async function staysInside(folder: string, target: string): Promise<void> {
+  const root = await realpath(folder).catch(() => null);
+  const resolved = await realpath(target).catch(() => null);
+  if (!root || !resolved) return;
+  const fromRoot = relative(root, resolved);
+  if (fromRoot === '' || fromRoot.startsWith('..') || isAbsolute(fromRoot)) throw new Error(target + ' is outside the task folder.');
 }
 
 async function write(folder: string, name: string, text: string): Promise<boolean> {
@@ -38,6 +60,7 @@ async function write(folder: string, name: string, text: string): Promise<boolea
 
 async function writeRel(folder: string, rel: string, text: string): Promise<boolean> {
   const named = rooted(folder, rel);
+  if (!STANDARD_FILE.has(rel)) await staysInside(folder, named);
   const parent = dirname(named);
   if (parent !== folder) await mkdir(parent, { recursive: true });
   const target = await realpath(named).catch(() => named);
@@ -237,6 +260,7 @@ export async function listRoot(folder: string): Promise<string[] | null> {
 /** The text of a file in the folder, or null when there is no such file. A file that is not UTF-8 is refused. */
 export async function readRel(folder: string, rel: string): Promise<string | null> {
   const path = rooted(folder, rel);
+  if (!STANDARD_FILE.has(rel)) await staysInside(folder, path);
   let bytes: Uint8Array;
   try { bytes = await readFile(path); }
   catch (e) {
@@ -251,11 +275,20 @@ export async function readRel(folder: string, rel: string): Promise<string | nul
 export async function moveRel(folder: string, from: string, to: string): Promise<void> {
   const src = rooted(folder, from);
   const dest = rooted(folder, to);
-  const there = await stat(dest).then(() => true, (e: unknown) => { if (code(e) === 'ENOENT') return false; throw e; });
-  if (there) throw new Error(to + ' is already there, so the copy was not moved.');
+  await staysInside(folder, src);
   await mkdir(dirname(dest), { recursive: true });
+  // Claim the name before the rename. A file that appears in between is left as it is, and the copy stays.
+  let claimed: Awaited<ReturnType<typeof open>> | null = null;
+  try { claimed = await open(dest, 'wx'); }
+  catch (e) {
+    if (code(e) === 'EEXIST') throw new Error(to + ' is already there, so the copy was not moved.');
+    throw new Error('Could not move ' + from + ': ' + reason(e));
+  } finally { await claimed?.close(); }
   try { await rename(src, dest); }
-  catch (e) { throw new Error('Could not move ' + from + ': ' + reason(e)); }
+  catch (e) {
+    await rm(dest, { force: true }).catch(() => undefined);
+    throw new Error('Could not move ' + from + ': ' + reason(e));
+  }
 }
 
 async function freeArchive(folder: string, rel: string): Promise<string> {
