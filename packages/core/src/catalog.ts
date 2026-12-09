@@ -65,12 +65,60 @@ function matter(text: string): Matter {
   };
 }
 
+function hasLineBreak(text: string): boolean {
+  return text.includes('\n') || text.includes('\r') || text.includes('\u2028') || text.includes('\u2029');
+}
+
+/** True when `text` at `start` is `lower`, folding A-Z to a-z. `lower` is already lowercase. */
+function sameLetters(text: string, start: number, lower: string): boolean {
+  if (start < 0 || start + lower.length > text.length) return false;
+  for (let i = 0; i < lower.length; i++) {
+    let code = text.charCodeAt(start + i);
+    if (code >= 65 && code <= 90) code += 32;
+    if (code !== lower.charCodeAt(i)) return false;
+  }
+  return true;
+}
+
+function lastFolded(text: string, lower: string): number {
+  let found = -1;
+  for (let i = 0, last = text.length - lower.length; i <= last; i++) if (sameLetters(text, i, lower)) found = i;
+  return found;
+}
+
+/** `<base> (<anything>conflicted copy<anything>).md`. The character before the phrase is required. Case is ignored. */
+function dropboxOriginal(name: string): string | null {
+  if (name.length < 4 || name.charCodeAt(name.length - 4) !== 41) return null;
+  if (!sameLetters(name, name.length - 3, '.md')) return null;
+  const head = name.slice(0, -4);
+  const phrase = lastFolded(head, 'conflicted copy');
+  if (phrase < 3) return null;
+  const at = head.lastIndexOf(' (', phrase - 3);
+  if (at === -1) return null;
+  return head.slice(0, at) + '.md';
+}
+
+/** `<base>.sync-conflict-<one or more characters>.md`. The marker and `.md` are case-sensitive. */
+function syncthingOriginal(name: string): string | null {
+  const marker = '.sync-conflict-';
+  if (!name.endsWith('.md')) return null;
+  const head = name.slice(0, -3);
+  let at = head.lastIndexOf(marker);
+  if (at < 0) return null;
+  if (head.length - at === marker.length) {
+    at = at === 0 ? -1 : head.lastIndexOf(marker, at - 1);
+    if (at < 0) return null;
+  }
+  return head.slice(0, at) + '.md';
+}
+
 /** The original a conflict-copy name points at, or null when the name is not one (docs/file-format.md 4.4). */
 function conflictOriginal(name: string): string | null {
-  const dropbox = /^(.*) \(.+conflicted copy.*\)\.md$/i.exec(name);
-  if (dropbox) return dropbox[1] + '.md';
-  const syncthing = /^(.*)\.sync-conflict-.+\.md$/.exec(name);
-  if (syncthing) return syncthing[1] + '.md';
+  if (hasLineBreak(name)) return null;
+  const dropbox = dropboxOriginal(name);
+  if (dropbox !== null) return dropbox;
+  const syncthing = syncthingOriginal(name);
+  if (syncthing !== null) return syncthing;
   const google = /^(.*) \(\d+\)\.md$/.exec(name);
   if (google) return google[1] + '.md';
   const icloud = /^(.*) ([2-9]|\d{2,})\.md$/.exec(name);
@@ -83,13 +131,19 @@ function linesOf(text: string | undefined): string[] {
   return text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
 }
 
+function withoutTrailingSlashes(line: string): string {
+  let end = line.length;
+  while (end > 0 && line.charAt(end - 1) === '/') end -= 1;
+  return end === line.length ? line : line.slice(0, end);
+}
+
 function rulesOf(entries: readonly TreeEntry[]): { readonly skip: readonly string[]; readonly keep: ReadonlySet<string>; readonly order: readonly string[] } {
   const file = (path: string) => entries.find(entry => entry.kind === 'file' && entry.path === path)?.text;
   const skip: string[] = [], keep: string[] = [];
   for (const line of linesOf(file('.plaintask/ignore'))) {
     if (line.startsWith('!keep ')) { keep.push(line.slice('!keep '.length).trim()); continue; }
     if (line.startsWith('!')) continue;
-    skip.push(line.replace(/\/+$/, ''));
+    skip.push(withoutTrailingSlashes(line));
   }
   return { skip, keep: new Set(keep), order: linesOf(file('.plaintask/order')) };
 }
