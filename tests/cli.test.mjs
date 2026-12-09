@@ -34,10 +34,12 @@ function folder(files = {}) {
   mkdirSync(home);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(tasks, name), text);
   const { PATH, calls: opened } = fakeOpen(home);
-  // The child gets the same frozen instant the assertions use. --import runs before the command reads new Date().
+  // The child gets the frozen instant, and this process's zone when one is set. The zone is what makes that
+  // instant the same local day in the command as in the assertions. --import runs before the command reads new Date().
   const env = {
     PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config'),
     PLAINTASK_CLOCK_PRELOAD: '1', PLAINTASK_TEST_NOW: new Date(freezeNow()).toISOString(),
+    ...(process.env.TZ !== undefined && { TZ: process.env.TZ }),
   };
   const run = (args, extra = {}) => {
     const ran = spawnSync(process.execPath, ['--import', PRELOAD, BIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
