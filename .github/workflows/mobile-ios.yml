@@ -40,6 +40,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Before rustup and the simulator build. A major.minor mismatch fails here
+      # in seconds, naming the package and the crate, instead of at the end of
+      # `tauri ios build`.
+      - run: node --test tests/tauri-versions.test.mjs
       - run: pnpm install --frozen-lockfile
       - run: rustup target add aarch64-apple-ios-sim
       - run: rustup component add clippy

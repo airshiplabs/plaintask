@@ -16,12 +16,27 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
+      # @tauri-apps/* must stay on the same major.minor as the tauri crate, or
+      # `tauri ios build` stops. Dependabot can group an npm package with a
+      # cargo crate (multi-ecosystem-groups), but only as its own update entry,
+      # and a second npm entry cannot use `/`: overlapping directories are
+      # rejected. This workspace is that one entry, so the crate cannot ride
+      # along. These packages get their own pull request. Bump the tauri crate
+      # in that same change. tests/tauri-versions.test.mjs fails it when the
+      # major.minor differs.
+      tauri:
+        patterns:
+          - "@tauri-apps/*"
       npm-minor-patch:
         update-types: [minor, patch]
+        exclude-patterns:
+          - "@tauri-apps/*"
       # Majors: one PR per dependency across all directories, so the
       # package.json bump and the root pnpm-lock.yaml land together.
       npm-major:
         group-by: dependency-name
+        exclude-patterns:
+          - "@tauri-apps/*"
 
   - package-ecosystem: github-actions
     directory: "/"

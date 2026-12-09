@@ -54,6 +54,11 @@ test('a changelog change runs the changelog check and the test that commits it t
   assert.equal(result.changelog, true);
 });
 
+test('a Tauri Cargo.lock change runs the version check', () => {
+  assert.deepEqual(selected(['apps/mobile/src-tauri/Cargo.lock']).tests, ['tests/tauri-versions.test.mjs']);
+  assert.deepEqual(selected(['apps/desktop/src-tauri/Cargo.lock']).tests, ['tests/tauri-versions.test.mjs']);
+});
+
 test('a lockfile change, or no base to compare with, runs everything', () => {
   const all = { tests: repo.tests, typecheck: true, specs: true, changelog: true, tlc: true };
   assert.deepEqual(selected(['pnpm-lock.yaml']), all);
