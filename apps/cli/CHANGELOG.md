@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- rename reads when:tomorrow in the new title as a date and moves an Inbox task to Upcoming ([#209])
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
@@ -80,3 +84,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
 [#169]: https://github.com/airshiplabs/plaintask/pull/169
 [#172]: https://github.com/airshiplabs/plaintask/pull/172
+[#209]: https://github.com/airshiplabs/plaintask/pull/209

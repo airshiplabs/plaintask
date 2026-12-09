@@ -7,7 +7,7 @@ import {
   rename, reopen, repeatChange, restore, sameTexts, save, schedule, TITLE, trash,
   type Change, type Docs, type FileId, type ListId, type OpenList, type Storage, type Texts,
 } from './folder.ts';
-import { cleanTitle, serialize, tasks, titleOf, type Task } from './inbox.ts';
+import { cleanTitle, resolveTypedWhen, serialize, tasks, titleOf, type Task } from './inbox.ts';
 
 export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore' | 'claim' | 'release';
 export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release'];
@@ -247,10 +247,10 @@ export async function changeTask(storage: Storage, action: Action, text: string,
     change: one => reopen(one.file, one.task.id), among: 'completed',
   });
   if (action === 'rename') {
-    const title = titleOf(value ?? '');
+    const title = titleOf(resolveTypedWhen(cleanTitle(value ?? ''), today));
     const outcome = await act(storage, {
       pending: named(open, text), settled: open.filter(one => one.task.title === title), said: 'Renamed: ',
-      change: one => rename(one.file, one.task.id, value ?? ''), among: 'open',
+      change: one => rename(one.file, one.task.id, value ?? '', today), among: 'open',
     });
     return outcome.kind === 'done' ? { kind: 'done', line: 'Renamed: ' + title } : outcome;
   }
