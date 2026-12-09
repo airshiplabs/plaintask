@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addInterval, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, nextRule, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
+import { addInterval, dateOfWhenWord, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, nextRule, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
 
 const TODAY = '2026-11-30';   // a Monday
 
@@ -37,6 +37,17 @@ test('a task is in Today when it is planned for today or earlier, or due today o
   for (const [what, task, expected] of cases) assert.equal(inToday(task, TODAY), expected, what);
   assert.equal(plannedByToday('2026-11-30', TODAY), true);
   assert.equal(plannedByToday(undefined, TODAY), false);
+});
+
+test('a when word is a date, and a word this writer does not know is not', () => {
+  const today = '2026-12-01'; // a Tuesday
+  const known: [string, string][] = [
+    ['today', today], ['TODAY', today], ['tomorrow', '2026-12-02'], ['Tomorrow', '2026-12-02'],
+    ['tue', today], ['Tuesday', today], ['wed', '2026-12-02'], ['thu', '2026-12-03'], ['friday', '2026-12-04'],
+    ['sat', '2026-12-05'], ['sunday', '2026-12-06'], ['mon', '2026-12-07'], ['monday', '2026-12-07'],
+  ];
+  for (const [word, date] of known) assert.equal(dateOfWhenWord(word, today), date, word);
+  for (const word of ['nextweek', 'yesterday', 'tues', 'tomorrows', '2026-12-20', 'someday', '']) assert.equal(dateOfWhenWord(word, today), null, word);
 });
 
 test('a when reads as a day relative to today within a week, then as a short date', () => {
