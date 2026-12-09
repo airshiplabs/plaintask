@@ -31,13 +31,13 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 
 ## Where the files are
 
-The three files sit in the folder `Tasks` inside the app's shared container, the App Group `group.<bundle identifier>` (today `group.com.airshiplabs.plaintask.spike`). A widget or a share extension in the same group reads and writes the same files.
+The three files sit in the folder `Tasks` inside the app's shared container, the App Group `group.<bundle identifier>` (today `group.com.airshiplabs.plaintask`). A widget or a share extension in the same group reads and writes the same files.
 
 - The group id is made from the bundle identifier in two places, each from the one identifier in `src-tauri/tauri.conf.json`: `app_group` in `src-tauri/src/lib.rs`, and `group.$(PRODUCT_BUNDLE_IDENTIFIER)` in the entitlements. `tests/mobile-app.test.mjs` fails when they differ.
 - The entitlement is written in `src-tauri/gen/apple/project.yml`; `xcodegen generate` writes `plaintask-mobile_iOS.entitlements` from it. Change both together.
 - When iOS gives the app no container for the group, the app shows `Could not open your task folder` with the reason, offers no button, and reads and writes nothing. It uses no other folder.
-- In the simulator the folder is on the Mac: `xcrun simctl get_app_container <device> com.airshiplabs.plaintask.spike group.com.airshiplabs.plaintask.spike` prints the container, and the files are in its `Tasks` folder. Copy that folder to the Mac and the desktop app or `plaintask --folder <copy>` opens it; copy a desktop task folder's three files into it and the app shows them when it next comes to the foreground.
-- A build for a real device needs a development team and a provisioning profile that lists the group. Neither is set up yet.
+- In the simulator the folder is on the Mac: `xcrun simctl get_app_container <device> com.airshiplabs.plaintask group.com.airshiplabs.plaintask` prints the container, and the files are in its `Tasks` folder. Copy that folder to the Mac and the desktop app or `plaintask --folder <copy>` opens it; copy a desktop task folder's three files into it and the app shows them when it next comes to the foreground.
+- A build for a real device or TestFlight uses team `S83BW9J7XW` (`bundle.iOS.developmentTeam` in `src-tauri/tauri.conf.json`) and automatic signing through the Xcode account: `pnpm tauri ios build --export-method app-store-connect`, with rustup's toolchain, which has the `aarch64-apple-ios` target, ahead of any other `rustc` on `PATH`.
 
 ## Setup
 
