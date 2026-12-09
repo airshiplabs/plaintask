@@ -1,6 +1,6 @@
 # View Anytime
 
-Anytime is the open tasks of `Tasks.md` with no `when` or `when:someday` and not due by today, in file order. The app has no Someday list, so `when:someday` shows here. A Today task whose plan `T` takes away comes here. Entry points: the sidebar item `Anytime`, Command-4, `Show` on a toast that moved a task here, `N` while it shows, and `T`, Space or Return on a focused row.
+Anytime is the open tasks of `Tasks.md` with no `when` or `when:someday` and not due by today, in file order. The app has no Someday view, so `when:someday` shows here. A Today task whose plan `T` takes away comes here. Entry points: the sidebar item `Anytime`, Command-4, `Show` on a toast that moved a task here, `N` while it shows, and `T`, Space or Return on a focused row.
 
 ## Sub-features
 

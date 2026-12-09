@@ -4,7 +4,7 @@ Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliver
 
 ## Rules this copy follows
 
-- **Only what the app does today.** The app is macOS on Apple Silicon. Never "desktop and mobile". No Obsidian plugin, no Pro sync promise (sync is [#178](https://github.com/airshiplabs/plaintask/issues/178), not settled), no agent log, no areas or projects, no search.
+- **Only what the app does today.** The app is macOS on Apple Silicon. Never "desktop and mobile". No Obsidian plugin, no Pro sync promise (sync is [#178](https://github.com/airshiplabs/plaintask/issues/178), not settled), no agent log, no areas or projects, no Find.
 - Lines marked **[after #184]** use the six new tool names (`view`, `capture`, `plan`, `done`, `projects`, `find`) or the Agent log. They wait until [#184](https://github.com/airshiplabs/plaintask/issues/184) ships.
 - Pro is not in any channel. On the pricing card it keeps the "Sync is coming" label.
 - Voice: friendly, first person plural, short. No em dashes. No "not X, it's Y". Claims that need a number carry a source in the table at the end.
@@ -44,13 +44,13 @@ Why this one: it names the job (agent plans my tasks), and the proof is checkabl
 **How it works** (three steps)
 
 1. Pick a folder. Plaintask keeps `Inbox.md`, `Tasks.md` and `Trash.md` there.
-2. Plan your day in the app: Inbox, Today, Upcoming and Anytime, with dates, deadlines and repeats.
+2. Plan your day in the app: Inbox, Today, Upcoming and Anytime, with dates, due dates and repeats.
 3. Point your agent at the same folder with `plaintask mcp`. It reads and changes the list. The app shows the change when you switch back to the window.
 
 **The files section**
 
 - H2: Your lists are files on your disk
-- Body: A task is one checkbox line. Its day, deadline, repeat rule and tags are written after it, like `due:2026-12-18 #call`. Nothing sits in a database.
+- Body: A task is one checkbox line. Its day, due date, repeat rule and tags are written after it, like `due:2026-12-18 #call`. Nothing sits in a database.
 
 **Agents section**
 
@@ -97,7 +97,7 @@ Why this one: it names the job (agent plans my tasks), and the proof is checkabl
 **Tools section**
 
 - Today: four tools. `list_tasks` reads a list, `add_task` writes a task, `change_task` completes, plans, renames, repeats, deletes or restores one task, `task_folder` shows or sets the folder.
-- **[after #184]** H2: Six tools for your tasks. `view` reads a view or a project. `capture` writes a new task. `plan` schedules, moves, renames, repeats, trashes or restores. `done` ticks a task off. `projects` shows areas and projects with their deadlines. `find` searches the task lines and notes.
+- **[after #184]** H2: Six tools for your tasks. `view` reads a view or a project. `capture` writes a new task. `plan` schedules, moves, renames, repeats, trashes or restores. `done` ticks a task off. `projects` shows areas and projects with their deadlines. `find` finds tasks by words in the task lines and notes.
 
 **Setup** (keep the existing tabs; check each client's snippet against its current docs before it ships)
 

@@ -9,7 +9,7 @@ A tap on a row's checkbox ticks the task: the file gets `- [x] <title> done:<tod
   ```sh
   control-mobile tap --role switch --name "Complete: Buy milk"
   control-mobile wait --role button --name "Undo"
-  control-mobile file | cmp - <(printf -- "# Inbox\n\n- [x] Buy milk done:$D\n- [ ] Call mum\n  - [ ] a subtask the app leaves alone\n- [x] Done already\n- [ ] Water plants\n")
+  control-mobile file | cmp - <(printf -- "# Inbox\n\n- [x] Buy milk done:$D\n- [ ] Call mum\n  - [ ] a checklist item the app leaves alone\n- [x] Done already\n- [ ] Water plants\n")
   control-mobile wait --role switch --name "Complete: Buy milk" --gone
   ```
 

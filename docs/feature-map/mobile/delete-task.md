@@ -10,7 +10,7 @@ A tap on a row's `Move to Trash: <title>` button, which always shows on a touch 
   control-mobile tap --role button --name "Move to Trash: Water plants"
   control-mobile wait --role button --name "Undo"
   control-mobile wait --role switch --name "Complete: Water plants" --gone
-  control-mobile file | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(printf '# Inbox\n\n- [ ] Buy milk\n- [ ] Call mum\n  - [ ] a subtask the app leaves alone\n- [x] Done already\n')
+  control-mobile file | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(printf '# Inbox\n\n- [ ] Buy milk\n- [ ] Call mum\n  - [ ] a checklist item the app leaves alone\n- [x] Done already\n')
   control-mobile file --trash | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(sed -E 's/ \^[a-z0-9]{6}$//' .verify/mobile/Trash.md; printf -- "- [ ] Water plants from:Inbox.md deleted:$D\n")
   ```
 

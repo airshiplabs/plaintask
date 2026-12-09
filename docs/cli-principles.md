@@ -44,16 +44,16 @@ A flag exists only where the CLI cannot decide for the person. Each new flag nee
 
 ### 5. Use the app's words
 
-The lists are Inbox, Today, Upcoming and Anytime. Output uses the wording of the desktop app's messages: `Completed: Call the tiler`.
+The views are Inbox, Today, Upcoming and Anytime. Output uses the wording of the desktop app's messages: `Completed: Call the tiler`.
 
 - Why: one vocabulary across the app, the CLI and the MCP server means what a person learns in one works in the others.
-- Check: no word for a list or an action that the desktop app does not show.
+- Check: no word for a view or an action that the desktop app does not show.
 
 ## B. Complexity goes down into the core, not up to the person
 
 ### 6. The CLI holds no task rule
 
-Which list a task is in, which file holds it and how a move is saved are all in `@plaintask/core`. A command reads its arguments, calls the core and prints.
+Which view a task is in, which file holds it and how a move is saved are all in `@plaintask/core`. A command reads its arguments, calls the core and prints.
 
 - Why: a rule written twice is two rules the day one copy changes.
 - Tested: `tests/repo-rules.test.mjs` (6): `apps/cli/src` uses `node:fs` only in `storage.ts` and `config.ts`, reads a date or repeat word only through `valueOf`, and `packages/core` imports no `node:` module.
@@ -155,7 +155,7 @@ Each feature, and where it is in each of the three. A pull request that changes 
 | Make the two use one folder when they differ | Settings (`⌘,`), `Link` | `plaintask link` | `task_folder`, action `link` |
 | See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | `list_tasks`, `list` |
 | See the Trash | Sidebar, `⌘5` | `plaintask list trash` | `list_tasks`, `list` `trash` |
-| Add a task to a list | `N` in that list. A `when` in the title puts the task in the list that day belongs to, and the toast names it when it leaves the list on screen. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `plaintask add <title> [--to <list>]`. A `when` in the title puts the task in the list that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `add_task`, `title` and `list`. A `when` in the title puts the task in the list that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused |
+| Add a task to a view | `N` in that view. A `when` in the title puts the task in the view that day belongs to, and the toast names it when it leaves the view on screen. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `plaintask add <title> [--to <list>]`. A `when` in the title puts the task in the list that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `add_task`, `title` and `list`. A `when` in the title puts the task in the list that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused |
 | Complete a task | Tick its checkbox, or `Complete` in its row's menu | `plaintask done <text>` | `change_task`, action `done` |
 | Reopen a task | Undo after a tick | `plaintask reopen <text>` | `change_task`, action `reopen` |
 | See a task's plan, due day and repeat | Its card's chips: `Enter`, double-click, or a tap on a phone | `plaintask list <list>`, which shows each task's fields | `list_tasks`, which shows each task's fields |

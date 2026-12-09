@@ -1,6 +1,6 @@
-# View the lists
+# View the views
 
-The app shows one of five lists. In the phone layout `Inbox`, `Today` and `Upcoming` are tabs, and the tab `Browse` opens `Anytime` and `Trash`, each with `Back to Browse` over its title. In the sidebar layout all five are sidebar items. Which task is in which list is the desktop's: [View the Inbox](../view-inbox.md), [View Today](../view-today.md), [View Upcoming](../view-upcoming.md), [View Anytime](../view-anytime.md), [View Trash and restore](../view-trash.md). Command-1 to Command-5 are in [Hardware keyboard](./hardware-keyboard.md).
+The app shows one of five views. In the phone layout `Inbox`, `Today` and `Upcoming` are tabs, and the tab `Browse` opens `Anytime` and `Trash`, each with `Back to Browse` over its title. In the sidebar layout all five are sidebar items. Which task is in which view is the desktop's: [View the Inbox](../view-inbox.md), [View Today](../view-today.md), [View Upcoming](../view-upcoming.md), [View Anytime](../view-anytime.md), [View Trash and restore](../view-trash.md). Command-1 to Command-5 are in [Hardware keyboard](./hardware-keyboard.md).
 
 ## Sub-features
 
@@ -46,7 +46,7 @@ The app shows one of five lists. In the phone layout `Inbox`, `Today` and `Upcom
   control-mobile wait --role button --name "Restore: Old rope"
   ```
 
-- `lists-no-write` — changing lists writes nothing. No test: after the five lists above,
+- `lists-no-write` — changing views writes nothing. No test: after the five views above,
 
   ```sh
   control-mobile file | cmp - .verify/mobile/Inbox.md

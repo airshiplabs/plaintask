@@ -22,7 +22,7 @@ test('a file comes back byte for byte after parse and serialize, whatever is in 
   const files = {
     'an empty file': '',
     'one line with no newline at the end': '- [ ] Buy milk',
-    'a project file with front matter, headings, prose and subtasks': PROJECT_FILE,
+    'a project file with front matter, headings, prose and checklist items': PROJECT_FILE,
     'Windows line endings': '# Inbox\r\n\r\n- [ ] One\r\n- [x] Two\r\n',
     'mixed line endings': '- [ ] One\r\n- [ ] Two\n- [ ] Three\r\n',
     'a byte order mark': '﻿- [ ] One\n',

@@ -2,13 +2,13 @@
 
 One file per user-facing feature of the desktop app (`apps/desktop`): what it does, which test proves each behaviour, and how to drive what no test proves. Load the `verify-desktop` skill (`.claude/skills/verify-desktop/SKILL.md`) before you drive anything: it is the reference for `control-desktop`, its targets, the stand-in and the two tiers. This file holds only what the skill does not.
 
-The app shows one of five lists read from a folder the person picks: Inbox is the open tasks of `Inbox.md`, line for line; Today, Upcoming and Anytime are the open tasks of `Tasks.md` by their `when` and `due`; Trash is every task of `Trash.md`. A task is in one list only (`docs/file-format.md`). Inbox shows at launch. The Dock badge is the Inbox count plus the Today count.
+The app shows one of five views read from a folder the person picks: Inbox is the open tasks of `Inbox.md`, line for line; Today, Upcoming and Anytime are the open tasks of `Tasks.md` by their `when` and `due`; Trash is every task of `Trash.md`. A task is in one view only (`docs/file-format.md`). Inbox shows at launch. The Dock badge is the Inbox count plus the Today count.
 
 ## Features
 
 - [Choose the task folder](./choose-task-folder.md): the folder request, the panel, the remembered choice, the folder notices, Settings → `Change…`.
 - [View the Inbox](./view-inbox.md): which lines are tasks, titles, tags and dates on a row, the empty state, read errors, counts, the reread on focus, long lists.
-- [View Today](./view-today.md): Today's tasks, changing lists, `T` from the Inbox and in Today, adding and ticking in Today, the change of day.
+- [View Today](./view-today.md): Today's tasks, changing views, `T` from the Inbox and in Today, adding and ticking in Today, the change of day.
 - [View Upcoming](./view-upcoming.md): later days in order of day, adding for tomorrow, `T`.
 - [View Anytime](./view-anytime.md): no day or `someday`, adding with no day, `T`.
 - [Add a task](./add-task.md): the new-task form, saving, refusals, fields typed in a title, failures.
@@ -41,7 +41,7 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 - The baseline file is 116 bytes; with it the list shows `Buy milk`, `Call mum`, `Water plants` and the counts read `3`:
 
   ```sh
-  mkdir -p .verify && printf '# Inbox\n\n- [ ] Buy milk\n- [ ] Call mum\n  - [ ] a subtask the app leaves alone\n- [x] Done already\n- [ ] Water plants\n' > .verify/baseline.md
+  mkdir -p .verify && printf '# Inbox\n\n- [ ] Buy milk\n- [ ] Call mum\n  - [ ] a checklist item the app leaves alone\n- [x] Done already\n- [ ] Water plants\n' > .verify/baseline.md
   control-desktop launch --inbox .verify/baseline.md
   ```
 
@@ -83,4 +83,4 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 - `packages/design-system`: the component previews.
 - Developer commands in `apps/desktop/README.md`: `measure`, the speed budgets, the release build.
 
-Not built yet (`apps/desktop/README.md`), so search for no control: a Someday or Completed list (`when:someday` shows in Anytime); projects and areas; day headings in Upcoming (its rows are in order of day with no groups; Trash has day headings); a control that moves a task from `Tasks.md` back to `Inbox.md` (only `Undo` on the move's toast does it); a list or filter by tag; cancelling a task; deleting a completed task; reordering; a view of completed tasks; a live file watcher; sync.
+Not built yet (`apps/desktop/README.md`), so search for no control: a Someday or Completed view (`when:someday` shows in Anytime); projects and areas; day headings in Upcoming (its rows are in order of day with no groups; Trash has day headings); a control that moves a task from `Tasks.md` back to `Inbox.md` (only `Undo` on the move's toast does it); a list or filter by tag; cancelling a task; deleting a completed task; reordering; a view of completed tasks; a live file watcher; sync.
