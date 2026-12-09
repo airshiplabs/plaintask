@@ -623,8 +623,8 @@ function setupChecks() {
       return bugs.length === 0 ? null : `open issues of type ${BUG_TYPE}: ${listBugs(bugs)}`;
     }],
     ['publish-workflow', `merge .github/workflows/${PUBLISH_WORKFLOW} to main and add it as ${CLI_PACKAGE}'s trusted publisher on npm: ${SEE.setup}`, () => {
-      const listed = run('gh', ['workflow', 'view', PUBLISH_WORKFLOW, '--repo', REPO, '--json', 'state']);
-      return listed.status === 0 && JSON.parse(listed.stdout).state === 'active' ? null : `${PUBLISH_WORKFLOW} is not an active workflow on ${REPO}`;
+      const listed = run('gh', ['api', `repos/${REPO}/actions/workflows/${PUBLISH_WORKFLOW}`, '--jq', '.state']);
+      return listed.status === 0 && listed.stdout.trim() === 'active' ? null : `${PUBLISH_WORKFLOW} is not an active workflow on ${REPO}`;
     }],
   ].filter(([id]) => !component.skipChecks.includes(id));
 }

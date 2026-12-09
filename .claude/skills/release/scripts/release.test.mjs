@@ -827,14 +827,18 @@ test('CLI stage and publish never mark the release latest, and publish has CI pu
   assert.ok(!dispatched.log.some((line) => line.startsWith('gh release edit')));
 });
 
+const WORKFLOW_STATE = 'gh api repos/airshiplabs/plaintask/actions/workflows/publish-cli.yml --jq .state';
+
 test('CLI preflight runs no signing, notary or Sparkle check, and needs the publish workflow', (t) => {
   const repo = makeRepo(t);
   addCli(repo);
-  const result = repo.cli(['preflight', ...CLI], { 'gh workflow view': { status: 1, stderr: 'could not find any workflows named publish-cli.yml' } });
+  const result = repo.cli(['preflight', ...CLI], { [WORKFLOW_STATE]: { status: 1, stderr: 'gh: Not Found (HTTP 404)' } });
   assert.equal(result.status, 2);
   const ids = result.json.checks.map((item) => item.id);
   for (const id of ['host', 'signing-identity', 'signing-probe', 'notary-profile', 'sparkle-key', 'sparkle-pubkey', 'gate-rust']) assert.ok(!ids.includes(id), id);
   assert.equal(result.json.checks.find((item) => item.id === 'publish-workflow').ok, false);
+  const active = repo.cli(['preflight', ...CLI], { [WORKFLOW_STATE]: { stdout: 'active\n' } });
+  assert.equal(active.json.checks.find((item) => item.id === 'publish-workflow').ok, true, 'an active workflow passes');
   assert.ok(!ids.includes('npm-auth'), 'publishing needs no npm sign-in on this Mac');
   assert.ok(!repo.cli(['preflight'], {}).json.checks.some((item) => item.id === 'publish-workflow'), 'the desktop preflight does not ask for the CLI workflow');
 });
