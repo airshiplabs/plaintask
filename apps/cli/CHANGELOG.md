@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Claim a task, or give the claim back, from the command and over MCP ([#158])
+- plaintask merge and plaintask keep deal with a sync conflict copy, and list names it ([#168])
 
 ### Fixed
 
@@ -73,3 +74,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
 [#158]: https://github.com/airshiplabs/plaintask/pull/158
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
+[#168]: https://github.com/airshiplabs/plaintask/pull/168

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A save that is still waiting shows Saving… beside the list title ([#158])
+- A banner names a sync conflict copy and offers to merge it or keep it separate ([#168])
 
 ### Changed
 
@@ -191,6 +192,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#155]: https://github.com/airshiplabs/plaintask/pull/155
 [#158]: https://github.com/airshiplabs/plaintask/pull/158
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
+[#168]: https://github.com/airshiplabs/plaintask/pull/168
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

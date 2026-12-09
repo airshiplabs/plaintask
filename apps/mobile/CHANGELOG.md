@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tap a task to open its card: rename it, plan it for today or set its repeat ([#125])
 - A phone can set a task's when and due days: tap the task, then its When or Due icon. ([#128])
 - The app shows changes to its files when it comes back to the front ([#114])
+- The iPhone and iPad name a sync conflict copy and offer to merge it or keep it separate ([#168])
 
 ### Changed
 
@@ -39,3 +40,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
 [#155]: https://github.com/airshiplabs/plaintask/pull/155
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
+[#168]: https://github.com/airshiplabs/plaintask/pull/168
