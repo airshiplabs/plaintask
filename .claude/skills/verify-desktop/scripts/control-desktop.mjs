@@ -20,7 +20,7 @@ const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the p
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
 const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
@@ -320,6 +320,7 @@ async function daemon(launchFile) {
     }
     if (command === 'cli_folder') return null;   // the command has no folder, so the plain request for one shows
     if (command === 'set_badge') { state.dock = args.count; return null; }
+    if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
     if (command === 'ready' || command === 'first_frame') return null;
     if (command === 'plugin:event|listen') { state.listeners[args.event] = args.handler; return args.handler; }   // only task-menu is ever sent
     if (command === 'task_menu') { state.menu = args.choices; return null; }

@@ -1,8 +1,9 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
 import type { Stats } from 'node:fs';
-import { chmod, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
-import { FILE_NAME, type Storage } from '@plaintask/core';
+import { AGENT, FILE_NAME, FolderGone, type Storage } from '@plaintask/core';
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -41,6 +42,8 @@ async function write(folder: string, name: string, text: string): Promise<boolea
       await file.sync();
     } finally { await file.close(); }
     await rename(temp, target);
+    const dir = await open(dirname(target), 'r');
+    try { await dir.sync(); } finally { await dir.close(); }
   } catch (e) {
     await rm(temp, { force: true }).catch(() => undefined);
     throw new Error('Could not save ' + target + ': ' + reason(e));
@@ -57,11 +60,147 @@ async function remove(folder: string, name: string): Promise<void> {
 /** The task folder at this path. A save replaces a file in one step: the new text goes to a temporary file beside it,
     which then takes its place. A symlinked file stays a symlink and an existing file keeps its permissions. A file that
     is not UTF-8 is not read, and a read-only, locked or hard-linked file is not replaced.
+    Every read-modify-write holds the folder's write lock for the whole read and the rename (docs/task-claims.md).
     Unlike the desktop app, a save does not keep the file's extended attributes, ACL, owner or creation date. */
-export function fsStorage(folder: string): Storage {
+export function fsStorage(folder: string, notice: LockNotice = {}): Storage {
   return {
     read: file => read(folder, FILE_NAME[file]),
     write: (file, text) => write(folder, FILE_NAME[file], text),
     remove: file => remove(folder, FILE_NAME[file]),
+    lock: body => withLock(folder, notice, body),
   };
+}
+
+/** A writer waited out the lock and wrote nothing. `agent` is who the lock file named, for the message only. */
+export class FileBusy extends Error {
+  readonly agent: string;
+  constructor(agent: string) {
+    super('tasks.md is busy (held by ' + agent + '). Try again.');
+    this.name = 'FileBusy';
+    this.agent = agent;
+  }
+}
+
+/** Who is writing, and how a waiter tells the person. The times are for tests. */
+export interface LockNotice {
+  readonly agent?: string;
+  readonly now?: () => number;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly random?: () => number;
+  readonly onBusy?: (agent: string) => void;
+  readonly giveUpMs?: number;
+  readonly busyAfterMs?: number;
+  /** The home used in the lock path. Tests pass one. The command uses the real home from the user database. */
+  readonly home?: string;
+}
+
+/** How long a waiter retries before it gives up. A save holds the lock for milliseconds, so a few seconds is a stuck holder. */
+const GIVE_UP_MS = 4000;
+/** When the busy line is printed. Shorter waits stay quiet. */
+const BUSY_AFTER_MS = 2000;
+
+const FNV_OFFSET = 14695981039346656037n;
+const FNV_PRIME = 1099511628211n;
+const FNV_MASK = (1n << 64n) - 1n;
+
+/** FNV-1a 64 of `bytes`, as 16 hex characters. The desktop app hashes the same way (write_lock.rs). */
+export function fnv1a(bytes: Uint8Array): string {
+  let hash = FNV_OFFSET;
+  for (const byte of bytes) {
+    hash ^= BigInt(byte);
+    hash = (hash * FNV_PRIME) & FNV_MASK;
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+/** The person's home from the user database (`getpwuid`), not from `$HOME`. The sandboxed app resolves the same way. */
+export function realHome(): string {
+  const home = userInfo().homedir;
+  if (!home) throw new Error('No home directory.');
+  return home;
+}
+
+/** The lock file for this folder. It lives in `{home}/.config/plaintask/locks`, which the desktop app is already
+    allowed to write, not the task folder (sync would copy it) and not the system temp directory. `home` defaults to
+    the real home. Tests pass another. The file is never deleted: the lock is the kernel lock on it. */
+export async function writeLockPath(folder: string, home = realHome()): Promise<string> {
+  let real: string;
+  try { real = await realpath(folder); }
+  catch (e) { if (code(e) === 'ENOENT') throw new FolderGone(); throw e; }
+  return join(home, '.config', 'plaintask', 'locks', fnv1a(Buffer.from(real, 'utf8')), 'write.lock');
+}
+
+/** Opens the lock file, creating it if it is not there. One open, with no check before it.
+    `a+` does not truncate a file another writer already holds. */
+function openLock(path: string) {
+  return open(path, 'a+');
+}
+
+/** The agent named in the lock file, or `unknown`. This is only for the busy line. */
+async function holderOf(path: string): Promise<string> {
+  const text = await readFile(path, 'utf8').catch(() => '');
+  const match = /^v1 (\S+)\n?$/.exec(text);
+  return match && AGENT.test(match[1]!) ? match[1]! : 'unknown';
+}
+
+function blocked(e: unknown): boolean {
+  const name = code(e);
+  return name === 'EAGAIN' || name === 'EWOULDBLOCK';
+}
+
+const LOCK_PACKAGE = 'npm install --global plaintask';
+let lockExclusive: ((fd: number) => Promise<void>) | undefined;
+
+/** The flock binding, loaded on the first save. A downloaded file can read without it. */
+async function exclusiveLock(): Promise<(fd: number) => Promise<void>> {
+  if (lockExclusive) return lockExclusive;
+  try {
+    const mod = await import('@deepseek-ai/node-addon-system/flock');
+    lockExclusive = mod.tryLockExclusive;
+    return lockExclusive;
+  } catch (e) {
+    const missing = code(e) === 'ERR_MODULE_NOT_FOUND' || code((e as { cause?: unknown }).cause) === 'ERR_MODULE_NOT_FOUND';
+    if (missing) throw new Error('Could not save. This copy of plaintask has no lock package. Install it with: ' + LOCK_PACKAGE);
+    throw e;
+  }
+}
+
+/** Holds an exclusive `flock` on the lock file for `body`, then closes the file, which releases the lock.
+    The file is never deleted. A killed holder releases the lock when the kernel closes its descriptor. */
+async function withLock<T>(folder: string, notice: LockNotice, body: () => Promise<T>): Promise<T> {
+  const agent = notice.agent && AGENT.test(notice.agent) ? notice.agent : 'cli';
+  const now = notice.now ?? Date.now;
+  const sleep = notice.sleep ?? ((ms: number) => new Promise(resolve => setTimeout(resolve, ms)));
+  const random = notice.random ?? Math.random;
+  const giveUpMs = notice.giveUpMs ?? GIVE_UP_MS;
+  const busyAfterMs = notice.busyAfterMs ?? BUSY_AFTER_MS;
+  const tryLockExclusive = await exclusiveLock();
+  const path = await writeLockPath(folder, notice.home);
+  await mkdir(dirname(path), { recursive: true });
+  const file = await openLock(path);
+  const start = now();
+  let warned = false;
+  for (;;) {
+    try { await tryLockExclusive(file.fd); break; }
+    catch (e) {
+      if (!blocked(e)) {
+        await file.close().catch(() => undefined);
+        throw new Error('Could not lock tasks.md: ' + reason(e));
+      }
+      const holder = await holderOf(path);
+      if (!warned && now() - start >= busyAfterMs) { warned = true; notice.onBusy?.(holder); }
+      if (now() - start >= giveUpMs) {
+        await file.close().catch(() => undefined);
+        throw new FileBusy(holder);
+      }
+      await sleep(20 + Math.floor(random() * 40));
+    }
+  }
+  try {
+    await file.truncate(0);
+    await file.write('v1 ' + agent + '\n', 0);
+    return await body();
+  } finally {
+    await file.close().catch(() => undefined);
+  }
 }

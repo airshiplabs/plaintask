@@ -49,6 +49,7 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'remove_trash') { disk.trash = ''; return null; }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
+      if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
       if (command === 'ready' || command === 'first_frame') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
@@ -1236,6 +1237,17 @@ const HOLD_WRITES = `(() => { const invoke = window.__TAURI_INTERNALS__.invoke; 
     if (command === 'write_inbox') await new Promise(go => window.__held.push(go));
     return invoke(command, args);
   }; })()`;
+
+test('a save that waits shows Saving… and then completes', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk'], 'precondition: the task did not show');
+  await page.evaluate(HOLD_WRITES);
+  await page.evaluate(tick(0));
+  assert.equal(await page.poll(TEXT('[data-saving]'), text => text === 'Saving…'), 'Saving…', 'a save that is still waiting shows Saving…');
+  await page.evaluate(LET_ONE_THROUGH);
+  assert.match(await page.poll('window.__disk.inbox', inbox => inbox.includes('[x]')), /\[x\] Buy milk done:/, 'the save completes');
+  assert.equal(await page.poll(TEXT('[data-saving]'), text => text === null), null, 'Saving… goes away once the save has finished');
+});
 const HELD = 'window.__held.length';
 const LET_ONE_THROUGH = 'window.__held.shift()()';
 

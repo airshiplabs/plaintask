@@ -1,15 +1,16 @@
 // commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles.md 8).
 // Each returns what happened, in the app's words; the caller says it, and says what to do when nothing could be done.
+import { agentId, claimLive, formatClaim, hybridClock, LEASE_MS, parseClaim, RENEW_WITHIN_MS, type HybridClock } from './claim.ts';
 import { isDate, isRepeatRule, repeatLabel, shortDate } from './dates.ts';
 import {
-  add as addChange, added, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, listsOf, LISTS, parseAll, planForToday, readFiles,
-  rename, reopen, repeatChange, restore, save, schedule, TITLE, trash,
-  type Change, type Docs, type FileId, type ListId, type OpenList, type Storage,
+  add as addChange, added, claimOn, clearClaim, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, listsOf, LISTS, parseAll, planForToday, readFiles,
+  rename, reopen, repeatChange, restore, sameTexts, save, schedule, TITLE, trash,
+  type Change, type Docs, type FileId, type ListId, type OpenList, type Storage, type Texts,
 } from './folder.ts';
-import { cleanTitle, titleOf, type Task } from './inbox.ts';
+import { cleanTitle, serialize, tasks, titleOf, type Task } from './inbox.ts';
 
-export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore';
-export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore'];
+export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore' | 'claim' | 'release';
+export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release'];
 
 /** The words `when`, `due` and `repeat` take, said the same way by CLI help, MCP and each refusal. */
 export const VALUE_WORDS = {
@@ -43,11 +44,24 @@ export interface Match { readonly where: string; readonly title: string }
 
 /** `done`: the line to say, such as `Completed: Call the tiler`, the same when nothing needed to change.
     `several`: the text names tasks with different titles, and nothing was written.
-    `none`: no task the action could take matches; `among` is where it looked. */
+    `none`: no task the action could take matches; `among` is where it looked.
+    `held`: claim or release lost, because another agent holds a live claim. Nothing of ours was left in the file. */
 export type Outcome =
   | { readonly kind: 'done'; readonly line: string }
   | { readonly kind: 'several'; readonly matches: readonly Match[] }
-  | { readonly kind: 'none'; readonly among: Among };
+  | { readonly kind: 'none'; readonly among: Among }
+  | { readonly kind: 'held'; readonly title: string; readonly holder: string };
+
+/** One sync round. `merge` is given the texts just written and returns the texts to trust, claim fields already merged. */
+export interface ClaimSync { merge(local: Texts): Texts | Promise<Texts> }
+
+/** Who is claiming, and the clock the new stamp comes from. Tests pass these; a command fills in the rest. */
+export interface ClaimOptions {
+  readonly agent?: string;
+  readonly nowMs?: number;
+  readonly clock?: HybridClock;
+  readonly sync?: ClaimSync;
+}
 
 interface Found extends Match { readonly file: FileId; readonly task: Task }
 
@@ -113,8 +127,8 @@ export async function listTasks(storage: Storage, list: ListId, today: string): 
 /** A task as one line, its fields and tags written as in the file: `- Call the tiler when:2026-12-01 #home`. */
 export function taskLine(task: Task): string {
   return '- ' + task.title + (task.when === undefined ? '' : ' when:' + task.when) + (task.due === undefined ? '' : ' due:' + task.due)
-    + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + (task.deleted === undefined ? '' : ' deleted:' + task.deleted)
-    + task.tags.map(tag => ' #' + tag).join('');
+    + (task.repeat === undefined ? '' : ' repeat:' + task.repeat) + (task.claimed === undefined ? '' : ' claimed:' + task.claimed)
+    + (task.deleted === undefined ? '' : ' deleted:' + task.deleted) + task.tags.map(tag => ' #' + tag).join('');
 }
 
 /** Adds a task and resolves with the line to say, such as `Added to Today: Pay rent`, naming the list the task shows in.
@@ -137,11 +151,83 @@ export async function emptyTrashIn(storage: Storage): Promise<string> {
   return 'Trash is empty';
 }
 
+const textsOf = (docs: Docs): Texts => ({ inbox: serialize(docs.inbox), tasks: serialize(docs.tasks), trash: serialize(docs.trash) });
+
+function oneOpen(docs: Docs, text: string, today: string): { readonly kind: 'one'; readonly one: Found } | Outcome {
+  const found = named(openIn(docs, today), text);
+  if (found.length > 1) return matches(found);
+  if (!found[0]) return { kind: 'none', among: 'open' };
+  return { kind: 'one', one: found[0] };
+}
+
+/** Moves `clock` past every claim in the folder, so the next stamp is after the stamps this read saw. */
+function absorb(clock: HybridClock, docs: Docs): void {
+  for (const file of ['inbox', 'tasks', 'trash'] as const) {
+    for (const task of tasks(docs[file], file === 'trash')) {
+      const claim = parseClaim(task.claimed);
+      if (claim) clock.observe(claim);
+    }
+  }
+}
+
+/** Writes the claim or takes it off, from the files as they are under the lock. A task someone else holds is left as it is. */
+function applyClaim(docs: Docs, action: 'claim' | 'release', text: string, today: string, agent: string, now: () => number, clock: HybridClock): Docs {
+  const nowMs = now();
+  absorb(clock, docs);
+  const namedOne = oneOpen(docs, text, today);
+  if (namedOne.kind !== 'one') return docs;
+  const { one } = namedOne;
+  const claim = parseClaim(one.task.claimed);
+  const live = claim !== null && claimLive(claim, nowMs);
+  if (action === 'release') return live && claim.agent === agent ? clearClaim(docs, one.file, one.task.id) : docs;
+  if (live && claim.agent !== agent) return docs;
+  if (live && claim.expires - nowMs > RENEW_WITHIN_MS) return docs;
+  const stamp = live ? { ms: claim.ms, counter: claim.counter } : clock.tick(nowMs);
+  return claimOn(docs, one.file, one.task.id, formatClaim({ agent, ms: stamp.ms, counter: stamp.counter, expires: nowMs + LEASE_MS }));
+}
+
+function afterClaim(action: 'claim' | 'release', one: Found, agent: string, now: () => number): Outcome {
+  const nowMs = now();
+  const claim = parseClaim(one.task.claimed);
+  const live = claim !== null && claimLive(claim, nowMs);
+  if (action === 'release') {
+    if (live && claim.agent !== agent) return { kind: 'held', title: one.task.title, holder: claim.agent };
+    return { kind: 'done', line: 'Released: ' + one.task.title };
+  }
+  if (live && claim.agent === agent) return { kind: 'done', line: 'Claimed: ' + one.task.title };
+  if (live) return { kind: 'held', title: one.task.title, holder: claim.agent };
+  return { kind: 'none', among: 'open' };
+}
+
+/** Claims or releases, then syncs and reads the task again. The line says what the re-read found. */
+async function settleClaim(storage: Storage, action: 'claim' | 'release', text: string, today: string, options: ClaimOptions): Promise<Outcome> {
+  const agent = agentId(options.agent ?? 'cli');
+  // A frozen `nowMs` is for tests. A command reads the clock at each check, under the lock and again after it,
+  // so a claim written a few milliseconds later is not treated as already over.
+  const now = () => options.nowMs ?? Date.now();
+  const clock = options.clock ?? hybridClock();
+  const before = oneOpen(await docsOf(storage), text, today);
+  if (before.kind !== 'one') return before;
+  await save(storage, docs => applyClaim(docs, action, text, today, agent, now, clock));
+  let current = await readFiles(storage);
+  if (current === null) throw new FolderGone();
+  if (options.sync) {
+    const merged = await options.sync.merge(current);
+    if (!sameTexts(merged, current)) {
+      const basis = current;
+      current = await save(storage, fresh => sameTexts(textsOf(fresh), basis) ? parseAll(merged) : fresh);
+    }
+  }
+  const after = oneOpen(parseAll(current), text, today);
+  return after.kind === 'one' ? afterClaim(action, after.one, agent, now) : after;
+}
+
 /** Does `action` to the task `text` names. `value` is the new title for rename, which must have words (titleOf), the
     rule for repeat, which must pass isRepeatRule, or null to stop it repeating, and the day for when and due, which must
-    pass isDate, or null to remove it. Rejects with FolderGone when the folder
+    pass isDate, or null to remove it. `options` is who claims, for claim and release. Rejects with FolderGone when the folder
     is gone. */
-export async function changeTask(storage: Storage, action: Action, text: string, today: string, value: string | null = null): Promise<Outcome> {
+export async function changeTask(storage: Storage, action: Action, text: string, today: string, value: string | null = null, options?: ClaimOptions): Promise<Outcome> {
+  if (action === 'claim' || action === 'release') return settleClaim(storage, action, text, today, options ?? {});
   const docs = await docsOf(storage);
   const open = openIn(docs, today);
   if (action === 'delete') return act(storage, {

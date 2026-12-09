@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A save that is still waiting shows Saving… beside the list title ([#158])
+
 ### Changed
 
 - Opening a task grows its card out of the row, and closing folds it back ([#150])
@@ -184,6 +188,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
 [#150]: https://github.com/airshiplabs/plaintask/pull/150
 [#155]: https://github.com/airshiplabs/plaintask/pull/155
+[#158]: https://github.com/airshiplabs/plaintask/pull/158
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

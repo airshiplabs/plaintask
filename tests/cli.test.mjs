@@ -53,7 +53,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -312,6 +312,8 @@ test('running a command twice is the same as running it once (9)', () => {
     [['delete', 'milk'], 'Moved to Trash: Buy milk\n'],
     [['delete', 'rent'], 'Moved to Trash: Pay rent\n'],
     [['restore', 'shoes'], 'Restored: Old shoes\n'],
+    [['claim', 'milk'], 'Claimed: Buy milk\n'],
+    [['release', 'milk'], 'Released: Buy milk\n'],
     [['empty-trash'], 'Trash is empty\n'],
   ];
   for (const [args, said] of twice) {

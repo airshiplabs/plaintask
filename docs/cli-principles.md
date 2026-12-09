@@ -175,6 +175,8 @@ Each feature, and where it is in each of the three. A pull request that changes 
 | Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
 | Delete a task | `Delete`, the row's Move to Trash button, or `Move to Trash` in its row's menu | `plaintask delete <text>` | `change_task`, action `delete` |
 | Restore a deleted task | `Restore` on its row in Trash or in its row's menu, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
+| Claim a task | None: a person does not claim; the app shows Saving… while a save waits, and a save keeps a claim | `plaintask claim <text>` | `change_task`, action `claim` |
+| Give up a claim | None: a person does not hold a claim | `plaintask release <text>` | `change_task`, action `release` |
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.

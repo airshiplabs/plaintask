@@ -10,6 +10,7 @@
 // A task line's content is tokens (docs/file-format.md 5.3): fields such as when:2026-12-01, #tags, a last ^id, and words.
 // The title is the words.
 
+import { isClaim } from './claim.ts';
 import { datesForRule, isDate, isRepeatRule, nextDates, nextRule, repeatChoice, repeatRule } from './dates.ts';
 
 export type Ending = '' | '\n' | '\r\n';
@@ -37,6 +38,8 @@ export interface Task {
   readonly from?: string;
   /** Trash.md only: the day the task was deleted, `YYYY-MM-DD`. */
   readonly deleted?: string;
+  /** Who holds the task, as `claimed:` stores it (docs/task-claims.md). Absent when the task is open. */
+  readonly claimed?: string;
 }
 
 export const NO_TITLE = 'Give the task a name first.';
@@ -50,19 +53,19 @@ const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;   // the opening fence's chara
 const COMMENT_OPEN = /^ {0,3}<!--/;
 const COMMENT_CLOSE = '-->';
 
-type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled' | 'from' | 'deleted';
+type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled' | 'claimed' | 'from' | 'deleted';
 type TokenKind = 'field' | 'tag' | 'id' | 'word';
 interface Token { readonly start: number; readonly end: number; readonly kind: TokenKind; readonly key?: FieldKey; readonly value?: string }
 interface Content {
   readonly title: string; readonly when?: string; readonly due?: string; readonly repeat?: string; readonly tags: readonly string[]; readonly ref?: string;
-  readonly from?: string; readonly deleted?: string;
+  readonly from?: string; readonly deleted?: string; readonly claimed?: string;
 }
 
-const FIELD = /^(when|due|repeat|done|cancelled):(.+)$/;
-const QUOTED_FIELD = /(?:when|due|repeat|done|cancelled):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
+const FIELD = /^(when|due|repeat|done|cancelled|claimed):(.+)$/;
+const QUOTED_FIELD = /(?:when|due|repeat|done|cancelled|claimed):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
 // `from` and `deleted` are fields only in Trash.md (docs/file-format.md 5.4): in any other file they are words of the title.
-const TRASH_FIELD = /^(when|due|repeat|done|cancelled|from|deleted):(.+)$/;
-const TRASH_QUOTED_FIELD = /(?:when|due|repeat|done|cancelled|from|deleted):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
+const TRASH_FIELD = /^(when|due|repeat|done|cancelled|claimed|from|deleted):(.+)$/;
+const TRASH_QUOTED_FIELD = /(?:when|due|repeat|done|cancelled|claimed|from|deleted):"(?:[^"\\]|\\"|\\\\)*"(?=[ \t]|$)/y;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TAG = /^#[\p{L}\p{N}_\-/]+$/u;
 const LETTER = /\p{L}/u;
@@ -79,7 +82,7 @@ function isWhen(value: string): boolean {
 function fieldValue(key: FieldKey, raw: string): string | null {
   const value = raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(["\\])/g, '$1') : raw;
   if (raw.startsWith('"') && (raw.length < 2 || !raw.endsWith('"'))) return null;
-  const valid = key === 'when' ? isWhen(value) : key === 'repeat' ? isRepeatRule(value) : key === 'from' ? value !== '' : isDate(value);
+  const valid = key === 'when' ? isWhen(value) : key === 'repeat' ? isRepeatRule(value) : key === 'claimed' ? isClaim(value) : key === 'from' ? value !== '' : isDate(value);
   return valid ? value : null;
 }
 
@@ -119,7 +122,7 @@ function readContent(content: string, trashed = false): Content {
   const tokens = tokenize(content, trashed);
   const text = (token: Token) => content.slice(token.start, token.end);
   const when = fieldOf(tokens, 'when')?.value, due = fieldOf(tokens, 'due')?.value, repeat = fieldOf(tokens, 'repeat')?.value;
-  const from = fieldOf(tokens, 'from')?.value, deleted = fieldOf(tokens, 'deleted')?.value;
+  const from = fieldOf(tokens, 'from')?.value, deleted = fieldOf(tokens, 'deleted')?.value, claimed = fieldOf(tokens, 'claimed')?.value;
   const tags = tokens.filter(token => token.kind === 'tag').map(token => text(token).slice(1));
   const id = tokens.at(-1)?.kind === 'id' ? text(tokens.at(-1)!).slice(1) : undefined;
   return {
@@ -131,6 +134,7 @@ function readContent(content: string, trashed = false): Content {
     ...(id !== undefined && { ref: id }),
     ...(from !== undefined && { from }),
     ...(deleted !== undefined && { deleted }),
+    ...(claimed !== undefined && { claimed }),
   };
 }
 
@@ -356,6 +360,25 @@ export function setDue(doc: Doc, id: TaskId, due: string | null): Doc {
 /** Sets a task's `when` field, in place if it has one, or removes it for null. Throws if the task is not in the file. */
 export function setWhen(doc: Doc, id: TaskId, when: string | null): Doc {
   return withTask(doc, locate(doc, id), null, content => (when === null ? dropField(content, 'when') : setField(content, 'when', when)));
+}
+
+/** Sets a task's `claimed` field, in place if it has one, or removes it for null. Throws if the task is not in the file. */
+export function setClaim(doc: Doc, id: TaskId, value: string | null): Doc {
+  return withTask(doc, locate(doc, id), null, content => (value === null ? dropField(content, 'claimed') : setField(content, 'claimed', value)));
+}
+
+/** Each task line in file order: the task it reads as, and where that line sits. `trashed` reads the file as Trash.md. */
+export function taskSlots(text: string, trashed = false): { readonly task: Task; readonly index: number; readonly line: string }[] {
+  const doc = parse(text);
+  const found: { task: Task; index: number; line: string }[] = [];
+  const seen = new Map<string, number>();
+  eachTask(doc, (line, _mark, done, content) => {
+    const occurrence = seen.get(content.title) ?? 0;
+    seen.set(content.title, occurrence + 1);
+    found.push({ task: { id: { title: content.title, occurrence }, done, ...content }, index: line, line: doc[line]!.text });
+    return false;
+  }, trashed);
+  return found;
 }
 
 /** The metadata fields a task line can hold. A missing field is empty. `from` and `deleted` belong to Trash and are not here. */

@@ -14,7 +14,7 @@ Plaintask Pro adds sync across devices. Sync is a paid service; the app itself s
 
 The macOS app is on the [releases page](https://github.com/airshiplabs/plaintask/releases). The app checks this repo's releases for updates.
 
-The `plaintask` command needs Node 22 or later: `npm install --global plaintask`, or download `plaintask.mjs` from a `cli-v` release. See its [README](apps/cli/README.md).
+The `plaintask` command needs Node 22 or later: `npm install --global plaintask`. A downloaded `plaintask.mjs` from a `cli-v` release can show `--help` and `--version` and can read a list; a save needs the lock package that the npm install includes. See its [README](apps/cli/README.md).
 
 ## What's here
 

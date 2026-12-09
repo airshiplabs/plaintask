@@ -4,7 +4,7 @@
 //   node --test tests/mcp.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -17,7 +17,10 @@ const BIN = process.env.PLAINTASK_BIN ?? join(built, 'plaintask.mjs');
 const command = BIN.endsWith('.mjs') ? [process.execPath, BIN] : [BIN];
 
 const made = [built], servers = [];
-before(() => { if (!process.env.PLAINTASK_BIN) execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]); });
+before(() => {
+  if (!process.env.PLAINTASK_BIN) execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]);
+  if (!existsSync(join(built, 'node_modules'))) symlinkSync(path('../apps/cli/node_modules'), join(built, 'node_modules'), 'dir');
+});
 after(() => {
   for (const server of servers) server.kill();
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
@@ -210,7 +213,7 @@ test('a call that cannot be done is a tool error that says what to do, and write
     [['change_task', { task: 'milk', action: 'repeat', rule: 'daily/0x' }], /"daily\/0x" is not a repeat rule\. Use one such as .+ weekly\/until-2027-06-30, daily\/5x/],
     [['change_task', { task: 'milk', action: 'when' }], /^when needs date: YYYY-MM-DD, or none to remove it\.$/],
     [['change_task', { task: 'milk', action: 'due', date: '2027-13-01' }], /^"2027-13-01" is not a date\. Use YYYY-MM-DD/],
-    [['change_task', { task: 'milk', action: 'finish' }], /^action must be one of: done, reopen, rename, plan, unplan, when, due, repeat, delete, restore\.$/],
+    [['change_task', { task: 'milk', action: 'finish' }], /^action must be one of: done, reopen, rename, plan, unplan, when, due, repeat, delete, restore, claim, release\.$/],
     [['list_tasks', { list: 'someday' }], /^list must be one of: inbox, today, upcoming, anytime, trash\.$/],
     [['add_task', { title: 'Pay rent', list: 'trash' }], /^list must be one of: inbox, today, upcoming, anytime\.$/],
     [['add_task', { title: '   ' }], /^title: /],

@@ -7,12 +7,12 @@ import {
   type Action, type Among, type ListId, type OpenList, type Storage,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
-import { fsStorage } from './storage.ts';
+import { FileBusy, fsStorage } from './storage.ts';
 
 declare const PLAINTASK_VERSION: string;
 
-/** Where the agent app's messages come in and the answers go out. */
-export interface Stdio { readonly input: NodeJS.ReadableStream; readonly output: NodeJS.WritableStream }
+/** Where the agent app's messages come in and the answers go out. `err` is the command's own log, never mixed into `output`. */
+export interface Stdio { readonly input: NodeJS.ReadableStream; readonly output: NodeJS.WritableStream; readonly err?: NodeJS.WritableStream }
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -46,7 +46,7 @@ const TOOLS = [
   {
     name: 'change_task',
     title: 'Change a task',
-    description: 'Change one task. done completes it (a repeating task writes its next copy), plan plans it for today, unplan removes that plan, when plans it for a day (an Inbox task moves out of the Inbox), due gives it a due date, delete moves it to the Trash, restore brings it back. Each can be undone with another action.',
+    description: 'Change one task. done completes it (a repeating task writes its next copy), plan plans it for today, unplan removes that plan, when plans it for a day (an Inbox task moves out of the Inbox), due gives it a due date, delete moves it to the Trash, restore brings it back, claim takes it and release gives it back. Each can be undone with another action.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -99,12 +99,15 @@ const named = (key: string, allowed: readonly string[]) => key + ' must be one o
 /** What fixes this server's folder whatever is saved: `--folder` in its config, else $PLAINTASK_ROOT, else null. */
 const fixedBy = (flag: string | undefined, env: Env): string | null => (flag !== undefined ? '--folder' : env.PLAINTASK_ROOT ? '$PLAINTASK_ROOT' : null);
 
+const agentOf = (env: Env) => env.PLAINTASK_AGENT?.trim() || 'mcp';
+
 async function withFolder(flag: string | undefined, env: Env, job: (storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
   const folder = await taskFolder(flag, env);
   if (folder === null) return refused(NO_FOLDER);
   try {
-    return await job(fsStorage(folder), localDate(new Date()));
+    return await job(fsStorage(folder, { agent: agentOf(env) }), localDate(new Date()));
   } catch (e) {
+    if (e instanceof FileBusy) return refused('file busy: ' + e.message);
     if (!(e instanceof FolderGone)) throw e;
     const fixed = fixedBy(flag, env);
     return refused('The task folder cannot be found: ' + folder + '. '
@@ -129,7 +132,7 @@ async function folderTool(args: Args, flag: string | undefined, env: Env): Promi
   return folder === null ? refused(NO_FOLDER) : said(folder);
 }
 
-async function changeTool(args: Args, storage: Storage, today: string): Promise<ToolResult> {
+async function changeTool(args: Args, storage: Storage, today: string, env: Env): Promise<ToolResult> {
   const task = field(args, 'task'), action = field(args, 'action');
   if (!task?.trim()) return refused('task must be text from the title of the task to change.');
   if (!oneOf<Action>(action, ACTIONS)) return refused(named('action', ACTIONS));
@@ -152,8 +155,13 @@ async function changeTool(args: Args, storage: Storage, today: string): Promise<
     if ('refused' in read) return refused(read.refused);
     value = read.value;
   }
-  const outcome = await changeTask(storage, action, task, today, value);
+  const outcome = await changeTask(storage, action, task, today, value, { agent: agentOf(env) });
   if (outcome.kind === 'done') return said(outcome.line);
+  if (outcome.kind === 'held') {
+    return refused(action === 'release'
+      ? outcome.title + ' is claimed by ' + outcome.holder + ', so it was not released.'
+      : outcome.title + ' is claimed by ' + outcome.holder + '. Try again later with change_task, action "claim".');
+  }
   if (outcome.kind === 'none') return refused(NO_MATCH[outcome.among](task));
   return refused(outcome.matches.length + ' tasks match "' + task + '". Nothing changed. Pass one of these titles as task:\n'
     + outcome.matches.map(match => '  ' + match.where + ': ' + match.title).join('\n'));
@@ -175,7 +183,7 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     if (!title || !titleOf(title)) return refused('title: ' + NO_TITLE);
     return withFolder(flag, env, async (storage, today) => said(await addTask(storage, list, title, today)));
   }
-  if (name === 'change_task') return withFolder(flag, env, (storage, today) => changeTool(args, storage, today));
+  if (name === 'change_task') return withFolder(flag, env, (storage, today) => changeTool(args, storage, today, env));
   return refused('There is no tool "' + String(name) + '". The tools are ' + TOOLS.map(tool => tool.name).join(', ') + '.');
 }
 
@@ -209,6 +217,7 @@ async function answer(message: Message, flag: string | undefined, env: Env): Pro
     try {
       return reply(await callTool(params.name, args, flag, env));
     } catch (e) {
+      if (e instanceof FileBusy) return reply(refused('file busy: ' + e.message));
       return reply(refused(e instanceof Error ? e.message : String(e)));
     }
   }
@@ -217,7 +226,8 @@ async function answer(message: Message, flag: string | undefined, env: Env): Pro
 
 /** Answers requests from stdin on stdout until stdin closes. Calls run one at a time, in the order they came, so two
     changes sent at once never save over each other. Nothing but JSON-RPC is written to stdout. */
-export async function serve(flag: string | undefined, env: Env, { input, output }: Stdio): Promise<void> {
+export async function serve(flag: string | undefined, env: Env, stdio: Stdio): Promise<void> {
+  const { input, output } = stdio;
   const send = (message: unknown) => { output.write(JSON.stringify(message) + '\n'); };
   let queue = Promise.resolve();
   for await (const line of createInterface({ input, crlfDelay: Infinity })) {

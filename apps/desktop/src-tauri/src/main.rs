@@ -6,6 +6,7 @@ mod inbox_file;
 mod link;
 mod settings;
 mod update;
+mod write_lock;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -19,6 +20,9 @@ const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct TaskFolder(Mutex<Option<PathBuf>>);
+
+#[derive(Default)]
+struct WriteLock(Mutex<Option<write_lock::Held>>);
 
 impl TaskFolder {
     fn set(&self, folder: Option<PathBuf>) {
@@ -163,6 +167,36 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     inbox_file::remove_named(&state.get()?, inbox_file::TRASH_FILE_NAME)
 }
 
+/// Takes the folder's write lock and keeps it until `release_write_lock`. The wait runs off the UI thread: a holder
+/// can keep this command for up to 30 seconds, and a sync command would freeze the window for that long.
+#[tauri::command]
+async fn acquire_write_lock(state: State<'_, TaskFolder>, locks: State<'_, WriteLock>, agent: String) -> Result<(), String> {
+    let folder = state.get()?;
+    let held = tauri::async_runtime::spawn_blocking(move || write_lock::acquire(&folder, &agent))
+        .await
+        .map_err(|e| format!("Could not lock tasks.md: {e}"))??;
+    let mut slot = locks.0.lock().expect("the write lock was poisoned");
+    if let Some(previous) = slot.take() {
+        write_lock::release(previous);
+    }
+    *slot = Some(held);
+    Ok(())
+}
+
+/// Drops a lock the page still holds. A reload or a dead webview never sends `release_write_lock`, and the flock
+/// would then block the command until the app quit.
+fn release_held_lock(locks: &WriteLock) {
+    if let Some(held) = locks.0.lock().expect("the write lock was poisoned").take() {
+        write_lock::release(held);
+    }
+}
+
+/// Drops the write lock `acquire_write_lock` took. A second call, with none held, does nothing.
+#[tauri::command]
+fn release_write_lock(locks: State<'_, WriteLock>) {
+    release_held_lock(&locks);
+}
+
 #[tauri::command]
 fn ready(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
     if measuring() {
@@ -213,9 +247,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(TaskFolder::default())
+        .manage(WriteLock::default())
         // A page whose script failed never calls `ready`. Show its window anyway, so the failure is a visible
         // broken page and not an app with no window.
         .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started && webview.label() == "main" {
+                release_held_lock(&webview.state::<WriteLock>());
+            }
             if payload.event() == PageLoadEvent::Finished {
                 let window = webview.window();
                 std::thread::spawn(move || {
@@ -239,7 +277,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {
@@ -251,4 +289,24 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    /// The path `on_page_load` runs for `PageLoadEvent::Started`: a lock the old page still holds is dropped,
+    /// so the next writer does not wait until the app quits.
+    #[test]
+    fn a_new_page_releases_a_lock_the_previous_page_held() {
+        let dir = std::env::temp_dir().join(format!("plaintask-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let held = super::write_lock::acquire(&dir, "app").unwrap();
+        let locks = super::WriteLock(Mutex::new(Some(held)));
+        super::release_held_lock(&locks);
+        let again = super::write_lock::acquire(&dir, "cli").unwrap();
+        super::write_lock::release(again);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

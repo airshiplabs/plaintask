@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// build.mjs - the CLI as one file with no dependencies: src/main.ts and @plaintask/core bundled into dist/plaintask.mjs.
+// build.mjs - the CLI as one file: src/main.ts and @plaintask/core bundled into dist/plaintask.mjs.
+// The flock binding stays outside the bundle and is imported only when a save takes the lock.
+// esbuild cannot inline the native module. --help, --version and a read do not load it.
 // The version in package.json is written into the file: it is what `plaintask --version` prints.
 // An <outfile> builds there instead and leaves dist/ alone, so test files that run at once each build their own.
 //   node apps/cli/build.mjs [<outfile>]
@@ -22,6 +24,7 @@ await build({
   target: 'node22',
   banner: { js: '#!/usr/bin/env node' },
   define: { PLAINTASK_VERSION: JSON.stringify(version) },
+  external: ['@deepseek-ai/node-addon-system', '@deepseek-ai/node-addon-system/flock'],
   logLevel: 'warning',
 });
 await chmod(outfile, 0o755);

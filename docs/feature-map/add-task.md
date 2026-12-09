@@ -25,6 +25,7 @@
 - `add-needs-inbox` — while a notice replaces the list there is no `New task` button and `N` does nothing. Covered by: desktop-app.test.mjs "a folder that is moved away says it cannot be found"
 - `add-long-list` — a long list scrolls to its end so the new last row is in view. Covered by: desktop-app.test.mjs "a task added to a long Inbox shows as its last row"
 - `add-saved-but-hidden` — a line saved but not read as a task (a title holding U+2028, which a paste can carry) adds no row; the toast reads `"<title>" is saved at the end of Inbox.md, but a line above it hides it.` Covered by: folder.test.ts "added() is null when the new line is saved but is not read as a task"
+- `add-saving` — a save that is still waiting after about 2 seconds shows Saving… beside the title, then takes it away when the save finishes. Covered by: desktop-app.test.mjs "a save that waits shows Saving"
 
 ## Gotchas
 

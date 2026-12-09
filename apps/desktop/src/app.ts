@@ -521,6 +521,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
   let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
+  let savingShown = false;    // a save has been waiting, so the header says Saving…
+  /** Puts Saving… back after the header is drawn again, beside the title. */
+  function paintSaving() {
+    head.querySelector('[data-saving]')?.remove();
+    if (!savingShown) return;
+    const slot = head.querySelector('.pt-view-h > div') ?? head.querySelector('.pt-view-h');
+    slot?.insertAdjacentHTML('beforeend', '<p class="app__saving" role="status" data-saving>Saving\u2026</p>');
+  }
   function showHeader(canAdd: boolean) {
     showShell();
     const inTrash = shown === 'trash', asks = inTrash && canAdd && trashed > 0;
@@ -529,8 +537,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       // A phone's large title has no action: the add button adds, and Empty Trash sits under the title.
       head.innerHTML = browsing ? P.ViewHeader({ title: 'Browse', large: true })
         : P.ViewHeader({ title: TITLE[shown], large: true, ...(shown === 'today' && { subtitle: shortDate(day, day) }), ...(BROWSED.includes(shown) && { back: 'Browse' }) });
-      if (browsing || !asks) return;
-      if (!confirming) { $('header', head).insertAdjacentHTML('beforeend', P.Button({ label: 'Empty Trash', variant: 'ghost' })); return; }
+      if (browsing || !asks) { paintSaving(); return; }
+      if (!confirming) { $('header', head).insertAdjacentHTML('beforeend', P.Button({ label: 'Empty Trash', variant: 'ghost' })); paintSaving(); return; }
     } else {
       head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
         ...(canAdd && !inTrash && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }),
@@ -538,10 +546,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       const action = head.querySelector<HTMLElement>('.pt-view-h > .pt-btn'), width = action?.getBoundingClientRect().width;
       if (action && width) action.style.width = Math.ceil(width) + 'px';
     }
-    if (!confirming) return;
+    if (!confirming) { paintSaving(); return; }
     $('header', head).insertAdjacentHTML('beforeend', '<div class="app__confirm" role="group" aria-label="Empty Trash" data-confirm>' +
       '<span>Delete ' + trashed + (trashed === 1 ? ' task' : ' tasks') + ' forever?</span>' +
       P.Button({ label: 'Cancel', variant: 'ghost' }) + P.Button({ label: 'Delete forever', variant: 'danger' }) + '</div>');
+    paintSaving();
   }
   /** Shows or takes away the question Empty Trash asks, and puts the keyboard on Cancel or back on Empty Trash. */
   function confirmEmpty(asks: boolean) {
@@ -667,12 +676,18 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       never a file older than the screen. Null when a read failed meanwhile and the window shows why instead of the list.
       Rejects when this change cannot be made or saved. */
   const edit = async (change: Change): Promise<Docs | null> => {
-    await inTurn(async () => {
-      let out: Texts;
-      try { out = await save(backend, change); }
-      catch (e) { if (e instanceof FolderGone) showNotice('gone', folderGone(offer('Choose folder'))); throw e; }
-      if (text !== null) text = out;   // over a notice the notice stays: only a read draws the list again
-    });
+    const waiting = setTimeout(() => { savingShown = true; paintSaving(); }, 2000);
+    try {
+      await inTurn(async () => {
+        let out: Texts;
+        try { out = await save(backend, change); }
+        catch (e) { if (e instanceof FolderGone) showNotice('gone', folderGone(offer('Choose folder'))); throw e; }
+        if (text !== null) text = out;   // over a notice the notice stays: only a read draws the list again
+      });
+    } finally {
+      clearTimeout(waiting);
+      if (savingShown) { savingShown = false; paintSaving(); }
+    }
     let last: Promise<unknown>;
     do { last = queue; await last; } while (last !== queue);   // a turn queued while waiting is waited for too
     return text === null ? null : parseAll(text);
