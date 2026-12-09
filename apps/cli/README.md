@@ -12,7 +12,7 @@ Needs Node 22 or later.
 npm install --global plaintask
 ```
 
-Or download `plaintask.mjs` from a `cli-v` release on the [releases page](https://github.com/airshiplabs/plaintask/releases). It is one file with no dependencies: make it executable and put it on your `PATH` as `plaintask`.
+Or download `plaintask.mjs` from a `cli-v` release on the [releases page](https://github.com/airshiplabs/plaintask/releases). It is one file: `--help`, `--version` and reading a list need nothing else. A save needs the lock package, which `npm install --global plaintask` installs. On macOS and Linux, a save without it says to install that way.
 
 `plaintask --version` prints the version, and [CHANGELOG.md](https://github.com/airshiplabs/plaintask/blob/main/apps/cli/CHANGELOG.md) lists what each one changed.
 
@@ -98,7 +98,7 @@ Each answer is the line the command prints. A call that cannot be done changes n
 - A save keeps the file's permissions and follows a symlink, but does not keep extended attributes (Finder tags), the ACL, the owner or the creation date. The desktop app keeps them.
 - `reopen` on a completed repeating task reopens that line only. Its next copy stays and the `repeat` rule stays on the copy. Undo in the desktop app removes the copy and puts the rule back.
 - `repeat` shows no dates before it saves. The desktop app's dialog shows the next four.
-- A save holds a short advisory lock (`flock`) on this machine, then re-reads and renames a temporary file into place, so two writers on one machine do not drop each other's edits. The lock is outside the task folder and is not reliable on a network drive. [docs/task-claims.md](https://github.com/airshiplabs/plaintask/blob/main/docs/task-claims.md) is the claim field, the merge rule and that lock.
+- A save holds a short advisory lock (`flock`) on this machine, on macOS and Linux, then re-reads and renames a temporary file into place, so two writers on one machine do not drop each other's edits. The lock is outside the task folder and is not reliable on a network drive. [docs/task-claims.md](https://github.com/airshiplabs/plaintask/blob/main/docs/task-claims.md) is the claim field, the merge rule and that lock.
 - `delete` names open tasks only: a completed task cannot be deleted. The desktop app cannot delete one either.
 - `empty-trash` asks nothing and has no undo: the tasks in the Trash are gone once it runs. The desktop app asks "Delete N tasks forever?" first.
 - Everything the desktop app lists under "Not built yet": Someday, projects, areas, due dates and tags as controls, reordering, a view of completed tasks.

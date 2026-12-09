@@ -3,7 +3,6 @@ import type { Stats } from 'node:fs';
 import { chmod, mkdir, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
-import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock';
 import { AGENT, FILE_NAME, FolderGone, type Storage } from '@plaintask/core';
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
@@ -149,6 +148,23 @@ function blocked(e: unknown): boolean {
   return name === 'EAGAIN' || name === 'EWOULDBLOCK';
 }
 
+const LOCK_PACKAGE = 'npm install --global plaintask';
+let lockExclusive: ((fd: number) => Promise<void>) | undefined;
+
+/** The flock binding, loaded on the first save. A downloaded file can read without it. */
+async function exclusiveLock(): Promise<(fd: number) => Promise<void>> {
+  if (lockExclusive) return lockExclusive;
+  try {
+    const mod = await import('@deepseek-ai/node-addon-system/flock');
+    lockExclusive = mod.tryLockExclusive;
+    return lockExclusive;
+  } catch (e) {
+    const missing = code(e) === 'ERR_MODULE_NOT_FOUND' || code((e as { cause?: unknown }).cause) === 'ERR_MODULE_NOT_FOUND';
+    if (missing) throw new Error('Could not save. This copy of plaintask has no lock package. Install it with: ' + LOCK_PACKAGE);
+    throw e;
+  }
+}
+
 /** Holds an exclusive `flock` on the lock file for `body`, then closes the file, which releases the lock.
     The file is never deleted. A killed holder releases the lock when the kernel closes its descriptor. */
 async function withLock<T>(folder: string, notice: LockNotice, body: () => Promise<T>): Promise<T> {
@@ -158,6 +174,7 @@ async function withLock<T>(folder: string, notice: LockNotice, body: () => Promi
   const random = notice.random ?? Math.random;
   const giveUpMs = notice.giveUpMs ?? GIVE_UP_MS;
   const busyAfterMs = notice.busyAfterMs ?? BUSY_AFTER_MS;
+  const tryLockExclusive = await exclusiveLock();
   const path = await writeLockPath(folder, notice.home);
   await mkdir(dirname(path), { recursive: true });
   const file = await openLock(path);

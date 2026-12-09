@@ -2,7 +2,7 @@
 // The thousand-round run is scripts/lock-stress.mjs.
 //   node --experimental-strip-types --test tests/lock.test.mjs
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
@@ -53,6 +53,27 @@ async function hold(lock) {
   locks.push(lock);
   return file;
 }
+
+test('a downloaded file reads without the lock package, and a save says how to install it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plaintask-bare-'));
+  made.push(dir);
+  const bin = join(dir, 'plaintask.mjs');
+  execFileSync(process.execPath, [path('../apps/cli/build.mjs'), bin]);
+  assert.match(execFileSync(process.execPath, [bin, '--version'], { encoding: 'utf8' }), /^\d+\.\d+\.\d+\n$/);
+  assert.match(execFileSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }), /plaintask add/);
+  const root = mkdtempSync(join(tmpdir(), 'plaintask-bare-tasks-'));
+  made.push(root);
+  const tasks = join(root, 'Tasks');
+  mkdirSync(tasks);
+  writeFileSync(join(tasks, 'Inbox.md'), '- [ ] Buy milk\n');
+  const listed = spawnSync(process.execPath, [bin, '--folder', tasks, 'list', 'inbox'], { encoding: 'utf8' });
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.match(listed.stdout, /Buy milk/);
+  const saved = spawnSync(process.execPath, [bin, '--folder', tasks, 'add', 'Bread'], { encoding: 'utf8' });
+  assert.notEqual(saved.status, 0);
+  assert.match(saved.stderr, /npm install --global plaintask/);
+  assert.equal(readFileSync(join(tasks, 'Inbox.md'), 'utf8'), '- [ ] Buy milk\n');
+});
 
 test('fnv1a matches the desktop lock path', () => {
   assert.equal(fnv1a(Buffer.from('hello')), 'a430d84680aabd0b');

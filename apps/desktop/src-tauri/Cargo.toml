@@ -3,6 +3,7 @@ name = "plaintask"
 version = "0.7.0"
 description = "Plaintask desktop app"
 edition = "2021"
+rust-version = "1.89"
 publish = false
 
 [build-dependencies]

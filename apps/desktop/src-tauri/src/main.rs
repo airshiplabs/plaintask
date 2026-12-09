@@ -183,12 +183,18 @@ async fn acquire_write_lock(state: State<'_, TaskFolder>, locks: State<'_, Write
     Ok(())
 }
 
-/// Drops the write lock `acquire_write_lock` took. A second call, with none held, does nothing.
-#[tauri::command]
-fn release_write_lock(locks: State<'_, WriteLock>) {
+/// Drops a lock the page still holds. A reload or a dead webview never sends `release_write_lock`, and the flock
+/// would then block the command until the app quit.
+fn release_held_lock(locks: &WriteLock) {
     if let Some(held) = locks.0.lock().expect("the write lock was poisoned").take() {
         write_lock::release(held);
     }
+}
+
+/// Drops the write lock `acquire_write_lock` took. A second call, with none held, does nothing.
+#[tauri::command]
+fn release_write_lock(locks: State<'_, WriteLock>) {
+    release_held_lock(&locks);
 }
 
 #[tauri::command]
@@ -245,6 +251,9 @@ fn main() {
         // A page whose script failed never calls `ready`. Show its window anyway, so the failure is a visible
         // broken page and not an app with no window.
         .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started && webview.label() == "main" {
+                release_held_lock(&webview.state::<WriteLock>());
+            }
             if payload.event() == PageLoadEvent::Finished {
                 let window = webview.window();
                 std::thread::spawn(move || {
@@ -280,4 +289,24 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    /// The path `on_page_load` runs for `PageLoadEvent::Started`: a lock the old page still holds is dropped,
+    /// so the next writer does not wait until the app quits.
+    #[test]
+    fn a_new_page_releases_a_lock_the_previous_page_held() {
+        let dir = std::env::temp_dir().join(format!("plaintask-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let held = super::write_lock::acquire(&dir, "app").unwrap();
+        let locks = super::WriteLock(Mutex::new(Some(held)));
+        super::release_held_lock(&locks);
+        let again = super::write_lock::acquire(&dir, "cli").unwrap();
+        super::write_lock::release(again);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -78,7 +78,9 @@ Every read-modify-write of the task files holds one lock for the whole read and 
 
 The lock is an exclusive kernel advisory lock (`flock`) on one file, not a claim, and nobody deletes that file. It lives at `{home}/.config/plaintask/locks/{fnv1a}/write.lock`, where `fnv1a` is the FNV-1a 64 hex of the folder's canonical path and `{home}` is the person's real home from the user database (`getpwuid_r`), not from `$HOME`. In the sandbox `$HOME` is the app container, and a lock built from it would not be the one the command holds. The directory is one the app is already allowed to write. It is not in the task folder, so sync does not copy it. While a writer holds the lock it may write `v1 {agent}` into the file so a waiter can name who is busy. That text is not how the lock is decided.
 
-The lock is advisory and only for this machine. It is unreliable on NFS and SMB. Two machines do not share it. Cross-machine safety is the claim merge rule, not this lock.
+The lock is advisory and only for this machine, on macOS and Linux. It is unreliable on NFS and SMB. Two machines do not share it. Cross-machine safety is the claim merge rule, not this lock.
+
+The command's `flock` call is `@deepseek-ai/node-addon-system` pinned at `0.1.2`, a third-party binary. `npm install --global plaintask` installs it. A downloaded `plaintask.mjs` can read, and can show `--help` and `--version`, without it. A save without it fails and names that install command. If the package cannot be trusted, vendor its `flock.c` and build the binary in this repo's CI. The app does not use that package: its lock is `std::fs::File::try_lock`. A new page drops a lock the previous page still held, so a reload does not block the command until the app quits.
 
 A waiter tries the lock without blocking, then sleeps 20 to 59 milliseconds, and tries again. The app's wait runs off the UI thread. If the holder is killed, the kernel releases the lock and the next writer takes it at once.
 
