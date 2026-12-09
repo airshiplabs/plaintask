@@ -26,6 +26,7 @@ The `plaintask` command needs Node 22 or later: `npm install --global plaintask`
 | `packages/core` | The task rules every app shares: what the files mean, which list a task is in, how a change is saved. |
 | `packages/design-system` | Tokens and components the apps draw with |
 | `specs` | TLA+ models of the app's state machines, and the tests that compare the code with them |
+| `GLOSSARY.md` | The domain terms to use in all code and documentation (the ubiquitous language), and the agreed public API names |
 | `docs/cli-principles.md` | The rules every CLI command follows, and the table of which features the app, the CLI and the MCP server have |
 | `docs/file-format.md` | How tasks, projects and areas are stored in the task folder |
 | `docs/feature-map` | Each user-facing feature, where it lives in the code, and how to drive it in a test |
