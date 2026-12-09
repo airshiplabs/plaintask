@@ -233,17 +233,20 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const compact = matchMedia('(max-width: 599px)');
   let navOpen = false;
   const app = $('.app');
-  /** Puts the drawer where `navOpen` says, and keeps the off-screen sidebar out of the keyboard when it is closed. */
+  // The scrim stays active so a click on it can close the drawer. A closed dialog is already out of the tab order.
+  const covered = [...app.querySelectorAll<HTMLElement>(':scope > :not([data-side]):not([data-nav-scrim]):not(dialog)')];
+  /** Puts the drawer where `navOpen` says. Closed, the off-screen sidebar leaves the keyboard. Open, only the sidebar takes Tab. */
   function applyNav() {
     const drawer = phone === undefined && compact.matches;
     if (!drawer) navOpen = false;
     app.classList.toggle('is-nav-open', navOpen);
     side.inert = drawer && !navOpen;
-    scroll.inert = navOpen;
+    for (const el of covered) el.inert = navOpen;
     const toggle = head.querySelector('[data-lists]');
     if (toggle) toggle.setAttribute('aria-expanded', String(navOpen));
   }
   function closeNav() { navOpen = false; applyNav(); }
+  const focusLists = () => head.querySelector<HTMLElement>('[data-lists]')?.focus({ preventScroll: true });
   applyNav();
   P.moveIndicator(nav);
   const badges = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
@@ -962,7 +965,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const fromBrowse = browsing;
     browsing = false;
     if (next === shown && !fromBrowse) {
-      if (wasOpen) head.querySelector<HTMLElement>('[data-lists]')?.focus({ preventScroll: true });
+      if (wasOpen) focusLists();
       return;
     }
     closeComposer(false);
@@ -974,7 +977,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const listed = redraw();
     const at = listed?.findIndex(task => rowKey(task) === picked[shown]) ?? -1;
     const row = at >= 0 ? rows.reveal(at) : undefined;
-    if (row) check(row).focus({ preventScroll: true });
+    // A wide window leaves the keyboard on the chosen list's row. The drawer closes onto Lists, so the next Tab does not start at the top of the page.
+    if (wasOpen) focusLists();
+    else if (row) check(row).focus({ preventScroll: true });
   }
 
   /** Draws the header and the list again from the files as last read: after another list is chosen, or the day changes. */

@@ -210,6 +210,27 @@ test('at 390px the list fills the window and Lists opens the sidebar over it', {
   assert.ok(today.button.x >= 0 && today.button.right <= 390, 'New task on Today should be fully on screen');
 });
 
+const TAB_STOPS = `[...document.querySelectorAll('button, a[href], input, select, textarea')].filter(el => !el.disabled && el.tabIndex >= 0 && !el.closest('[inert]') && el.getClientRects().length).map(el => el.dataset.view || (el.closest('[data-head]') ? 'header:' + el.textContent.trim().replace(/\\s+/g, ' ') : el.getAttribute('aria-label') || el.className))`;
+
+test('at 390px an open sidebar keeps Tab inside it, and choosing any list returns the keyboard to Lists', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { width: 390, height: 844, inbox: '- [ ] Buy milk\n', tasks: '- [ ] See the dentist when:' + TODAY + '\n' });
+  assert.equal(await page.poll(TEXT('.pt-task__title')), 'Buy milk', 'precondition: the list did not draw');
+  await page.evaluate(click('[data-lists]'));
+  assert.equal(await page.evaluate('document.activeElement.dataset.view'), 'inbox', 'opening Lists should put the keyboard on the current list');
+  assert.deepEqual(await page.evaluate(TAB_STOPS), ['inbox', 'today', 'upcoming', 'anytime', 'trash'], 'Tab should reach only the sidebar');
+  assert.equal(await page.evaluate(`(() => { const at = document.activeElement; document.querySelector('[data-head] .pt-btn--primary').focus(); return document.activeElement === at; })()`), true, 'New task, behind the dimmed area, should not take the keyboard');
+
+  await page.evaluate(click('[data-view="today"]'));
+  assert.equal(await page.poll(TEXT('.pt-view-h h2')), 'Today');
+  assert.equal(await page.evaluate('document.activeElement === document.querySelector("[data-lists]")'), true, 'choosing another list should return the keyboard to Lists');
+  assert.ok((await page.evaluate(LAYOUT)).side.right <= 0);
+  assert.equal(await page.evaluate('document.querySelector("[data-head] .pt-btn--primary").closest("[inert]")'), null, 'closing the sidebar should give the header back to the keyboard');
+
+  await page.evaluate(click('[data-lists]'));
+  await page.evaluate(click('[data-view="inbox"]'));
+  assert.equal(await page.evaluate('document.activeElement === document.querySelector("[data-lists]")'), true, 'choosing the list already shown should return the keyboard to Lists');
+});
+
 test('at 768px and 1280px the sidebar stays beside the list', { timeout: 60000 }, async t => {
   for (const width of [768, 1280]) {
     const page = await openApp(t, { width, height: 800, inbox: '- [ ] Buy milk\n' });
