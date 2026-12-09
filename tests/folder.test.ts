@@ -186,15 +186,18 @@ test('a when word in a new task is that day, and the token leaves the title', as
   assert.match(spaced.tasks, /^- \[ \] Call   the   tiler   when:2026-12-02 \^[a-z0-9]{6}\n$/);
   assert.equal(added(parseAll(spaced), 'inbox', 'Call   the   tiler   when:tomorrow', today)?.task.title, 'Call the tiler', 'the shown name joins the words with one space');
   const second = await save(memory(), add('inbox', 'Call when:tomorrow when:today', today));
-  assert.match(second.tasks, /^- \[ \] Call when:2026-12-02 when:today \^[a-z0-9]{6}\n$/);
-  assert.equal(added(parseAll(second), 'inbox', 'Call when:tomorrow when:today', today)?.task.title, 'Call when:today', 'a later when stays as typed');
+  assert.match(second.tasks, /^- \[ \] Call when:2026-12-02 \^[a-z0-9]{6}\n$/);
+  assert.equal(added(parseAll(second), 'inbox', 'Call when:tomorrow when:today', today)?.task.title, 'Call', 'a later recognized when leaves the title; the first is the day');
+  const three = await save(memory(), add('inbox', 'Ring the bank when:today when:tomorrow when:monday', today));
+  assert.match(three.tasks, /^- \[ \] Ring the bank when:2026-12-01 \^[a-z0-9]{6}\n$/);
+  assert.equal(added(parseAll(three), 'inbox', 'Ring the bank when:today when:tomorrow when:monday', today)?.task.title, 'Ring the bank');
   const unknown = await save(memory(), add('upcoming', 'Mend the gate when:nextweek', today));
   assert.equal(unknown.tasks, '- [ ] Mend the gate when:nextweek when:2026-12-02\n');
   const kept = parseAll({ inbox: '- [ ] Water plants when:tomorrow\n', tasks: '', trash: '' });
   assert.equal(listsOf(kept, today).inbox[0]!.title, 'Water plants when:tomorrow', 'a file that already says when:tomorrow is not rewritten on read');
   assert.equal(listsOf(kept, today).inbox[0]!.when, undefined);
 
-  for (const title of ['when:tomorrow', '  when:Monday  ', 'when:today #home']) {
+  for (const title of ['when:tomorrow', '  when:Monday  ', 'when:today #home', 'when:tomorrow when:today', 'when:tomorrow   when:today', 'when:today when:tomorrow when:monday', '  when:mon   when:today   when:friday  ']) {
     const store = memory('- [ ] Buy milk\n');
     await assert.rejects(save(store, add('upcoming', title, today)), { message: 'Give the task a name first.' });
     assert.deepEqual(writes(store), [], title);

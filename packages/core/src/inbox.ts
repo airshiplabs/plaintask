@@ -145,23 +145,37 @@ export function titleOf(content: string): string {
 
 const TYPED_WHEN = /^when:(?:"((?:[^"\\]|\\"|\\\\)*)"|([^"\s]+))$/;
 
-/** A new task's title with its first recognized `when:` day word written as that date. `today`, `tomorrow` and a
-    weekday (`mon` or `monday`, any case) become `when:YYYY-MM-DD`. The shown name is the other words, joined by one
-    space, so the token and the gap it left are gone. A `when:` that is already a date, a date-time or `someday` stays
-    as typed, and so does one this writer does not know (`when:nextweek`). A later `when:` also stays as typed: a task
-    has one when. A file that already holds `when:tomorrow` is not rewritten here; only a new task's title is. */
+/** A `when:` token this writer knows: a date, a date-time or `someday` (`already`), or a day word written as `date`.
+    Null for a token that is not `when:`, and for one this writer does not know (`when:nextweek`). */
+function knownWhen(raw: string, today: string): { readonly date: string; readonly already: boolean } | null {
+  const match = TYPED_WHEN.exec(raw);
+  if (!match) return null;
+  const value = match[1] !== undefined ? match[1].replace(/\\(["\\])/g, '$1') : match[2]!;
+  if (isWhen(value)) return { date: value, already: true };
+  const date = dateOfWhenWord(value, today);
+  return date === null ? null : { date, already: false };
+}
+
+/** A new task's title with every recognized `when:` taken out of the words. The first is the task's day: `today`,
+    `tomorrow` and a weekday (`mon` or `monday`, any case) are written as `when:YYYY-MM-DD`, and a `when:` that is
+    already a date, a date-time or `someday` stays as typed. A later recognized `when:` is removed. A task has one
+    when, and a when this writer knows is not a word of the title, however many were typed and however they were
+    spaced. A `when:` this writer does not know (`when:nextweek`) stays as typed. The shown name is the words that
+    remain, joined by one space. A file that already holds `when:tomorrow` is not rewritten here; only a new task's
+    title is. */
 export function resolveTypedWhen(title: string, today: string): string {
-  for (const token of tokenize(title)) {
-    const raw = title.slice(token.start, token.end);
-    const match = TYPED_WHEN.exec(raw);
-    if (!match) continue;
-    const value = match[1] !== undefined ? match[1].replace(/\\(["\\])/g, '$1') : match[2]!;
-    if (isWhen(value)) return title;
-    const date = dateOfWhenWord(value, today);
-    if (date === null) continue;
-    return title.slice(0, token.start) + 'when:' + date + title.slice(token.end);
+  const tokens = tokenize(title);
+  const known: { readonly at: number; readonly date: string | null }[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const found = knownWhen(title.slice(tokens[i]!.start, tokens[i]!.end), today);
+    if (found) known.push({ at: i, date: found.already ? null : found.date });
   }
-  return title;
+  if (known.length === 0) return title;
+  // Drop from the end. Each removal sits to the right of the next, so the earlier tokens' indexes still address `result`.
+  let result = title;
+  for (let n = known.length - 1; n >= 1; n--) result = dropToken(result, tokens, tokens[known[n]!.at]!);
+  const first = tokens[known[0]!.at]!, date = known[0]!.date;
+  return date === null ? result : result.slice(0, first.start) + 'when:' + date + result.slice(first.end);
 }
 
 function setField(content: string, key: FieldKey, value: string): string {

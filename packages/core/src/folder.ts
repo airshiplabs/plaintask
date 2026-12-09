@@ -149,10 +149,12 @@ async function saveUnlocked(storage: Storage, change: Change): Promise<Texts> {
 }
 
 /** Adds an open task to a list, as the last line of that list's file. A task added to Today is planned for today, and
-    one added to Upcoming for tomorrow, unless its title already says when. A day word in that when (`today`,
-    `tomorrow`, `mon` or `monday`) is written as that date and leaves the title. A task added to the Inbox whose title
-    already says when is not saved in Inbox.md: it leaves for the end of Tasks.md with an id, the same move as giving
-    an Inbox task a when (docs/file-format.md 6.1). A due alone does not. Throws NO_TITLE for a title with no words. */
+    one added to Upcoming for tomorrow, unless its title already says when. Every recognized `when:` leaves the title.
+    The first is the day: `today`, `tomorrow`, `mon` or `monday` is written as that date, and a date, a date-time or
+    `someday` stays as typed. A later one is removed. A `when:` this writer does not know stays. A task added to the
+    Inbox whose title already says when is not saved in Inbox.md: it leaves for the end of Tasks.md with an id, the
+    same move as giving an Inbox task a when (docs/file-format.md 6.1). A due alone does not. Throws NO_TITLE for a
+    title with no words, including one made only of `when:` tokens. */
 export function add(list: OpenList, title: string, today: string): Change {
   const typed = resolveTypedWhen(cleanTitle(title), today);
   const when = list === 'today' ? today : list === 'upcoming' ? nextDay(today) : undefined;

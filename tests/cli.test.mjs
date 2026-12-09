@@ -290,6 +290,19 @@ test('add takes a when word out of the title and plans that day', () => {
   assert.deepEqual(bytes(), before);
 });
 
+test('a title made only of when: tokens is refused and nothing is written', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
+  const refused = 'plaintask: Give the task a name first.\n';
+  const before = bytes();
+  assert.deepEqual(cli('add', 'when:tomorrow   when:today'), { code: 1, out: '', err: refused });
+  assert.deepEqual(cli('add', '  when:today when:tomorrow when:monday  '), { code: 1, out: '', err: refused });
+  assert.deepEqual(bytes(), before);
+  const tomorrow = dayFromToday(1);
+  assert.deepEqual(cli('add', 'Call the tiler when:tomorrow when:today'), ok('Added to Upcoming: Call the tiler\n'));
+  assert.match(bytes().tasks, new RegExp('^- \\[ \\] Call the tiler when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
+  assert.equal(bytes().inbox, '- [ ] Buy milk\n');
+});
+
 test('add keeps every byte it does not mean to change', () => {
   const crlf = '﻿# Inbox\r\n\r\n- [ ] One\r\n  a note\r\n- [x] Two';
   const { cli, bytes } = folder({ 'Inbox.md': crlf });
