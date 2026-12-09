@@ -124,9 +124,9 @@ test('a new Inbox task with a when leaves the Inbox for the list that day belong
   const dueOnly = await save(store, add('inbox', 'Pay rent due:' + today, today));
   assert.match(dueOnly.inbox, new RegExp('^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:' + today + '\\n$'), 'a due alone stays in the Inbox');
   assert.equal(added(parseAll(dueOnly), 'inbox', 'Pay rent due:' + today, today)?.list, 'inbox');
-  const words = await save(store, add('inbox', 'Water plants when:tomorrow', today));
-  assert.match(words.inbox, /Water plants when:tomorrow\n$/, 'a when that is not a date stays words in the Inbox');
-  assert.equal(added(parseAll(words), 'inbox', 'Water plants when:tomorrow', today)?.list, 'inbox');
+  const words = await save(store, add('inbox', 'Water plants when:notaday', today));
+  assert.match(words.inbox, /Water plants when:notaday\n$/, 'a when this writer does not know stays words in the Inbox');
+  assert.equal(added(parseAll(words), 'inbox', 'Water plants when:notaday', today)?.list, 'inbox');
 
   await save(store, add('inbox', titled('Book flights', soon), today));
   const both = await save(store, add('inbox', titled('See the dentist', after), today));
@@ -143,6 +143,62 @@ test('a new Inbox task with a when leaves the Inbox for the list that day belong
   assert.equal(movedToast('upcoming', 'tasks', { when: after }, today), null, 'another later day stays in Upcoming, so no toast');
   const toToday = await save(store, add('upcoming', titled('Mow the lawn', today), today));
   assert.equal(added(parseAll(toToday), 'upcoming', titled('Mow the lawn', today), today)?.list, 'today');
+});
+
+test('a when word in a new task is that day, and the token leaves the title', async () => {
+  const today = '2026-12-01'; // a Tuesday
+  const cases: ['inbox' | 'today' | 'upcoming' | 'anytime', string, string, string, string | undefined][] = [
+    ['inbox', 'Water plants when:tomorrow', 'upcoming', 'Water plants', '2026-12-02'],
+    ['today', 'Water plants when:tomorrow', 'upcoming', 'Water plants', '2026-12-02'],
+    ['upcoming', 'Water plants when:tomorrow', 'upcoming', 'Water plants', '2026-12-02'],
+    ['anytime', 'Water plants when:tomorrow', 'upcoming', 'Water plants', '2026-12-02'],
+    ['inbox', 'Call mom when:today', 'today', 'Call mom', today],
+    ['today', 'Call mom when:Today', 'today', 'Call mom', today],
+    ['inbox', 'See the vet when:tue', 'today', 'See the vet', today],
+    ['inbox', 'See the vet when:Tuesday', 'today', 'See the vet', today],
+    ['inbox', 'See the vet when:fri', 'upcoming', 'See the vet', '2026-12-04'],
+    ['inbox', 'See the vet when:Monday', 'upcoming', 'See the vet', '2026-12-07'],
+    ['inbox', 'See the vet when:sunday', 'upcoming', 'See the vet', '2026-12-06'],
+    ['inbox', 'Renew passport when:2026-12-20', 'upcoming', 'Renew passport', '2026-12-20'],
+    ['inbox', 'Learn to sail when:someday', 'anytime', 'Learn to sail', 'someday'],
+    ['inbox', 'Call when:tomorrow the tiler', 'upcoming', 'Call the tiler', '2026-12-02'],
+    ['inbox', 'Call   the   tiler   when:TOMORROW', 'upcoming', 'Call the tiler', '2026-12-02'],
+    ['inbox', 'Water plants when:"tomorrow"', 'upcoming', 'Water plants', '2026-12-02'],
+    ['inbox', 'Water plants when:nextweek', 'inbox', 'Water plants when:nextweek', undefined],
+    ['inbox', 'Water plants when:yesterday', 'inbox', 'Water plants when:yesterday', undefined],
+    ['inbox', 'Water plants when:tues', 'inbox', 'Water plants when:tues', undefined],
+    ['inbox', 'Water plants When:tomorrow', 'inbox', 'Water plants When:tomorrow', undefined],
+    ['today', 'Water plants when:notaday', 'today', 'Water plants when:notaday', today],
+    ['upcoming', 'Water plants when:nextweek', 'upcoming', 'Water plants when:nextweek', '2026-12-02'],
+    ['anytime', 'Water plants when:nextweek', 'anytime', 'Water plants when:nextweek', undefined],
+  ];
+  for (const [list, title, lands, name, when] of cases) {
+    const out = await save(memory('- [ ] Buy milk\n'), add(list, title, today));
+    const found = added(parseAll(out), list, title, today);
+    assert.equal(found?.list, lands, title + ' from ' + list);
+    assert.equal(found?.task.title, name, title + ' from ' + list);
+    assert.equal(found?.task.when, when, title + ' from ' + list);
+  }
+
+  const fromUpcoming = await save(memory(), add('upcoming', 'Call mom when:tomorrow', today));
+  assert.equal(fromUpcoming.tasks, '- [ ] Call mom when:2026-12-02\n', 'the token is the date, not a second when');
+  const spaced = await save(memory(), add('inbox', 'Call   the   tiler   when:tomorrow', today));
+  assert.match(spaced.tasks, /^- \[ \] Call   the   tiler   when:2026-12-02 \^[a-z0-9]{6}\n$/);
+  assert.equal(added(parseAll(spaced), 'inbox', 'Call   the   tiler   when:tomorrow', today)?.task.title, 'Call the tiler', 'the shown name joins the words with one space');
+  const second = await save(memory(), add('inbox', 'Call when:tomorrow when:today', today));
+  assert.match(second.tasks, /^- \[ \] Call when:2026-12-02 when:today \^[a-z0-9]{6}\n$/);
+  assert.equal(added(parseAll(second), 'inbox', 'Call when:tomorrow when:today', today)?.task.title, 'Call when:today', 'a later when stays as typed');
+  const unknown = await save(memory(), add('upcoming', 'Mend the gate when:nextweek', today));
+  assert.equal(unknown.tasks, '- [ ] Mend the gate when:nextweek when:2026-12-02\n');
+  const kept = parseAll({ inbox: '- [ ] Water plants when:tomorrow\n', tasks: '', trash: '' });
+  assert.equal(listsOf(kept, today).inbox[0]!.title, 'Water plants when:tomorrow', 'a file that already says when:tomorrow is not rewritten on read');
+  assert.equal(listsOf(kept, today).inbox[0]!.when, undefined);
+
+  for (const title of ['when:tomorrow', '  when:Monday  ', 'when:today #home']) {
+    const store = memory('- [ ] Buy milk\n');
+    await assert.rejects(save(store, add('upcoming', title, today)), { message: 'Give the task a name first.' });
+    assert.deepEqual(writes(store), [], title);
+  }
 });
 
 test('added() is null when the new line is saved but is not read as a task', async () => {
