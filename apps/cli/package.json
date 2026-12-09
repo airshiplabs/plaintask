@@ -1,6 +1,6 @@
 {
   "name": "plaintask",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Markdown to-do list and todo list on the command line, for people and agents.",
   "keywords": [
