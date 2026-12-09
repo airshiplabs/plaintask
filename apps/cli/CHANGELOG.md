@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A delete refused by a read-only file no longer leaves an empty Trash.md, in the CLI and over MCP ([#114])
+- Adding a task with a when puts it in the list that day belongs to ([#161])
 
 ## [0.3.0] - 2026-12-08
 
@@ -71,3 +72,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#138]: https://github.com/airshiplabs/plaintask/pull/138
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
 [#158]: https://github.com/airshiplabs/plaintask/pull/158
+[#161]: https://github.com/airshiplabs/plaintask/pull/161

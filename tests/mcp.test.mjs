@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { dayFromToday, freezeNow } from './clock.mjs';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
 const built = mkdtempSync(join(tmpdir(), 'plaintask-mcp-build-'));
@@ -238,6 +239,23 @@ test('changes sent at once are saved one after the other, so none is lost', asyn
   const results = await Promise.all(titles.map(title => call('add_task', { title })));
   assert.deepEqual(results, titles.map(title => said('Added to Inbox: ' + title)));
   assert.equal(file('Inbox.md'), titles.map(title => '- [ ] ' + title + '\n').join(''));
+  await close();
+});
+
+test('several tasks created at once with a when all leave the Inbox', async () => {
+  const soon = dayFromToday(3), later = dayFromToday(7);
+  const { env, tasks, file } = folder({});
+  const { call, close } = await server({
+    ...env,
+    PLAINTASK_CLOCK_PRELOAD: '1', PLAINTASK_TEST_NOW: new Date(freezeNow()).toISOString(),
+    NODE_OPTIONS: '--import ' + path('./clock-preload.mjs'),
+    ...(process.env.TZ !== undefined && { TZ: process.env.TZ }),
+  }, ['--folder', tasks]);
+  const made = [['Book flights', soon], ['See the dentist', later]];
+  const results = await Promise.all(made.map(([title, when]) => call('add_task', { title: title + ' when:' + when })));
+  assert.deepEqual(results, made.map(([title]) => said('Added to Upcoming: ' + title)));
+  assert.equal(file('Inbox.md'), null, 'a when is not saved in the Inbox');
+  assert.match(file('Tasks.md'), new RegExp('^- \\[ \\] Book flights when:' + soon + ' \\^[a-z0-9]{6}\\n- \\[ \\] See the dentist when:' + later + ' \\^[a-z0-9]{6}\\n$'));
   await close();
 });
 

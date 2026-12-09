@@ -149,17 +149,35 @@ async function saveUnlocked(storage: Storage, change: Change): Promise<Texts> {
 }
 
 /** Adds an open task to a list, as the last line of that list's file. A task added to Today is planned for today, and
-    one added to Upcoming for tomorrow, unless its title already says when. Throws NO_TITLE for a title with no words. */
+    one added to Upcoming for tomorrow, unless its title already says when. A task added to the Inbox whose title
+    already says when is not saved in Inbox.md: it leaves for the end of Tasks.md with an id, the same move as giving
+    an Inbox task a when (docs/file-format.md 6.1). A due alone does not. Throws NO_TITLE for a title with no words. */
 export function add(list: OpenList, title: string, today: string): Change {
   const when = list === 'today' ? today : list === 'upcoming' ? nextDay(today) : undefined;
-  return inFile(FILE[list], doc => append(doc, title, when));
+  return docs => {
+    const home: LiveFile = list === 'inbox' ? 'inbox' : 'tasks';
+    const drafted = { ...docs, [home]: append(docs[home], title, when) };
+    const open = openTasks(drafted[home]);
+    const task = open.at(-1);
+    // A line the file does not read as a new task stays where it was written. Moving on the previous task's when would take that task instead.
+    if (home !== 'inbox' || open.length !== openTasks(docs.inbox).length + 1 || task?.title !== titleOf(title) || task.when === undefined) return drafted;
+    const moved = schedule('inbox', task, { when: task.when }).apply(drafted);
+    return { ...moved, inbox: docs.inbox };
+  };
 }
 
-/** The task add() wrote and the list it shows in, which is another list when its title says when. Null when the line
-    is saved but the file's last open task is not it: the file's rules hide the new line. */
+/** The task add() wrote and the list it shows in. A when in the title can put it in another list, and a when on a
+    new Inbox task puts it in Tasks.md. Null when the line is saved but the file's last open task is not it. */
 export function added(docs: Docs, list: OpenList, title: string, today: string): { readonly list: ListId; readonly task: Task } | null {
-  const file: LiveFile = list === 'inbox' ? 'inbox' : 'tasks', task = openTasks(docs[file]).at(-1);
-  return task?.title === titleOf(title) ? { list: listOf(file, task, today), task } : null;
+  const words = titleOf(title);
+  if (!words) return null;
+  const preset = list === 'today' ? today : list === 'upcoming' ? nextDay(today) : undefined;
+  const drafted = tasks(append([], title, preset)).at(-1);
+  if (!drafted) return null;
+  const file: LiveFile = list === 'inbox' && drafted.when !== undefined ? 'tasks' : list === 'inbox' ? 'inbox' : 'tasks';
+  const task = openTasks(docs[file]).at(-1);
+  if (!task || task.title !== drafted.title || task.when !== drafted.when || task.due !== drafted.due) return null;
+  return { list: listOf(file, task, today), task };
 }
 
 /** Completes an open task. A done task is left as it is. A repeating task's next copy is written under it with a new
