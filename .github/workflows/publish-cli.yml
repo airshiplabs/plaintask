@@ -1,0 +1,39 @@
+name: Publish CLI
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha256:
+        description: SHA-256 of the verified plaintask-<version>.tgz, from the release's build.json
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'cli-v')
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global npm@^11.5.1
+      - name: Download the tarball from the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "plaintask-${TAG#cli-v}.tgz"
+      - name: Check the tarball is the verified build
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          echo "$EXPECTED  plaintask-${TAG#cli-v}.tgz" | sha256sum --check --strict
+      - name: Publish to npm
+        env:
+          TAG: ${{ github.ref_name }}
+        run: npm publish "plaintask-${TAG#cli-v}.tgz" --access public --ignore-scripts
