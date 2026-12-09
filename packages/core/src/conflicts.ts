@@ -13,10 +13,70 @@ export interface ConflictCopy {
   readonly tool: SyncTool;
 }
 
-const SYNCTHING = /^(.+)\.sync-conflict-(\d{8})-(\d{6})-([A-Za-z0-9]+)\.md$/i;
-const DROPBOX = /^(.+) \((.*conflicted copy.*)\)\.md$/i;
-const GOOGLE = /^(.+) \(([1-9]\d*)\)\.md$/i;
-const ICLOUD = /^(.+) ([1-9]\d*)\.md$/i;
+function stemOf(name: string): { readonly stem: string; readonly lower: string } | null {
+  if (name.length < 3 || name.slice(-3).toLowerCase() !== '.md') return null;
+  const stem = name.slice(0, -3);
+  return { stem, lower: stem.toLowerCase() };
+}
+
+function digits(text: string): boolean {
+  if (!text) return false;
+  for (const c of text) if (c < '0' || c > '9') return false;
+  return true;
+}
+
+function lettersOrDigits(text: string): boolean {
+  if (!text) return false;
+  for (const c of text) {
+    const lower = c.toLowerCase();
+    if (!(c >= '0' && c <= '9') && !(lower >= 'a' && lower <= 'z')) return false;
+  }
+  return true;
+}
+
+/** One left-to-right scan per tool. A greedy expression over a file name can take time quadratic in the name. */
+function syncthingBase(name: string): string | null {
+  const parts = stemOf(name);
+  if (!parts) return null;
+  const marker = '.sync-conflict-';
+  const at = parts.lower.lastIndexOf(marker);
+  if (at <= 0) return null;
+  const rest = parts.stem.slice(at + marker.length);
+  if (rest.length < 17 || rest[8] !== '-' || rest[15] !== '-') return null;
+  if (!digits(rest.slice(0, 8)) || !digits(rest.slice(9, 15)) || !lettersOrDigits(rest.slice(16))) return null;
+  return parts.stem.slice(0, at);
+}
+
+function dropboxBase(name: string): string | null {
+  const parts = stemOf(name);
+  if (!parts || !parts.lower.endsWith(')')) return null;
+  const marker = 'conflicted copy';
+  const at = parts.lower.lastIndexOf(marker);
+  if (at < 0) return null;
+  const open = parts.lower.lastIndexOf(' (', at);
+  if (open <= 0 || at < open + 2) return null;
+  return parts.stem.slice(0, open);
+}
+
+function googleBase(name: string): string | null {
+  const parts = stemOf(name);
+  if (!parts || !parts.lower.endsWith(')')) return null;
+  const open = parts.lower.lastIndexOf(' (');
+  if (open <= 0) return null;
+  const inside = parts.stem.slice(open + 2, -1);
+  if (!inside || inside[0] === '0' || !digits(inside)) return null;
+  return parts.stem.slice(0, open);
+}
+
+function icloudBase(name: string): string | null {
+  const parts = stemOf(name);
+  if (!parts) return null;
+  const space = parts.stem.lastIndexOf(' ');
+  if (space <= 0) return null;
+  const num = parts.stem.slice(space + 1);
+  if (!num || num[0] === '0' || !digits(num) || Number(num) < 2) return null;
+  return parts.stem.slice(0, space);
+}
 
 /** Which pattern `name` matches, or null. A hidden name is not a copy (docs/file-format.md 4.1 rule 1 comes first).
     iCloud's number is 2 or higher, with no leading zero. Google Drive's number is 1 or higher, with no leading zero.
@@ -24,14 +84,14 @@ const ICLOUD = /^(.+) ([1-9]\d*)\.md$/i;
     which section 4.4 leaves as `<date>-<time>-<device>`. */
 export function conflictOf(name: string): { readonly base: string; readonly tool: SyncTool } | null {
   if (name.startsWith('.')) return null;
-  const syncthing = SYNCTHING.exec(name);
-  if (syncthing?.[1]) return { base: syncthing[1], tool: 'syncthing' };
-  const dropbox = DROPBOX.exec(name);
-  if (dropbox?.[1]) return { base: dropbox[1], tool: 'dropbox' };
-  const google = GOOGLE.exec(name);
-  if (google?.[1]) return { base: google[1], tool: 'google' };
-  const icloud = ICLOUD.exec(name);
-  if (icloud?.[1] && icloud[2] && Number(icloud[2]) >= 2) return { base: icloud[1], tool: 'icloud' };
+  const syncthing = syncthingBase(name);
+  if (syncthing) return { base: syncthing, tool: 'syncthing' };
+  const dropbox = dropboxBase(name);
+  if (dropbox) return { base: dropbox, tool: 'dropbox' };
+  const google = googleBase(name);
+  if (google) return { base: google, tool: 'google' };
+  const icloud = icloudBase(name);
+  if (icloud) return { base: icloud, tool: 'icloud' };
   return null;
 }
 
@@ -60,11 +120,13 @@ export function conflictCopies(names: readonly string[], kept: readonly string[]
     A path may contain spaces (`!keep Inbox 2.md`). Leading and trailing space on the line is ignored. */
 export function keptPaths(ignore: string): string[] {
   const paths: string[] = [];
-  for (const raw of ignore.split(/\r?\n/)) {
-    const line = raw.trim();
+  for (const raw of ignore.split('\n')) {
+    const line = (raw.endsWith('\r') ? raw.slice(0, -1) : raw).trim();
     if (!line || line.startsWith('#')) continue;
-    const match = /^!keep(?:\s+(.*))?$/.exec(line);
-    const path = match?.[1]?.trim();
+    if (!line.startsWith('!keep')) continue;
+    const rest = line.slice('!keep'.length);
+    if (!rest || (rest[0] !== ' ' && rest[0] !== '\t')) continue;
+    const path = rest.trim();
     if (path) paths.push(path);
   }
   return paths;

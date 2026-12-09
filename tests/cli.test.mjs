@@ -629,7 +629,7 @@ test('list names each sync conflict copy, and a missing original or a !keep file
   const list = cli('list', 'inbox');
   assert.equal(list.code, 0, list.err);
   assert.doesNotMatch(list.out, /Inbox 2|conflicted copy|Orphan|Phase 2/, 'stdout stays the tasks, so a pipe can count them');
-  for (const name of ['Inbox 2.md', dropbox, google, syncthing]) assert.match(list.err, new RegExp(name.replace(/[().]/g, '\\$&')), name);
+  for (const name of ['Inbox 2.md', dropbox, google, syncthing]) assert.ok(list.err.includes(name), name);
   assert.doesNotMatch(list.err, /Orphan 2|Phase 2/);
   const added = cli('add', 'Write it down');
   assert.equal(added.code, 0, added.err);
