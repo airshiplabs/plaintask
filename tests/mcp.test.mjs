@@ -286,6 +286,27 @@ test('add_task takes a when word out of the title and plans that day', async () 
   await close();
 });
 
+test('add_task refuses a title made only of when: tokens', async () => {
+  const tomorrow = dayFromToday(1);
+  const { env, tasks, file } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
+  const { call, close } = await server({
+    ...env,
+    PLAINTASK_CLOCK_PRELOAD: '1', PLAINTASK_TEST_NOW: new Date(freezeNow()).toISOString(),
+    NODE_OPTIONS: '--import ' + path('./clock-preload.mjs'),
+    ...(process.env.TZ !== undefined && { TZ: process.env.TZ }),
+  }, ['--folder', tasks]);
+  const refused = text => ({ text, isError: true });
+  const noName = refused('title: Give the task a name first.');
+  assert.deepEqual(await call('add_task', { title: 'when:tomorrow   when:today' }), noName);
+  assert.deepEqual(await call('add_task', { title: '  when:today when:tomorrow when:monday  ' }), noName);
+  assert.equal(file('Inbox.md'), '- [ ] Buy milk\n');
+  assert.equal(file('Tasks.md'), null);
+  assert.deepEqual(await call('add_task', { title: 'Call the tiler when:tomorrow when:today' }), said('Added to Upcoming: Call the tiler'));
+  assert.match(file('Tasks.md'), new RegExp('^- \\[ \\] Call the tiler when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
+  assert.equal(file('Inbox.md'), '- [ ] Buy milk\n');
+  await close();
+});
+
 test('the folder is found on each call, so one set by the CLI or the app while the server runs is used (Parity)', async () => {
   const { env, tasks, root, cli, opened } = folder();
   const { call, close } = await server(env);

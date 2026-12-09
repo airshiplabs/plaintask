@@ -103,6 +103,35 @@ test('a phone\'s Trash shows Empty Trash under its title, and it asks first', { 
   assert.equal(await page.poll(TEXT('[data-confirm] > span')), 'Delete 1 task forever?');
 });
 
+test('a title made only of when: tokens is refused', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length > 0);
+  await tap(page, '.pt-fab');
+  assert.equal(await page.poll(SHEET_OPEN), true);
+  const typeInSheet = title => page.evaluate(`(f => { f.value = ${JSON.stringify(title)}; f.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('[data-sheet] input'))`);
+  const submit = () => page.evaluate('document.querySelector("[data-sheet] form").requestSubmit()');
+  await typeInSheet('when:tomorrow   when:today');
+  await submit();
+  assert.equal(await page.poll(TEXT('[data-sheet] .pt-error')), 'Give the task a name first.');
+  assert.equal(await page.evaluate('document.querySelector("[data-sheet] input").getAttribute("aria-invalid")'), 'true');
+  assert.equal(await page.evaluate(SHEET_OPEN), true);
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk\n');
+  assert.equal(await page.evaluate('window.__disk.tasks'), '');
+
+  await typeInSheet('  when:today when:tomorrow when:monday  ');
+  await submit();
+  assert.equal(await page.poll(TEXT('[data-sheet] .pt-error')), 'Give the task a name first.');
+  assert.equal(await page.evaluate(SHEET_OPEN), true);
+  assert.equal(await page.evaluate(WRITES), 0);
+
+  await typeInSheet('Call the tiler when:tomorrow when:today');
+  await submit();
+  assert.equal(await page.poll(SHEET_OPEN, open => !open), false);
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk\n');
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`^- \\[ \\] Call the tiler when:${dayFromToday(1)} \\^[a-z0-9]{6}\\n$`));
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk']);
+});
+
 test('the add button opens the form in a bottom sheet, and Add task writes the task', { timeout: 60000 }, async t => {
   const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n' });
   await page.poll(ROWS, rows => rows.length > 0);

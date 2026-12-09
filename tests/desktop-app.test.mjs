@@ -1916,6 +1916,31 @@ test('a task created with a when leaves for the list that day belongs to, and th
   assert.equal(await lastButton(), 'Undo', 'a picked when keeps Undo, as it does on a task that was already there');
 });
 
+test('a title made only of when: tokens is refused', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk'], 'precondition: the Inbox did not show');
+  const add = async title => { await page.evaluate(press('n')); await page.evaluate(type(title)); await page.evaluate(RETURN); };
+  await add('when:tomorrow   when:today');
+  assert.equal(await page.poll(TEXT('[data-composer] .pt-error')), 'Give the task a name first.');
+  assert.equal(await page.evaluate('document.querySelector("[data-composer] input").getAttribute("aria-invalid")'), 'true');
+  assert.equal(await page.evaluate(COMPOSER_OPEN), true);
+  assert.deepEqual(await page.evaluate(WRITES), []);
+  assert.deepEqual(await page.evaluate(TASK_WRITES), []);
+
+  await page.evaluate(type('  when:today when:tomorrow when:monday  '));
+  await page.evaluate(RETURN);
+  assert.equal(await page.poll(TEXT('[data-composer] .pt-error')), 'Give the task a name first.');
+  assert.equal(await page.evaluate(COMPOSER_OPEN), true);
+  assert.deepEqual(await page.evaluate(WRITES), []);
+
+  await page.evaluate(type('Call the tiler when:tomorrow when:today'));
+  await page.evaluate(RETURN);
+  assert.equal(await page.poll('window.__disk.inbox'), '- [ ] Buy milk\n');
+  assert.match(await page.poll('window.__disk.tasks', text => text.includes('Call the tiler')), new RegExp(`^- \\[ \\] Call the tiler when:${TOMORROW} \\^[a-z0-9]{6}\\n$`));
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk']);
+  assert.equal(await page.poll(COMPOSER_OPEN, open => !open), false);
+});
+
 test('a when word is taken out of a new task\'s name', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: '- [ ] Buy milk\n', tasks: `- [ ] Plan the trip when:${IN_A_WEEK}\n` });
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk'], 'precondition: the Inbox did not show');

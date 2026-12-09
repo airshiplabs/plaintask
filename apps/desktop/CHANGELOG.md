@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A delete refused by a read-only file no longer leaves an empty Trash.md behind ([#114])
 - A new task with a when leaves the Inbox for the list that day belongs to ([#161])
 - A typed when:today, when:tomorrow, or weekday is that day and leaves the title ([#169])
+- A title made only of when: tokens is refused, the same as one when: token ([#172])
 - Below 600px the list fills the window, and Lists opens the sidebar ([#173])
 
 ## [0.7.0] - 2026-12-08
@@ -194,6 +195,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#158]: https://github.com/airshiplabs/plaintask/pull/158
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
 [#169]: https://github.com/airshiplabs/plaintask/pull/169
+[#172]: https://github.com/airshiplabs/plaintask/pull/172
 [#173]: https://github.com/airshiplabs/plaintask/pull/173
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
