@@ -3,7 +3,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"      (pnpm test:perf runs the speed budget)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { append, complete, metadataEditOverwrites, metadataOverwrites, parse, put, rename, reopen, serialize, setRef, setRepeat, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
+import { append, complete, metadataEditOverwrites, metadataOverwrites, parse, put, rename, reopen, resolveTypedWhen, serialize, setRef, setRepeat, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
 
 const titles = (text: string) => tasks(parse(text)).map(t => (t.done ? 'x ' : '. ') + t.title);
 /** the positions at which two strings of the same length differ */
@@ -294,6 +294,31 @@ test('a new task\'s title is one line with no space around it, and a blank title
   assert.throws(() => add(''), /name/);
   assert.throws(() => add('  \n '), /name/);
   assert.throws(() => add('when:2026-12-01 #call'), /name/, 'fields and tags with no words would not be a task');
+});
+
+test('a title made only of when: tokens has no words', () => {
+  const today = '2026-12-01'; // a Tuesday
+  const name = (title: string) => titleOf(resolveTypedWhen(title, today));
+  const line = (title: string) => resolveTypedWhen(title, today);
+  assert.equal(name('when:tomorrow'), '', 'one day word is a when, not a name');
+  assert.equal(line('when:tomorrow'), 'when:2026-12-02');
+  assert.equal(name('when:tomorrow when:today'), '');
+  assert.equal(line('when:tomorrow   when:today'), 'when:2026-12-02', 'the gap between two when: tokens goes with the second');
+  assert.equal(name('when:today\twhen:tomorrow'), '');
+  assert.equal(name('when:today when:tomorrow when:monday'), '');
+  assert.equal(line('when:today  when:tomorrow  when:monday'), 'when:' + today, 'three when: tokens, the first day kept');
+  assert.equal(name('when:2026-12-20 when:2026-12-21'), '', 'two dates are both when: tokens');
+  assert.equal(line('when:2026-12-20 when:someday'), 'when:2026-12-20');
+  assert.equal(name('Call the tiler when:tomorrow when:today'), 'Call the tiler');
+  assert.equal(line('Call the tiler when:tomorrow when:today'), 'Call the tiler when:2026-12-02', 'the first when is the day; the later one leaves');
+  assert.equal(name('Call the tiler when:today when:tomorrow when:friday'), 'Call the tiler');
+  assert.equal(line('Call the tiler when:today when:tomorrow when:friday'), 'Call the tiler when:' + today);
+  assert.equal(line('Call when:tomorrow the tiler when:today'), 'Call when:2026-12-02 the tiler', 'a when between words is removed and the words stay');
+  assert.equal(name('Call when:tomorrow the tiler when:today'), 'Call the tiler');
+  assert.equal(line('Buy milk when:tomorrow when:nextweek'), 'Buy milk when:2026-12-02 when:nextweek', 'a when this writer does not know stays a word');
+  assert.equal(name('Buy milk when:tomorrow when:nextweek'), 'Buy milk when:nextweek');
+  assert.equal(line('Call mom when:tomorrow'), 'Call mom when:2026-12-02', 'one when: beside real words is unchanged');
+  assert.equal(line('Water plants when:nextweek'), 'Water plants when:nextweek');
 });
 
 test('a task added with a when gets the field, unless its title already holds one', () => {
