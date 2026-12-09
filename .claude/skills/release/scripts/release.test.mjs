@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { offendingCliDependency } from './release.mjs';
 
 const cliPath = fileURLToPath(new URL('./release.mjs', import.meta.url));
 const VERSION = '0.1.0';
@@ -622,6 +623,14 @@ test('plan reads a tag named in moved-tags.json as the release it names', (t) =>
   const plan = repo.cli(['plan', '--entries', fixes]);
   assert.equal(plan.status, 0, plan.stderr);
   assert.deepEqual({ last: plan.json.last, next: plan.json.next, subjects: plan.json.commits.map((c) => c.subject) }, { last: '0.1.0', next: '0.1.1', subjects: ['fix(desktop): keep the folder (#4)'] });
+});
+
+test('CLI verify package check allows only the pinned lock runtime dependency', () => {
+  assert.equal(offendingCliDependency({ '@deepseek-ai/node-addon-system': '0.1.2' }), null);
+  assert.equal(offendingCliDependency({ '@deepseek-ai/node-addon-system': '^0.1.2' }), '@deepseek-ai/node-addon-system');
+  assert.equal(offendingCliDependency({}), '@deepseek-ai/node-addon-system');
+  assert.equal(offendingCliDependency({ lodash: '4.0.0' }), '@deepseek-ai/node-addon-system');
+  assert.equal(offendingCliDependency({ '@deepseek-ai/node-addon-system': '0.1.2', lodash: '4.0.0' }), 'lodash');
 });
 
 // ---- the CLI component ----
