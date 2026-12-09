@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 ### Added
 
 - Claim a task, or give the claim back, from the command and over MCP ([#158])
@@ -54,7 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
 - With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.3.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.4.0...HEAD
+[0.4.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.3.0...cli-v0.4.0
 [0.3.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.2.0...cli-v0.3.0
 [0.2.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.1.0...cli-v0.2.0
 [0.1.0]: https://github.com/airshiplabs/plaintask/releases/tag/cli-v0.1.0
