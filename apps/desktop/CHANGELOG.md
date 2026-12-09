@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A click that lands after a reread of the files acts on the task it went down on, or on nothing ([#114])
 - A delete refused by a read-only file no longer leaves an empty Trash.md behind ([#114])
 - A new task with a when leaves the Inbox for the list that day belongs to ([#161])
+- A typed when:today, when:tomorrow, or weekday is that day and leaves the title ([#169])
 
 ## [0.7.0] - 2026-12-08
 
@@ -191,6 +192,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#155]: https://github.com/airshiplabs/plaintask/pull/155
 [#158]: https://github.com/airshiplabs/plaintask/pull/158
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
+[#169]: https://github.com/airshiplabs/plaintask/pull/169
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
