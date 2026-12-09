@@ -2,12 +2,12 @@
 // docs/cli-principles.md holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  ACTIONS, addTask, changeTask, emptyTrashIn, FolderGone, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf, valueOf,
+  ACTIONS, addTask, changeTask, conflictNotice, emptyTrashIn, FolderGone, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf, valueOf,
   type Action, type Among, type ListId, type Match, type Storage, type Task,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
 import type { Stdio } from './mcp.ts';
-import { FileBusy, fsStorage } from './storage.ts';
+import { conflictCopiesIn, FileBusy, fsStorage, keepCopies, mergeCopies } from './storage.ts';
 
 /** The version in apps/cli/package.json. build.mjs writes it in when it bundles. */
 declare const PLAINTASK_VERSION: string;
@@ -34,17 +34,17 @@ Usage:
   plaintask claim <text>                 Claim a task, then sync and re-read before working
   plaintask release <text>               Give up a claim this command holds
   plaintask empty-trash                  Delete every task in the Trash forever
+  plaintask merge [<name>]               Merge a sync conflict copy into its file
+  plaintask keep [<name>]                Keep a sync conflict copy as its own file
   plaintask mcp                          Serve these commands to an agent app over MCP (stdio)
 
 Lists: inbox, today, upcoming, anytime, trash.
-Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d
-(10 days after it is completed), or never to stop. End a rule with /until-2027-06-30 or /5x (5 times).
+Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, after-10d, or never. End with /until-2027-06-30 or /5x.
 
 Naming a task: <text> is any part of its title, case ignored. A task whose whole
 title is <text> wins. If several tasks match, the command names them and changes nothing.
 
-Running a command again is safe: it prints the same result and changes nothing.
-Two differ: add adds another task, and done on a repeating task completes its next copy.
+Running a command again is safe: it prints the same result and changes nothing. Two differ: add adds another task, and done on a repeating task completes its next copy.
 
 Options:
   --folder <path>   Use this task folder for this command
@@ -136,8 +136,23 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
   return failed(NO_MATCH[outcome.among](first));
 }
 
+const SEE_COPIES = 'plaintask list inbox';
+const MERGE_COPIES = 'plaintask merge';
+
+/** The one-line warning while a conflict copy is in the folder, or '' when there is none. `list` names each copy. */
+async function warningLine(folder: string, nameThem: boolean): Promise<string> {
+  const copies = await conflictCopiesIn(folder).catch(() => []);
+  if (!copies.length) return '';
+  return 'plaintask: ' + conflictNotice(copies, { nameThem, see: SEE_COPIES, merge: MERGE_COPIES }) + '\n';
+}
+
+async function warn(folder: string, commandName: string, result: Result): Promise<Result> {
+  const line = await warningLine(folder, commandName === 'list');
+  return line ? { ...result, err: line + result.err } : result;
+}
+
 /** Runs one `plaintask` command line and resolves with its exit code and what it prints. It never rejects.
-    `plaintask mcp` answers on `stdio` until its input closes. */
+    `plaintask mcp` answers on `stdio` until its input closes. A conflict copy adds one warning line on stderr. */
 export async function run(argv: readonly string[], env: Env, now: Date, stdio?: Stdio): Promise<Result> {
   let parsed;
   try {
@@ -155,34 +170,48 @@ export async function run(argv: readonly string[], env: Env, now: Date, stdio?: 
   try {
     if (name === 'folder') {
       if (args.length > 1) return misused('folder takes one path, and got ' + args.length + '. Put a path with spaces in quotes.');
-      if (args[0] !== undefined) return done('Task folder: ' + await chooseFolder(args[0], env));
+      if (args[0] !== undefined) {
+        const chosen = await chooseFolder(args[0], env);
+        return warn(chosen, name, done('Task folder: ' + chosen));
+      }
     }
     if (name === 'link') {
       if (args.length) return misused('link takes no arguments, and got ' + args.length + '.');
       if (values.folder !== undefined) return misused('--folder does not work with link, which links the folder set with: plaintask folder <path>');
-      return await link(env);
+      const linked = await link(env);
+      if (linked.code !== 0) return linked;
+      return warn(linked.out.slice(LINKED.length).trim(), name, linked);
     }
     if (name === 'mcp') {
       if (args.length) return misused('mcp takes no arguments, and got ' + args.length + '.');
       if (values.to !== undefined || values.json) return misused('mcp takes only --folder.');
       if (!stdio) return failed('mcp needs stdin and stdout.');
+      const serving = await taskFolder(values.folder, env);
+      if (serving) {
+        const line = await warningLine(serving, false);
+        if (line) stdio.err?.write(line);
+      }
       await (await import('./mcp.ts')).serve(values.folder, env, stdio);
       return { code: 0, out: '', err: '' };
     }
     const folder = await taskFolder(values.folder, env);
     if (folder === null) return failed('no task folder is set. Set it with: plaintask folder <path>\nOr choose one in the desktop app.');
-    if (name === 'folder') return done(folder);
+    if (name === 'folder') return warn(folder, name, done(folder));
     try {
       const agent = agentOf(env);
-      const storage = fsStorage(folder, {
-        agent,
-        onBusy: holder => stdio?.err?.write('tasks.md is busy (held by ' + holder + '), retrying\u2026\n'),
-      });
-      return await command(name, args, values, storage, localDate(now), env);
+      const notice = { agent, onBusy: (holder: string) => stdio?.err?.write('tasks.md is busy (held by ' + holder + '), retrying\u2026\n') };
+      if (name === 'merge' || name === 'keep') {
+        if (args.length > 1) return warn(folder, name, misused(name + ' takes one name, or none to do every copy, and got ' + args.length + '. Put a name with spaces in quotes.'));
+        if (values.to !== undefined || values.json) return warn(folder, name, misused((values.to !== undefined ? '--to' : '--json') + ' does not work with ' + name + '.'));
+        const line = name === 'merge' ? await mergeCopies(folder, args[0], now, notice) : await keepCopies(folder, args[0], notice);
+        return warn(folder, name, done(line));
+      }
+      const storage = fsStorage(folder, notice);
+      return warn(folder, name, await command(name, args, values, storage, localDate(now), env));
     } catch (e) {
-      if (e instanceof FolderGone) return failed('Your task folder cannot be found: ' + folder + '\nSet it again with: plaintask folder <path>');
-      if (e instanceof FileBusy) return failed(e.message.replace(/\.$/, ': ' + again(name!, args)));
-      throw e;
+      if (e instanceof FolderGone) return warn(folder, name, failed('Your task folder cannot be found: ' + folder + '\nSet it again with: plaintask folder <path>'));
+      if (e instanceof FileBusy) return warn(folder, name, failed(e.message.replace(/\.$/, ': ' + again(name, args))));
+      return warn(folder, name, failed(reason(e)));
     }
   } catch (e) { return failed(reason(e)); }
 }

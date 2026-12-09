@@ -81,6 +81,8 @@ Two exceptions. Two tasks may share a title, so `add` twice adds two. Completing
 
 One limit: when the text matches several tasks with different titles that are all already in the wanted state, the command cannot tell which one was meant. It reports them, as for any text that matches several, and writes nothing.
 
+`merge` and `keep` are safe to run again and the second run writes nothing. A second `merge` prints `No sync conflict copy` because the copy has been put away, so the line is not the one the first run printed. A second `keep` of a copy already kept prints the same line.
+
 - Why: a script or an agent that is unsure whether a command ran can run it again.
 - Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (9). A command added later joins the list in `running a command twice is the same as running it once`.
 
@@ -178,6 +180,7 @@ Each feature, and where it is in each of the three. A pull request that changes 
 | Claim a task | None: a person does not claim; the app shows Saving… while a save waits, and a save keeps a claim | `plaintask claim <text>` | `change_task`, action `claim` |
 | Give up a claim | None: a person does not hold a claim | `plaintask release <text>` | `change_task`, action `release` |
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
+| See a sync conflict copy and merge it | A banner names the copy, with Merge and Keep separate | A warning on every command; `plaintask list` names the copies; `plaintask merge`; `plaintask keep` | A warning on every tool; `list_tasks` names the copies; `merge_conflict`, action `merge` or `keep` |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.
 
@@ -187,7 +190,7 @@ Only in the CLI: `plaintask --version`. The desktop app shows its own version in
 
 `plaintask mcp` serves the CLI's jobs to an agent app over MCP, on stdin and stdout. The agent app starts it; a person never runs it. Every principle above holds for its tools, with a tool for a command:
 
-- Four tools, so an agent app sends few definitions with each turn: `list_tasks`, `add_task`, `change_task` (one `action` for each command that acts on a task) and `task_folder`. `tests/mcp.test.mjs` holds their size to a budget.
+- Five tools, so an agent app sends few definitions with each turn: `list_tasks`, `add_task`, `change_task` (one `action` for each command that acts on a task), `task_folder` and `merge_conflict` (`merge` or `keep`). `tests/mcp.test.mjs` holds their size to a budget.
 - A tool that worked says the line the CLI prints, and leaves the same bytes. An empty list says the app's empty state, such as `Inbox zero`.
 - A tool that cannot do the job writes nothing and answers `isError` with the next call to make (15), never a protocol error, so the agent reads why.
 - No tool is destructive: each action of `change_task` has an action that takes it back. There is no tool to empty the Trash, which cannot be undone (see the exception at the top).

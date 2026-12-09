@@ -46,8 +46,8 @@ const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESC
     `cliFolder` is the folder the `plaintask` command uses;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null;
     `width` and `height` are the window's size. */
-function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null, menus: [] })};
+function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', files = {}, pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, files, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null, menus: [] })};
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
     // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
     const TOAST_LIFETIME = 5000, setTimer = window.setTimeout;
@@ -72,6 +72,34 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'remove_inbox') { disk.inbox = ''; return null; }
       if (command === 'remove_tasks') { disk.tasks = ''; return null; }
       if (command === 'remove_trash') { disk.trash = ''; return null; }
+      if (command === 'list_names') {
+        if (disk.gone) return null;
+        return ['Inbox.md', 'Tasks.md', 'Trash.md', ...Object.keys(disk.files).filter(name => !name.includes('/'))];
+      }
+      if (command === 'read_named') {
+        if (disk.readError) throw disk.readError;
+        if (disk.gone) return null;
+        if (args.name === 'Inbox.md') return disk.inbox;
+        if (args.name === 'Tasks.md') return disk.tasks;
+        if (args.name === 'Trash.md') return disk.trash;
+        return disk.files[args.name] ?? '';
+      }
+      if (command === 'write_named') {
+        if (disk.writeError || (args.name === 'Inbox.md' && disk.inboxWriteError)) throw disk.writeError || disk.inboxWriteError;
+        if (args.name === 'Inbox.md') { disk.inbox = args.text; disk.writes.push(args.text); return false; }
+        if (args.name === 'Tasks.md') { disk.tasks = args.text; disk.taskWrites.push(args.text); return false; }
+        if (args.name === 'Trash.md') { disk.trash = args.text; disk.trashWrites.push(args.text); return false; }
+        const made = disk.files[args.name] === undefined;
+        disk.files[args.name] = args.text;
+        return made;
+      }
+      if (command === 'move_named') {
+        if (disk.files[args.to] !== undefined) throw args.to + ' is already there, so the copy was not moved.';
+        if (disk.files[args.from] === undefined) throw 'Could not move ' + args.from;
+        disk.files[args.to] = disk.files[args.from];
+        delete disk.files[args.from];
+        return null;
+      }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
@@ -2730,4 +2758,31 @@ test('a day picker opened from the task menu while an Undo toast is leaving stay
   await page.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   assert.equal(await page.evaluate(PICKER_OPEN), true, 'the toast stack scrolling as the toast goes leaves the picker open');
   assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TOMORROW, 'with the keyboard on the task\'s day');
+});
+
+test('a sync conflict copy shows a warning that names it, Merge keeps both files\' task lines, and Keep separate writes !keep', { timeout: 60000 }, async t => {
+  const copy = '# Inbox\n\n- [ ] Buy milk\n- [ ] From the other phone\n';
+  const page = await openApp(t, { inbox: '# Inbox\n\n- [ ] Buy milk\n', files: { 'Inbox 2.md': copy } });
+  const banner = await page.poll(TEXT('[data-conflict="Inbox 2.md"]'), text => text?.includes('Merge'));
+  assert.match(banner, /Inbox 2\.md is a sync conflict copy of Inbox\.md/);
+  assert.match(banner, /Keep separate/);
+  await page.evaluate(click('[data-conflict="Inbox 2.md"] .pt-btn--primary'));
+  assert.equal(await page.poll('window.__disk.files["Inbox 2.md"]', value => value === undefined), undefined, 'Merge moves the copy out of the folder');
+  const inbox = await page.evaluate('window.__disk.inbox');
+  for (const line of ['- [ ] Buy milk', '- [ ] From the other phone']) assert.ok(inbox.includes(line), line);
+  assert.doesNotMatch(inbox, / \^[a-z0-9]{6}$/m, 'a merge adds no id');
+  const archived = await page.evaluate('Object.entries(window.__disk.files).find(([name]) => name.startsWith(".plaintask/conflicts/"))');
+  assert.equal(archived[1], copy, 'the copy is moved, not deleted');
+  assert.equal(await page.evaluate(TEXT('[data-conflict]')), null, 'the warning goes once the copy is merged');
+
+  const kept = await openApp(t, { inbox: '- [ ] Buy milk\n', files: { 'Phase 2.md': '- [ ] Looks like a copy\n', 'Phase.md': '- [ ] A project\n' } });
+  assert.match(await kept.poll(TEXT('[data-conflict="Phase 2.md"]'), text => text?.includes('Keep separate')), /Phase 2\.md is a sync conflict copy of Phase\.md/);
+  await kept.evaluate(click('[data-conflict="Phase 2.md"] .pt-btn--ghost'));
+  assert.equal(await kept.poll('window.__disk.files[".plaintask/ignore"]', text => text === '!keep Phase 2.md\n'), '!keep Phase 2.md\n');
+  assert.equal(await kept.evaluate('window.__disk.files["Phase 2.md"]'), '- [ ] Looks like a copy\n', 'Keep separate leaves the file where it is');
+  assert.equal(await kept.evaluate(TEXT('[data-conflict]')), null);
+
+  const quiet = await openApp(t, { inbox: '- [ ] Buy milk\n', files: { 'Inbox 2.md': copy, '.plaintask/ignore': '!keep Inbox 2.md\n' } });
+  assert.equal(await quiet.poll(TEXT('[data-list] .pt-task__title')), 'Buy milk');
+  assert.equal(await quiet.evaluate(TEXT('[data-conflict]')), null, 'a file listed under !keep gets no warning');
 });

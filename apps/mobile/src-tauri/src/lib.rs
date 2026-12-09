@@ -70,13 +70,35 @@ fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// A path relative to the task folder. `..` and an absolute path are outside it, so they are refused.
+fn rooted(folder: &Path, rel: &str) -> Result<PathBuf, String> {
+    if rel.is_empty()
+        || rel.starts_with('/')
+        || rel.contains('\\')
+        || rel.contains('\0')
+        || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return Err(format!("{rel} is outside the task folder."));
+    }
+    Ok(folder.join(rel))
+}
+
 fn write_file(folder: &Path, name: &str, text: &str) -> Result<bool, String> {
-    let target = folder.join(name);
+    write_path(folder, name, text)
+}
+
+fn write_path(folder: &Path, rel: &str, text: &str) -> Result<bool, String> {
+    let target = rooted(folder, rel)?;
+    let parent = target.parent().unwrap_or(folder);
+    if parent != folder {
+        fs::create_dir_all(parent).map_err(|e| format!("Could not save {}: {e}", target.display()))?;
+    }
+    let name = target.file_name().and_then(|item| item.to_str()).unwrap_or(rel);
     let existed = target.exists();
     if existed {
         refuse_unless_writable(&target, name)?;
     }
-    let temp = folder.join(format!(".{name}.plaintask-tmp"));
+    let temp = parent.join(format!(".{name}.plaintask-tmp"));
     let replace = || -> io::Result<()> {
         let mut file = fs::File::create(&temp)?;
         file.write_all(text.as_bytes())?;
@@ -88,6 +110,51 @@ fn write_file(folder: &Path, name: &str, text: &str) -> Result<bool, String> {
         format!("Could not save {name}: {e}")
     })?;
     Ok(!existed)
+}
+
+fn read_path(folder: &Path, rel: &str) -> Result<Option<String>, String> {
+    if !folder.is_dir() {
+        return Ok(None);
+    }
+    let path = rooted(folder, rel)?;
+    let name = path.file_name().and_then(|item| item.to_str()).unwrap_or(rel);
+    match fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Some(String::new())),
+        Err(e) => Err(format!("Could not open {name}: {e}")),
+    }
+}
+
+fn list_root(folder: &Path) -> Result<Option<Vec<String>>, String> {
+    if !folder.is_dir() {
+        return Ok(None);
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(folder).map_err(|e| format!("Could not read {}: {e}", folder.display()))? {
+        let entry = entry.map_err(|e| format!("Could not read {}: {e}", folder.display()))?;
+        if entry.file_type().map(|kind| kind.is_file()).unwrap_or(false) {
+            if let Ok(name) = entry.file_name().into_string() {
+                names.push(name);
+            }
+        }
+    }
+    names.sort();
+    Ok(Some(names))
+}
+
+/// Moves `from` to `to`. The destination is never replaced, and `from` stays if the move fails.
+fn move_path(folder: &Path, from: &str, to: &str) -> Result<(), String> {
+    let src = rooted(folder, from)?;
+    let dest = rooted(folder, to)?;
+    if dest.exists() {
+        return Err(format!("{to} is already there, so the copy was not moved."));
+    }
+    if let Some(parent) = dest.parent() {
+        if parent != folder {
+            fs::create_dir_all(parent).map_err(|e| format!("Could not move {from}: {e}"))?;
+        }
+    }
+    fs::rename(&src, &dest).map_err(|e| format!("Could not move {from}: {e}"))
 }
 
 fn remove_file(folder: &Path, name: &str) -> Result<(), String> {
@@ -158,6 +225,26 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     remove_file(&state.get()?, TRASH)
 }
 
+#[tauri::command]
+async fn list_names(state: State<'_, TaskFolder>) -> Result<Option<Vec<String>>, String> {
+    list_root(&state.get()?)
+}
+
+#[tauri::command]
+async fn read_named(state: State<'_, TaskFolder>, name: String) -> Result<Option<String>, String> {
+    read_path(&state.get()?, &name)
+}
+
+#[tauri::command]
+async fn write_named(state: State<'_, TaskFolder>, name: String, text: String) -> Result<bool, String> {
+    write_path(&state.get()?, &name, &text)
+}
+
+#[tauri::command]
+async fn move_named(state: State<'_, TaskFolder>, from: String, to: String) -> Result<(), String> {
+    move_path(&state.get()?, &from, &to)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let away = Away::default();
@@ -172,7 +259,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash])
+        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, list_names, read_named, write_named, move_named])
         .run(tauri::generate_context!())
         .expect("Plaintask could not start");
 }
@@ -237,6 +324,21 @@ mod tests {
         assert!(folder.is_dir());
         assert_eq!(names(&folder), Vec::<String>::new(), "opening the folder writes no file");
         assert_eq!(read_file(&folder, INBOX), Ok(Some(String::new())), "a new folder is an empty Inbox");
+    }
+
+    #[test]
+    fn a_conflict_copy_is_moved_into_plaintask_and_a_path_outside_the_folder_is_refused() {
+        let scratch = Scratch::new("conflict");
+        let folder = &scratch.0;
+        fs::write(folder.join("Inbox 2.md"), "- [ ] From the other phone\n").unwrap();
+        assert_eq!(list_root(folder).unwrap().unwrap(), ["Inbox 2.md"]);
+        move_path(folder, "Inbox 2.md", ".plaintask/conflicts/Inbox 2 2026-12-09T164455Z.md").unwrap();
+        assert_eq!(fs::read_to_string(folder.join(".plaintask/conflicts/Inbox 2 2026-12-09T164455Z.md")).unwrap(), "- [ ] From the other phone\n");
+        assert!(!folder.join("Inbox 2.md").exists());
+        assert!(move_path(folder, "../outside.md", ".plaintask/conflicts/outside.md").is_err());
+        fs::write(folder.join("Inbox 2.md"), "- [ ] Again\n").unwrap();
+        assert!(move_path(folder, "Inbox 2.md", ".plaintask/conflicts/Inbox 2 2026-12-09T164455Z.md").is_err());
+        assert_eq!(fs::read_to_string(folder.join("Inbox 2.md")).unwrap(), "- [ ] Again\n", "a blocked move does not delete the copy");
     }
 
     #[test]

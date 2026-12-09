@@ -52,6 +52,8 @@ const CODE_OPEN = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;   // CommonMark: a backtick fen
 const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;   // the opening fence's character, at least as many of it
 const COMMENT_OPEN = /^ {0,3}<!--/;
 const COMMENT_CLOSE = '-->';
+/** An ATX heading. A `##` heading starts a section (docs/file-format.md 5.2); any level is a heading a merge can match. */
+const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
 type FieldKey = 'when' | 'due' | 'repeat' | 'done' | 'cancelled' | 'claimed' | 'from' | 'deleted';
 type TokenKind = 'field' | 'tag' | 'id' | 'word';
@@ -517,6 +519,58 @@ function lastLineOf(doc: Doc, at: number): number {
     end = i;
   }
   return end;
+}
+
+/** One task line, the lines that belong to it, and the heading it sits under. */
+export interface TaskBlock {
+  /** The task line's text, without a byte order mark and without its line ending. */
+  readonly line: string;
+  /** The lines that belong to the task, in order, without line endings. */
+  readonly belong: readonly string[];
+  /** The nearest preceding heading line, or null when the task is above every heading. */
+  readonly heading: string | null;
+}
+
+/** Each task line of `text` outside front matter, a fence and a comment (docs/file-format.md 5.2, 5.3). `trashed` reads
+    the file as Trash.md, so a line whose only tokens are Trash fields is not a task. */
+export function taskBlocks(text: string, trashed = false): TaskBlock[] {
+  const doc = parse(text);
+  const front = frontMatterEnd(doc);
+  const found: TaskBlock[] = [];
+  let heading: string | null = null;
+  for (let i = 0; i < doc.length; i++) {
+    if (i <= front) continue;
+    const line = textAt(doc, i);
+    const block = blockEnd(doc, i, line);
+    if (block !== -1) { i = block; continue; }
+    if (HEADING.test(line)) { heading = line; continue; }
+    const match = line.charCodeAt(0) === 45 ? TASK.exec(line) : null;
+    if (!match?.[2]) continue;
+    if (!readContent(match[2], trashed).title) continue;
+    const last = lastLineOf(doc, i);
+    found.push({ line, belong: doc.slice(i + 1, last + 1).map(item => item.text), heading });
+    i = last;
+  }
+  return found;
+}
+
+/** The line index where text under `heading` should be appended. Null is the part before the first heading.
+    -1 when `heading` is not a heading line of the file. A heading inside a fence, a comment or a task's notes is not one. */
+export function sectionEnd(doc: Doc, heading: string | null): number {
+  const front = frontMatterEnd(doc);
+  let found = heading === null;
+  for (let i = front + 1; i < doc.length; i++) {
+    const line = textAt(doc, i);
+    const block = blockEnd(doc, i, line);
+    if (block !== -1) { i = block; continue; }
+    const task = line.charCodeAt(0) === 45 ? TASK.exec(line) : null;
+    if (task?.[2] && readContent(task[2], false).title) { i = lastLineOf(doc, i); continue; }
+    if (!HEADING.test(line)) continue;
+    if (heading === null) return i;
+    if (!found && line === heading) { found = true; continue; }
+    if (found) return i;
+  }
+  return found ? doc.length : -1;
 }
 
 /** Where a taken task sat: `gap` lines above the task `before`, as the file without the taken one names that task. */

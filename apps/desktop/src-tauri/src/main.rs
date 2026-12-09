@@ -215,6 +215,30 @@ fn first_frame(app: AppHandle) {
     }
 }
 
+/// File names in the task folder, or null when the folder is gone.
+#[tauri::command]
+async fn list_names(state: State<'_, TaskFolder>) -> Result<Option<Vec<String>>, String> {
+    inbox_file::list_root(&state.get()?)
+}
+
+/// The text of any file in the task folder. Empty when it is not there, null when the folder is gone.
+#[tauri::command]
+async fn read_named(state: State<'_, TaskFolder>, name: String) -> Result<Option<String>, String> {
+    inbox_file::read_path(&state.get()?, &name)
+}
+
+/// Replaces any file in the task folder.
+#[tauri::command]
+async fn write_named(state: State<'_, TaskFolder>, name: String, text: String) -> Result<bool, String> {
+    inbox_file::write_path(&state.get()?, &name, &text)
+}
+
+/// Moves a file to another path in the task folder. The destination is never replaced.
+#[tauri::command]
+async fn move_named(state: State<'_, TaskFolder>, from: String, to: String) -> Result<(), String> {
+    inbox_file::move_path(&state.get()?, &from, &to)
+}
+
 #[tauri::command]
 fn set_badge(window: tauri::WebviewWindow, count: u32) -> Result<(), String> {
     window.set_badge_count((count > 0).then_some(i64::from(count))).map_err(|e| e.to_string())
@@ -277,7 +301,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, list_names, read_named, write_named, move_named, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

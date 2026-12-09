@@ -90,6 +90,17 @@ A file is a conflict copy when its name matches one of these patterns and the or
 
 The match is a guess: `Phase 2.md` next to `Phase.md` matches. A reader MUST let the person keep such a file as a project, by listing it in `.plaintask/ignore` under a `!keep` line (section 9.3).
 
+### 4.5 Merging a conflict copy
+
+Section 4.4 names a copy and says a reader should offer to merge it. It does not say what the merge writes. A merge does this:
+
+- It appends each task line of the copy that is not already a byte-identical line of the original. The line's bytes are compared without the line ending. The lines that belong to that task (section 5.6) go with it. A task line the original already has is not appended, and neither are the lines that belong to it: they stay in the copy.
+- It appends those lines under the same heading the copy had them under (`#` through `######`), after the original's own lines of that section, so the original's order does not change. A heading the original lacks is added at the end of the file, in the order the copy has those headings, with a blank line before it.
+- It adds no id. A merge is not an edit of a task (section 5.7).
+- It then moves the copy to `.plaintask/conflicts/<name> <timestamp>.md` and does not delete it. `<name>` is the copy's filename without `.md`. `<timestamp>` is UTC `YYYY-MM-DDTHHMMSSZ` with the colons removed. The moved file keeps the copy's bytes.
+
+A reader warns only when the original is in the same folder. The original's name matches case-insensitively. iCloud's `<n>` is an integer 2 or higher with no leading zero. Google Drive's `<n>` is an integer 1 or higher with no leading zero. Syncthing's `<date>`, `<time>` and `<device>` are eight digits, six digits and letters or digits. A `!keep` line matches the copy's name exactly.
+
 ## 5. Lists
 
 Inbox, Trash and every project share one structure: optional front matter, then a body.

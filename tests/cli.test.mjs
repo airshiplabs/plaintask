@@ -67,7 +67,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'merge', 'keep']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -605,4 +605,72 @@ test('output has no colour and no prompt, with no terminal attached (12)', () =>
     const ran = cli(...args);
     assert.doesNotMatch(ran.out + ran.err, /\u001b/, args.join(' '));
   }
+});
+
+const taskLines = text => text.split(/\r?\n/).filter(line => /^- \[[ xX]\] .+/.test(line));
+
+test('list names each sync conflict copy, and a missing original or a !keep file is not one (10)', () => {
+  const dropbox = "Inbox (Ada's conflicted copy).md";
+  const google = 'Tasks (1).md';
+  const syncthing = 'Tasks.sync-conflict-20261209-164400-ABCDEFG.md';
+  const { cli, tasks } = folder({
+    'Inbox.md': '- [ ] Buy milk\n',
+    'Tasks.md': '- [ ] Pay rent\n',
+    'Phase.md': '- [ ] A project\n',
+    'Inbox 2.md': '- [ ] From iCloud\n',
+    [google]: '- [ ] From Google Drive\n',
+    [dropbox]: '- [ ] From Dropbox\n',
+    [syncthing]: '- [ ] From Syncthing\n',
+    'Orphan 2.md': '- [ ] No original\n',
+    'Phase 2.md': '- [ ] Kept\n',
+  });
+  mkdirSync(join(tasks, '.plaintask'));
+  writeFileSync(join(tasks, '.plaintask', 'ignore'), '!keep Phase 2.md\n');
+  const list = cli('list', 'inbox');
+  assert.equal(list.code, 0, list.err);
+  assert.doesNotMatch(list.out, /Inbox 2|conflicted copy|Orphan|Phase 2/, 'stdout stays the tasks, so a pipe can count them');
+  for (const name of ['Inbox 2.md', dropbox, google, syncthing]) assert.match(list.err, new RegExp(name.replace(/[().]/g, '\\$&')), name);
+  assert.doesNotMatch(list.err, /Orphan 2|Phase 2/);
+  const added = cli('add', 'Write it down');
+  assert.equal(added.code, 0, added.err);
+  assert.match(added.err, /^plaintask: \d+ sync conflict copies are in your task folder\. See them with: plaintask list inbox\n$/);
+  assert.doesNotMatch(added.out, /conflict/);
+});
+
+test('merge keeps every task line of both files, moves the copy, and a second run writes nothing (9, 11)', () => {
+  const original = '# Inbox\n\n- [ ] Buy milk\n';
+  const copy = '# Inbox\n\n- [ ] Buy milk\n- [ ] From the other phone\n  - [ ] a step\n';
+  const { cli, file, tasks, bytes } = folder({ 'Inbox.md': original, 'Inbox 2.md': copy });
+  const merged = cli('merge');
+  assert.equal(merged.code, 0, merged.err);
+  assert.equal(merged.out, 'Merged Inbox 2.md into Inbox.md\n');
+  const inbox = file('Inbox.md');
+  for (const line of [...taskLines(original), ...taskLines(copy)]) assert.ok(taskLines(inbox).includes(line), line);
+  assert.match(inbox, /- \[ \] From the other phone\n {2}- \[ \] a step\n/);
+  assert.doesNotMatch(inbox, / \^[a-z0-9]{6}$/m, 'a merge adds no id');
+  assert.equal(file('Inbox 2.md'), null, 'the copy is no longer beside the original');
+  const archived = readdirSync(join(tasks, '.plaintask', 'conflicts'));
+  assert.equal(archived.length, 1);
+  assert.equal(readFileSync(join(tasks, '.plaintask', 'conflicts', archived[0]), 'utf8'), copy, 'the copy is moved, not deleted');
+  const after = bytes();
+  assert.deepEqual(cli('merge'), ok('No sync conflict copy\n'));
+  assert.deepEqual(bytes(), after, 'the second run writes nothing');
+  const refused = cli('merge', 'No such.md');
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /not a sync conflict copy/);
+  assert.deepEqual(bytes(), after);
+});
+
+test('keep writes a !keep line, and the copy is then not warned about (9)', () => {
+  const { cli, file, bytes } = folder({ 'Inbox.md': '- [ ] Buy milk\n', 'Inbox 2.md': '- [ ] Looks like a copy\n' });
+  const kept = cli('keep', 'Inbox 2.md');
+  assert.equal(kept.code, 0, kept.err);
+  assert.equal(kept.out, 'Kept Inbox 2.md separate\n');
+  assert.equal(file('.plaintask/ignore'), '!keep Inbox 2.md\n');
+  assert.equal(file('Inbox 2.md'), '- [ ] Looks like a copy\n', 'keeping it separate leaves the file where it is');
+  const after = bytes();
+  assert.deepEqual(cli('keep', 'Inbox 2.md'), ok('Kept Inbox 2.md separate\n'));
+  assert.deepEqual(bytes(), after, 'keeping it again writes nothing');
+  const list = cli('list', 'inbox');
+  assert.equal(list.err, '', 'a kept file gets no warning');
 });

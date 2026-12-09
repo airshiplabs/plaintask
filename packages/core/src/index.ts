@@ -14,4 +14,8 @@ export {
 } from './folder.ts';
 export { AGENT, agentId, claimLive, earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, winningClaim, type Claim, type HybridClock, type HybridStamp } from './claim.ts';
 export { mergeTexts } from './merge.ts';
+export {
+  conflictArchiveName, conflictCopies, conflictNotice, conflictOf, keptLine, keptPaths, mergeConflictText, mergedLine, taskLineBytes, withKeep,
+  type ConflictCopy, type SyncTool,
+} from './conflicts.ts';
 export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';

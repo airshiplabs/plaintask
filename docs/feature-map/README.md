@@ -24,6 +24,7 @@ The app shows one of five lists read from a folder the person picks: Inbox is th
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md): the `?` dialog and its search.
 - [Link the command line](./link-cli.md): Settings → `Link`, folders opened with the app, the `plaintask` command's side.
 - [Check for updates](./check-for-updates.md): the update toast, About, a real install with Sparkle.
+- [Sync conflict copies](./sync-conflict.md): the banner that names a copy from Dropbox, iCloud Drive, Google Drive or Syncthing, Merge and Keep separate.
 
 ## Shape of a feature file
 

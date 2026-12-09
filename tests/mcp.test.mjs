@@ -99,11 +99,11 @@ test('initialize answers the version the client asked for, the tools capability 
   assert.equal((await close()).code, 0);
 });
 
-test('four tools; none is destructive, since each change can be undone; the definitions stay small', async () => {
+test('five tools; none is destructive, since each change can be undone; the definitions stay small', async () => {
   const { env } = folder();
   const { init, request, close } = await server(env);
   const { tools } = (await request('tools/list')).result;
-  assert.deepEqual(tools.map(tool => tool.name), ['list_tasks', 'add_task', 'change_task', 'task_folder']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_tasks', 'add_task', 'change_task', 'task_folder', 'merge_conflict']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', tool.name);
     for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) {
@@ -220,7 +220,7 @@ test('a call that cannot be done is a tool error that says what to do, and write
     [['add_task', { title: '   ' }], /^title: /],
     [['task_folder', { action: 'set' }], /^set needs path/],
     [['no_such_tool', {}], /^There is no tool "no_such_tool"\. The tools are list_tasks, add_task/],
-    [['empty_trash', {}], /^There is no tool "empty_trash"\. The tools are list_tasks, add_task, change_task, task_folder\.$/],
+    [['empty_trash', {}], /^There is no tool "empty_trash"\. The tools are list_tasks, add_task, change_task, task_folder, merge_conflict\.$/],
   ];
   for (const [[tool, input], wanted] of refusals) {
     const result = await call(tool, input);
@@ -325,6 +325,44 @@ test('stdout holds only JSON-RPC; a line that is not JSON gets a parse error and
   assert.equal(code, 0);
   assert.equal(stderr, '');
   for (const line of mcp.lines) assert.equal(JSON.parse(line).jsonrpc, '2.0');
+});
+
+test('list_tasks names a conflict copy, and merge_conflict keeps every task line of both files', async () => {
+  const original = '# Inbox\n\n- [ ] Buy milk\n';
+  const copy = '# Inbox\n\n- [ ] Buy milk\n- [ ] From the other phone\n';
+  const { env, tasks, file, cli } = folder({ 'Inbox.md': original, 'Inbox 2.md': copy });
+  const listed = cli('list', 'inbox');
+  assert.match(listed.stderr, /Inbox 2\.md is a sync conflict copy/);
+  const mcp = await server(env, ['--folder', tasks]);
+  const seen = await mcp.call('list_tasks', { list: 'inbox' });
+  assert.match(seen.text, /Inbox 2\.md is a sync conflict copy/, 'the MCP server reports the same copy');
+  assert.match(seen.text, /^- Buy milk/m);
+  const merged = await mcp.call('merge_conflict', { action: 'merge' });
+  assert.equal(merged.isError, false, merged.text);
+  assert.match(merged.text, /^Merged Inbox 2\.md into Inbox\.md/);
+  const inbox = file('Inbox.md');
+  for (const line of ['- [ ] Buy milk', '- [ ] From the other phone']) assert.ok(inbox.includes(line), line);
+  assert.equal(file('Inbox 2.md'), null);
+  const archived = readdirSync(join(tasks, '.plaintask', 'conflicts'));
+  assert.equal(readFileSync(join(tasks, '.plaintask', 'conflicts', archived[0]), 'utf8'), copy);
+  const kept = await mcp.call('merge_conflict', { action: 'keep' });
+  assert.equal(kept.text, 'No sync conflict copy');
+  await mcp.close();
+});
+
+test('merge_conflict keep writes !keep, and the copy is then not reported', async () => {
+  const { env, tasks, file } = folder({ 'Inbox.md': '- [ ] Buy milk\n', 'Phase.md': '- [ ] A project\n', 'Phase 2.md': '- [ ] Kept\n' });
+  const mcp = await server(env, ['--folder', tasks]);
+  const kept = await mcp.call('merge_conflict', { action: 'keep', name: 'Phase 2.md' });
+  assert.equal(kept.isError, false, kept.text);
+  assert.equal(kept.text, 'Kept Phase 2.md separate');
+  assert.equal(file('.plaintask/ignore'), '!keep Phase 2.md\n');
+  const again = await mcp.call('merge_conflict', { action: 'keep', name: 'Phase 2.md' });
+  assert.equal(again.text, 'Kept Phase 2.md separate');
+  assert.equal(file('.plaintask/ignore'), '!keep Phase 2.md\n', 'keeping it again writes nothing');
+  const seen = await mcp.call('list_tasks', { list: 'inbox' });
+  assert.equal(seen.text, '- Buy milk');
+  await mcp.close();
 });
 
 test('mcp takes only --folder (11)', () => {

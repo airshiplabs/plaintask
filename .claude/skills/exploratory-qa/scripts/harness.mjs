@@ -12,8 +12,8 @@
 // rename (write-probe.rs checks that), and the engine is the browser you open it in, not WKWebView.
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DIST = fileURLToPath(new URL('../../../../apps/desktop/dist/', import.meta.url));
@@ -56,6 +56,41 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
     }
     if (name === 'remove_inbox' || name === 'remove_tasks' || name === 'remove_trash') {
       try { await rm(file(), { force: true }); } catch (e) { throw `Could not remove ${file()}: ${e.message}`; }
+      return null;
+    }
+    const rooted = rel => {
+      if (!current) throw 'No task folder is chosen yet.';
+      if (typeof rel !== 'string' || rel.startsWith('/') || rel.includes('\\') || rel.includes('\0') || rel.split('/').some(part => part === '' || part === '.' || part === '..')) throw rel + ' is outside the task folder.';
+      return join(current, rel);
+    };
+    if (name === 'list_names') {
+      if (!current || !existsSync(current)) return null;
+      const names = [];
+      for (const entry of await readdir(current, { withFileTypes: true })) if (entry.isFile()) names.push(entry.name);
+      names.sort();
+      return names;
+    }
+    if (name === 'read_named') {
+      const path = rooted(args.name);
+      if (!current || !existsSync(current)) return null;
+      let bytes;
+      try { bytes = await readFile(path); } catch (e) { if (e.code === 'ENOENT') return ''; throw `Could not read ${path}: ${e.message}`; }
+      try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+      catch { throw `${path} is not UTF-8 text, so Plaintask will not change it.`; }
+    }
+    if (name === 'write_named') {
+      const path = rooted(args.name);
+      const parent = dirname(path);
+      if (parent !== current) await mkdir(parent, { recursive: true });
+      const made = !existsSync(path);
+      try { await writeFile(path, args.text); } catch (e) { throw `Could not save ${path}: ${e.message}`; }
+      return made;
+    }
+    if (name === 'move_named') {
+      const src = rooted(args.from), dest = rooted(args.to);
+      if (existsSync(dest)) throw args.to + ' is already there, so the copy was not moved.';
+      await mkdir(dirname(dest), { recursive: true });
+      try { await rename(src, dest); } catch (e) { throw `Could not move ${args.from}: ${e.message}`; }
       return null;
     }
     if (name === 'set_badge') { dock = args.count; return null; }

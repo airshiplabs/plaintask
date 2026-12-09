@@ -76,6 +76,106 @@ pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<bool, String
     Ok(existing.is_none())
 }
 
+/// A path relative to the task folder. `..` and an absolute path are outside it, so they are refused.
+pub fn rooted(folder: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    if rel.is_empty()
+        || rel.starts_with('/')
+        || rel.contains('\\')
+        || rel.contains('\0')
+        || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return Err(format!("{rel} is outside the task folder."));
+    }
+    Ok(folder.join(rel))
+}
+
+/// File names in the folder itself, or None when the folder is gone. A directory is not a file.
+pub fn list_root(folder: &Path) -> Result<Option<Vec<String>>, String> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Could not read {}: {e}", folder.display())),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Could not read {}: {e}", folder.display()))?;
+        if entry.file_type().map(|kind| kind.is_file()).unwrap_or(false) {
+            if let Ok(name) = entry.file_name().into_string() {
+                names.push(name);
+            }
+        }
+    }
+    names.sort();
+    Ok(Some(names))
+}
+
+/// The file's text, an empty string when it is not there, or None when the folder itself is gone.
+pub fn read_path(folder: &Path, rel: &str) -> Result<Option<String>, String> {
+    let path = rooted(folder, rel)?;
+    match fs::read(&path) {
+        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| format!("{} is not UTF-8 text, so Plaintask will not change it.", path.display())),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => match fs::metadata(folder) {
+            Ok(found) if found.is_dir() => Ok(Some(String::new())),
+            Ok(_) => Err(format!("Could not read {}: not a folder", folder.display())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("Could not read {}: {e}", path.display())),
+        },
+        Err(e) => Err(format!("Could not read {}: {e}", path.display())),
+    }
+}
+
+/// Replaces the file's text, as `write_named` does, for any path inside the folder. A parent folder such as
+/// `.plaintask/` is made. The task folder itself is not.
+pub fn write_path(folder: &Path, rel: &str, text: &str) -> Result<bool, String> {
+    let named = rooted(folder, rel)?;
+    if let Some(parent) = named.parent() {
+        if parent != folder {
+            fs::create_dir_all(parent).map_err(|e| format!("Could not save {}: {e}", named.display()))?;
+        }
+    }
+    let target = fs::canonicalize(&named).unwrap_or(named);
+    let dir = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
+    let file_name = target.file_name().and_then(|name| name.to_str()).unwrap_or("file");
+    let temp = dir.join(format!(".{file_name}.{}.tmp", std::process::id()));
+    let existing = fs::metadata(&target).ok();
+    if let Some(existing) = &existing {
+        refuse_unless_replaceable(&target, existing)?;
+    }
+    let replace = || -> io::Result<()> {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(text.as_bytes())?;
+        if let Some(existing) = &existing {
+            for missed in keep_metadata(&target, &temp, &file, existing.created()) {
+                eprintln!("plaintask: saved {} without its {missed}", target.display());
+            }
+            fs::set_permissions(&temp, existing.permissions())?;
+        }
+        file.sync_all()?;
+        fs::rename(&temp, &target)?;
+        fs::File::open(dir)?.sync_all()
+    };
+    replace().map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        format!("Could not save {}: {e}", target.display())
+    })?;
+    Ok(existing.is_none())
+}
+
+/// Moves `from` to `to` inside the folder. The destination is never replaced, and `from` stays if the move fails.
+pub fn move_path(folder: &Path, from: &str, to: &str) -> Result<(), String> {
+    let src = rooted(folder, from)?;
+    let dest = rooted(folder, to)?;
+    if dest.exists() {
+        return Err(format!("{to} is already there, so the copy was not moved."));
+    }
+    if let Some(parent) = dest.parent() {
+        if parent != folder {
+            fs::create_dir_all(parent).map_err(|e| format!("Could not move {from}: {e}"))?;
+        }
+    }
+    fs::rename(&src, &dest).map_err(|e| format!("Could not move {from}: {e}"))
+}
+
 /// Removes the file. A file that is not there is no error.
 pub fn remove_named(folder: &Path, name: &str) -> Result<(), String> {
     let path = folder.join(name);
@@ -357,5 +457,23 @@ mod tests {
         let error = write(&folder.0, "- [x] One\n").unwrap_err();
         assert!(error.contains(FILE_NAME), "the error should name the file: {error}");
         assert_eq!(read(&folder.0).unwrap().as_deref(), Some("- [ ] One\n"), "the file should be as it was");
+    }
+
+    #[test]
+    fn a_conflict_copy_is_moved_into_plaintask_and_a_path_outside_the_folder_is_refused() {
+        let folder = Folder::new();
+        fs::write(folder.0.join("Inbox 2.md"), "- [ ] From the other phone\n").unwrap();
+        assert_eq!(list_root(&folder.0).unwrap().unwrap(), ["Inbox 2.md"]);
+        move_path(&folder.0, "Inbox 2.md", ".plaintask/conflicts/Inbox 2 2026-12-09T164455Z.md").unwrap();
+        assert_eq!(fs::read_to_string(folder.0.join(".plaintask/conflicts/Inbox 2 2026-12-09T164455Z.md")).unwrap(), "- [ ] From the other phone\n");
+        assert!(!folder.0.join("Inbox 2.md").exists(), "the move takes the copy out of the folder");
+        let refused = move_path(&folder.0, "../outside.md", ".plaintask/conflicts/outside.md").unwrap_err();
+        assert!(refused.contains("outside"), "{refused}");
+        let occupied = folder.0.join(".plaintask/conflicts/Inbox 2 2026-12-09T164455Z.md");
+        fs::write(folder.0.join("Inbox 2.md"), "- [ ] Again\n").unwrap();
+        let blocked = move_path(&folder.0, "Inbox 2.md", ".plaintask/conflicts/Inbox 2 2026-12-09T164455Z.md").unwrap_err();
+        assert!(blocked.contains("already there"), "{blocked}");
+        assert_eq!(fs::read_to_string(folder.0.join("Inbox 2.md")).unwrap(), "- [ ] Again\n", "a blocked move does not delete the copy");
+        assert_eq!(fs::read_to_string(&occupied).unwrap(), "- [ ] From the other phone\n");
     }
 }

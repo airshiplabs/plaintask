@@ -1,9 +1,9 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf, metadataEditOverwrites, movedDay, movedToast,
+  add as addTask, added, cleanTitle, completion, conflictArchiveName, conflictCopies, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, keptPaths, LISTS, listsOf, mergeConflictText, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
-  repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
-  type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
+  repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel, withKeep,
+  type Change, type ConflictCopy, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
 import { addDays, addMonths } from './picker.ts';
 import { rowList } from './rows.ts';
@@ -33,6 +33,14 @@ export interface Backend extends Storage {
   showMenu(choices: readonly (MenuChoice | null)[]): Promise<void>;
   /** Starts listening for the menu's choices. `chosen` gets the id of each one the person picks. */
   onMenu(chosen: (id: string) => void): Promise<void>;
+  /** File names in the task folder, or null when the folder is gone. */
+  names(): Promise<readonly string[] | null>;
+  /** The text of a file in the folder. '' when there is no such file, null when the folder is gone. */
+  readNamed(name: string): Promise<string | null>;
+  /** Replaces a file in the folder. Resolves true when the write made the file. */
+  writeNamed(name: string, text: string): Promise<boolean>;
+  /** Moves a file to another path in the folder. The destination is never replaced. */
+  moveNamed(from: string, to: string): Promise<void>;
 }
 
 export interface MenuChoice { readonly id: string; readonly label: string }
@@ -609,6 +617,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showHeader(false);
     rows.clear(html);
     showCounts(NONE, false);
+    $('[data-conflicts]').replaceChildren();
   }
   const toast = (message: string) => { P.toast(toasts, message); };
 
@@ -661,6 +670,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     catch (e) { showNotice('unreadable', notice('Could not open ' + FILE_NAME[e instanceof Unreadable ? e.file : 'inbox'], reason(e), offer('Choose another folder'))); return; }
     if (fresh === null) { showNotice('gone', folderGone(offer('Choose folder'))); return; }
     go('shown');
+    await showConflicts();
     if (text && sameTexts(fresh, text) && !redraw) return;
     const drawn = text !== null;
     text = fresh;
@@ -668,6 +678,65 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!drawn || redraw) rows.clear('');
     showTasks(parseAll(fresh), drawn);
   });
+
+  const conflictBanner = (copy: ConflictCopy) =>
+    '<div class="app__conflict" role="status" data-conflict="' + esc(copy.name) + '"><p><strong>' + esc(copy.name) + '</strong> is a sync conflict copy of ' + esc(copy.original) + '.</p><div class="app__conflict-actions">' +
+    P.Button({ label: 'Merge', variant: 'primary' }) + P.Button({ label: 'Keep separate', variant: 'ghost' }) + '</div></div>';
+
+  /** The warning for each conflict copy in the folder. A file listed under !keep is left alone. A failure here does not
+      hide the list: the tasks are already drawn, and the reason shows in a toast. */
+  async function showConflicts() {
+    const host = $('[data-conflicts]');
+    try {
+      const found = await backend.names();
+      if (found === null) { host.replaceChildren(); return; }
+      const ignore = await backend.readNamed('.plaintask/ignore');
+      const copies = conflictCopies(found, keptPaths(ignore ?? ''));
+      host.innerHTML = copies.map(conflictBanner).join('');
+    } catch (e) {
+      host.replaceChildren();
+      toast(reason(e));
+    }
+  }
+
+  async function mergeCopy(copyName: string) {
+    const run = async () => {
+      const found = await backend.names();
+      if (found === null) return;
+      const copy = conflictCopies(found, keptPaths((await backend.readNamed('.plaintask/ignore')) ?? '')).find(item => item.name === copyName);
+      if (!copy) return;
+      const original = await backend.readNamed(copy.original);
+      const text = await backend.readNamed(copy.name);
+      if (original === null || text === null) throw new Error('Could not read ' + copy.name + '.');
+      const merged = mergeConflictText(original, text, copy.original.toLowerCase() === 'trash.md');
+      if (merged !== original) await backend.writeNamed(copy.original, merged);
+      await backend.moveNamed(copy.name, conflictArchiveName(copy.name, new Date()));
+      toast('Merged ' + copy.name + ' into ' + copy.original);
+    };
+    await (backend.lock ? backend.lock(run) : run());
+    await load(true);
+  }
+
+  async function keepCopy(copyName: string) {
+    const run = async () => {
+      const ignore = (await backend.readNamed('.plaintask/ignore')) ?? '';
+      const next = withKeep(ignore, copyName);
+      if (next !== ignore) await backend.writeNamed('.plaintask/ignore', next);
+      toast('Kept ' + copyName + ' separate');
+    };
+    await (backend.lock ? backend.lock(run) : run());
+    await load(true);
+  }
+
+  $('[data-conflicts]').addEventListener('click', event => {
+    const button = event.target instanceof Element ? event.target.closest('button') : null;
+    const banner = button?.closest<HTMLElement>('[data-conflict]');
+    const copyName = banner?.dataset.conflict;
+    if (!button || !copyName) return;
+    const job = button.textContent?.includes('Keep') ? keepCopy(copyName) : mergeCopy(copyName);
+    job.catch((e: unknown) => { toast(reason(e)); return load(true); });
+  });
+
   const failed = (e: unknown) => { toast(reason(e)); return load(true); };
   const failedAfter = (said: HTMLElement) => (e: unknown) => { dismiss(said); return failed(e); };
 

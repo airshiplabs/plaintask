@@ -1,9 +1,12 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
 import type { Stats } from 'node:fs';
-import { chmod, mkdir, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import { dirname, join } from 'node:path';
-import { AGENT, FILE_NAME, FolderGone, type Storage } from '@plaintask/core';
+import { basename, dirname, join } from 'node:path';
+import {
+  AGENT, conflictArchiveName, conflictCopies, FILE_NAME, FolderGone, keptLine, keptPaths, mergeConflictText, mergedLine, withKeep,
+  type ConflictCopy, type Storage,
+} from '@plaintask/core';
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -21,8 +24,22 @@ async function read(folder: string, name: string): Promise<string | null> {
   catch { throw new Error(path + ' is not UTF-8 text, so Plaintask will not change it.'); }
 }
 
+/** A path relative to the task folder. `..`, an absolute path and an empty segment stay outside, so they are refused. */
+function rooted(folder: string, rel: string): string {
+  if (rel.startsWith('/') || rel.includes('\\') || rel.includes('\0') || rel.split('/').some(part => part === '' || part === '.' || part === '..')) {
+    throw new Error(rel + ' is outside the task folder.');
+  }
+  return join(folder, rel);
+}
+
 async function write(folder: string, name: string, text: string): Promise<boolean> {
-  const named = join(folder, name);
+  return writeRel(folder, name, text);
+}
+
+async function writeRel(folder: string, rel: string, text: string): Promise<boolean> {
+  const named = rooted(folder, rel);
+  const parent = dirname(named);
+  if (parent !== folder) await mkdir(parent, { recursive: true });
   const target = await realpath(named).catch(() => named);
   let existing: Stats | null = null;
   try {
@@ -33,7 +50,7 @@ async function write(folder: string, name: string, text: string): Promise<boolea
     if (code(e) !== 'ENOENT') throw new Error('Could not save ' + target + ': ' + reason(e));
   }
   if (existing && existing.nlink > 1) throw new Error(target + ' has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.');
-  const temp = join(dirname(target), '.' + name + '.' + process.pid + '.tmp');
+  const temp = join(dirname(target), '.' + basename(target) + '.' + process.pid + '.tmp');
   try {
     const file = await open(temp, 'w');
     try {
@@ -203,4 +220,98 @@ async function withLock<T>(folder: string, notice: LockNotice, body: () => Promi
   } finally {
     await file.close().catch(() => undefined);
   }
+}
+
+/** File names in the task folder itself, or null when the folder is gone. Names inside a subfolder are not listed:
+    the apps read the root. A directory is not a file. */
+export async function listRoot(folder: string): Promise<string[] | null> {
+  let entries;
+  try { entries = await readdir(folder, { withFileTypes: true }); }
+  catch (e) {
+    if (code(e) === 'ENOENT') return null;
+    throw new Error('Could not read ' + folder + ': ' + reason(e));
+  }
+  return entries.filter(entry => entry.isFile()).map(entry => entry.name).sort((a, b) => a.localeCompare(b));
+}
+
+/** The text of a file in the folder, or null when there is no such file. A file that is not UTF-8 is refused. */
+export async function readRel(folder: string, rel: string): Promise<string | null> {
+  const path = rooted(folder, rel);
+  let bytes: Uint8Array;
+  try { bytes = await readFile(path); }
+  catch (e) {
+    if (code(e) === 'ENOENT') return null;
+    throw new Error('Could not read ' + path + ': ' + reason(e));
+  }
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { throw new Error(path + ' is not UTF-8 text, so Plaintask will not change it.'); }
+}
+
+/** Moves `from` to `to` inside the folder. The destination is never replaced, and `from` is not deleted if the move fails. */
+export async function moveRel(folder: string, from: string, to: string): Promise<void> {
+  const src = rooted(folder, from);
+  const dest = rooted(folder, to);
+  const there = await stat(dest).then(() => true, (e: unknown) => { if (code(e) === 'ENOENT') return false; throw e; });
+  if (there) throw new Error(to + ' is already there, so the copy was not moved.');
+  await mkdir(dirname(dest), { recursive: true });
+  try { await rename(src, dest); }
+  catch (e) { throw new Error('Could not move ' + from + ': ' + reason(e)); }
+}
+
+async function freeArchive(folder: string, rel: string): Promise<string> {
+  const dot = rel.lastIndexOf('.');
+  const stem = dot === -1 ? rel : rel.slice(0, dot);
+  const ext = dot === -1 ? '' : rel.slice(dot);
+  for (let n = 1; n < 100; n++) {
+    const candidate = n === 1 ? rel : stem + ' ' + n + ext;
+    const there = await stat(rooted(folder, candidate)).then(() => true, (e: unknown) => { if (code(e) === 'ENOENT') return false; throw e; });
+    if (!there) return candidate;
+  }
+  throw new Error(rel + ' is already there, so the copy was not moved.');
+}
+
+/** Conflict copies in the task folder, ignoring a file listed under `!keep`. An empty list when the folder is gone. */
+export async function conflictCopiesIn(folder: string): Promise<ConflictCopy[]> {
+  const names = await listRoot(folder);
+  if (names === null) return [];
+  const ignore = await readRel(folder, '.plaintask/ignore');
+  return conflictCopies(names, keptPaths(ignore ?? ''));
+}
+
+/** Merges one copy, or every copy when `name` is omitted, then moves each copy into `.plaintask/conflicts/`.
+    The copy is not deleted: a failed move leaves it where it was. Holds the folder's write lock. */
+export async function mergeCopies(folder: string, name: string | undefined, now: Date, notice: LockNotice = {}): Promise<string> {
+  return withLock(folder, notice, async () => {
+    const copies = await conflictCopiesIn(folder);
+    const chosen = name === undefined ? [...copies] : copies.filter(copy => copy.name === name);
+    if (name !== undefined && chosen.length === 0) throw new Error('"' + name + '" is not a sync conflict copy. See them with: plaintask list inbox');
+    for (const copy of chosen) {
+      const original = await readRel(folder, copy.original);
+      const text = await readRel(folder, copy.name);
+      if (original === null || text === null) throw new Error('Could not read ' + copy.name + '.');
+      const merged = mergeConflictText(original, text, copy.original.toLowerCase() === 'trash.md');
+      if (merged !== original) await writeRel(folder, copy.original, merged);
+      await moveRel(folder, copy.name, await freeArchive(folder, conflictArchiveName(copy.name, now)));
+    }
+    return mergedLine(chosen);
+  });
+}
+
+/** Writes a `!keep` line for one copy, or for every copy when `name` is omitted. A file already kept is left as it is. */
+export async function keepCopies(folder: string, name: string | undefined, notice: LockNotice = {}): Promise<string> {
+  return withLock(folder, notice, async () => {
+    const copies = await conflictCopiesIn(folder);
+    const ignore = await readRel(folder, '.plaintask/ignore') ?? '';
+    const already = keptPaths(ignore);
+    if (name !== undefined && !copies.some(copy => copy.name === name) && !already.includes(name)) {
+      throw new Error('"' + name + '" is not a sync conflict copy. See them with: plaintask list inbox');
+    }
+    if (name !== undefined && already.includes(name)) return keptLine([name]);
+    const targets = name === undefined ? copies.map(copy => copy.name) : [name];
+    if (targets.length === 0) return keptLine([]);
+    let next = ignore;
+    for (const path of targets) next = withKeep(next, path);
+    if (next !== ignore) await writeRel(folder, '.plaintask/ignore', next);
+    return keptLine(targets);
+  });
 }

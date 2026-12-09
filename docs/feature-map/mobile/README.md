@@ -15,6 +15,7 @@ Files follow "Shape of a feature file" in [the desktop index](../README.md). No 
 - [Delete a task and Undo](./delete-task.md): the row's Move to Trash button, Undo.
 - [View Trash, restore and empty it](./view-trash.md): Restore, Empty Trash.
 - [Hardware keyboard](./hardware-keyboard.md): the keys of a keyboard attached to an iPad.
+- [Sync conflict copies](../sync-conflict.md): the same banner as the desktop, on an iPhone and an iPad. The page tier drives it; the simulator has not been driven for it.
 
 ## Driving conventions
 

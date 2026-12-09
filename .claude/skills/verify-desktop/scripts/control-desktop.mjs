@@ -20,8 +20,9 @@ const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the p
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
-const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash'];
+const NAMED = ['list_names', 'read_named', 'write_named', 'move_named'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', ...NAMED, 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
+const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'list_names', 'read_named', 'write_named', 'move_named'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
   desktop: { folder: 'apps/desktop', commands: COMMANDS, sources: ['apps/desktop/src', ...DESIGN_SYSTEM], tracked: ['apps/desktop/src', 'apps/desktop/build.mjs', 'packages/design-system'] },
@@ -326,6 +327,44 @@ async function daemon(launchFile) {
     if (command === 'task_menu') { state.menu = args.choices; return null; }
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
     if (!state.chosen) throw 'No task folder is chosen yet.';
+    const rooted = rel => {
+      if (typeof rel !== 'string' || rel.startsWith('/') || rel.includes('\\') || rel.includes('\0') || rel.split('/').some(part => part === '' || part === '.' || part === '..')) throw rel + ' is outside the task folder.';
+      return join(p.tasks, rel);
+    };
+    if (command === 'list_names') {
+      if (!(await fsp.stat(p.tasks).catch(() => null))?.isDirectory()) return null;
+      const names = [];
+      for (const entry of await fsp.readdir(p.tasks, { withFileTypes: true })) if (entry.isFile()) names.push(entry.name);
+      names.sort();
+      return names;
+    }
+    if (command === 'read_named' || command === 'write_named' || command === 'move_named') {
+      if (command === 'read_named') {
+        if (state.fail.read) throw state.fail.read;
+        const path = rooted(args.name);
+        if (!(await fsp.stat(p.tasks).catch(() => null))?.isDirectory()) return null;
+        let bytes;
+        try { bytes = await fsp.readFile(path); } catch (e) { if (e.code === 'ENOENT') return ''; throw 'Could not read ' + path + ': ' + e.message; }
+        try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw path + ' is not UTF-8 text, so Plaintask will not change it.'; }
+      }
+      if (command === 'move_named') {
+        const src = rooted(args.from), dest = rooted(args.to);
+        if (fs.existsSync(dest)) throw args.to + ' is already there, so the copy was not moved.';
+        await fsp.mkdir(dirname(dest), { recursive: true });
+        await fsp.rename(src, dest);
+        return null;
+      }
+      if (state.fail.write) throw state.fail.write;
+      if (typeof args.text !== 'string') throw command + ' needs text';
+      const path = rooted(args.name);
+      const parent = dirname(path);
+      if (parent !== p.tasks) await fsp.mkdir(parent, { recursive: true });
+      const temp = join(parent, '.' + basename(path) + '.' + process.pid + '.tmp');
+      const made = !fs.existsSync(path);
+      try { await fsp.writeFile(temp, args.text); await fsp.rename(temp, path); }
+      catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw 'Could not save ' + path + ': ' + e.message; }
+      return made;
+    }
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
     if (command.startsWith('remove_')) { await fsp.rm(file, { force: true }); return null; }
     if (mobile) return mobileFile(command, file, args);

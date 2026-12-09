@@ -19,9 +19,9 @@ const PHONE = [402, 874], TABLET = [1032, 1376];
 const IOS_DEFAULT_BODY_PX = 17;
 const iosBodyTextIs = px => `(font => Object.defineProperty(CSSStyleDeclaration.prototype, 'font', { ...font, set(value) { if (value === '-apple-system-body') this.fontSize = '${px}px'; else font.set.call(this, value); } }))(Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'font'));`;
 
-function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null, inboxWriteError = null, bodyPx = null } = {}) {
+function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', files = {}, folderError = null, readError = null, inboxWriteError = null, bodyPx = null } = {}) {
   const standIn = `${bodyPx === null ? '' : iosBodyTextIs(bodyPx)}
-    window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, inboxWriteError, gone: false, calls: [] })};
+    window.__disk = ${JSON.stringify({ inbox, tasks, trash, files, folderError, readError, inboxWriteError, gone: false, calls: [] })};
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
       const disk = window.__disk;
       disk.calls.push(command);
@@ -36,6 +36,34 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folde
       if (command === 'remove_inbox') { disk.inbox = ''; return null; }
       if (command === 'remove_tasks') { disk.tasks = ''; return null; }
       if (command === 'remove_trash') { disk.trash = ''; return null; }
+      if (command === 'list_names') {
+        if (disk.gone) return null;
+        return ['Inbox.md', 'Tasks.md', 'Trash.md', ...Object.keys(disk.files).filter(name => !name.includes('/'))];
+      }
+      if (command === 'read_named') {
+        if (disk.readError) throw disk.readError;
+        if (disk.gone) return null;
+        if (args.name === 'Inbox.md') return disk.inbox;
+        if (args.name === 'Tasks.md') return disk.tasks;
+        if (args.name === 'Trash.md') return disk.trash;
+        return disk.files[args.name] ?? '';
+      }
+      if (command === 'write_named') {
+        if (args.name === 'Inbox.md' && disk.inboxWriteError) throw disk.inboxWriteError;
+        if (args.name === 'Inbox.md') { disk.inbox = args.text; return false; }
+        if (args.name === 'Tasks.md') { disk.tasks = args.text; return false; }
+        if (args.name === 'Trash.md') { disk.trash = args.text; return false; }
+        const made = disk.files[args.name] === undefined;
+        disk.files[args.name] = args.text;
+        return made;
+      }
+      if (command === 'move_named') {
+        if (disk.files[args.to] !== undefined) throw args.to + ' is already there, so the copy was not moved.';
+        if (disk.files[args.from] === undefined) throw 'Could not move ' + args.from;
+        disk.files[args.to] = disk.files[args.from];
+        delete disk.files[args.from];
+        return null;
+      }
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
   return openSite(t, 'apps/mobile/dist', width, height, { before: standIn, touch: true });
@@ -379,3 +407,20 @@ test('a phone asks before a typed When replaces one, and Cancel leaves the typed
   await tap(page, '[data-overwrite] .pt-btn--primary');
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes(next)), `- [ ] Renew passport when:${next}\n`, 'Confirm applies the new day');
 });
+
+for (const [device, size] of [['iPhone', PHONE], ['iPad', TABLET]]) {
+  test(`a sync conflict copy on ${device} shows a warning that names it and offers a merge`, { timeout: 60000 }, async t => {
+    const copy = '# Inbox\n\n- [ ] Buy milk\n- [ ] From the other phone\n';
+    const page = await openApp(t, size, { inbox: '# Inbox\n\n- [ ] Buy milk\n', files: { 'Inbox 2.md': copy } });
+    const banner = await page.poll(TEXT('[data-conflict="Inbox 2.md"]'), text => text?.includes('Merge'));
+    assert.match(banner, /Inbox 2\.md is a sync conflict copy of Inbox\.md/);
+    assert.match(banner, /Keep separate/);
+    await tap(page, '[data-conflict="Inbox 2.md"] .pt-btn--primary');
+    assert.equal(await page.poll('window.__disk.files["Inbox 2.md"]', value => value === undefined), undefined);
+    const inbox = await page.evaluate('window.__disk.inbox');
+    for (const line of ['- [ ] Buy milk', '- [ ] From the other phone']) assert.ok(inbox.includes(line), line);
+    const archived = await page.evaluate('Object.entries(window.__disk.files).find(([name]) => name.startsWith(".plaintask/conflicts/"))');
+    assert.equal(archived[1], copy, 'the copy is moved, not deleted');
+    assert.equal(await page.evaluate(TEXT('[data-conflict]')), null);
+  });
+}

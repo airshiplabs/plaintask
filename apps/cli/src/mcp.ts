@@ -3,11 +3,11 @@
 // Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles.md holds the rules.
 import { createInterface } from 'node:readline';
 import {
-  ACTIONS, addTask, changeTask, FolderGone, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf, VALUE_WORDS, valueOf,
+  ACTIONS, addTask, changeTask, conflictNotice, FolderGone, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf, VALUE_WORDS, valueOf,
   type Action, type Among, type ListId, type OpenList, type Storage,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
-import { FileBusy, fsStorage } from './storage.ts';
+import { conflictCopiesIn, FileBusy, fsStorage, keepCopies, mergeCopies } from './storage.ts';
 
 declare const PLAINTASK_VERSION: string;
 
@@ -72,6 +72,20 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  {
+    name: 'merge_conflict',
+    title: 'Merge a conflict copy',
+    description: 'Merge a sync conflict copy into its file, or keep it separate.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['merge', 'keep'] },
+        name: string('One copy. Omit to do every copy.'),
+      },
+      required: ['action'], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ];
 
 const EMPTY: Readonly<Record<ListId, string>> = {
@@ -101,11 +115,21 @@ const fixedBy = (flag: string | undefined, env: Env): string | null => (flag !==
 
 const agentOf = (env: Env) => env.PLAINTASK_AGENT?.trim() || 'mcp';
 
-async function withFolder(flag: string | undefined, env: Env, job: (storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
+/** The same warning the CLI prints, on the tool's text, so an agent sees the copy. `list_tasks` names each one. */
+async function noted(result: ToolResult, folder: string, nameThem: boolean): Promise<ToolResult> {
+  const copies = await conflictCopiesIn(folder).catch(() => []);
+  if (!copies.length) return result;
+  const line = conflictNotice(copies, { nameThem, see: 'list_tasks', merge: 'merge_conflict, action "merge"' });
+  const text = result.content[0]?.text ?? '';
+  const joined = text ? text + '\n' + line : line;
+  return result.isError ? refused(joined) : said(joined);
+}
+
+async function withFolder(flag: string | undefined, env: Env, nameThem: boolean, job: (storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
   const folder = await taskFolder(flag, env);
   if (folder === null) return refused(NO_FOLDER);
   try {
-    return await job(fsStorage(folder, { agent: agentOf(env) }), localDate(new Date()));
+    return noted(await job(fsStorage(folder, { agent: agentOf(env) }), localDate(new Date())), folder, nameThem);
   } catch (e) {
     if (e instanceof FileBusy) return refused('file busy: ' + e.message);
     if (!(e instanceof FolderGone)) throw e;
@@ -122,14 +146,17 @@ async function folderTool(args: Args, flag: string | undefined, env: Env): Promi
     return refused('This server was started with ' + fixed + ', so it uses that folder whatever is saved, and cannot ' + action
       + ' one. Change ' + fixed + ' in its config, or use the plaintask command.');
   }
-  if (action === 'set') return said('Task folder: ' + await chooseFolder(path!, env));
+  if (action === 'set') {
+    const chosen = await chooseFolder(path!, env);
+    return noted(said('Task folder: ' + chosen), chosen, false);
+  }
   if (action === 'link') {
     const folder = await linkFolders(env).catch(() => { throw new Error('The Plaintask app could not be opened. Install it, then call task_folder, action "link".'); });
-    return folder === null ? refused(NO_FOLDER) : said('Linked. The desktop app and plaintask use: ' + folder);
+    return folder === null ? refused(NO_FOLDER) : noted(said('Linked. The desktop app and plaintask use: ' + folder), folder, false);
   }
   if (action !== 'show') return refused(named('action', ['show', 'set', 'link']));
   const folder = await taskFolder(flag, env);
-  return folder === null ? refused(NO_FOLDER) : said(folder);
+  return folder === null ? refused(NO_FOLDER) : noted(said(folder), folder, false);
 }
 
 async function changeTool(args: Args, storage: Storage, today: string, env: Env): Promise<ToolResult> {
@@ -167,12 +194,34 @@ async function changeTool(args: Args, storage: Storage, today: string, env: Env)
     + outcome.matches.map(match => '  ' + match.where + ': ' + match.title).join('\n'));
 }
 
+async function mergeTool(args: Args, flag: string | undefined, env: Env): Promise<ToolResult> {
+  const action = field(args, 'action'), copy = field(args, 'name');
+  if (action !== 'merge' && action !== 'keep') return refused(named('action', ['merge', 'keep']));
+  const folder = await taskFolder(flag, env);
+  if (folder === null) return refused(NO_FOLDER);
+  try {
+    const line = action === 'merge'
+      ? await mergeCopies(folder, copy, new Date(), { agent: agentOf(env) })
+      : await keepCopies(folder, copy, { agent: agentOf(env) });
+    return noted(said(line), folder, false);
+  } catch (e) {
+    if (e instanceof FileBusy) return refused('file busy: ' + e.message);
+    if (e instanceof FolderGone) {
+      const fixed = fixedBy(flag, env);
+      return refused('The task folder cannot be found: ' + folder + '. '
+        + (fixed ? 'Change ' + fixed + ' in this server\'s config.' : 'Set it again with task_folder, action "set".'));
+    }
+    return refused(e instanceof Error ? e.message : String(e));
+  }
+}
+
 async function callTool(name: unknown, args: Args, flag: string | undefined, env: Env): Promise<ToolResult> {
   if (name === 'task_folder') return folderTool(args, flag, env);
+  if (name === 'merge_conflict') return mergeTool(args, flag, env);
   if (name === 'list_tasks') {
     const list = field(args, 'list');
     if (!oneOf<ListId>(list, LISTS)) return refused(named('list', LISTS));
-    return withFolder(flag, env, async (storage, today) => {
+    return withFolder(flag, env, true, async (storage, today) => {
       const tasks = await listTasks(storage, list, today);
       return said(tasks.length ? tasks.map(taskLine).join('\n') : EMPTY[list]);
     });
@@ -181,9 +230,9 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     const title = field(args, 'title'), list = field(args, 'list') ?? 'inbox';
     if (!oneOf<OpenList>(list, OPEN_LISTS)) return refused(named('list', OPEN_LISTS));
     if (!title || !titleOf(title)) return refused('title: ' + NO_TITLE);
-    return withFolder(flag, env, async (storage, today) => said(await addTask(storage, list, title, today)));
+    return withFolder(flag, env, false, async (storage, today) => said(await addTask(storage, list, title, today)));
   }
-  if (name === 'change_task') return withFolder(flag, env, (storage, today) => changeTool(args, storage, today, env));
+  if (name === 'change_task') return withFolder(flag, env, false, (storage, today) => changeTool(args, storage, today, env));
   return refused('There is no tool "' + String(name) + '". The tools are ' + TOOLS.map(tool => tool.name).join(', ') + '.');
 }
 

@@ -9,7 +9,7 @@
 @media (max-width: 599px) {   /* breakpoint-compact */
   .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; padding-bottom: 0; }
   .app__side { display: none; }
-  .app__main { grid-template-rows: auto 1fr; }
+  .app__main { grid-template-rows: auto auto 1fr; }
   .app__composer { display: none; }
   .app__main > [hidden] { display: none; }
   .app__browse { padding: 0 var(--space-3); }
