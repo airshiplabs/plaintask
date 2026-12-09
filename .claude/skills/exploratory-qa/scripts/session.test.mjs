@@ -1,20 +1,52 @@
-// session.test.mjs - the demo pace in session.mjs. No browser: the times are pure functions of PACE.
+// session.test.mjs - the demo pace in session.mjs. No browser: the times and the toast poll are pure functions of PACE.
 //   node --test .claude/skills/exploratory-qa/scripts/session.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   PACE, finalPadMs, idleMs, leadInMs, resultHoldMs, stepWaitMs, subtitleOverflow, subtitleTimeMs,
-  typeDelayMs, typeMsPerChar, typingOverBudget, videoEncodeArgs, wordCount,
+  typeDelayMs, typeMsPerChar, typingOverBudget, videoEncodeArgs, waitForToastText, wordCount,
 } from './session.mjs';
 
 const TOAST = 'Moved to Upcoming · Wed, Dec 16: Renew passport';
 
-test('the passport toast holds about 3.5 s', () => {
+test('the passport toast message is 8 words and holds 3.8 s', () => {
   assert.equal(wordCount(TOAST), 8);
-  const ms = resultHoldMs(wordCount(TOAST));
-  assert.equal(ms, 3800);
-  assert.ok(Math.abs(ms - 3500) <= 400, ms);
+  assert.equal(resultHoldMs(wordCount(TOAST)), 3800);
+  assert.equal(wordCount(TOAST + '\nShow'), 9);
+});
+
+test('a toast that appears after the step sets the hold', async () => {
+  const subtitle = 'Press Return to save it.';
+  let now = 0;
+  let shown = '';
+  const toast = await waitForToastText(async () => shown, {
+    now: () => now,
+    sleep: async (ms) => {
+      now += ms;
+      if (now >= 50) shown = TOAST;
+    },
+  });
+  assert.equal(toast, TOAST);
+  assert.equal(wordCount(toast), 8);
+  assert.equal(stepWaitMs(subtitle, wordCount(toast)), 3800);
+  assert.equal(stepWaitMs(subtitle), 2750);
+  assert.ok(now >= 50 && now < PACE.TOAST_APPEAR, now);
+
+  let absent = 0;
+  const missed = await waitForToastText(async () => '', {
+    now: () => absent,
+    sleep: async (ms) => { absent += ms; },
+  });
+  assert.equal(missed, '');
+  assert.equal(absent, PACE.TOAST_APPEAR);
+  assert.equal(stepWaitMs(subtitle, wordCount(missed || subtitle)), 2750);
+
+  const source = readFileSync(new URL('./session.mjs', import.meta.url), 'utf8');
+  const finish = source.slice(source.indexOf('const readToastMessage'), source.indexOf('const beforeGesture'));
+  assert.match(finish, /\[data-toasts\] \.pt-toast > span/);
+  assert.ok(finish.indexOf('if (!recording || !acted)') < finish.indexOf('waitForToastText('));
+  assert.ok(finish.includes('forcedWords == null'));
 });
 
 test('result hold and subtitle time clamp, and the step waits for the longer one', () => {

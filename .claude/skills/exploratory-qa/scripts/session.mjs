@@ -31,6 +31,8 @@ const STRIP = 150;                 // the evidence strip under the app
 // READ_S_PER_WORD is BBC's 160–180 wpm (0.33–0.375 s/word).
 // result hold = clamp(RESULT_HOLD_BASE_S + READ_S_PER_WORD * newWords, MIN, MAX), after the result's own motion ends.
 // subtitle time = clamp(SUBTITLE_BASE_S + READ_S_PER_WORD * words, MIN, MAX). step wait = max(result hold, subtitle time).
+// TOAST_APPEAR is how long a recording polls for a toast the step may still be adding. It lands about 50 ms after Enter,
+// and the poll is not scaled: that delay is the app, not the viewer's pace. TOAST_POLL is the gap between reads.
 export const PACE = Object.freeze({
   ORIENT_PAUSE: 1000,
   CHAIN_GAP: 400,
@@ -58,6 +60,8 @@ export const PACE = Object.freeze({
   DEMO_AIM_MAX_S: 40,
   DEMO_CAP_S: 90,
   MULTIPLIER: 1.0,
+  TOAST_APPEAR: 300,
+  TOAST_POLL: 20,
 });
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -107,6 +111,25 @@ export function subtitleTimeMs(text, multiplier = PACE.MULTIPLIER) {
 /** The wait after a step: whichever of the result hold and the subtitle time is longer. */
 export function stepWaitMs(subtitle, newWords = wordCount(subtitle), multiplier = PACE.MULTIPLIER) {
   return Math.max(resultHoldMs(newWords, multiplier), subtitleTimeMs(subtitle, multiplier));
+}
+
+/** The toast message a step may still be painting. Polls until `read` returns text, or TOAST_APPEAR has passed.
+    Returns as soon as the message is there, so a toast already up costs nothing and a step with none stops at the cap.
+    `read` returns the message only: the button (Show, Undo) is not part of the hold. A run with no video never calls this. */
+export async function waitForToastText(read, {
+  limitMs = PACE.TOAST_APPEAR,
+  pollMs = PACE.TOAST_POLL,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  now = Date.now,
+} = {}) {
+  const start = now();
+  for (;;) {
+    const text = String(await read() ?? '').replace(/\s+/g, ' ').trim();
+    if (text) return text;
+    const elapsed = now() - start;
+    if (elapsed >= limitMs) return '';
+    await sleep(Math.min(pollMs, limitMs - elapsed));
+  }
 }
 
 /** A still gap. Never longer than MAX_DEAD_AIR (scaled). The subtitle lead is inside the orient pause, not added to it. */
@@ -216,16 +239,24 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
     }, idleMs(PACE.MAX_DEAD_AIR, speed));
   };
 
+  // The message span only. innerText of the whole toast includes the button (Show, Undo), which is not a word of the result.
+  const readToastMessage = () => page.$$eval('[data-toasts] .pt-toast > span', els => els.map(el => el.innerText).join(' '));
+
   const finishStep = async () => {
     if (!recording || !acted) { forcedWords = null; return; }
     acted = false;
     await settle();
     await paint(subtitle);
     let toast = '';
-    try {
-      toast = await page.$$eval('[data-toasts] .pt-toast', els => els.map(el => el.innerText).join(' '));
-    } catch { /* the page has no toast list */ }
-    const words = forcedWords ?? wordCount(String(toast).trim() || subtitle);
+    // Any recorded action can raise a toast, and the element arrives after the key returns. Poll before choosing the hold.
+    // A caller who passed the result text already named the words, so that step does not poll.
+    if (forcedWords == null) {
+      try {
+        toast = await waitForToastText(readToastMessage, { sleep: ms => page.waitForTimeout(ms) });
+      } catch { /* the page has no toast list */ }
+      if (toast) await settle(); // the entrance starts when the toast is added, after the action's own motion
+    }
+    const words = forcedWords ?? wordCount(toast || subtitle);
     forcedWords = null;
     const wait = stepWaitMs(subtitle, words, speed);
     await page.waitForTimeout(wait);
@@ -409,7 +440,8 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
       const asked = ms == null ? lead : Math.max(ms, lead);
       await page.waitForTimeout(Math.min(asked, idleMs(PACE.MAX_DEAD_AIR, speed)));
     },
-    /** After the result has settled, hold for its new words (the toast on screen, or `resultText` when given). */
+    /** After the result has settled, hold for its new words (the toast message, or `resultText` when given).
+        On a recording, a toast that is not up yet is polled for up to TOAST_APPEAR before the words are chosen. */
     async hold(resultText) {
       if (!recording) return;
       if (arguments.length > 0) forcedWords = wordCount(resultText);
