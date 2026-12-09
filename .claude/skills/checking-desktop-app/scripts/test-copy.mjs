@@ -4,7 +4,7 @@
 //                                                   quits it, writes each FILE into <container>/Data/tmp/tasks/, and opens the copy
 //                                                   through Launch Services with PLAINTASK_ROOT set to that folder. Prints the folder's path on stdout.
 //                                                   PATH defaults to apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app.
-//   node test-copy.mjs stop IDENTIFIER              quits the copy, deletes it and deletes ~/Library/Containers/IDENTIFIER.
+//   node test-copy.mjs stop IDENTIFIER              quits the copy, waits until that process has exited, then deletes it and ~/Library/Containers/IDENTIFIER.
 // The build's identifier must be com.airshiplabs.plaintask.<suffix>; the installed app's com.airshiplabs.plaintask is refused.
 // Exit 0: done. Exit 1: refused or failed. Exit 2: usage error.
 import { spawn, spawnSync } from 'node:child_process';
@@ -64,16 +64,25 @@ function isAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // EPERM means the pid exists and this process may not signal it. ESRCH means it is gone.
+    return error.code === 'EPERM';
   }
 }
 
-async function waitFor(check, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+function signal(pid, name) {
+  try {
+    process.kill(pid, name);
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
+
+async function waitFor(check, timeoutMs, { pollMs = POLL_MS, sleep: pause = sleep, now = Date.now } = {}) {
+  const deadline = now() + timeoutMs;
+  while (now() < deadline) {
     if (check()) return true;
-    await sleep(POLL_MS);
+    await pause(pollMs);
   }
   return check();
 }
@@ -82,10 +91,45 @@ const runsBinary = (pid, binary) => spawnSync('ps', ['-p', String(pid), '-o', 'c
 
 const runningUnder =(identifier) => run('lsappinfo', ['find', `bundleid=${identifier}`]).trim() !== '';
 
+const pidListed = (text) => {
+  const match = /"pid"=(\d+)/.exec(text ?? '');
+  return match ? Number(match[1]) : null;
+};
+
+/** The pid Launch Services lists for `identifier`, or null when it lists none or the lookup fails. */
+function registeredPid(identifier) {
+  const result = spawnSync('lsappinfo', ['info', '-only', 'pid', '-app', identifier], { encoding: 'utf8' });
+  if (result.error || result.status !== 0) return null;
+  return pidListed(result.stdout);
+}
+
 /** The pid of the app running under `identifier`, or null. */
 function pidUnder(identifier) {
-  const match = /"pid"=(\d+)/.exec(run('lsappinfo', ['info', '-only', 'pid', '-app', identifier]));
-  return match ? Number(match[1]) : null;
+  return pidListed(run('lsappinfo', ['info', '-only', 'pid', '-app', identifier]));
+}
+
+/**
+ * True while `pid` is still this copy. `ps` shows its binary, Launch Services still names that pid,
+ * or it still lists the identifier with no pid yet. A different pid is another app.
+ */
+function copyStillRunning(pid, binary, identifier) {
+  if (runsBinary(pid, binary)) return true;
+  const registered = registeredPid(identifier);
+  if (registered === pid) return true;
+  if (registered !== null) return false;
+  return runningUnder(identifier);
+}
+
+/**
+ * What `stop` should do after it has asked the copy to quit.
+ * Polls `processRunning` until that process has exited or `timeoutMs` runs out, and only then asks `otherAppRunning`.
+ * A quit that finishes late is this copy, so the answer is `clear` and `stop` deletes it on the first try.
+ * `still-running` means the timeout ran out. `other-app` means a different app under the identifier is left.
+ */
+export async function stopVerdict({ processRunning, otherAppRunning, timeoutMs = QUIT_TIMEOUT_MS, ...timing }) {
+  const exited = await waitFor(() => !processRunning(), timeoutMs, timing);
+  if (!exited) return 'still-running';
+  return otherAppRunning() ? 'other-app' : 'clear';
 }
 
 // A binary run directly opens a window whose page never draws, ad-hoc signed or not; Launch Services' "open" draws it.
@@ -101,12 +145,12 @@ async function openCopy(paths) {
   throw new Refusal(`open ${args.join(' ')} exited ${result.status} ${OPEN_ATTEMPTS} times: ${result.stderr.trim()}`);
 }
 
-async function quit(pid) {
-  if (!isAlive(pid)) return;
-  process.kill(pid, 'SIGTERM');
-  if (await waitFor(() => !isAlive(pid), QUIT_TIMEOUT_MS)) return;
-  process.kill(pid, 'SIGKILL');
-  if (!(await waitFor(() => !isAlive(pid), QUIT_TIMEOUT_MS))) throw new Refusal(`process ${pid} did not quit`);
+async function quit(pid, hasExited = () => !isAlive(pid)) {
+  if (hasExited()) return;
+  signal(pid, 'SIGTERM');
+  if (await waitFor(hasExited, QUIT_TIMEOUT_MS)) return;
+  signal(pid, 'SIGKILL');
+  if (!(await waitFor(hasExited, QUIT_TIMEOUT_MS))) throw new Refusal(`process ${pid} did not quit`);
 }
 
 function readIdentifier(app) {
@@ -186,11 +230,14 @@ async function stop(args) {
 
   const paths = layout(homedir(), identifier);
   if (!existsSync(paths.copyDir)) throw new Refusal(`no copy under ${identifier} was started by test-copy.mjs; nothing is deleted`);
-  if (existsSync(paths.state)) {
-    const { pid } = JSON.parse(readFileSync(paths.state, 'utf8'));
-    if (runsBinary(pid, paths.binary)) await quit(pid);
-  }
-  if (runningUnder(identifier)) throw new Refusal(`another app under ${identifier} still runs; its container ${paths.container} is kept`);
+  let pid = null;
+  if (existsSync(paths.state)) pid = JSON.parse(readFileSync(paths.state, 'utf8')).pid;
+  // `kill(pid, 0)` can say the pid is gone while this copy is still quitting, and the next check would keep the container.
+  const processRunning = () => Number.isInteger(pid) && copyStillRunning(pid, paths.binary, identifier);
+  if (processRunning()) await quit(pid, () => !processRunning());
+  const outcome = await stopVerdict({ processRunning, otherAppRunning: () => runningUnder(identifier) });
+  if (outcome === 'still-running') throw new Refusal(`process ${pid} did not quit`);
+  if (outcome === 'other-app') throw new Refusal(`another app under ${identifier} still runs; its container ${paths.container} is kept`);
   rmSync(paths.copyDir, { recursive: true, force: true });
   rmSync(paths.container, { recursive: true, force: true });
   say(`deleted ${paths.copyDir} and ${paths.container}`);
