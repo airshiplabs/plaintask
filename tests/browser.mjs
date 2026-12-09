@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { freezeNow, pageClockSource } from './clock.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -146,6 +147,9 @@ export async function openSite(t, site, width, height, { before, page = '', touc
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.enable');
+  // The page's Date is the test's frozen instant, installed before the app reads "today". Without this, a job that
+  // crosses midnight builds a fixture for one day and opens the app on the next.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: pageClockSource(freezeNow()) });
   if (before) await send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   const load = new Promise(res => { loaded = res; });
   await send('Page.navigate', { url: 'http://127.0.0.1:' + port + '/' + page });

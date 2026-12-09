@@ -9,15 +9,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './clock-preload.mjs';
+import { dayFromToday, freezeNow } from './clock.mjs';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
 const BIN = path('../apps/cli/dist/plaintask.mjs');
-const two = n => String(n).padStart(2, '0');
-const now = new Date();
-const TODAY = now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
+const PRELOAD = path('./clock-preload.mjs');
+let TODAY;
 
 const made = [];
-before(() => { execFileSync(process.execPath, [path('../apps/cli/build.mjs')]); });
+before(() => {
+  TODAY = dayFromToday(0);
+  execFileSync(process.execPath, [path('../apps/cli/build.mjs')]);
+});
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
 /** A task folder with these files, and a home with no saved folder. A stand-in `open` is first on PATH, so no run
@@ -30,9 +34,13 @@ function folder(files = {}) {
   mkdirSync(home);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(tasks, name), text);
   const { PATH, calls: opened } = fakeOpen(home);
-  const env = { PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config') };
+  // The child gets the same frozen instant the assertions use. --import runs before the command reads new Date().
+  const env = {
+    PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config'),
+    PLAINTASK_CLOCK_PRELOAD: '1', PLAINTASK_TEST_NOW: new Date(freezeNow()).toISOString(),
+  };
   const run = (args, extra = {}) => {
-    const ran = spawnSync(process.execPath, [BIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const ran = spawnSync(process.execPath, ['--import', PRELOAD, BIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     return { code: ran.status, out: ran.stdout, err: ran.stderr };
   };
   const cli = (...args) => run(['--folder', tasks, ...args]);
@@ -433,8 +441,7 @@ test('rename removes a tag the new title leaves out and keeps one it holds', () 
 
 test('a person sets a folder, adds a task, makes it repeat, completes it and stops the copy repeating (1, 9)', () => {
   const { tasks, run, file } = folder();
-  const week = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
-  const NEXT_WEEK = week.getFullYear() + '-' + two(week.getMonth() + 1) + '-' + two(week.getDate());
+  const NEXT_WEEK = dayFromToday(7);
   assert.deepEqual(run(['folder', tasks]), ok('Task folder: ' + tasks + '\n'));
   assert.deepEqual(run(['add', 'Call the tiler']), ok('Added to Inbox: Call the tiler\n'));
   assert.equal(file('Inbox.md'), '- [ ] Call the tiler\n');
