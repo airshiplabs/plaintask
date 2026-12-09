@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The first tap after a start lands: the files are read again only on a return to the app ([#114])
 - A delete refused by a read-only file no longer leaves an empty Trash.md behind ([#114])
 - A new task with a when leaves the Inbox for the list that day belongs to ([#161])
+- A title made only of when: tokens is refused, the same as one when: token ([#172])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
@@ -39,3 +40,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
 [#155]: https://github.com/airshiplabs/plaintask/pull/155
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
+[#172]: https://github.com/airshiplabs/plaintask/pull/172
