@@ -1,6 +1,6 @@
 // index.ts - what @plaintask/core gives the desktop app, the CLI and the MCP server.
 export {
-  cleanTitle, metadataEditOverwrites, metadataOverwrites, NO_TITLE, titleOf,
+  cleanTitle, metadataEditOverwrites, metadataOverwrites, NO_TITLE, resolveTypedWhen, titleOf,
   type MetadataChange, type MetadataEdit, type MetaField, type Task, type TaskId, type TaskMetadata,
 } from './inbox.ts';
 export {

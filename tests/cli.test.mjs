@@ -251,15 +251,43 @@ test('add with a when puts the task in the list that day belongs to, including o
   assert.deepEqual(cli('add', 'Learn to sail when:someday'), ok('Added to Anytime: Learn to sail\n'));
   assert.deepEqual(cli('add', 'Return the book when:' + later + ' due:' + TODAY), ok('Added to Today: Return the book\n'), 'a due day of today wins');
   assert.deepEqual(cli('add', 'Pay rent due:' + TODAY), ok('Added to Inbox: Pay rent\n'), 'a due alone stays in the Inbox');
-  assert.deepEqual(cli('add', 'Water plants when:tomorrow'), ok('Added to Inbox: Water plants when:tomorrow\n'), 'a when that is not a date is words');
+  assert.deepEqual(cli('add', 'Water plants when:notaday'), ok('Added to Inbox: Water plants when:notaday\n'), 'a when this writer does not know is words');
   assert.deepEqual(cli('add', 'Book flights when:' + soon), ok('Added to Upcoming: Book flights\n'));
   assert.deepEqual(cli('add', 'See the dentist when:' + after), ok('Added to Upcoming: See the dentist\n'));
   assert.match(bytes().tasks, new RegExp('Book flights when:' + soon + ' \\^[a-z0-9]{6}\\n- \\[ \\] See the dentist when:' + after + ' \\^[a-z0-9]{6}\\n$'));
-  assert.match(bytes().inbox, new RegExp('^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:' + TODAY + '\\n- \\[ \\] Water plants when:tomorrow\\n$'));
+  assert.match(bytes().inbox, new RegExp('^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:' + TODAY + '\\n- \\[ \\] Water plants when:notaday\\n$'));
   assert.deepEqual(cli('add', 'Order the cake when:' + later, '--to', 'today'), ok('Added to Upcoming: Order the cake\n'));
   assert.deepEqual(cli('add', 'Ring the bank when:' + TODAY, '--to', 'today'), ok('Added to Today: Ring the bank\n'), 'a when of today stays in Today');
   assert.deepEqual(cli('add', 'Paint the fence when:' + after, '--to', 'upcoming'), ok('Added to Upcoming: Paint the fence\n'), 'another later day stays in Upcoming');
   assert.match(bytes().tasks, new RegExp('Order the cake when:' + later + '\\n- \\[ \\] Ring the bank when:' + TODAY + '\\n- \\[ \\] Paint the fence when:' + after + '\\n$'), 'a task added outside the Inbox gets no id');
+});
+
+test('add takes a when word out of the title and plans that day', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
+  const tomorrow = dayFromToday(1);
+  const [y, m, d] = TODAY.split('-').map(Number);
+  const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const ahead = names[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 3) % 7];
+  const later = dayFromToday(3);
+  assert.deepEqual(cli('add', 'Water plants when:tomorrow'), ok('Added to Upcoming: Water plants\n'));
+  assert.equal(bytes().inbox, '- [ ] Buy milk\n');
+  assert.match(bytes().tasks, new RegExp('^- \\[ \\] Water plants when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
+  assert.deepEqual(cli('add', 'Call mom when:today', '--to', 'inbox'), ok('Added to Today: Call mom\n'));
+  assert.deepEqual(cli('add', 'See the vet when:' + ahead), ok('Added to Upcoming: See the vet\n'));
+  assert.match(bytes().tasks, new RegExp('See the vet when:' + later + ' \\^[a-z0-9]{6}\\n$'));
+  assert.deepEqual(cli('add', 'Renew passport when:2026-12-20'), ok(TODAY < '2026-12-20' ? 'Added to Upcoming: Renew passport\n' : 'Added to Today: Renew passport\n'));
+  assert.match(bytes().tasks, /Renew passport when:2026-12-20 \^[a-z0-9]{6}\n$/);
+  assert.deepEqual(cli('add', 'Learn to sail when:someday'), ok('Added to Anytime: Learn to sail\n'));
+  assert.deepEqual(cli('add', 'Call   the   tiler   when:Tomorrow'), ok('Added to Upcoming: Call the tiler\n'));
+  assert.deepEqual(cli('add', 'Pack the bag when:tomorrow', '--to', 'upcoming'), ok('Added to Upcoming: Pack the bag\n'));
+  assert.deepEqual(cli('add', 'Fold laundry when:today', '--to', 'today'), ok('Added to Today: Fold laundry\n'));
+  assert.deepEqual(cli('add', 'Mend the gate when:nextweek', '--to', 'anytime'), ok('Added to Anytime: Mend the gate when:nextweek\n'), 'a when this writer does not know stays as typed');
+  assert.deepEqual(cli('add', 'Oil the hinge when:nextweek', '--to', 'upcoming'), ok('Added to Upcoming: Oil the hinge when:nextweek\n'));
+  assert.match(bytes().tasks, new RegExp('Pack the bag when:' + tomorrow + '\n- \\[ \\] Fold laundry when:' + TODAY + '\n- \\[ \\] Mend the gate when:nextweek\n- \\[ \\] Oil the hinge when:nextweek when:' + tomorrow + '\n$'));
+  assert.doesNotMatch(bytes().tasks + bytes().inbox, /when:tomorrow|when:Tomorrow|when:today\b/);
+  const before = bytes();
+  assert.deepEqual(cli('add', 'when:tomorrow'), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
+  assert.deepEqual(bytes(), before);
 });
 
 test('add keeps every byte it does not mean to change', () => {

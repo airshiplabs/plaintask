@@ -1832,16 +1832,16 @@ test('a task created with a when leaves for the list that day belongs to, and th
   await add(`Pay rent due:${TODAY}`);
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Pay rent'], 'a due alone stays in the Inbox');
   assert.equal(await toastCount(), stayed, 'a task that stays in the list on screen shows no toast');
-  await add('Water plants when:tomorrow');
-  assert.deepEqual(await page.poll(ROWS, rows => rows.includes('Water plants when:tomorrow')), ['Buy milk', 'Pay rent', 'Water plants when:tomorrow'], 'a when that is not a date is words');
+  await add('Water plants when:notaday');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.includes('Water plants when:notaday')), ['Buy milk', 'Pay rent', 'Water plants when:notaday'], 'a when this writer does not know is words');
   assert.equal(await toastCount(), stayed);
-  assert.match(await page.evaluate('window.__disk.inbox'), new RegExp(`^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:${TODAY}\\n- \\[ \\] Water plants when:tomorrow\\n$`));
+  assert.match(await page.evaluate('window.__disk.inbox'), new RegExp(`^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:${TODAY}\\n- \\[ \\] Water plants when:notaday\\n$`));
 
   await add(`Book flights when:${LATER}`);
   await add(`See the dentist when:${IN_A_WEEK}`);
   assert.equal(await page.poll(TOAST, toasts => toasts.length === stayed + 2).then(toasts => toasts.length), stayed + 2, 'two tasks created one after another each say where they went');
   assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`Book flights when:${LATER} \\^[a-z0-9]{6}\\n- \\[ \\] See the dentist when:${IN_A_WEEK} \\^[a-z0-9]{6}\\n$`));
-  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk', 'Pay rent', 'Water plants when:tomorrow']);
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk', 'Pay rent', 'Water plants when:notaday']);
 
   await open(page, 'today', ['Call the tiler', 'File the papers']);
   const beforeToday = await toastCount();
@@ -1861,9 +1861,9 @@ test('a task created with a when leaves for the list that day belongs to, and th
   await add(`Mow the lawn when:${TODAY}`);
   assert.equal((await page.poll(TOAST, toasts => toasts.length === beforeUpcoming + 1)).at(-1), 'Moved to Today: Mow the lawn');
 
-  await open(page, 'inbox', ['Buy milk', 'Pay rent', 'Water plants when:tomorrow']);
+  await open(page, 'inbox', ['Buy milk', 'Pay rent', 'Water plants when:notaday']);
   await add('Sort the shed');
-  assert.deepEqual(await page.poll(ROWS, rows => rows.at(-1) === 'Sort the shed'), ['Buy milk', 'Pay rent', 'Water plants when:tomorrow', 'Sort the shed']);
+  assert.deepEqual(await page.poll(ROWS, rows => rows.at(-1) === 'Sort the shed'), ['Buy milk', 'Pay rent', 'Water plants when:notaday', 'Sort the shed']);
   const beforePick = await toastCount();
   await page.evaluate(doubleClick('[data-row="0:Sort the shed"] .pt-task__title'));
   await page.poll(`document.querySelector(${js(CARD)}) !== null`);
@@ -1871,9 +1871,74 @@ test('a task created with a when leaves for the list that day belongs to, and th
   await page.poll(PICKER_OPEN);
   await page.evaluate(pickDay(IN_A_WEEK));
   assert.match(await page.poll('window.__disk.tasks', text => text.includes('Sort the shed')), new RegExp(`Sort the shed when:${IN_A_WEEK} \\^[a-z0-9]{6}\\n`));
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), ['Buy milk', 'Pay rent', 'Water plants when:tomorrow'], 'a day picked on a task just created moves it out of the Inbox');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), ['Buy milk', 'Pay rent', 'Water plants when:notaday'], 'a day picked on a task just created moves it out of the Inbox');
   assert.equal((await page.poll(TOAST, toasts => toasts.length === beforePick + 1)).at(-1), movedToast('inbox', 'tasks', { when: IN_A_WEEK }, TODAY) + 'Sort the shed');
   assert.equal(await lastButton(), 'Undo', 'a picked when keeps Undo, as it does on a task that was already there');
+});
+
+test('a when word is taken out of a new task\'s name', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n', tasks: `- [ ] Plan the trip when:${IN_A_WEEK}\n` });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk'], 'precondition: the Inbox did not show');
+  const add = async title => { await page.evaluate(press('n')); await page.evaluate(type(title)); await page.evaluate(RETURN); };
+  const [y, m, d] = TODAY.split('-').map(Number);
+  const week = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const weekday = offset => week[new Date(Date.UTC(y, m - 1, d + offset)).getUTCDay()];
+  const onDay = dayFromToday(3);
+
+  await add('Call mom when:tomorrow');
+  assert.equal(await page.poll('window.__disk.inbox'), '- [ ] Buy milk\n', 'the Inbox file stays as it was');
+  assert.match(await page.poll('window.__disk.tasks', text => text.includes('Call mom')), new RegExp(`Call mom when:${TOMORROW} \\^[a-z0-9]{6}\\n`));
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1) === movedToast('inbox', 'tasks', { when: TOMORROW }, TODAY) + 'Call mom')).at(-1), movedToast('inbox', 'tasks', { when: TOMORROW }, TODAY) + 'Call mom');
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk']);
+
+  await add('Ring the bank when:today');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1) === 'Moved to Today: Ring the bank')).at(-1), 'Moved to Today: Ring the bank');
+  await add(`See the vet when:${weekday(3)}`);
+  assert.match(await page.poll('window.__disk.tasks', text => text.includes('See the vet')), new RegExp(`See the vet when:${onDay} \\^[a-z0-9]{6}\\n`));
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1) === movedToast('inbox', 'tasks', { when: onDay }, TODAY) + 'See the vet')).at(-1), movedToast('inbox', 'tasks', { when: onDay }, TODAY) + 'See the vet');
+  await add('Learn to sail when:someday');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1) === 'Moved to Anytime: Learn to sail')).at(-1), 'Moved to Anytime: Learn to sail');
+  const passportDay = dayFromToday(11);
+  await add(`Renew passport when:${passportDay}`);
+  const passportWhere = movedToast('inbox', 'tasks', { when: passportDay }, TODAY) + 'Renew passport';
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1) === passportWhere)).at(-1), passportWhere);
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`Renew passport when:${passportDay}`));
+  assert.doesNotMatch(await page.evaluate('window.__disk.tasks'), /when:tomorrow|when:today/);
+
+  await add('Water plants when:notaday');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.at(-1) === 'Water plants when:notaday'), ['Buy milk', 'Water plants when:notaday']);
+
+  await open(page, 'today', ['Ring the bank']);
+  const beforeToday = (await page.evaluate(TOAST)).length;
+  await add('Fold laundry when:today');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Ring the bank', 'Fold laundry']);
+  assert.equal((await page.evaluate(TOAST)).length, beforeToday, 'a when of today leaves the task in Today');
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`Fold laundry when:${TODAY}\n$`));
+
+  await add('Pack the bag when:tomorrow');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1) === movedToast('today', 'tasks', { when: TOMORROW }, TODAY) + 'Pack the bag')).at(-1), movedToast('today', 'tasks', { when: TOMORROW }, TODAY) + 'Pack the bag');
+
+  const upcoming = ['Call mom', 'Pack the bag', 'See the vet', 'Plan the trip', 'Renew passport'];
+  await open(page, 'upcoming', upcoming);
+  const beforeUpcoming = (await page.evaluate(TOAST)).length;
+  await add('Oil the hinge when:tomorrow');
+  assert.deepEqual(await page.poll(ROWS, rows => rows[2] === 'Oil the hinge'), ['Call mom', 'Pack the bag', 'Oil the hinge', ...upcoming.slice(2)]);
+  assert.equal((await page.evaluate(TOAST)).length, beforeUpcoming, 'another later day stays in Upcoming');
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`Oil the hinge when:${TOMORROW}\n$`));
+  assert.doesNotMatch(await page.evaluate('window.__disk.tasks'), /when:tomorrow/);
+
+  await add('Mend the gate when:nextweek');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.includes('Mend the gate when:nextweek')), ['Call mom', 'Pack the bag', 'Oil the hinge', 'Mend the gate when:nextweek', ...upcoming.slice(2)]);
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`Mend the gate when:nextweek when:${TOMORROW}\n$`));
+
+  await open(page, 'anytime', ['Learn to sail']);
+  await add('Read the manual when:tomorrow');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1) === movedToast('anytime', 'tasks', { when: TOMORROW }, TODAY) + 'Read the manual')).at(-1), movedToast('anytime', 'tasks', { when: TOMORROW }, TODAY) + 'Read the manual');
+  assert.deepEqual(await page.evaluate(ROWS), ['Learn to sail']);
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp(`Read the manual when:${TOMORROW}\n$`));
+  await add('Sort the shed when:notaday');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.at(-1) === 'Sort the shed when:notaday'), ['Learn to sail', 'Sort the shed when:notaday']);
+  assert.match(await page.evaluate('window.__disk.tasks'), /Sort the shed when:notaday\n$/);
 });
 
 test('ticking a task in Today completes it in Tasks.md, lowers the Today and Dock counts, and Undo brings it back', { timeout: 60000 }, async t => {

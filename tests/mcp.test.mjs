@@ -259,6 +259,33 @@ test('several tasks created at once with a when all leave the Inbox', async () =
   await close();
 });
 
+test('add_task takes a when word out of the title and plans that day', async () => {
+  const tomorrow = dayFromToday(1);
+  const { env, tasks, file } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
+  const { call, close } = await server({
+    ...env,
+    PLAINTASK_CLOCK_PRELOAD: '1', PLAINTASK_TEST_NOW: new Date(freezeNow()).toISOString(),
+    NODE_OPTIONS: '--import ' + path('./clock-preload.mjs'),
+    ...(process.env.TZ !== undefined && { TZ: process.env.TZ }),
+  }, ['--folder', tasks]);
+  assert.deepEqual(await call('add_task', { title: 'Water plants when:tomorrow' }), said('Added to Upcoming: Water plants'));
+  assert.equal(file('Inbox.md'), '- [ ] Buy milk\n');
+  assert.match(file('Tasks.md'), new RegExp('^- \\[ \\] Water plants when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
+  assert.deepEqual(await call('add_task', { title: 'Call mom when:today', list: 'inbox' }), said('Added to Today: Call mom'));
+  assert.deepEqual(await call('add_task', { title: 'Pack the bag when:tomorrow', list: 'upcoming' }), said('Added to Upcoming: Pack the bag'));
+  assert.deepEqual(await call('add_task', { title: 'Fold laundry when:today', list: 'today' }), said('Added to Today: Fold laundry'));
+  assert.deepEqual(await call('add_task', { title: 'Learn to sail when:someday', list: 'anytime' }), said('Added to Anytime: Learn to sail'));
+  assert.deepEqual(await call('add_task', { title: 'Mend the gate when:nextweek', list: 'upcoming' }), said('Added to Upcoming: Mend the gate when:nextweek'));
+  assert.match(file('Tasks.md'), new RegExp('Pack the bag when:' + tomorrow + '\n- \\[ \\] Fold laundry when:' + dayFromToday(0) + '\n- \\[ \\] Learn to sail when:someday\n- \\[ \\] Mend the gate when:nextweek when:' + tomorrow + '\n$'));
+  assert.doesNotMatch(file('Tasks.md'), /when:tomorrow|when:today/);
+  const before = file('Tasks.md');
+  const refused = await call('add_task', { title: 'when:tomorrow', list: 'upcoming' });
+  assert.equal(refused.isError, true);
+  assert.match(refused.text, /Give the task a name first/);
+  assert.equal(file('Tasks.md'), before);
+  await close();
+});
+
 test('the folder is found on each call, so one set by the CLI or the app while the server runs is used (Parity)', async () => {
   const { env, tasks, root, cli, opened } = folder();
   const { call, close } = await server(env);

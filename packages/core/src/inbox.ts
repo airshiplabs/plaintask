@@ -11,7 +11,7 @@
 // The title is the words.
 
 import { isClaim } from './claim.ts';
-import { datesForRule, isDate, isRepeatRule, nextDates, nextRule, repeatChoice, repeatRule } from './dates.ts';
+import { dateOfWhenWord, datesForRule, isDate, isRepeatRule, nextDates, nextRule, repeatChoice, repeatRule } from './dates.ts';
 
 export type Ending = '' | '\n' | '\r\n';
 export interface Line { readonly text: string; readonly ending: Ending }
@@ -143,6 +143,27 @@ function readContent(content: string, trashed = false): Content {
 /** The title a line with this content would have: its words. Empty when it has none, so the line would not be a task. */
 export function titleOf(content: string): string {
   return readContent(cleanTitle(content)).title;
+}
+
+const TYPED_WHEN = /^when:(?:"((?:[^"\\]|\\"|\\\\)*)"|([^"\s]+))$/;
+
+/** A new task's title with its first recognized `when:` day word written as that date. `today`, `tomorrow` and a
+    weekday (`mon` or `monday`, any case) become `when:YYYY-MM-DD`. The shown name is the other words, joined by one
+    space, so the token and the gap it left are gone. A `when:` that is already a date, a date-time or `someday` stays
+    as typed, and so does one this writer does not know (`when:nextweek`). A later `when:` also stays as typed: a task
+    has one when. A file that already holds `when:tomorrow` is not rewritten here; only a new task's title is. */
+export function resolveTypedWhen(title: string, today: string): string {
+  for (const token of tokenize(title)) {
+    const raw = title.slice(token.start, token.end);
+    const match = TYPED_WHEN.exec(raw);
+    if (!match) continue;
+    const value = match[1] !== undefined ? match[1].replace(/\\(["\\])/g, '$1') : match[2]!;
+    if (isWhen(value)) return title;
+    const date = dateOfWhenWord(value, today);
+    if (date === null) continue;
+    return title.slice(0, token.start) + 'when:' + date + title.slice(token.end);
+  }
+  return title;
 }
 
 function setField(content: string, key: FieldKey, value: string): string {

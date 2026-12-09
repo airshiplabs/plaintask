@@ -3,7 +3,7 @@
 // Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles.md holds the rules.
 import { createInterface } from 'node:readline';
 import {
-  ACTIONS, addTask, changeTask, conflictNotice, FolderGone, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf, VALUE_WORDS, valueOf,
+  ACTIONS, addTask, changeTask, cleanTitle, conflictNotice, FolderGone, LISTS, listTasks, localDate, NO_TITLE, resolveTypedWhen, taskLine, titleOf, VALUE_WORDS, valueOf,
   type Action, type Among, type ListId, type OpenList, type Storage,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
@@ -35,7 +35,7 @@ const TOOLS = [
   {
     name: 'add_task',
     title: 'Add a task',
-    description: 'Add a task. The title may hold fields and tags as in the file: "Renew passport due:2027-01-15 #admin".',
+    description: 'Add a task. The title may hold fields and tags: "Renew passport due:2027-01-15 #admin". when:today, when:tomorrow, when:mon and when:monday are that day and leave the title.',
     inputSchema: {
       type: 'object',
       properties: { title: { type: 'string' }, list: { type: 'string', enum: OPEN_LISTS, default: 'inbox' } },
@@ -46,7 +46,7 @@ const TOOLS = [
   {
     name: 'change_task',
     title: 'Change a task',
-    description: 'Change one task. done completes it (a repeating task writes its next copy), plan plans it for today, unplan removes that plan, when plans it for a day (an Inbox task moves out of the Inbox), due gives it a due date, delete moves it to the Trash, restore brings it back, claim takes it and release gives it back. Each can be undone with another action.',
+    description: 'Change one task: done completes it (a repeat writes the next), plan sets today, unplan clears it, when sets a day (Inbox leaves the Inbox), due sets a date, delete moves it to Trash, restore brings it back, claim takes it, release gives it back. Another action undoes it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -230,7 +230,10 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     const title = field(args, 'title'), list = field(args, 'list') ?? 'inbox';
     if (!oneOf<OpenList>(list, OPEN_LISTS)) return refused(named('list', OPEN_LISTS));
     if (!title || !titleOf(title)) return refused('title: ' + NO_TITLE);
-    return withFolder(flag, env, false, async (storage, today) => said(await addTask(storage, list, title, today)));
+    return withFolder(flag, env, false, async (storage, today) => {
+      if (!titleOf(resolveTypedWhen(cleanTitle(title), today))) return refused('title: ' + NO_TITLE);
+      return said(await addTask(storage, list, title, today));
+    });
   }
   if (name === 'change_task') return withFolder(flag, env, false, (storage, today) => changeTool(args, storage, today, env));
   return refused('There is no tool "' + String(name) + '". The tools are ' + TOOLS.map(tool => tool.name).join(', ') + '.');

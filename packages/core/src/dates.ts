@@ -37,6 +37,27 @@ export function nextDay(date: string): string {
   return at.getUTCFullYear() + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
 }
 
+/** Weekday words a new task's `when:` may use, Sunday first so the index matches `Date.getUTCDay`. */
+const WHEN_WEEKDAY: Readonly<Record<string, number>> = {
+  sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tuesday: 2, wed: 3, wednesday: 3,
+  thu: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6,
+};
+
+/** The date a word in a new task's `when:` means, or null when the word is not one. `today` is that day and
+    `tomorrow` is the next. A weekday (`mon` or `monday`, in any case) is the next day of that name, and today
+    when today is that day. */
+export function dateOfWhenWord(word: string, today: string): string | null {
+  const key = word.toLowerCase();
+  if (key === 'today') return today;
+  if (key === 'tomorrow') return nextDay(today);
+  const wanted = WHEN_WEEKDAY[key];
+  if (wanted === undefined) return null;
+  const delta = (wanted - new Date(utc(today)).getUTCDay() + 7) % 7;
+  if (delta === 0) return today;
+  const at = new Date(utc(today) + delta * DAY_MS);
+  return at.getUTCFullYear() + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+}
+
 /** Whether an open task belongs in Today: planned for today or earlier, or due today or earlier. */
 export function inToday(task: { readonly when?: string; readonly due?: string }, today: string): boolean {
   return plannedByToday(task.when, today) || (task.due !== undefined && task.due <= today);

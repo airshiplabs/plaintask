@@ -32,11 +32,11 @@ The times are the `PACE` block in `.claude/skills/exploratory-qa/scripts/session
 1. Show the subtitle, wait about 1 s, move a visible cursor, then act.
 2. Leave about 0.4 s between chained actions. Pause fully when the goal or the screen changes.
 3. Type like a person, 80–180 ms per character. Keep a burst under about 3.5 s by shortening the text, never by going under 80 ms.
-4. After a result, hold 1 s plus 0.35 s per new word. End on the final state for 3 s.
+4. After a result settles, hold = clamp(1 + 0.35 x words, 1.5, 6) s. The words are the toast message; its button is not counted. End on the final state for 3 s.
 5. No dead air over 4 s. Aim for 20–40 s per demo, and never past 90 s. Split a bigger change into several demos.
 6. If a teammate cannot say what changed after one watch at 1×, slow it down. If they are waiting, tighten it.
 
-The toast "Moved to Upcoming · Wed, Dec 16: Renew passport" holds about 3.5 s. A real-window capture follows the same rules; that path has no recorder of its own.
+The passport toast "Moved to Upcoming · Wed, Dec 16: Renew passport" is 8 words under that formula, so the hold is 3.8 s. "Show" on the toast is not one of those words. Pacing applies only when `evidence.video` is set. While a video is recording, that toast's 5 s timer does not run, so Show stays clickable through the hold and the paced click that follows. A click on the button still closes the toast. The hold is not shortened. A real-window capture follows the same rules; that path has no recorder of its own.
 
 NN/g, 1 s limit (KLM mental step is 1.35 s): https://www.nngroup.com/articles/response-times-3-important-limits
 NN/g, feedback motion 100–500 ms: https://www.nngroup.com/articles/animation-duration

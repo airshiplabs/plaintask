@@ -1,7 +1,7 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
   add as addTask, added, cleanTitle, completion, conflictArchiveName, conflictCopies, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, keptPaths, LISTS, listsOf, mergeConflictText, metadataEditOverwrites, movedDay, movedToast,
-  localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview,
+  localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel, withKeep,
   type Change, type ConflictCopy, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
@@ -803,7 +803,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   async function add() {
     if (!can(s, 'startAdd')) return;
     const started = performance.now();
-    const title = cleanTitle(input.value);
+    const today = localDate(new Date());
+    const title = resolveTypedWhen(cleanTitle(input.value), today);
     if (!titleOf(title)) {
       error.textContent = NO_TITLE;
       input.setAttribute('aria-invalid', 'true');
@@ -816,7 +817,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     go('startAdd');
     let next: Docs | null;
     try {
-      next = await edit(addTask(to, title, localDate(new Date())));
+      next = await edit(addTask(to, title, today));
     } catch (e) {
       go('addFailed');
       toast(reason(e));   // the file could not be read or saved: the reason is for the person
