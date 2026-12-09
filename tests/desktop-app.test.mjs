@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
-import { movedDay } from '../packages/core/src/dates.ts';
+import { movedDay, shortDate } from '../packages/core/src/dates.ts';
 import { movedToast } from '../packages/core/src/folder.ts';
 import { openSite } from './browser.mjs';
 import { clockAnchor, dayFromToday, freezeNow } from './clock.mjs';
@@ -2211,7 +2211,6 @@ const rightClickRow = title => `[...document.querySelectorAll("[data-list] li[da
     right-click can land on a row that is going away: try again, but never while a card is open, as a right-click
     there would act on the card the last one opened. */
 const openFromMenu = (title, id) => `(() => { if (${PICKER_OPEN}) return true; if (!document.querySelector(${js(CARD)})) { ${rightClickRow(title)}; ${chooseFromMenu(id)}; } return ${PICKER_OPEN}; })()`;
-const shortDay = date => new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
 
 test('When… and Due… in a row\'s menu open the task\'s card with that day picker; a When day moves an Inbox task out of the Inbox, a Due day leaves it, and Undo takes each back', { timeout: 60000 }, async t => {
   const page = await openLists(t);
@@ -2239,7 +2238,7 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   const inbox = INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`);
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes('due:')), inbox.replace(`when:${TOMORROW}`, `when:${TOMORROW} due:${IN_A_WEEK}`),
     'a Due day keeps the task in the Inbox');
-  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'))).at(-1), 'Due ' + shortDay(IN_A_WEEK) + ': Book flights');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'))).at(-1), 'Due ' + shortDate(IN_A_WEEK, TODAY) + ': Book flights');
   await page.evaluate(LAST_TOAST_BUTTON);
   assert.equal(await page.poll('window.__disk.inbox', text => !text.includes('due:')), inbox);
   await page.poll(TOAST, toasts => toasts.length === 0);
