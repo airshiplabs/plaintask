@@ -176,6 +176,53 @@ test('the sidebar icons and the New task button sit on the half-pixel grid, so t
   assert.deepEqual(off, []);
 });
 
+const LAYOUT = `(() => {
+  const box = selector => { const el = document.querySelector(selector); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, right: r.right, width: r.width }; };
+  return { side: box('.app__side'), main: box('.app__main'), row: box('.pt-task'), button: box('[data-head] .pt-btn--primary'),
+    lists: document.querySelector('[data-lists]')?.textContent ?? null, expanded: document.querySelector('[data-lists]')?.getAttribute('aria-expanded') ?? null };
+})()`;
+
+test('at 390px the list fills the window and Lists opens the sidebar over it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { width: 390, height: 844, inbox: '- [ ] Buy milk\n- [ ] Order floor tiles for the long hallway due:2026-12-20 #call\n' });
+  assert.equal(await page.poll(TEXT('.pt-task__title')), 'Buy milk', 'precondition: the list did not draw');
+  const closed = await page.evaluate(LAYOUT);
+  assert.ok(closed.main.width >= 389, 'the list should use the width, not the 170px beside a 220px sidebar');
+  assert.ok(closed.side.right <= 0, 'the sidebar should sit off the window until it is opened');
+  assert.equal(closed.lists, 'Lists');
+  assert.equal(closed.expanded, 'false');
+  assert.ok(closed.button.x >= 0 && closed.button.right <= 390, 'New task should be fully on screen');
+  assert.ok(closed.row.x >= 0 && closed.row.right <= 390, 'a task row should be fully on screen');
+
+  await page.evaluate(click('[data-lists]'));
+  const open = await page.evaluate(LAYOUT);
+  assert.equal(open.expanded, 'true');
+  assert.equal(open.side.x, 0);
+  assert.equal(open.side.width, 220, 'the open sidebar keeps its width');
+
+  await page.evaluate(press('Escape'));
+  assert.ok((await page.evaluate(LAYOUT)).side.right <= 0, 'Escape should put the sidebar away');
+
+  await page.evaluate(click('[data-lists]'));
+  await page.evaluate(click('[data-view="today"]'));
+  assert.equal(await page.poll(TEXT('.pt-view-h h2')), 'Today');
+  const today = await page.evaluate(LAYOUT);
+  assert.ok(today.side.right <= 0, 'choosing a list should put the sidebar away');
+  assert.ok(today.button.x >= 0 && today.button.right <= 390, 'New task on Today should be fully on screen');
+});
+
+test('at 768px and 1280px the sidebar stays beside the list', { timeout: 60000 }, async t => {
+  for (const width of [768, 1280]) {
+    const page = await openApp(t, { width, height: 800, inbox: '- [ ] Buy milk\n' });
+    assert.equal(await page.poll(TEXT('.pt-task__title')), 'Buy milk', 'precondition: the list did not draw');
+    const layout = await page.evaluate(LAYOUT);
+    assert.equal(layout.lists, null, 'a wide window has no Lists button');
+    assert.equal(layout.side.x, 0);
+    assert.equal(layout.side.width, 220);
+    assert.equal(layout.main.x, 220, 'the list should start where the sidebar ends');
+    assert.ok(layout.button.right <= width, 'New task should be on screen');
+  }
+});
+
 test('the list is the file\'s open tasks, in file order, and the sidebar and the Dock icon count them', { timeout: 60000 }, async t => {
   const inbox = '---\ntags:\n- [ ] a YAML item, not a task\n---\n# Inbox\n\n- [ ] Order floor tiles due:2099-11-28 #call\n  - [ ] Measure the hallway\n- [x] Call the tiler\n- [ ] <b>Paint</b> & "prime"\n';
   const page = await openApp(t, { inbox });

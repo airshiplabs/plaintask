@@ -226,8 +226,25 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return found;
   }
   const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, () => EMPTY[shown]);
-  $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
+  const side = $('[data-side]');
+  side.innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
   const nav = $('.pt-nav');
+  // breakpoint-compact, minus one. Below it the sidebar is a drawer; a wide window keeps it beside the list. The phone has its own shell.
+  const compact = matchMedia('(max-width: 599px)');
+  let navOpen = false;
+  const app = $('.app');
+  /** Puts the drawer where `navOpen` says, and keeps the off-screen sidebar out of the keyboard when it is closed. */
+  function applyNav() {
+    const drawer = phone === undefined && compact.matches;
+    if (!drawer) navOpen = false;
+    app.classList.toggle('is-nav-open', navOpen);
+    side.inert = drawer && !navOpen;
+    scroll.inert = navOpen;
+    const toggle = head.querySelector('[data-lists]');
+    if (toggle) toggle.setAttribute('aria-expanded', String(navOpen));
+  }
+  function closeNav() { navOpen = false; applyNav(); }
+  applyNav();
   P.moveIndicator(nav);
   const badges = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
   type Counted = keyof typeof badges;   // the lists the sidebar counts
@@ -529,7 +546,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const slot = head.querySelector('.pt-view-h > div') ?? head.querySelector('.pt-view-h');
     slot?.insertAdjacentHTML('beforeend', '<p class="app__saving" role="status" data-saving>Saving\u2026</p>');
   }
-  function showHeader(canAdd: boolean) {
+  function drawHeader(canAdd: boolean) {
     showShell();
     const inTrash = shown === 'trash', asks = inTrash && canAdd && trashed > 0;
     confirming &&= asks;
@@ -543,7 +560,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       head.innerHTML = P.ViewHeader({ title: TITLE[shown], ...(shown === 'today' && { subtitle: shortDate(day, day) }),
         ...(canAdd && !inTrash && { action: { label: 'New task', variant: 'primary', icon: 'plus', kbd: 'N' } }),
         ...(asks && !confirming && { action: { label: 'Empty Trash', variant: 'ghost' } }) });
-      const action = head.querySelector<HTMLElement>('.pt-view-h > .pt-btn'), width = action?.getBoundingClientRect().width;
+      // Lists is only in the header while the sidebar is a drawer. A wide window has no such button, so the header's first button stays New task.
+      if (phone === undefined && compact.matches) $('header', head).insertAdjacentHTML('afterbegin',
+        '<button type="button" class="pt-btn pt-btn--ghost app__lists" data-lists aria-expanded="' + navOpen + '" aria-controls="app-side">Lists</button>');
+      const action = head.querySelector<HTMLElement>('.pt-view-h > .pt-btn:not([data-lists])'), width = action?.getBoundingClientRect().width;
       if (action && width) action.style.width = Math.ceil(width) + 'px';
     }
     if (!confirming) { paintSaving(); return; }
@@ -552,11 +572,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       P.Button({ label: 'Cancel', variant: 'ghost' }) + P.Button({ label: 'Delete forever', variant: 'danger' }) + '</div>');
     paintSaving();
   }
+  function showHeader(canAdd: boolean) {
+    drawHeader(canAdd);
+    if (phone === undefined) applyNav();
+  }
   /** Shows or takes away the question Empty Trash asks, and puts the keyboard on Cancel or back on Empty Trash. */
   function confirmEmpty(asks: boolean) {
     confirming = asks;
     showHeader(text !== null);
-    head.querySelector<HTMLElement>('.pt-btn--ghost')?.focus({ preventScroll: true });
+    head.querySelector<HTMLElement>('.pt-btn--ghost:not([data-lists])')?.focus({ preventScroll: true });
   }
   /** Delete forever. Every task of Trash.md goes; nothing brings them back, so no toast offers Undo. */
   async function emptyTheTrash() {
@@ -695,6 +719,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   function openComposer() {
     if (shown === 'trash' || !can(s, 'openComposer')) return;
+    closeNav();
     go('openComposer');
     input.value = '';
     clearError();
@@ -932,9 +957,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
 
   function select(next: ListId) {
+    const wasOpen = navOpen;
+    closeNav();
     const fromBrowse = browsing;
     browsing = false;
-    if (next === shown && !fromBrowse) return;
+    if (next === shown && !fromBrowse) {
+      if (wasOpen) head.querySelector<HTMLElement>('[data-lists]')?.focus({ preventScroll: true });
+      return;
+    }
     closeComposer(false);
     if (s.rename === 'editing') field?.keep();
     confirming = false;
@@ -1409,6 +1439,13 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (!phone && e.detail > 1) startRename(li);
       else if (!(phone && startRename(li))) check(li).focus();
     }
+    else if (e.target.closest('[data-lists]')) {
+      navOpen = !navOpen;
+      applyNav();
+      if (navOpen) side.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true });
+      else head.querySelector<HTMLElement>('[data-lists]')?.focus({ preventScroll: true });
+    }
+    else if (e.target.closest('[data-nav-scrim]')) { closeNav(); head.querySelector<HTMLElement>('[data-lists]')?.focus({ preventScroll: true }); }
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
     else if (e.target.closest('[data-tabs] .pt-fab')) { if (s.composer === 'open') closeComposer(); else openComposer(); }
@@ -1416,7 +1453,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (e.target.closest('[data-choose]')) void choose();
     // Delete forever sits where Empty Trash was, so the second click of a double-click on Empty Trash lands on it: that click deletes nothing.
     else if (e.target.closest('[data-confirm] .pt-btn--danger')) { if (e.detail < 2) void emptyTheTrash(); }
-    else if (shown === 'trash' && e.target.closest('[data-head] .pt-btn')) confirmEmpty(!confirming);
+    else if (shown === 'trash' && e.target.closest('[data-head] .pt-btn')) { closeNav(); confirmEmpty(!confirming); }
     else if (e.target.closest('[data-head] .pt-btn')) openComposer();
     else if (e.target.closest('.pt-btn--ghost')?.closest('form') === form) closeComposer();
   });
@@ -1426,6 +1463,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     browsing &&= narrow();
     showHeader(text !== null);
   });
+  if (phone === undefined) compact.addEventListener('change', () => { closeNav(); showHeader(text !== null); });
 
   document.addEventListener('focusin', e => {
     const li = rowOf(e.target, '.pt-check, .pt-restore');
@@ -1445,6 +1483,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
     if (repeatDialog.open) return;
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
+    if (e.key === 'Escape' && navOpen) { e.preventDefault(); closeNav(); head.querySelector<HTMLElement>('[data-lists]')?.focus({ preventScroll: true }); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
