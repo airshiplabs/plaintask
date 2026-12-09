@@ -34,6 +34,7 @@ import { createHash } from 'node:crypto';
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   APPCAST_NAME, appcastXml, assessArtifact, CHECKSUMS_NAME, edSignatureProblems, parseSignUpdate, plistString, SPARKLE_INSTALLER, checksumLine, DMG_IDENTIFIER, dmgName, launchVerdict, NOTARY_STATE, notarizationProblems, notaryOutcome,
   parseCodesignDisplay, pickIdentity, PRODUCT_NAME, SIGNATURE, tauriEnv,
@@ -1202,6 +1203,21 @@ function buildCli({ version, sha }) {
   print(record);
 }
 
+// Temporary until https://github.com/airshiplabs/plaintask/issues/196 — the CLI may list only this pinned native lock addon.
+const CLI_ALLOWED_RUNTIME_DEPENDENCIES = Object.freeze({ '@deepseek-ai/node-addon-system': '0.1.2' });
+
+/** The first dependency that is missing, wrong version, or not on the allowlist; null when `dependencies` matches exactly. */
+export function offendingCliDependency(dependencies) {
+  const deps = dependencies ?? {};
+  for (const [name, expected] of Object.entries(CLI_ALLOWED_RUNTIME_DEPENDENCIES)) {
+    if (deps[name] !== expected) return name;
+  }
+  for (const name of Object.keys(deps)) {
+    if (!Object.hasOwn(CLI_ALLOWED_RUNTIME_DEPENDENCIES, name)) return name;
+  }
+  return null;
+}
+
 /** Installs the tarball into an empty prefix, as "npm install --global" would, and runs the installed command. */
 function gatherCliChecks(record, tarball, version) {
   const prefix = mkdtempSync(join(tmpdir(), 'plaintask-cli-verify-'));
@@ -1220,12 +1236,13 @@ function gatherCliChecks(record, tarball, version) {
     const added = cli('--folder', tasks, 'add', 'Release check');
     const list = cli('--folder', tasks, 'list', 'inbox', '--json');
     const check = (id, ok, detail) => ({ id, ok, detail });
+    const badDependency = offendingCliDependency(manifest.dependencies);
     return [
       check('tarball-sha256', sha256Of(tarball) === record.sha256, sha256Of(tarball)),
       check('tarball-files', JSON.stringify(listed) === JSON.stringify(CLI_TARBALL_FILES), listed.join(', ')),
       check('install', installed.status === 0, installed.status === 0 ? 'npm install --global' : installed.stderr.trim()),
-      check('package', manifest.name === CLI_PACKAGE && manifest.version === version && manifest.private !== true && Object.keys(manifest.dependencies ?? {}).length === 0,
-        `${manifest.name}@${manifest.version}`),
+      check('package', manifest.name === CLI_PACKAGE && manifest.version === version && manifest.private !== true && badDependency === null,
+        badDependency ?? `${manifest.name}@${manifest.version}`),
       check('file-sha256', existsSync(join(packageDir, 'dist', CLI_FILE)) && sha256Of(join(packageDir, 'dist', CLI_FILE)) === record.fileSha256, record.fileSha256),
       check('version', printedVersion.status === 0 && printedVersion.stdout === `${version}\n`, printedVersion.stdout.trim() || printedVersion.stderr.trim()),
       check('help', cli('--help').status === 0, 'plaintask --help'),
@@ -1436,4 +1453,6 @@ async function main(args) {
   }
 }
 
-await main(process.argv.slice(2));
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  await main(process.argv.slice(2));
+}
