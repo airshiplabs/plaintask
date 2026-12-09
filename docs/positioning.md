@@ -99,7 +99,7 @@ The best single proof is a diff: ask an agent to plan the week, then show `git d
 
 - Open repo, MIT: [airshiplabs/plaintask](https://github.com/airshiplabs/plaintask).
 - macOS app 0.8.0 with Inbox, Today, Upcoming, Anytime and Trash, dates, repeats and tags ([release](https://github.com/airshiplabs/plaintask/releases/tag/desktop-v0.8.0)).
-- `plaintask` CLI 0.3.0 on npm, and `plaintask mcp` with four tools today: `list_tasks`, `add_task`, `change_task`, `task_folder` ([apps/cli/src/mcp.ts](../apps/cli/src/mcp.ts)). They are being renamed in Plaintask's own words (see [Tool names](#tool-names)).
+- `plaintask` CLI on npm, and `plaintask mcp` with six tools: `view`, `capture`, `plan`, `done`, `projects` and `find` ([apps/cli/src/mcp.ts](../apps/cli/src/mcp.ts)). The task folder is set in the app or with `plaintask folder`, not by a tool. The Agent log is not built yet ([#184](https://github.com/airshiplabs/plaintask/issues/184)).
 - A file format document, a parity table, and TLA+ models of the app's state machines ([specs](../specs)).
 
 **Need:** screenshots of the real 0.8.0 app, a 60 to 90 second demo of an agent working in a task folder, and the first customer quotes. None exists yet.
@@ -115,10 +115,10 @@ Public copy (posts, directory listings, the launch story) uses only the left col
 | Tasks are Markdown files in a folder you pick | |
 | Mac app: Inbox, Today, Upcoming, Anytime, Trash | Projects and areas ([#180](https://github.com/airshiplabs/plaintask/issues/180)); Someday and Completed ([#181](https://github.com/airshiplabs/plaintask/issues/181)) |
 | `plaintask` command on npm (needs Node 22) | Agent connection with no Node.js ([#91](https://github.com/airshiplabs/plaintask/issues/91)) |
-| MCP server with four tools | Six tools named `view`, `capture`, `plan`, `done`, `projects` and `find`, and the Agent log ([#184](https://github.com/airshiplabs/plaintask/issues/184)) |
+| MCP server with six tools: `view`, `capture`, `plan`, `done`, `projects`, `find` | The Agent log ([#184](https://github.com/airshiplabs/plaintask/issues/184)) |
 | Agents and the app share one folder | "Changes appear at once" ([#182](https://github.com/airshiplabs/plaintask/issues/182)) |
 | Free and open source under MIT | Task claims, after `plaintask@0.4.0` is on npm (merged Dec 9, not yet published) |
-| | Search and saved searches ([#186](https://github.com/airshiplabs/plaintask/issues/186)); quick capture ([#185](https://github.com/airshiplabs/plaintask/issues/185)); reminders ([#183](https://github.com/airshiplabs/plaintask/issues/183)); Things import ([#187](https://github.com/airshiplabs/plaintask/issues/187)) |
+| | The app's Find box and saved searches ([#186](https://github.com/airshiplabs/plaintask/issues/186)); quick capture ([#185](https://github.com/airshiplabs/plaintask/issues/185)); reminders ([#183](https://github.com/airshiplabs/plaintask/issues/183)); Things import ([#187](https://github.com/airshiplabs/plaintask/issues/187)) |
 | | Anything about sync, iPhone or Plaintask Pro ([#178](https://github.com/airshiplabs/plaintask/issues/178)). `docs/task-claims.md` says "Pro sync is not built." |
 | | The Obsidian plugin. The sites advertise it, and #177 lists it as not in this plan. |
 
@@ -152,14 +152,15 @@ Research done Dec 9, 2026 with web search and X post search. Quotes are as the p
 
 ## Tool names
 
-Matthew's Dec 9, 2026 naming rule: MCP tools and CLI commands use Plaintask's own words, not generic ones ([#184 spec](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566313437)). Copy says the new names only after #184 ships. Until then it says what an agent can do ("add, plan and finish tasks") without naming tools.
+Matthew's Dec 9, 2026 naming rule: MCP tools and CLI commands use Plaintask's own words, not generic ones ([#184 spec](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566313437)). The CLI and MCP server use these names. Site and channel copy still wait for the Agent log before leading with the tool list.
 
-| Today | Launch name | What it does |
+| Tool | Command | What it does |
 | --- | --- | --- |
-| `list_tasks`, `plaintask list` | `view`, `plaintask view` | Read the tasks in a view or a project |
-| `add_task`, `plaintask add` | `capture`, `plaintask capture` | Write a new task, to the Inbox unless told otherwise |
-| `change_task` | `plan` | Schedule, move, rename, repeat, trash or restore a task |
-| `change_task` (`done`) | `done` | Tick a task off; a repeating task writes its next copy |
-| not built | `projects` | Show areas and projects with deadlines |
-| not built | `find` | Find tasks by words in the line or notes |
-| `task_folder` | `task_folder` | Show, set or link the task folder (not one of the six; see the open question in [#189](https://github.com/airshiplabs/plaintask/issues/189)) |
+| `view` | `plaintask view` | Read the tasks in a view or a project |
+| `capture` | `plaintask capture` | Write a new task, to the Inbox unless told otherwise |
+| `plan` | the edits other than `done` | Schedule, rename, repeat, trash or restore a task |
+| `done` | `plaintask done` | Tick a task off; a repeating task writes its next copy |
+| `projects` | `plaintask projects` | Show areas and projects with deadlines |
+| `find` | `plaintask find` | Find tasks by words in the line or notes |
+
+The task folder is not a tool. A person sets it in the app or with `plaintask folder` / `plaintask link`.

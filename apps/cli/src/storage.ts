@@ -1,9 +1,9 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
 import type { Stats } from 'node:fs';
-import { chmod, mkdir, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import { dirname, join } from 'node:path';
-import { AGENT, FILE_NAME, FolderGone, type Storage } from '@plaintask/core';
+import { dirname, join, relative, sep } from 'node:path';
+import { AGENT, FILE_NAME, FolderGone, type Storage, type TreeEntry } from '@plaintask/core';
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -203,4 +203,54 @@ async function withLock<T>(folder: string, notice: LockNotice, body: () => Promi
   } finally {
     await file.close().catch(() => undefined);
   }
+}
+
+const posix = (path: string) => path.split(sep).join('/');
+
+async function readText(path: string): Promise<string> {
+  let bytes: Uint8Array;
+  try { bytes = await readFile(path); }
+  catch (e) { throw new Error('Could not read ' + path + ': ' + reason(e)); }
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { throw new Error(path + ' is not UTF-8 text, so Plaintask will not change it.'); }
+}
+
+/** Every directory and Markdown file under the task folder, plus `.plaintask/ignore` and `.plaintask/order`.
+    Hidden paths are skipped. Null when the folder is gone. */
+export async function readTree(folder: string): Promise<TreeEntry[] | null> {
+  try {
+    if (!(await stat(folder)).isDirectory()) return null;
+  } catch (e) {
+    if (code(e) === 'ENOENT' || code(e) === 'ENOTDIR') return null;
+    throw new Error('Could not read ' + folder + ': ' + reason(e));
+  }
+  const entries: TreeEntry[] = [];
+  const walk = async (dir: string, insideDot: boolean): Promise<void> => {
+    let names;
+    try { names = await readdir(dir, { withFileTypes: true }); }
+    catch (e) {
+      if (code(e) === 'ENOENT') throw new FolderGone();
+      throw new Error('Could not read ' + dir + ': ' + reason(e));
+    }
+    for (const dirent of names) {
+      if (dirent.isSymbolicLink()) continue;
+      const hidden = dirent.name.startsWith('.');
+      if (hidden && !(dirent.name === '.plaintask' && dirent.isDirectory() && !insideDot)) continue;
+      const abs = join(dir, dirent.name);
+      const path = posix(relative(folder, abs));
+      if (dirent.isDirectory()) {
+        if (dirent.name === '.plaintask') { await walk(abs, true); continue; }
+        entries.push({ path, kind: 'dir' });
+        await walk(abs, false);
+        continue;
+      }
+      if (!dirent.isFile()) continue;
+      const wanted = dirent.name.toLowerCase().endsWith('.md') || path === '.plaintask/ignore' || path === '.plaintask/order';
+      if (!wanted) continue;
+      entries.push({ path, kind: 'file', text: await readText(abs) });
+    }
+  };
+  try { await walk(folder, false); }
+  catch (e) { if (e instanceof FolderGone) return null; throw e; }
+  return entries;
 }

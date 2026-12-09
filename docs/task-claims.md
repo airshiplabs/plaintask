@@ -64,7 +64,7 @@ Pro sync, when it reconciles two copies, calls `mergeTexts` with the ancestor wh
 
 ## Claim, then sync, then read
 
-`plaintask claim` and `change_task` action `claim`:
+`plaintask claim` and `plan`, action `claim`:
 
 1. Under the write lock, read the files, move the clock past every stamp in them, and write the claim when the task is open, the claim has expired, or this agent holds it and the renewal window is open. Someone else's live claim is left as it is.
 2. Sync. Today that is a re-read: a sync client that replaced the file in between is what the next step sees. A caller can pass a merge of the other copy (`ClaimSync`).

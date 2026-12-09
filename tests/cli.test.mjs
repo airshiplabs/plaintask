@@ -67,7 +67,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'link', 'list', 'add', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'view', 'capture', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'projects', 'find']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -89,12 +89,12 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
   assert.match(bare.err, /^plaintask: your tasks/);
   const wrong = [
     [['frob', 'x'], 'plaintask: "frob" is not a command.\n'],
-    [['list', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime, trash.\n'],
-    [['add', 'Call', 'mum'], 'plaintask: add takes 1 argument, and got 2. Put a title with spaces in quotes.\n'],
-    [['add', 'x', '--to', 'nope'], 'plaintask: "nope" is not a list. The lists are inbox, today, upcoming, anytime, trash.\n'],
-    [['add', 'x', '--to', 'trash'], 'plaintask: a task cannot be added to trash. Add it to inbox, today, upcoming or anytime.\n'],
-    [['done', 'milk', '--json'], 'plaintask: --json works only with list.\n'],
-    [['list', 'inbox', '--to', 'today'], 'plaintask: --to works only with add.\n'],
+    [['view', 'nope'], 'plaintask: "nope" is not a view. The views are inbox, today, upcoming, anytime, trash.\n'],
+    [['capture', 'Call', 'mum'], 'plaintask: capture takes 1 argument, and got 2. Put a title with spaces in quotes.\n'],
+    [['capture', 'x', '--to', 'nope'], 'plaintask: "nope" is not a view. The views are inbox, today, upcoming, anytime, trash.\n'],
+    [['capture', 'x', '--to', 'trash'], 'plaintask: a task cannot be captured to trash. Capture it to inbox, today, upcoming or anytime.\n'],
+    [['done', 'milk', '--json'], 'plaintask: --json works only with view.\n'],
+    [['view', 'inbox', '--to', 'today'], 'plaintask: --to works only with capture.\n'],
   ];
   for (const [args, said] of wrong) {
     assert.deepEqual(cli(...args), { code: 2, out: '', err: said + 'See every command with: plaintask --help\n' }, args.join(' '));
@@ -106,17 +106,17 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
 
 test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; saving it writes nothing in the folder (7, 9)', () => {
   const a = folder({ 'Inbox.md': '- [ ] In A\n' }), b = folder({ 'Inbox.md': '- [ ] In B\n' }), c = folder({ 'Inbox.md': '- [ ] In C\n' });
-  const none = a.run(['list', 'inbox']);
+  const none = a.run(['view', 'inbox']);
   assert.deepEqual(none, { code: 1, out: '', err: 'plaintask: no task folder is set. Set it with: plaintask folder <path>\nOr choose one in the desktop app.\n' });
 
   assert.deepEqual(a.run(['folder', a.tasks]), ok('Task folder: ' + a.tasks + '\n'));
   assert.deepEqual(a.run(['folder', a.tasks]), ok('Task folder: ' + a.tasks + '\n'), 'setting it twice is the same as once');
   assert.deepEqual(a.bytes().names, ['Inbox.md'], 'the choice is not kept in the task folder');
   assert.deepEqual(a.run(['folder']), ok(a.tasks + '\n'));
-  assert.deepEqual(a.run(['list', 'inbox']), ok('- In A\n'));
-  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: b.tasks }), ok('- In B\n'));
-  assert.deepEqual(a.run(['list', 'inbox', '--folder', c.tasks], { PLAINTASK_ROOT: b.tasks }), ok('- In C\n'));
-  assert.deepEqual(a.run(['list', 'inbox'], { PLAINTASK_ROOT: '' }), ok('- In A\n'), 'an empty PLAINTASK_ROOT is not set');
+  assert.deepEqual(a.run(['view', 'inbox']), ok('- In A\n'));
+  assert.deepEqual(a.run(['view', 'inbox'], { PLAINTASK_ROOT: b.tasks }), ok('- In B\n'));
+  assert.deepEqual(a.run(['view', 'inbox', '--folder', c.tasks], { PLAINTASK_ROOT: b.tasks }), ok('- In C\n'));
+  assert.deepEqual(a.run(['view', 'inbox'], { PLAINTASK_ROOT: '' }), ok('- In A\n'), 'an empty PLAINTASK_ROOT is not set');
 
   const missing = join(a.home, 'nope');
   assert.deepEqual(a.run(['folder', missing]), { code: 1, out: '', err: 'plaintask: ' + missing + ' is not a folder. Create it first, or give the path of one that exists.\n' });
@@ -155,7 +155,7 @@ test('link with no saved folder takes the desktop app\'s, and the commands then 
   assert.deepEqual(run(['link']), linked);
   assert.equal(opened(), '', 'the app already uses the folder, so it is not opened');
   assert.deepEqual(run(['folder']), ok(tasks + '\n'));
-  assert.deepEqual(run(['list', 'inbox']), ok('- In the app\n'));
+  assert.deepEqual(run(['view', 'inbox']), ok('- In the app\n'));
   assert.deepEqual(run(['link']), linked, 'linking twice is the same as once');
 });
 
@@ -165,13 +165,13 @@ test('with no folder set, every command works on the desktop app\'s folder; a fo
   mkdirSync(join(home, 'config/plaintask'), { recursive: true });
   writeFileSync(join(home, 'config/plaintask/app-folder'), app.tasks + '\n');
   assert.deepEqual(run(['folder']), ok(app.tasks + '\n'));
-  assert.deepEqual(run(['list', 'inbox']), ok('- In the app\n'));
-  assert.deepEqual(run(['add', 'From the command']), ok('Added to Inbox: From the command\n'));
+  assert.deepEqual(run(['view', 'inbox']), ok('- In the app\n'));
+  assert.deepEqual(run(['capture', 'From the command']), ok('Added to Inbox: From the command\n'));
   assert.equal(bytes().inbox, '- [ ] In the app\n- [ ] From the command\n');
   assert.equal(existsSync(join(home, 'config/plaintask/folder')), false, 'using the app\'s folder saves nothing');
 
   assert.deepEqual(run(['folder', own.tasks]), ok('Task folder: ' + own.tasks + '\n'));
-  assert.deepEqual(run(['list', 'inbox']), ok('- Set here\n'), 'a folder set here is used before the app\'s');
+  assert.deepEqual(run(['view', 'inbox']), ok('- Set here\n'), 'a folder set here is used before the app\'s');
   assert.equal(app.opened(), '', 'an app with a folder of its own is not given another');
 });
 
@@ -208,34 +208,34 @@ test('link that cannot be done says what to run, and changes nothing (10, 11, 15
 test('list prints each list\'s open tasks, one per line, and the same tasks as data with --json (14)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
   const before = bytes();
-  assert.deepEqual(cli('list', 'inbox'), ok('- Buy milk\n- Call the tiler #home\n'));
-  assert.deepEqual(cli('list', 'today'), ok('- Pay rent when:2026-01-01\n- File taxes due:2026-01-01 #admin\n'));
-  assert.deepEqual(cli('list', 'upcoming'), ok('- Book flights when:2999-01-01\n'));
-  assert.deepEqual(cli('list', 'anytime'), ok('- Read a book\n'));
-  const data = cli('list', 'today', '--json');
+  assert.deepEqual(cli('view', 'inbox'), ok('- Buy milk\n- Call the tiler #home\n'));
+  assert.deepEqual(cli('view', 'today'), ok('- Pay rent when:2026-01-01\n- File taxes due:2026-01-01 #admin\n'));
+  assert.deepEqual(cli('view', 'upcoming'), ok('- Book flights when:2999-01-01\n'));
+  assert.deepEqual(cli('view', 'anytime'), ok('- Read a book\n'));
+  const data = cli('view', 'today', '--json');
   assert.equal(data.code, 0);
   assert.deepEqual(JSON.parse(data.out), [
     { title: 'Pay rent', when: '2026-01-01', tags: [] },
     { title: 'File taxes', due: '2026-01-01', tags: ['admin'] },
   ]);
-  assert.deepEqual(cli('list', 'today', '--json'), data, 'two runs print the same bytes');
+  assert.deepEqual(cli('view', 'today', '--json'), data, 'two runs print the same bytes');
   assert.deepEqual(bytes(), before);
 });
 
 test('an empty folder is four empty lists, and reading it creates no file (7)', () => {
   const { cli, bytes } = folder();
-  for (const list of ['inbox', 'today', 'upcoming', 'anytime']) assert.deepEqual(cli('list', list), ok(''), list);
-  assert.deepEqual(cli('list', 'inbox', '--json'), ok('[]\n'));
+  for (const list of ['inbox', 'today', 'upcoming', 'anytime']) assert.deepEqual(cli('view', list), ok(''), list);
+  assert.deepEqual(cli('view', 'inbox', '--json'), ok('[]\n'));
   assert.deepEqual(bytes().names, []);
 });
 
 test('add is a whole job: a title is enough, and --to puts the task in another list (1, 4)', () => {
   const { cli, bytes } = folder();
-  assert.deepEqual(cli('add', '  Call the tiler '), ok('Added to Inbox: Call the tiler\n'));
+  assert.deepEqual(cli('capture', '  Call the tiler '), ok('Added to Inbox: Call the tiler\n'));
   assert.deepEqual(bytes(), { inbox: '- [ ] Call the tiler\n', tasks: null, trash: null, names: ['Inbox.md'] });
-  assert.deepEqual(cli('add', 'Pay rent', '--to', 'today'), ok('Added to Today: Pay rent\n'));
-  assert.deepEqual(cli('add', 'Read a book', '--to', 'anytime'), ok('Added to Anytime: Read a book\n'));
-  assert.deepEqual(cli('add', 'Renew passport when:2999-01-01 #admin', '--to', 'today'), ok('Added to Upcoming: Renew passport\n'), 'it says where the task landed');
+  assert.deepEqual(cli('capture', 'Pay rent', '--to', 'today'), ok('Added to Today: Pay rent\n'));
+  assert.deepEqual(cli('capture', 'Read a book', '--to', 'anytime'), ok('Added to Anytime: Read a book\n'));
+  assert.deepEqual(cli('capture', 'Renew passport when:2999-01-01 #admin', '--to', 'today'), ok('Added to Upcoming: Renew passport\n'), 'it says where the task landed');
   assert.equal(bytes().tasks, '- [ ] Pay rent when:' + TODAY + '\n- [ ] Read a book\n- [ ] Renew passport when:2999-01-01 #admin\n');
   assert.equal(bytes().inbox, '- [ ] Call the tiler\n');
 });
@@ -243,22 +243,22 @@ test('add is a whole job: a title is enough, and --to puts the task in another l
 test('add with a when puts the task in the list that day belongs to, including one added to the Inbox', () => {
   const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
   const later = dayFromToday(7), soon = dayFromToday(3), after = dayFromToday(9), past = dayFromToday(-2);
-  assert.deepEqual(cli('add', 'Renew passport when:' + later + ' #trip'), ok('Added to Upcoming: Renew passport\n'));
+  assert.deepEqual(cli('capture', 'Renew passport when:' + later + ' #trip'), ok('Added to Upcoming: Renew passport\n'));
   assert.equal(bytes().inbox, '- [ ] Buy milk\n', 'the Inbox is unchanged');
   assert.match(bytes().tasks, new RegExp('^- \\[ \\] Renew passport when:' + later + ' #trip \\^[a-z0-9]{6}\\n$'));
-  assert.deepEqual(cli('add', 'Call the tiler when:' + TODAY), ok('Added to Today: Call the tiler\n'));
-  assert.deepEqual(cli('add', 'File the papers when:' + past), ok('Added to Today: File the papers\n'), 'a past when is Today');
-  assert.deepEqual(cli('add', 'Learn to sail when:someday'), ok('Added to Anytime: Learn to sail\n'));
-  assert.deepEqual(cli('add', 'Return the book when:' + later + ' due:' + TODAY), ok('Added to Today: Return the book\n'), 'a due day of today wins');
-  assert.deepEqual(cli('add', 'Pay rent due:' + TODAY), ok('Added to Inbox: Pay rent\n'), 'a due alone stays in the Inbox');
-  assert.deepEqual(cli('add', 'Water plants when:notaday'), ok('Added to Inbox: Water plants when:notaday\n'), 'a when this writer does not know is words');
-  assert.deepEqual(cli('add', 'Book flights when:' + soon), ok('Added to Upcoming: Book flights\n'));
-  assert.deepEqual(cli('add', 'See the dentist when:' + after), ok('Added to Upcoming: See the dentist\n'));
+  assert.deepEqual(cli('capture', 'Call the tiler when:' + TODAY), ok('Added to Today: Call the tiler\n'));
+  assert.deepEqual(cli('capture', 'File the papers when:' + past), ok('Added to Today: File the papers\n'), 'a past when is Today');
+  assert.deepEqual(cli('capture', 'Learn to sail when:someday'), ok('Added to Anytime: Learn to sail\n'));
+  assert.deepEqual(cli('capture', 'Return the book when:' + later + ' due:' + TODAY), ok('Added to Today: Return the book\n'), 'a due day of today wins');
+  assert.deepEqual(cli('capture', 'Pay rent due:' + TODAY), ok('Added to Inbox: Pay rent\n'), 'a due alone stays in the Inbox');
+  assert.deepEqual(cli('capture', 'Water plants when:notaday'), ok('Added to Inbox: Water plants when:notaday\n'), 'a when this writer does not know is words');
+  assert.deepEqual(cli('capture', 'Book flights when:' + soon), ok('Added to Upcoming: Book flights\n'));
+  assert.deepEqual(cli('capture', 'See the dentist when:' + after), ok('Added to Upcoming: See the dentist\n'));
   assert.match(bytes().tasks, new RegExp('Book flights when:' + soon + ' \\^[a-z0-9]{6}\\n- \\[ \\] See the dentist when:' + after + ' \\^[a-z0-9]{6}\\n$'));
   assert.match(bytes().inbox, new RegExp('^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:' + TODAY + '\\n- \\[ \\] Water plants when:notaday\\n$'));
-  assert.deepEqual(cli('add', 'Order the cake when:' + later, '--to', 'today'), ok('Added to Upcoming: Order the cake\n'));
-  assert.deepEqual(cli('add', 'Ring the bank when:' + TODAY, '--to', 'today'), ok('Added to Today: Ring the bank\n'), 'a when of today stays in Today');
-  assert.deepEqual(cli('add', 'Paint the fence when:' + after, '--to', 'upcoming'), ok('Added to Upcoming: Paint the fence\n'), 'another later day stays in Upcoming');
+  assert.deepEqual(cli('capture', 'Order the cake when:' + later, '--to', 'today'), ok('Added to Upcoming: Order the cake\n'));
+  assert.deepEqual(cli('capture', 'Ring the bank when:' + TODAY, '--to', 'today'), ok('Added to Today: Ring the bank\n'), 'a when of today stays in Today');
+  assert.deepEqual(cli('capture', 'Paint the fence when:' + after, '--to', 'upcoming'), ok('Added to Upcoming: Paint the fence\n'), 'another later day stays in Upcoming');
   assert.match(bytes().tasks, new RegExp('Order the cake when:' + later + '\\n- \\[ \\] Ring the bank when:' + TODAY + '\\n- \\[ \\] Paint the fence when:' + after + '\\n$'), 'a task added outside the Inbox gets no id');
 });
 
@@ -269,24 +269,24 @@ test('add takes a when word out of the title and plans that day', () => {
   const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const ahead = names[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 3) % 7];
   const later = dayFromToday(3);
-  assert.deepEqual(cli('add', 'Water plants when:tomorrow'), ok('Added to Upcoming: Water plants\n'));
+  assert.deepEqual(cli('capture', 'Water plants when:tomorrow'), ok('Added to Upcoming: Water plants\n'));
   assert.equal(bytes().inbox, '- [ ] Buy milk\n');
   assert.match(bytes().tasks, new RegExp('^- \\[ \\] Water plants when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
-  assert.deepEqual(cli('add', 'Call mom when:today', '--to', 'inbox'), ok('Added to Today: Call mom\n'));
-  assert.deepEqual(cli('add', 'See the vet when:' + ahead), ok('Added to Upcoming: See the vet\n'));
+  assert.deepEqual(cli('capture', 'Call mom when:today', '--to', 'inbox'), ok('Added to Today: Call mom\n'));
+  assert.deepEqual(cli('capture', 'See the vet when:' + ahead), ok('Added to Upcoming: See the vet\n'));
   assert.match(bytes().tasks, new RegExp('See the vet when:' + later + ' \\^[a-z0-9]{6}\\n$'));
-  assert.deepEqual(cli('add', 'Renew passport when:2026-12-20'), ok(TODAY < '2026-12-20' ? 'Added to Upcoming: Renew passport\n' : 'Added to Today: Renew passport\n'));
+  assert.deepEqual(cli('capture', 'Renew passport when:2026-12-20'), ok(TODAY < '2026-12-20' ? 'Added to Upcoming: Renew passport\n' : 'Added to Today: Renew passport\n'));
   assert.match(bytes().tasks, /Renew passport when:2026-12-20 \^[a-z0-9]{6}\n$/);
-  assert.deepEqual(cli('add', 'Learn to sail when:someday'), ok('Added to Anytime: Learn to sail\n'));
-  assert.deepEqual(cli('add', 'Call   the   tiler   when:Tomorrow'), ok('Added to Upcoming: Call the tiler\n'));
-  assert.deepEqual(cli('add', 'Pack the bag when:tomorrow', '--to', 'upcoming'), ok('Added to Upcoming: Pack the bag\n'));
-  assert.deepEqual(cli('add', 'Fold laundry when:today', '--to', 'today'), ok('Added to Today: Fold laundry\n'));
-  assert.deepEqual(cli('add', 'Mend the gate when:nextweek', '--to', 'anytime'), ok('Added to Anytime: Mend the gate when:nextweek\n'), 'a when this writer does not know stays as typed');
-  assert.deepEqual(cli('add', 'Oil the hinge when:nextweek', '--to', 'upcoming'), ok('Added to Upcoming: Oil the hinge when:nextweek\n'));
+  assert.deepEqual(cli('capture', 'Learn to sail when:someday'), ok('Added to Anytime: Learn to sail\n'));
+  assert.deepEqual(cli('capture', 'Call   the   tiler   when:Tomorrow'), ok('Added to Upcoming: Call the tiler\n'));
+  assert.deepEqual(cli('capture', 'Pack the bag when:tomorrow', '--to', 'upcoming'), ok('Added to Upcoming: Pack the bag\n'));
+  assert.deepEqual(cli('capture', 'Fold laundry when:today', '--to', 'today'), ok('Added to Today: Fold laundry\n'));
+  assert.deepEqual(cli('capture', 'Mend the gate when:nextweek', '--to', 'anytime'), ok('Added to Anytime: Mend the gate when:nextweek\n'), 'a when this writer does not know stays as typed');
+  assert.deepEqual(cli('capture', 'Oil the hinge when:nextweek', '--to', 'upcoming'), ok('Added to Upcoming: Oil the hinge when:nextweek\n'));
   assert.match(bytes().tasks, new RegExp('Pack the bag when:' + tomorrow + '\n- \\[ \\] Fold laundry when:' + TODAY + '\n- \\[ \\] Mend the gate when:nextweek\n- \\[ \\] Oil the hinge when:nextweek when:' + tomorrow + '\n$'));
   assert.doesNotMatch(bytes().tasks + bytes().inbox, /when:tomorrow|when:Tomorrow|when:today\b/);
   const before = bytes();
-  assert.deepEqual(cli('add', 'when:tomorrow'), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
+  assert.deepEqual(cli('capture', 'when:tomorrow'), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
   assert.deepEqual(bytes(), before);
 });
 
@@ -294,11 +294,11 @@ test('a title made only of when: tokens is refused and nothing is written', () =
   const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
   const refused = 'plaintask: Give the task a name first.\n';
   const before = bytes();
-  assert.deepEqual(cli('add', 'when:tomorrow   when:today'), { code: 1, out: '', err: refused });
-  assert.deepEqual(cli('add', '  when:today when:tomorrow when:monday  '), { code: 1, out: '', err: refused });
+  assert.deepEqual(cli('capture', 'when:tomorrow   when:today'), { code: 1, out: '', err: refused });
+  assert.deepEqual(cli('capture', '  when:today when:tomorrow when:monday  '), { code: 1, out: '', err: refused });
   assert.deepEqual(bytes(), before);
   const tomorrow = dayFromToday(1);
-  assert.deepEqual(cli('add', 'Call the tiler when:tomorrow when:today'), ok('Added to Upcoming: Call the tiler\n'));
+  assert.deepEqual(cli('capture', 'Call the tiler when:tomorrow when:today'), ok('Added to Upcoming: Call the tiler\n'));
   assert.match(bytes().tasks, new RegExp('^- \\[ \\] Call the tiler when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
   assert.equal(bytes().inbox, '- [ ] Buy milk\n');
 });
@@ -306,16 +306,16 @@ test('a title made only of when: tokens is refused and nothing is written', () =
 test('add keeps every byte it does not mean to change', () => {
   const crlf = '﻿# Inbox\r\n\r\n- [ ] One\r\n  a note\r\n- [x] Two';
   const { cli, bytes } = folder({ 'Inbox.md': crlf });
-  assert.equal(cli('add', 'Three').code, 0);
+  assert.equal(cli('capture', 'Three').code, 0);
   assert.equal(bytes().inbox, crlf + '\r\n- [ ] Three\r\n');
 });
 
 test('a title that cannot be a task is refused and nothing is written (11)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX });
   const before = bytes();
-  assert.deepEqual(cli('add', '  #tag when:2026-12-01 '), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
+  assert.deepEqual(cli('capture', '  #tag when:2026-12-01 '), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
   assert.deepEqual(cli('rename', 'milk', ' '), { code: 1, out: '', err: 'plaintask: Give the task a name first.\n' });
-  const hidden = cli('add', 'a b');
+  const hidden = cli('capture', 'a b');
   assert.equal(hidden.code, 1);
   assert.match(hidden.err, /would be saved but not read as a task\. Use a title of plain words on one line\.\n$/);
   assert.deepEqual(bytes(), before);
@@ -348,10 +348,10 @@ test('plan moves an Inbox task to Today, plans a task of another list, and unpla
   assert.match(bytes().tasks, new RegExp('- \\[ \\] Read a book\\n- \\[ \\] File taxes due:2026-01-01 #admin\\n- \\[ \\] Buy milk when:' + TODAY + ' \\^[a-z0-9]{6}\\n$'));
   assert.deepEqual(cli('plan', 'flights'), ok('Planned for today: Book flights\n'));
   assert.match(bytes().tasks, new RegExp('^- \\[ \\] Pay rent when:2026-01-01\\n- \\[ \\] Book flights when:' + TODAY + '\\n'));
-  assert.deepEqual(cli('list', 'upcoming'), ok(''));
+  assert.deepEqual(cli('view', 'upcoming'), ok(''));
   assert.deepEqual(cli('unplan', 'rent'), ok('Plan removed: Pay rent\n'));
   assert.match(bytes().tasks, /^- \[ \] Pay rent\n/);
-  assert.deepEqual(cli('list', 'anytime'), ok('- Pay rent\n- Read a book\n'));
+  assert.deepEqual(cli('view', 'anytime'), ok('- Pay rent\n- Read a book\n'));
 });
 
 test('when plans a task for a day, moving an Inbox task out of the Inbox; due sets a due date and leaves it where it is (5, 14)', () => {
@@ -359,7 +359,7 @@ test('when plans a task for a day, moving an Inbox task out of the Inbox; due se
   assert.deepEqual(cli('when', 'milk', '2999-03-01'), ok('Planned for Fri 1 Mar 2999: Buy milk\n'));
   assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Call the tiler #home\n- [x] Water the plants done:2026-11-30\n');
   assert.match(bytes().tasks, /- \[ \] File taxes due:2026-01-01 #admin\n- \[ \] Buy milk when:2999-03-01 \^[a-z0-9]{6}\n$/);
-  assert.deepEqual(cli('list', 'upcoming'), ok('- Book flights when:2999-01-01\n- Buy milk when:2999-03-01\n'));
+  assert.deepEqual(cli('view', 'upcoming'), ok('- Book flights when:2999-01-01\n- Buy milk when:2999-03-01\n'));
   assert.deepEqual(cli('when', 'flights', '2999-04-01'), ok('Planned for Mon 1 Apr 2999: Book flights\n'));
   assert.match(bytes().tasks, /^- \[ \] Pay rent when:2026-01-01\n- \[ \] Book flights when:2999-04-01\n/);
   assert.deepEqual(cli('when', 'rent', '2020-01-01'), ok('Planned for Wed 1 Jan 2020: Pay rent\n'), 'a past day is taken: the task is in Today');
@@ -368,7 +368,7 @@ test('when plans a task for a day, moving an Inbox task out of the Inbox; due se
 
   assert.deepEqual(cli('due', 'tiler', '2999-03-01'), ok('Due Fri 1 Mar 2999: Call the tiler\n'));
   assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Call the tiler #home due:2999-03-01\n- [x] Water the plants done:2026-11-30\n');
-  assert.deepEqual(cli('list', 'inbox', '--json').out, JSON.stringify([{ title: 'Call the tiler', due: '2999-03-01', tags: ['home'] }], null, 2) + '\n');
+  assert.deepEqual(cli('view', 'inbox', '--json').out, JSON.stringify([{ title: 'Call the tiler', due: '2999-03-01', tags: ['home'] }], null, 2) + '\n');
   assert.deepEqual(cli('due', 'taxes', 'none'), ok('Due date removed: File taxes\n'));
   assert.match(bytes().tasks, /- \[ \] File taxes #admin\n/);
 
@@ -460,8 +460,8 @@ test('repeat writes the rule, list shows it, never removes it, and a rule that i
   const before = bytes();
   assert.deepEqual(cli('repeat', 'flights', 'yearly'), ok('Repeats yearly: Book flights\n'));
   assert.equal(bytes().tasks, TASKS.replace('when:2999-01-01', 'when:2999-01-01 repeat:yearly'));
-  assert.deepEqual(cli('list', 'upcoming'), ok('- Book flights when:2999-01-01 repeat:yearly\n'));
-  assert.deepEqual(JSON.parse(cli('list', 'upcoming', '--json').out), [{ title: 'Book flights', when: '2999-01-01', repeat: 'yearly', tags: [] }]);
+  assert.deepEqual(cli('view', 'upcoming'), ok('- Book flights when:2999-01-01 repeat:yearly\n'));
+  assert.deepEqual(JSON.parse(cli('view', 'upcoming', '--json').out), [{ title: 'Book flights', when: '2999-01-01', repeat: 'yearly', tags: [] }]);
   assert.deepEqual(cli('repeat', 'flights', '2w'), ok('Repeats every 2 weeks: Book flights\n'));
   assert.equal(bytes().tasks, TASKS.replace('when:2999-01-01', 'when:2999-01-01 repeat:2w'));
   assert.deepEqual(cli('repeat', 'flights', 'never'), ok('Stopped repeating: Book flights\n'));
@@ -492,7 +492,7 @@ test('done on a repeating task closes it and writes its next copy, so a second d
   const lines = bytes().inbox.split('\n');
   assert.equal(lines[0], '- [x] Water the plants done:' + TODAY);
   assert.match(lines[1], /^- \[ \] Water the plants repeat:after-10d when:\d{4}-\d{2}-\d{2} \^[a-z0-9]{6}$/);
-  assert.deepEqual(cli('list', 'inbox').out.replace(/when:\S+/, 'when:<day>'), '- Water the plants when:<day> repeat:after-10d\n');
+  assert.deepEqual(cli('view', 'inbox').out.replace(/when:\S+/, 'when:<day>'), '- Water the plants when:<day> repeat:after-10d\n');
   assert.deepEqual(cli('done', 'plants'), ok('Completed: Water the plants\n'));
   assert.equal(bytes().inbox.split('\n').filter(line => line.startsWith('- [x] ')).length, 2);
 });
@@ -502,7 +502,7 @@ test('repeat takes an end, done counts its times down, and done on the last time
   assert.deepEqual(cli('repeat', 'pills', 'daily/2x'), ok('Repeats daily, 2 times left: Take the pills\n'));
   assert.deepEqual(cli('repeat', 'physio', 'weekly@mon,thu/until-2027-06-30'), ok('Repeats weekly on Mon, Thu until 30 Jun 2027: Go to physio\n'));
   assert.equal(bytes().inbox, '- [ ] Take the pills repeat:daily/2x\n- [ ] Go to physio repeat:weekly@mon,thu/until-2027-06-30\n');
-  assert.deepEqual(cli('list', 'inbox'), ok('- Take the pills repeat:daily/2x\n- Go to physio repeat:weekly@mon,thu/until-2027-06-30\n'));
+  assert.deepEqual(cli('view', 'inbox'), ok('- Take the pills repeat:daily/2x\n- Go to physio repeat:weekly@mon,thu/until-2027-06-30\n'));
   assert.deepEqual(cli('done', 'pills'), ok('Completed: Take the pills\n'));
   const lines = bytes().inbox.split('\n');
   assert.equal(lines[0], '- [x] Take the pills done:' + TODAY);
@@ -522,12 +522,12 @@ test('a person sets a folder, adds a task, makes it repeat, completes it and sto
   const { tasks, run, file } = folder();
   const NEXT_WEEK = dayFromToday(7);
   assert.deepEqual(run(['folder', tasks]), ok('Task folder: ' + tasks + '\n'));
-  assert.deepEqual(run(['add', 'Call the tiler']), ok('Added to Inbox: Call the tiler\n'));
+  assert.deepEqual(run(['capture', 'Call the tiler']), ok('Added to Inbox: Call the tiler\n'));
   assert.equal(file('Inbox.md'), '- [ ] Call the tiler\n');
   assert.deepEqual(run(['repeat', 'tiler', 'weekly']), ok('Repeats weekly: Call the tiler\n'));
   assert.equal(file('Inbox.md'), '- [ ] Call the tiler repeat:weekly\n');
   assert.deepEqual(run(['done', 'tiler']), ok('Completed: Call the tiler\n'));
-  assert.deepEqual(run(['list', 'inbox']), ok('- Call the tiler when:' + NEXT_WEEK + ' repeat:weekly\n'));
+  assert.deepEqual(run(['view', 'inbox']), ok('- Call the tiler when:' + NEXT_WEEK + ' repeat:weekly\n'));
   const copy = /^- \[x\] Call the tiler done:(\S+)\n- \[ \] Call the tiler repeat:weekly when:(\S+) (\^[a-z0-9]{6})\n$/.exec(file('Inbox.md'));
   assert.ok(copy, 'the ticked line loses repeat, and the open copy under it has the rule, its next day and a new mark:\n' + file('Inbox.md'));
   assert.deepEqual(copy.slice(1, 3), [TODAY, NEXT_WEEK]);
@@ -555,18 +555,18 @@ test('delete moves a task to the Trash, list trash shows it with the day, and re
   assert.equal(bytes().tasks, TASKS);
   assert.ok(bytes().trash.startsWith(TRASH), 'the tasks already in the Trash stay as they were');
   assert.match(bytes().trash.slice(TRASH.length), new RegExp('^- \\[ \\] Call the tiler #home from:Inbox\\.md deleted:' + TODAY + ' \\^[a-z0-9]{6}\n$'));
-  assert.deepEqual(cli('list', 'inbox'), ok('- Buy milk\n'));
+  assert.deepEqual(cli('view', 'inbox'), ok('- Buy milk\n'));
 
-  const listed = cli('list', 'trash');
+  const listed = cli('view', 'trash');
   assert.deepEqual(listed, ok('- Call the tiler deleted:' + TODAY + ' #home\n- Old receipt deleted:' + DELETED_RECENT + '\n- Old shoes deleted:' + DELETED_OLDER + ' #home\n'), 'the day deleted last comes first');
   assert.doesNotMatch(listed.out, /\.md|\^/, 'the list names no file and no id (2)');
-  assert.deepEqual(JSON.parse(cli('list', 'trash', '--json').out), [
+  assert.deepEqual(JSON.parse(cli('view', 'trash', '--json').out), [
     { title: 'Call the tiler', deleted: TODAY, tags: ['home'] }, { title: 'Old receipt', deleted: DELETED_RECENT, tags: [] }, { title: 'Old shoes', deleted: DELETED_OLDER, tags: ['home'] },
   ]);
 
   assert.deepEqual(cli('restore', 'shoes'), ok('Restored: Old shoes\n'));
   assert.equal(bytes().tasks, TASKS + '- [ ] Old shoes #home ^abc123\n  size 9\n', 'back at the end of the list it was deleted from, with the lines that belong to it');
-  assert.deepEqual(cli('list', 'anytime'), ok('- Read a book\n- Old shoes #home\n'));
+  assert.deepEqual(cli('view', 'anytime'), ok('- Read a book\n- Old shoes #home\n'));
   assert.deepEqual(cli('restore', 'tiler'), ok('Restored: Call the tiler\n'));
   assert.match(bytes().inbox, /\n- \[ \] Call the tiler #home \^[a-z0-9]{6}\n$/);
   assert.equal(bytes().trash, '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:' + DELETED_RECENT + ' ^def456\n');
@@ -576,8 +576,8 @@ test('empty-trash deletes every task in the Trash forever and keeps the other li
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS, 'Trash.md': '# Trash\n\n' + TRASH });
   assert.deepEqual(cli('empty-trash'), ok('Trash is empty\n'), 'it asks nothing');
   assert.deepEqual(bytes(), { inbox: INBOX, tasks: TASKS, trash: '# Trash\n\n', names: ['Inbox.md', 'Tasks.md', 'Trash.md'] });
-  assert.deepEqual(cli('list', 'trash'), ok(''));
-  assert.deepEqual(cli('restore', 'shoes'), { code: 1, out: '', err: 'plaintask: no task in the Trash matches "shoes". See them with: plaintask list trash\n' });
+  assert.deepEqual(cli('view', 'trash'), ok(''));
+  assert.deepEqual(cli('restore', 'shoes'), { code: 1, out: '', err: 'plaintask: no task in the Trash matches "shoes". See them with: plaintask view trash\n' });
 
   const none = folder({ 'Inbox.md': INBOX });
   assert.deepEqual(none.cli('empty-trash'), ok('Trash is empty\n'));
@@ -588,14 +588,14 @@ test('empty-trash deletes every task in the Trash forever and keeps the other li
 test('a deleted task is not open: done, rename and plan do not find it, and delete and restore say what to do (10, 15)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Trash.md': TRASH });
   const before = bytes();
-  const see = 'See the titles with: plaintask list inbox\n';
+  const see = 'See the titles with: plaintask view inbox\n';
   for (const args of [['done', 'shoes'], ['rename', 'shoes', 'New shoes'], ['plan', 'shoes'], ['delete', 'zzz']]) {
     assert.deepEqual(cli(...args), { code: 1, out: '', err: 'plaintask: no open task matches "' + args[1] + '". ' + see }, args.join(' '));
   }
-  assert.deepEqual(cli('restore', 'zzz'), { code: 1, out: '', err: 'plaintask: no task in the Trash matches "zzz". See them with: plaintask list trash\n' });
+  assert.deepEqual(cli('restore', 'zzz'), { code: 1, out: '', err: 'plaintask: no task in the Trash matches "zzz". See them with: plaintask view trash\n' });
   assert.deepEqual(cli('restore', 'old'), { code: 1, out: '', err: 'plaintask: 2 tasks match "old". Give more of the title:\n  Trash: Old receipt\n  Trash: Old shoes\n' });
   assert.deepEqual(bytes(), before);
-  assert.equal(cli('list', 'trash').code, 0, 'the command the error names works');
+  assert.equal(cli('view', 'trash').code, 0, 'the command the error names works');
   assert.deepEqual(cli('restore', 'Old shoes'), ok('Restored: Old shoes\n'), 'a listed title passed back names one');
 });
 
@@ -617,21 +617,21 @@ test('text that names several tasks lists them and changes nothing; a listed tit
 test('text that names no task says so, gives the next command, and changes nothing (10, 15)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
   const before = bytes();
-  const see = 'See the titles with: plaintask list inbox\n';
+  const see = 'See the titles with: plaintask view inbox\n';
   assert.deepEqual(cli('done', 'zzz'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
   assert.deepEqual(cli('rename', 'zzz', 'New'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
   assert.deepEqual(cli('plan', 'zzz'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
   assert.deepEqual(cli('reopen', 'zzz'), { code: 1, out: '', err: 'plaintask: no completed task matches "zzz". Use text from the title of a task you completed.\n' });
-  assert.deepEqual(cli('unplan', 'zzz'), { code: 1, out: '', err: 'plaintask: no task planned for today matches "zzz". See them with: plaintask list today\n' });
+  assert.deepEqual(cli('unplan', 'zzz'), { code: 1, out: '', err: 'plaintask: no task planned for today matches "zzz". See them with: plaintask view today\n' });
   assert.deepEqual(bytes(), before);
-  assert.equal(cli('list', 'inbox').code, 0, 'the command the error names works');
-  assert.equal(cli('list', 'today').code, 0);
+  assert.equal(cli('view', 'inbox').code, 0, 'the command the error names works');
+  assert.equal(cli('view', 'today').code, 0);
 });
 
 test('a folder that is gone, and a file that is not UTF-8, are named with what to do, and nothing is written (10, 11)', () => {
   const gone = folder();
   rmSync(gone.tasks, { recursive: true });
-  for (const args of [['list', 'inbox'], ['add', 'One'], ['done', 'One']]) {
+  for (const args of [['view', 'inbox'], ['capture', 'One'], ['done', 'One']]) {
     assert.deepEqual(gone.cli(...args), {
       code: 1, out: '', err: 'plaintask: Your task folder cannot be found: ' + gone.tasks + '\nSet it again with: plaintask folder <path>\n',
     }, args.join(' '));
@@ -641,7 +641,7 @@ test('a folder that is gone, and a file that is not UTF-8, are named with what t
   const bad = folder({ 'Inbox.md': '- [ ] One\n' });
   const latin1 = Buffer.from([0x2d, 0x20, 0x5b, 0x20, 0x5d, 0x20, 0xe9, 0x0a]);
   writeFileSync(join(bad.tasks, 'Tasks.md'), latin1);
-  for (const args of [['list', 'inbox'], ['add', 'Two'], ['done', 'One']]) {
+  for (const args of [['view', 'inbox'], ['capture', 'Two'], ['done', 'One']]) {
     assert.deepEqual(bad.cli(...args), {
       code: 1, out: '', err: 'plaintask: ' + join(bad.tasks, 'Tasks.md') + ' is not UTF-8 text, so Plaintask will not change it.\n',
     }, args.join(' '));
@@ -652,7 +652,7 @@ test('a folder that is gone, and a file that is not UTF-8, are named with what t
 
 test('output has no colour and no prompt, with no terminal attached (12)', () => {
   const { cli } = folder({ 'Inbox.md': INBOX });
-  for (const args of [['list', 'inbox'], ['done', 'milk'], ['done', 'zzz'], ['--help']]) {
+  for (const args of [['view', 'inbox'], ['done', 'milk'], ['done', 'zzz'], ['--help']]) {
     const ran = cli(...args);
     assert.doesNotMatch(ran.out + ran.err, /\u001b/, args.join(' '));
   }

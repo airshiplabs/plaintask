@@ -96,7 +96,7 @@ Why this one: it names the job (agent plans my tasks), and the proof is checkabl
 
 **Tools section**
 
-- Today: four tools. `list_tasks` reads a list, `add_task` writes a task, `change_task` completes, plans, renames, repeats, deletes or restores one task, `task_folder` shows or sets the folder.
+- Today: six tools. `view` reads a view or a project, `capture` writes a task, `plan` schedules and edits one task, `done` ticks a task off, `projects` shows areas and projects, `find` finds tasks by words. The task folder is set in the app or with `plaintask folder`, not by a tool.
 - **[after #184]** H2: Six tools for your tasks. `view` reads a view or a project. `capture` writes a new task. `plan` schedules, moves, renames, repeats, trashes or restores. `done` ticks a task off. `projects` shows areas and projects with their deadlines. `find` finds tasks by words in the task lines and notes.
 
 **Setup** (keep the existing tabs; check each client's snippet against its current docs before it ships)
@@ -117,13 +117,13 @@ Today the page shows commands the CLI does not have (`init`, `completion`, `show
 **Hero**
 
 - H1: A to-do list in your terminal, in plain Markdown
-- Lead: plaintask adds, plans and finishes tasks from your shell. It edits the same `.md` files the Plaintask app reads, one line per task.
+- Lead: plaintask captures, plans and finishes tasks from your shell. It edits the same `.md` files the Plaintask app reads, one line per task.
 - Button: `Get the CLI` (install line: `npm install -g plaintask`, until the Homebrew tap in [#194](https://github.com/airshiplabs/plaintask/issues/194) exists)
 - Proof line: Free and open source.
 
 **Three commands a day** (names after #184 in brackets)
 
-1. Capture: `plaintask add "Call the plumber"` writes a line to `Inbox.md` [`plaintask capture`].
+1. Capture: `plaintask capture "Call the plumber"` writes a line to `Inbox.md`.
 2. Plan: `plaintask plan plumber` puts it on today; `plaintask when plumber 2027-01-15` picks a day. A part of the title is enough.
 3. Finish: `plaintask done plumber` ticks it off. A repeating task writes its next copy.
 
@@ -142,5 +142,5 @@ Today the page shows commands the CLI does not have (`init`, `completion`, `show
 
 ## 7. Open items
 
-- `task_folder` is not one of the six launch tools. Ask Preston whether it stays a seventh tool or becomes a CLI-only setup step.
+- The task folder is not an MCP tool. A person sets it in the app or with `plaintask folder` / `plaintask link`. The server uses the folder already configured.
 - The `plaintask.sh` page still shows commands that do not exist. This copy replaces it; the page rewrite is a separate task.

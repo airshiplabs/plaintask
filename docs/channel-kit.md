@@ -6,7 +6,7 @@ Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliver
 
 - Accurate today: macOS on Apple Silicon only, never "desktop and mobile". No Obsidian plugin, no agent log, no Find, no projects view.
 - **Pro and sync stay out of every channel** until sync works ([#178](https://github.com/airshiplabs/plaintask/issues/178)). Matthew's decision, Dec 9, 2026.
-- Tool names: the six new names (`view`, `capture`, `plan`, `done`, `projects`, `find`) appear only in posts marked **[after #184]**. Until then say what an agent can do, with no tool names.
+- Tool names: the CLI and MCP server use `view`, `capture`, `plan`, `done`, `projects` and `find`. Posts still use those names only when marked **[after #184]**, which also covers the Agent log. Until then say what an agent can do, with no tool names.
 - Help first, then product. Disclose that Plaintask is ours in any reply. If a reply already says "we built", skip a second disclosure line.
 - X: post from @plaintask only. Links go in a reply under the post, not in the post. LinkedIn: company page only.
 - Voice: friendly, first person plural, short. No em dashes. No "not X, it's Y".

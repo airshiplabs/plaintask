@@ -1235,8 +1235,8 @@ function gatherCliChecks(record, tarball, version) {
     const cli = (...args) => run(bin, args, { env });
     const listed = run('tar', ['-tzf', tarball]).stdout.split('\n').filter(Boolean).sort();
     const printedVersion = cli('--version');
-    const added = cli('--folder', tasks, 'add', 'Release check');
-    const list = cli('--folder', tasks, 'list', 'inbox', '--json');
+    const added = cli('--folder', tasks, 'capture', 'Release check');
+    const list = cli('--folder', tasks, 'view', 'inbox', '--json');
     const check = (id, ok, detail) => ({ id, ok, detail });
     const badDependency = offendingCliDependency(manifest.dependencies);
     return [
