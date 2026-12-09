@@ -16,7 +16,7 @@ The method is from John Ousterhout's *A Philosophy of Software Design*: an inter
 
 ### 1. A command is a whole job
 
-`plaintask add "Call the tiler"` is complete. The person never names a file, an id, a line or today's date.
+`plaintask capture "Call the tiler"` is complete. The person never names a file, an id, a line or today's date.
 
 - Why: a person who must know two commands to finish one job has to learn how the CLI works inside.
 - Check: no command needs a second command to finish its job.
@@ -40,7 +40,7 @@ No aliases. No short and long form of one command. No flag that repeats a comman
 A flag exists only where the CLI cannot decide for the person. Each new flag needs its reason written in the pull request.
 
 - Why: every flag is a decision handed to every user of the command.
-- Tested: `tests/repo-rules.test.mjs` (3, 4) holds the flags to `--folder`, `--help`, `--version`, `add --to` and `list --json`. A pull request that adds one says why the CLI could not decide.
+- Tested: `tests/repo-rules.test.mjs` (3, 4) holds the flags to `--folder`, `--help`, `--version`, `capture --to` and `view --json`. A pull request that adds one says why the CLI could not decide.
 
 ### 5. Use the app's words
 
@@ -77,7 +77,7 @@ A command names a task by text from its title, case ignored. A task whose whole 
 
 A command states the result the person wants, not a step to take. `done` on a done task, `reopen` on an open task, `plan` on a task already planned for today, `rename` to the title a task already has, `repeat` with the rule a task already has: each prints the same line as the first run, exits 0 and writes nothing. The same holds for commands added later, such as deleting a deleted task.
 
-Two exceptions. Two tasks may share a title, so `add` twice adds two. Completing a repeating task writes its next copy, an open task with the same title, so `done` twice completes that copy too.
+Two exceptions. Two tasks may share a title, so `capture` twice writes two. Completing a repeating task writes its next copy, an open task with the same title, so `done` twice completes that copy too.
 
 One limit: when the text matches several tasks with different titles that are all already in the wanted state, the command cannot tell which one was meant. It reports them, as for any text that matches several, and writes nothing.
 
@@ -101,7 +101,7 @@ A failed command writes nothing. Exit 0: done. Exit 1: could not do it. Exit 2: 
 
 ### 12. Never ask a question
 
-No prompts, no pager, no colour. stdout holds only the result, so `plaintask list today | wc -l` is right.
+No prompts, no pager, no colour. stdout holds only the result, so `plaintask view today | wc -l` is right.
 
 - Why: a prompt stops a script and an agent. Colour codes corrupt a pipe.
 - Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (12).
@@ -119,7 +119,7 @@ One screen: every command with an example, the rule for naming a task, and the e
 
 ### 14. Every result reads well to a person and parses for a program
 
-Default output is one plain line per result. `list --json` gives the same tasks as data. Two runs with the same folder and the same day print the same bytes.
+Default output is one plain line per result. `view --json` gives the same tasks as data. Two runs with the same folder and the same day print the same bytes.
 
 - Tested: `tests/cli.test.mjs` (14).
 
@@ -138,7 +138,7 @@ A change to any of these breaks a script or an agent that worked before, so its 
 - the name of a command or a flag, and the arguments it takes
 - the exit codes 0, 1 and 2, and which one a result gets
 - the line a command prints when it worked
-- the fields of `list --json`
+- the fields of `view --json`
 - the files `~/.config/plaintask/folder` and `~/.config/plaintask/app-folder`
 
 The wording of an error, and of `--help`, may change in any release.
@@ -149,34 +149,37 @@ Each feature, and where it is in each of the three. A pull request that changes 
 
 | Feature | Desktop app | CLI | MCP server |
 | --- | --- | --- | --- |
-| Choose the task folder | Folder panel, from `Choose folder` on a notice or `Change…` in Settings (`⌘,`) | `plaintask folder <path>` | `task_folder`, action `set` |
-| See the task folder in use | Settings (`⌘,`), `Task folder` | `plaintask folder` | `task_folder`, action `show` |
+| Choose the task folder | Folder panel, from `Choose folder` on a notice or `Change…` in Settings (`⌘,`) | `plaintask folder <path>` | None: set it in the app or with `plaintask folder` before the agent connects |
+| See the task folder in use | Settings (`⌘,`), `Task folder` | `plaintask folder` | None: the server uses the folder already set |
 | Use the other one's task folder with no setup | First launch offers the CLI's folder: `Use this folder`, then Open | Automatic: the app's folder is used when none is set | Automatic, as in the CLI |
-| Make the two use one folder when they differ | Settings (`⌘,`), `Link` | `plaintask link` | `task_folder`, action `link` |
-| See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask list <list>` | `list_tasks`, `list` |
-| See the Trash | Sidebar, `⌘5` | `plaintask list trash` | `list_tasks`, `list` `trash` |
-| Add a task to a view | `N` in that view. A `when` in the title puts the task in the view that day belongs to, and the toast names it when it leaves the view on screen. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `plaintask add <title> [--to <list>]`. A `when` in the title puts the task in the list that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `add_task`, `title` and `list`. A `when` in the title puts the task in the list that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused |
-| Complete a task | Tick its checkbox, or `Complete` in its row's menu | `plaintask done <text>` | `change_task`, action `done` |
-| Reopen a task | Undo after a tick | `plaintask reopen <text>` | `change_task`, action `reopen` |
-| See a task's plan, due day and repeat | Its card's chips: `Enter`, double-click, or a tap on a phone | `plaintask list <list>`, which shows each task's fields | `list_tasks`, which shows each task's fields |
-| Rename a task | The title field of its card: `Enter`, double-click, `Rename` in its row's menu, or a tap on a phone | `plaintask rename <text> <new title>` | `change_task`, action `rename`, with `title` |
-| Plan a task for today | `T`, or `Today` in its card's When picker | `plaintask plan <text>` | `change_task`, action `plan` |
-| Remove a task's plan for today | `T` on a task planned for today, or the × on its card's When chip | `plaintask unplan <text>` | `change_task`, action `unplan` |
-| Plan a task for a day | Right-click its row, `When…`, then a day; or a day in its card's When picker | `plaintask when <text> <date>` | `change_task`, action `when`, with `date` |
-| Remove a task's plan for a day | The × on its card's When chip | `plaintask when <text> none` | `change_task`, action `when`, `date` `none` |
-| Give a task a due date | Right-click its row, `Due…`, then a day; or a day in its card's Due picker | `plaintask due <text> <date>` | `change_task`, action `due`, with `date` |
-| Remove a task's due date | The × on its card's Due chip | `plaintask due <text> none` | `change_task`, action `due`, `date` `none` |
-| Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `change_task`, action `rename`, with the tags to keep in `title` |
-| Make a task repeat | `R`, `Repeat…` in its row's menu, or its card's Repeat chip or icon, then `OK` | `plaintask repeat <text> <rule>` | `change_task`, action `repeat`, with `rule` |
-| End a repeat on a day, or after a number of times | `R`, then `Ends`: `on date` or `after`, then `OK` | `plaintask repeat <text> <rule>/until-<date>` or `<rule>/<n>x` | `change_task`, action `repeat`, with `rule` ending `/until-<date>` or `/<n>x` |
-| Remove a repeat's end | `R`, then `Ends`: `never`, then `OK` | `plaintask repeat <text> <rule>`, the rule with no end | `change_task`, action `repeat`, with the `rule` with no end |
-| Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | `change_task`, action `repeat`, `rule` `never` |
-| See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask list <list>` | `repeat:<rule>` in `list_tasks` |
-| Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `change_task`, action `done` |
-| Delete a task | `Delete`, the row's Move to Trash button, or `Move to Trash` in its row's menu | `plaintask delete <text>` | `change_task`, action `delete` |
-| Restore a deleted task | `Restore` on its row in Trash or in its row's menu, or Undo after a delete | `plaintask restore <text>` | `change_task`, action `restore` |
-| Claim a task | None: a person does not claim; the app shows Saving… while a save waits, and a save keeps a claim | `plaintask claim <text>` | `change_task`, action `claim` |
-| Give up a claim | None: a person does not hold a claim | `plaintask release <text>` | `change_task`, action `release` |
+| Make the two use one folder when they differ | Settings (`⌘,`), `Link` | `plaintask link` | None: link the folder in the app or with `plaintask link` |
+| See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | `plaintask view <view>` | `view` |
+| See the Trash | Sidebar, `⌘5` | `plaintask view trash` | `view` `trash` |
+| See a project's tasks | None: the app has no project view yet (#180) | `plaintask view <project>` | `view`, a project's name |
+| Add a task to a view | `N` in that view. A `when` in the title puts the task in the view that day belongs to, and the toast names it when it leaves the view on screen. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `plaintask capture <title> [--to <view>]`. A `when` in the title puts the task in the view that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `capture`, `title` and `view`. A `when` in the title puts the task in the view that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused |
+| Complete a task | Tick its checkbox, or `Complete` in its row's menu | `plaintask done <text>` | `done` |
+| Reopen a task | Undo after a tick | `plaintask reopen <text>` | `plan`, action `reopen` |
+| See a task's plan, due day and repeat | Its card's chips: `Enter`, double-click, or a tap on a phone | `plaintask view <view>`, which shows each task's fields | `view`, which shows each task's fields |
+| Rename a task | The title field of its card: `Enter`, double-click, `Rename` in its row's menu, or a tap on a phone | `plaintask rename <text> <new title>` | `plan`, action `rename`, with `title` |
+| Plan a task for today | `T`, or `Today` in its card's When picker | `plaintask plan <text>` | `plan`, action `plan` |
+| Remove a task's plan for today | `T` on a task planned for today, or the × on its card's When chip | `plaintask unplan <text>` | `plan`, action `unplan` |
+| Plan a task for a day | Right-click its row, `When…`, then a day; or a day in its card's When picker | `plaintask when <text> <date>` | `plan`, action `when`, with `date` |
+| Remove a task's plan for a day | The × on its card's When chip | `plaintask when <text> none` | `plan`, action `when`, `date` `none` |
+| Give a task a due date | Right-click its row, `Due…`, then a day; or a day in its card's Due picker | `plaintask due <text> <date>` | `plan`, action `due`, with `date` |
+| Remove a task's due date | The × on its card's Due chip | `plaintask due <text> none` | `plan`, action `due`, `date` `none` |
+| Remove a tag from a task | Delete it in the rename field | `plaintask rename <text> <new title>`, with the tags to keep in the title | `plan`, action `rename`, with the tags to keep in `title` |
+| Make a task repeat | `R`, `Repeat…` in its row's menu, or its card's Repeat chip or icon, then `OK` | `plaintask repeat <text> <rule>` | `plan`, action `repeat`, with `rule` |
+| End a repeat on a day, or after a number of times | `R`, then `Ends`: `on date` or `after`, then `OK` | `plaintask repeat <text> <rule>/until-<date>` or `<rule>/<n>x` | `plan`, action `repeat`, with `rule` ending `/until-<date>` or `/<n>x` |
+| Remove a repeat's end | `R`, then `Ends`: `never`, then `OK` | `plaintask repeat <text> <rule>`, the rule with no end | `plan`, action `repeat`, with the `rule` with no end |
+| Stop a task repeating | `R`, then `Don't repeat` | `plaintask repeat <text> never` | `plan`, action `repeat`, `rule` `never` |
+| See how a task repeats | The label under its title | `repeat:<rule>` in `plaintask view <view>` | `repeat:<rule>` in `view` |
+| Write a repeating task's next copy | Tick its checkbox | `plaintask done <text>` | `done` |
+| Delete a task | `Delete`, the row's Move to Trash button, or `Move to Trash` in its row's menu | `plaintask delete <text>` | `plan`, action `delete` |
+| Restore a deleted task | `Restore` on its row in Trash or in its row's menu, or Undo after a delete | `plaintask restore <text>` | `plan`, action `restore` |
+| Claim a task | None: a person does not claim; the app shows Saving… while a save waits, and a save keeps a claim | `plaintask claim <text>` | `plan`, action `claim` |
+| Give up a claim | None: a person does not hold a claim | `plaintask release <text>` | `plan`, action `release` |
+| See the areas and projects | None: areas and projects are not in the app yet (#180) | `plaintask projects` | `projects` |
+| Find tasks by words | None: the app has no Find box yet (#186) | `plaintask find <words>` | `find` |
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates.
@@ -187,10 +190,10 @@ Only in the CLI: `plaintask --version`. The desktop app shows its own version in
 
 `plaintask mcp` serves the CLI's jobs to an agent app over MCP, on stdin and stdout. The agent app starts it; a person never runs it. Every principle above holds for its tools, with a tool for a command:
 
-- Four tools, so an agent app sends few definitions with each turn: `list_tasks`, `add_task`, `change_task` (one `action` for each command that acts on a task) and `task_folder`. `tests/mcp.test.mjs` holds their size to a budget.
-- A tool that worked says the line the CLI prints, and leaves the same bytes. An empty list says the app's empty state, such as `Inbox zero`.
+- Six tools, so an agent app sends few definitions with each turn: `view`, `capture`, `plan` (one `action` for each edit that does not tick a task off), `done`, `projects` and `find`. `tests/mcp.test.mjs` holds their size to a budget. The task folder is not a tool: it is set with `plaintask folder` or in the app before the agent connects.
+- A tool that worked says the line the CLI prints, and leaves the same bytes. An empty view says the app's empty state, such as `Inbox zero`.
 - A tool that cannot do the job writes nothing and answers `isError` with the next call to make (15), never a protocol error, so the agent reads why.
-- No tool is destructive: each action of `change_task` has an action that takes it back. There is no tool to empty the Trash, which cannot be undone (see the exception at the top).
+- No tool is destructive: each action of `plan` has an action that takes it back, and `done` is taken back with `plan` action `reopen`. There is no tool to empty the Trash, which cannot be undone (see the exception at the top).
 - The task folder is found on each call, as each CLI command finds it, so a folder set in the CLI or the app while the server runs is used.
 - Calls run one at a time, in the order they came, so two changes an agent sends at once do not save over each other.
 - Its text answers carry no structured copy: the same data twice would cost the agent twice the tokens.

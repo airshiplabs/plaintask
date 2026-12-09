@@ -402,6 +402,33 @@ export function setClaim(doc: Doc, id: TaskId, value: string | null): Doc {
   return withTask(doc, locate(doc, id), null, content => (value === null ? dropField(content, 'claimed') : setField(content, 'claimed', value)));
 }
 
+/** The lines under the task at `line` that belong to it: checklist items and notes, without trailing blank lines. */
+export function notesUnder(doc: Doc, line: number): string {
+  const notes: string[] = [];
+  for (let i = line + 1; i < doc.length; i++) {
+    const text = doc[i]!.text;
+    if (text.trim() === '') { notes.push(text); continue; }
+    if (text[0] !== ' ' && text[0] !== '\t') break;
+    notes.push(text);
+  }
+  while (notes.length && notes.at(-1)!.trim() === '') notes.pop();
+  return notes.join('\n');
+}
+
+/** Each task in file order, the line it is written on, and the checklist items and notes under it. `trashed` reads the file as Trash.md. */
+export function taskBodies(text: string, trashed = false): { readonly task: Task; readonly line: string; readonly notes: string }[] {
+  const doc = parse(text);
+  const found: { task: Task; line: string; notes: string }[] = [];
+  const seen = new Map<string, number>();
+  eachTask(doc, (line, _mark, done, content) => {
+    const occurrence = seen.get(content.title) ?? 0;
+    seen.set(content.title, occurrence + 1);
+    found.push({ task: { id: { title: content.title, occurrence }, done, ...content }, line: doc[line]!.text, notes: notesUnder(doc, line) });
+    return false;
+  }, trashed);
+  return found;
+}
+
 /** Each task line in file order: the task it reads as, and where that line sits. `trashed` reads the file as Trash.md. */
 export function taskSlots(text: string, trashed = false): { readonly task: Task; readonly index: number; readonly line: string }[] {
   const doc = parse(text);

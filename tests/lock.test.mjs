@@ -60,16 +60,16 @@ test('a downloaded file reads without the lock package, and a save says how to i
   const bin = join(dir, 'plaintask.mjs');
   execFileSync(process.execPath, [path('../apps/cli/build.mjs'), bin]);
   assert.match(execFileSync(process.execPath, [bin, '--version'], { encoding: 'utf8' }), /^\d+\.\d+\.\d+\n$/);
-  assert.match(execFileSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }), /plaintask add/);
+  assert.match(execFileSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }), /plaintask capture/);
   const root = mkdtempSync(join(tmpdir(), 'plaintask-bare-tasks-'));
   made.push(root);
   const tasks = join(root, 'Tasks');
   mkdirSync(tasks);
   writeFileSync(join(tasks, 'Inbox.md'), '- [ ] Buy milk\n');
-  const listed = spawnSync(process.execPath, [bin, '--folder', tasks, 'list', 'inbox'], { encoding: 'utf8' });
+  const listed = spawnSync(process.execPath, [bin, '--folder', tasks, 'view', 'inbox'], { encoding: 'utf8' });
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /Buy milk/);
-  const saved = spawnSync(process.execPath, [bin, '--folder', tasks, 'add', 'Bread'], { encoding: 'utf8' });
+  const saved = spawnSync(process.execPath, [bin, '--folder', tasks, 'capture', 'Bread'], { encoding: 'utf8' });
   assert.notEqual(saved.status, 0);
   assert.match(saved.stderr, /npm install --global plaintask/);
   assert.equal(readFileSync(join(tasks, 'Inbox.md'), 'utf8'), '- [ ] Buy milk\n');
@@ -230,7 +230,7 @@ test('mcp says file busy and writes nothing when the lock is held', { timeout: 2
   child.stdout.on('data', chunk => { out += chunk; });
   const send = message => { child.stdin.write(JSON.stringify(message) + '\n'); };
   send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } });
-  send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'change_task', arguments: { task: 'milk', action: 'claim' } } });
+  send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'plan', arguments: { task: 'milk', action: 'claim' } } });
   const line = await new Promise(resolve => {
     const wait = () => {
       const rows = out.split('\n').filter(Boolean);

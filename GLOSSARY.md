@@ -20,7 +20,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **task** | One thing to do: one task line in a list, with the checklist items and notes that belong to it. | A line `- [ ] title` in `Inbox.md`, `Tasks.md`, `Trash.md` or a project; a row in the app (`docs/file-format.md` §5.3) | to-do, item, entry |
 | **task folder** | The folder the person picked. It is the only source of truth for their tasks. | The root folder; Settings → `Task folder`; `plaintask folder` and `plaintask link` (setup, in the CLI and the app; not an MCP tool) (`docs/file-format.md` §2, §4) | root (outside the spec), vault, workspace |
 | **list** | A file whose tasks the app shows: Inbox, Trash, `Tasks.md` or a project. | A `.md` file in the task folder (`docs/file-format.md` §2) | Do not use for a computed view such as Today |
-| **view** | A computed set of tasks shown together: Inbox, Today, Upcoming, Anytime, Someday, Completed, Trash. Only Inbox and Trash have a file of their own. | The sidebar; `docs/file-format.md` §8; the `view` tool (planned) | list (for Today, Upcoming, Anytime, Someday, Completed) |
+| **view** | A computed set of tasks shown together: Inbox, Today, Upcoming, Anytime, Someday, Completed, Trash. Only Inbox and Trash have a file of their own. | The sidebar; `docs/file-format.md` §8; `plaintask view`; the `view` tool | list (for Today, Upcoming, Anytime, Someday, Completed) |
 | **title** | The words of a task, without its fields, tags and id. | The task line; the title field of the task card | name |
 | **tag** | A label written in a task, starting with `#`. | `#work` on the task line; a tag on the row (`docs/file-format.md` §5.5) | label |
 | **id** | A short code that tracks one task across files and renames. A writer adds one only when it needs to. | `^abc123`, the last token on the task line (`docs/file-format.md` §5.7) | uuid, key |
@@ -38,7 +38,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **Anytime** | Open tasks with no `when`, in `Tasks.md` or in active projects. The shipped app also shows `someday` tasks here. | Computed (`docs/file-format.md` §8); the sidebar; `⌘4`; `Tasks.md` (§6.1) | |
 | **Someday** | Open tasks outside the Inbox with `when:someday`, and undated open tasks in `someday` projects. *Planned (#181).* | Computed (`docs/file-format.md` §8) | later, maybe |
 | **Completed** | Closed tasks outside the Trash, grouped by the day they were done or cancelled. *Planned (#181).* | Computed (`docs/file-format.md` §8) | logbook, archive, history |
-| **Trash** | Deleted tasks, grouped by the day they were deleted. They stay until a person empties the Trash. | `Trash.md`; the sidebar; `⌘5`; `plaintask list trash` (`docs/file-format.md` §7) | bin, deleted items |
+| **Trash** | Deleted tasks, grouped by the day they were deleted. They stay until a person empties the Trash. | `Trash.md`; the sidebar; `⌘5`; `plaintask view trash` (`docs/file-format.md` §7) | bin, deleted items |
 
 ### Areas and projects
 
@@ -65,7 +65,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 
 | Term | Meaning | Where it lives | Avoid |
 | --- | --- | --- | --- |
-| **capture** | Write a new task. It goes to the Inbox unless a project or `when` is given. | `N` in a view, the new-task form; `plaintask add` (becomes `capture`); `add_task` (becomes `capture`); `Inbox.md` "holds tasks the person has captured" (§6) | add, create, insert |
+| **capture** | Write a new task. It goes to the Inbox unless a project or `when` is given. | `N` in a view, the new-task form; `plaintask capture`; the `capture` tool; `Inbox.md` "holds tasks the person has captured" (§6) | add, create, insert |
 | **plan** | Set a task's `when`. Today, `plaintask plan` plans a task for today and `plaintask unplan` removes that plan. | `T`, or `Today` in the card's When picker; `plaintask plan`, `unplan`, `when` | schedule (as a command) |
 | **done** | Tick a task off. A repeating task writes its next copy. The toast reads `Completed: <title>`. | Tick the checkbox; `plaintask done`; `done:<date>` on the task line | complete (as a command or field name), finish, check off |
 | **reopen** | Make a done task open again, removing `done` and `cancelled`. | Undo after a tick; `plaintask reopen` | uncomplete |
@@ -75,14 +75,14 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **empty the Trash** | Delete every task in the Trash for good. Only a person does this. | `Empty Trash` in Trash, then `Delete forever`; `plaintask empty-trash`. No MCP tool (§7) | purge, clear |
 | **rename** | Change a task's title. | The title field of the task card; `plaintask rename` | edit title |
 | **Undo** | Take back the last change in the app. | The `Undo` button on a toast | revert |
-| **find** | Find tasks by words in the task line or notes. *Planned (#186).* The app's search box says `Find`. | The `find` tool and `plaintask find` (planned) | search (as a tool or command name) |
+| **find** | Find tasks by words in the task line or notes. The app's search box is not built yet (*planned, #186*); it will say `Find`. | `plaintask find`; the `find` tool | search (as a tool or command name) |
 
 ### Agents and claims
 
 | Term | Meaning | Where it lives | Avoid |
 | --- | --- | --- | --- |
 | **claim** | An agent's hold on a task, so two agents don't do the same task. A claim lasts 15 minutes after it is made or last renewed. A person does not claim. | `claimed:<agent>@<millis>.<counter>/<expires>` on the task line; `plaintask claim`; `docs/task-claims.md` | lock, reserve, assign |
-| **release** | Give up this agent's claim. | `plaintask release`; `change_task` action `release` | unlock |
+| **release** | Give up this agent's claim. | `plaintask release`; `plan`, action `release` | unlock |
 | **lease** | How long a claim holds before it ends. | The `expires` part of `claimed` (`docs/task-claims.md`) | timeout, TTL |
 | **MCP server** | `plaintask mcp`, which serves the CLI's jobs to an agent app as tools. | `apps/cli`; `plaintask mcp` | plugin |
 | **agent log** | A record of every tool call against the task folder, with Undo for each. *Planned (#184).* | Not built yet | audit log, history |
@@ -100,28 +100,28 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 
 ## Public API names
 
-Matthew's rule (Dec 9, 2026): MCP tool names and every other public API name use the domain terms above. The names below are **agreed in [#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566313437) and not shipped yet**. The shipped MCP server still has four tools, `list_tasks`, `add_task`, `change_task` and `task_folder`, and the shipped CLI still has `list` and `add`.
+Matthew's rule (Dec 9, 2026): MCP tool names and every other public API name use the domain terms above. The CLI and the MCP server ship the names below ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566313437)).
 
 ### MCP tools
 
-| Agreed tool | Replaces | What it does | Domain term |
-| --- | --- | --- | --- |
-| `view` | `list_tasks` | Read the tasks in a view (Inbox, Today, Upcoming, Anytime, Someday, Completed, Trash) or in a project | view |
-| `capture` | `add_task` | Write a new task, to the Inbox unless a project or `when` is given | capture |
-| `plan` | `change_task`, except its `done` action | Schedule a task (`when`, plan for today, `due`), move it between the Inbox, a project or Someday, and the other edits that don't complete it (rename, repeat, delete to Trash, restore, claim, release) | plan |
-| `done` | `change_task` action `done` | Tick a task off; a repeating task writes its next copy | done |
-| `projects` | none (site: `list_projects`) | Show the areas and projects, with their deadlines | project, area |
-| `find` | none (site: `search_tasks`) | Find tasks by words in the task line or notes | find |
+| Tool | What it does | Domain term |
+| --- | --- | --- |
+| `view` | Read the tasks in a view (inbox, today, upcoming, anytime, trash) or in a project | view |
+| `capture` | Write a new task, to the Inbox unless a view or `when` is given | capture |
+| `plan` | Schedule a task (`when`, plan for today, `due`) and the other edits that don't tick it off (rename, repeat, delete to Trash, restore, claim, release, reopen) | plan |
+| `done` | Tick a task off; a repeating task writes its next copy | done |
+| `projects` | Show the areas and projects, with their deadlines | project, area |
+| `find` | Find tasks by words in the task line or notes | find |
 
-The MCP surface is exactly these six tools. `task_folder` is no longer an MCP tool: choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)).
+The MCP surface is exactly these six tools. Choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)). Someday and Completed are not views yet (#181). `capture` does not yet write into a project, and `plan` does not yet move a task into one (#180).
 
 ### CLI commands
 
-| Agreed command | Shipped command | What it does |
-| --- | --- | --- |
-| `plaintask view <view>` | `plaintask list <list>` | Read the tasks in a view or a project |
-| `plaintask capture <title>` | `plaintask add <title>` | Write a new task |
-| `plaintask projects` | none (new, for parity) | Show the areas and projects |
-| `plaintask find <words>` | none (new, for parity) | Find tasks by words |
+| Command | What it does |
+| --- | --- |
+| `plaintask view <view>` | Read the tasks in a view or a project |
+| `plaintask capture <title>` | Write a new task |
+| `plaintask projects` | Show the areas and projects |
+| `plaintask find <words>` | Find tasks by words |
 
 `plaintask done` stays. The other commands (`when`, `due`, `plan`, `unplan`, `rename`, `repeat`, `delete`, `restore`, `reopen`, `claim`, `release`, `empty-trash`, `folder`, `link`) already use domain words or specific action names and stay.

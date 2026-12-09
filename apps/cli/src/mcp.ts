@@ -3,11 +3,12 @@
 // Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles.md holds the rules.
 import { createInterface } from 'node:readline';
 import {
-  ACTIONS, addTask, changeTask, cleanTitle, FolderGone, LISTS, listTasks, localDate, NO_TITLE, resolveTypedWhen, taskLine, titleOf, VALUE_WORDS, valueOf,
+  ACTIONS, addTask, changeTask, cleanTitle, findLines, FolderGone, LISTS, listTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
+  resolveTypedWhen, taskLine, titleOf, VALUE_WORDS, valueOf,
   type Action, type Among, type ListId, type OpenList, type Storage,
 } from '@plaintask/core';
-import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
-import { FileBusy, fsStorage } from './storage.ts';
+import { taskFolder, type Env } from './config.ts';
+import { FileBusy, fsStorage, readTree } from './storage.ts';
 
 declare const PLAINTASK_VERSION: string;
 
@@ -22,55 +23,70 @@ const INSTRUCTIONS = 'Plaintask keeps a person\'s tasks in Markdown files that t
   + 'Running a change again is safe.';
 
 const OPEN_LISTS = LISTS.filter(list => list !== 'trash');
+const PLAN_ACTIONS = ACTIONS.filter(action => action !== 'done');
 const string = (description: string) => ({ type: 'string', description });
+const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 const TOOLS = [
   {
-    name: 'list_tasks',
-    title: 'List tasks',
-    description: 'The tasks of a list, one per line, with fields and tags as in the file: "- Call the tiler when:2026-12-01 #home". Trash lines add deleted:<day>.',
-    inputSchema: { type: 'object', properties: { list: { type: 'string', enum: LISTS } }, required: ['list'], additionalProperties: false },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  },
-  {
-    name: 'add_task',
-    title: 'Add a task',
-    description: 'Add a task. The title may hold fields and tags as in the file: "Renew passport due:2027-01-15 #admin". when:today, when:tomorrow and when:monday (or when:mon) are that day and leave the title.',
+    name: 'view',
+    title: 'View tasks',
+    description: 'Use to read the tasks in a view (inbox, today, upcoming, anytime, trash) or in a project. Read-only. One task per line, with its fields and tags.',
     inputSchema: {
       type: 'object',
-      properties: { title: { type: 'string' }, list: { type: 'string', enum: OPEN_LISTS, default: 'inbox' } },
+      properties: { view: string('A view, or a project\'s name.') },
+      required: ['view'], additionalProperties: false,
+    },
+    annotations: readOnly,
+  },
+  {
+    name: 'capture',
+    title: 'Capture a task',
+    description: 'Use to capture a new task. It goes to the Inbox unless view names inbox, today, upcoming or anytime. when:today, when:tomorrow and when:monday (or when:mon) are that day and leave the title.',
+    inputSchema: {
+      type: 'object',
+      properties: { title: { type: 'string' }, view: { type: 'string', enum: OPEN_LISTS, default: 'inbox' } },
       required: ['title'], additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
-    name: 'change_task',
-    title: 'Change a task',
-    description: 'Change one task. done completes it (a repeating task writes its next copy), plan plans it for today, unplan removes that plan, when plans it for a day (an Inbox task moves out of the Inbox), due gives it a due date, delete moves it to the Trash, restore brings it back, claim takes it and release gives it back. Each can be undone with another action.',
+    name: 'plan',
+    title: 'Plan a task',
+    description: 'Use to change a task without ticking it off: plan, unplan, when, due, rename, repeat, delete, restore, claim or release. Tick a task off with done. Each action can be undone with another.',
     inputSchema: {
       type: 'object',
       properties: {
         task: string('Any part of the task\'s title.'),
-        action: { type: 'string', enum: ACTIONS },
+        action: { type: 'string', enum: PLAN_ACTIONS },
         title: string('rename only: the new title. A #tag left out of it is removed.'),
         date: string('when and due only: the day, ' + VALUE_WORDS.when + '.'),
-        rule: string('repeat only: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d (10 days after completion), or never to stop. '
-          + 'A rule may end: weekly/until-2027-06-30 (last day), daily/5x (5 times, this one included).'),
+        rule: string('repeat only: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d, or never. A rule may end /until-2027-06-30 or /5x.'),
       },
       required: ['task', 'action'], additionalProperties: false,
     },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'done',
+    title: 'Tick a task off',
+    description: 'Use to tick a task off. A repeating task writes its next copy. To change anything else, use plan.',
+    inputSchema: { type: 'object', properties: { task: string('Any part of the task\'s title.') }, required: ['task'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
-    name: 'task_folder',
-    title: 'Task folder',
-    description: 'The folder that holds the task files. show prints it, set uses path from now on, link makes the Plaintask app and the plaintask command use one folder.',
-    inputSchema: {
-      type: 'object',
-      properties: { action: { type: 'string', enum: ['show', 'set', 'link'] }, path: string('set only: an existing folder.') },
-      required: ['action'], additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    name: 'projects',
+    title: 'Projects',
+    description: 'Use to read the areas and projects, with their deadlines. Read-only.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: readOnly,
+  },
+  {
+    name: 'find',
+    title: 'Find tasks',
+    description: 'Use to find tasks by words in the task line or the lines under it. Read-only.',
+    inputSchema: { type: 'object', properties: { words: string('The words to find. Every word must match.') }, required: ['words'], additionalProperties: false },
+    annotations: readOnly,
   },
 ];
 
@@ -79,13 +95,13 @@ const EMPTY: Readonly<Record<ListId, string>> = {
 };
 
 const NO_MATCH: Readonly<Record<Among, (text: string) => string>> = {
-  open: text => 'No open task matches "' + text + '". See the titles with list_tasks.',
+  open: text => 'No open task matches "' + text + '". See the titles with view "inbox".',
   completed: text => 'No completed task matches "' + text + '". Use text from the title of a task that was completed.',
-  trash: text => 'No task in the Trash matches "' + text + '". See them with list_tasks, list "trash".',
-  planned: text => 'No task planned for today matches "' + text + '". See them with list_tasks, list "today".',
+  trash: text => 'No task in the Trash matches "' + text + '". See them with view "trash".',
+  planned: text => 'No task planned for today matches "' + text + '". See them with view "today".',
 };
 
-const NO_FOLDER = 'No task folder is set. Set one with task_folder, action "set", or choose one in the Plaintask app.';
+const NO_FOLDER = 'No task folder is set. Set one with: plaintask folder <path>, or choose one in the Plaintask app.';
 
 interface ToolResult { readonly content: readonly { type: 'text'; text: string }[]; readonly isError?: true }
 const said = (text: string): ToolResult => ({ content: [{ type: 'text', text }] });
@@ -101,41 +117,31 @@ const fixedBy = (flag: string | undefined, env: Env): string | null => (flag !==
 
 const agentOf = (env: Env) => env.PLAINTASK_AGENT?.trim() || 'mcp';
 
-async function withFolder(flag: string | undefined, env: Env, job: (storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
+async function withFolder(flag: string | undefined, env: Env, job: (folder: string, storage: Storage, today: string) => Promise<ToolResult>): Promise<ToolResult> {
   const folder = await taskFolder(flag, env);
   if (folder === null) return refused(NO_FOLDER);
   try {
-    return await job(fsStorage(folder, { agent: agentOf(env) }), localDate(new Date()));
+    return await job(folder, fsStorage(folder, { agent: agentOf(env) }), localDate(new Date()));
   } catch (e) {
     if (e instanceof FileBusy) return refused('file busy: ' + e.message);
     if (!(e instanceof FolderGone)) throw e;
     const fixed = fixedBy(flag, env);
     return refused('The task folder cannot be found: ' + folder + '. '
-      + (fixed ? 'Change ' + fixed + ' in this server\'s config.' : 'Set it again with task_folder, action "set".'));
+      + (fixed ? 'Change ' + fixed + ' in this server\'s config.' : 'Set it again with: plaintask folder <path>.'));
   }
 }
 
-async function folderTool(args: Args, flag: string | undefined, env: Env): Promise<ToolResult> {
-  const action = field(args, 'action'), path = field(args, 'path'), fixed = fixedBy(flag, env);
-  if (action === 'set' && !path) return refused('set needs path: the task folder to use.');
-  if ((action === 'set' || action === 'link') && fixed) {
-    return refused('This server was started with ' + fixed + ', so it uses that folder whatever is saved, and cannot ' + action
-      + ' one. Change ' + fixed + ' in its config, or use the plaintask command.');
-  }
-  if (action === 'set') return said('Task folder: ' + await chooseFolder(path!, env));
-  if (action === 'link') {
-    const folder = await linkFolders(env).catch(() => { throw new Error('The Plaintask app could not be opened. Install it, then call task_folder, action "link".'); });
-    return folder === null ? refused(NO_FOLDER) : said('Linked. The desktop app and plaintask use: ' + folder);
-  }
-  if (action !== 'show') return refused(named('action', ['show', 'set', 'link']));
-  const folder = await taskFolder(flag, env);
-  return folder === null ? refused(NO_FOLDER) : said(folder);
+const joined = (lines: readonly string[]) => said(lines.join('\n'));
+
+async function treeIn(folder: string) {
+  const tree = await readTree(folder);
+  if (tree === null) throw new FolderGone();
+  return tree;
 }
 
-async function changeTool(args: Args, storage: Storage, today: string, env: Env): Promise<ToolResult> {
-  const task = field(args, 'task'), action = field(args, 'action');
+async function changeTool(args: Args, storage: Storage, today: string, env: Env, action: Action): Promise<ToolResult> {
+  const task = field(args, 'task');
   if (!task?.trim()) return refused('task must be text from the title of the task to change.');
-  if (!oneOf<Action>(action, ACTIONS)) return refused(named('action', ACTIONS));
   let value: string | null = null;
   if (action === 'rename') {
     value = field(args, 'title') ?? '';
@@ -160,7 +166,7 @@ async function changeTool(args: Args, storage: Storage, today: string, env: Env)
   if (outcome.kind === 'held') {
     return refused(action === 'release'
       ? outcome.title + ' is claimed by ' + outcome.holder + ', so it was not released.'
-      : outcome.title + ' is claimed by ' + outcome.holder + '. Try again later with change_task, action "claim".');
+      : outcome.title + ' is claimed by ' + outcome.holder + '. Try again later with plan, action "claim".');
   }
   if (outcome.kind === 'none') return refused(NO_MATCH[outcome.among](task));
   return refused(outcome.matches.length + ' tasks match "' + task + '". Nothing changed. Pass one of these titles as task:\n'
@@ -168,25 +174,47 @@ async function changeTool(args: Args, storage: Storage, today: string, env: Env)
 }
 
 async function callTool(name: unknown, args: Args, flag: string | undefined, env: Env): Promise<ToolResult> {
-  if (name === 'task_folder') return folderTool(args, flag, env);
-  if (name === 'list_tasks') {
-    const list = field(args, 'list');
-    if (!oneOf<ListId>(list, LISTS)) return refused(named('list', LISTS));
-    return withFolder(flag, env, async (storage, today) => {
-      const tasks = await listTasks(storage, list, today);
-      return said(tasks.length ? tasks.map(taskLine).join('\n') : EMPTY[list]);
+  if (name === 'view') {
+    const view = field(args, 'view');
+    if (oneOf<ListId>(view, LISTS)) {
+      return withFolder(flag, env, async (_folder, storage, today) => {
+        const tasks = await listTasks(storage, view, today);
+        return said(tasks.length ? tasks.map(taskLine).join('\n') : EMPTY[view]);
+      });
+    }
+    return withFolder(flag, env, async (folder) => {
+      const match = projectMatch(await treeIn(folder), view ?? '');
+      if (match.kind === 'none') return refused(named('view', LISTS));
+      if (match.kind === 'several') {
+        return refused(match.projects.length + ' projects match "' + view + '". Nothing changed. Pass one of these names as view:\n'
+          + match.projects.map(project => '  ' + project.where).join('\n'));
+      }
+      const tasks = openProjectTasks(match.project);
+      return said(tasks.map(taskLine).join('\n'));
     });
   }
-  if (name === 'add_task') {
-    const title = field(args, 'title'), list = field(args, 'list') ?? 'inbox';
-    if (!oneOf<OpenList>(list, OPEN_LISTS)) return refused(named('list', OPEN_LISTS));
+  if (name === 'capture') {
+    const title = field(args, 'title'), view = field(args, 'view') ?? 'inbox';
+    if (!oneOf<OpenList>(view, OPEN_LISTS)) return refused(named('view', OPEN_LISTS));
     if (!title || !titleOf(title)) return refused('title: ' + NO_TITLE);
-    return withFolder(flag, env, async (storage, today) => {
+    return withFolder(flag, env, async (_folder, storage, today) => {
       if (!titleOf(resolveTypedWhen(cleanTitle(title), today))) return refused('title: ' + NO_TITLE);
-      return said(await addTask(storage, list, title, today));
+      return said(await addTask(storage, view, title, today));
     });
   }
-  if (name === 'change_task') return withFolder(flag, env, (storage, today) => changeTool(args, storage, today, env));
+  if (name === 'plan') {
+    const action = field(args, 'action');
+    if (action === 'done') return refused('Tick a task off with done.');
+    if (!oneOf<Action>(action, PLAN_ACTIONS)) return refused(named('action', PLAN_ACTIONS));
+    return withFolder(flag, env, (_folder, storage, today) => changeTool(args, storage, today, env, action));
+  }
+  if (name === 'done') return withFolder(flag, env, (_folder, storage, today) => changeTool({ ...args, action: 'done' }, storage, today, env, 'done'));
+  if (name === 'projects') return withFolder(flag, env, async folder => joined(projectLines(await treeIn(folder))));
+  if (name === 'find') {
+    const words = field(args, 'words');
+    if (!words?.trim()) return refused('words must be the text to find.');
+    return withFolder(flag, env, async (folder, _storage, today) => joined(findLines(await treeIn(folder), words, today)));
+  }
   return refused('There is no tool "' + String(name) + '". The tools are ' + TOOLS.map(tool => tool.name).join(', ') + '.');
 }
 

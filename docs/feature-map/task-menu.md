@@ -18,7 +18,7 @@ A person right-clicks a task row to open its menu, a native macOS menu: `When…
 
 - Right-click a task row, or Control-click it, or click it with two fingers on a trackpad.
 - Pick a choice from the menu.
-- An agent sets the same things with `plaintask when`, `plaintask due`, `plaintask repeat`, `plaintask rename`, `plaintask done` and `plaintask delete`, or the MCP tool `change_task`.
+- An agent sets the same things with `plaintask when`, `plaintask due`, `plaintask repeat`, `plaintask rename`, `plaintask done` and `plaintask delete`, or the MCP tool `plan`.
 
 ## Driving it with control-desktop
 

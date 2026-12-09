@@ -12,7 +12,7 @@ Needs Node 22 or later.
 npm install --global plaintask
 ```
 
-Or download `plaintask.mjs` from a `cli-v` release on the [releases page](https://github.com/airshiplabs/plaintask/releases). It is one file: `--help`, `--version` and reading a list need nothing else. A save needs the lock package, which `npm install --global plaintask` installs. On macOS and Linux, a save without it says to install that way.
+Or download `plaintask.mjs` from a `cli-v` release on the [releases page](https://github.com/airshiplabs/plaintask/releases). It is one file: `--help`, `--version` and reading a view need nothing else. A save needs the lock package, which `npm install --global plaintask` installs. On macOS and Linux, a save without it says to install that way.
 
 `plaintask --version` prints the version, and [CHANGELOG.md](https://github.com/airshiplabs/plaintask/blob/main/apps/cli/CHANGELOG.md) lists what each one changed.
 
@@ -32,10 +32,13 @@ node apps/cli/dist/plaintask.mjs --help
 | Print the task folder in use | `plaintask folder` | `/Users/you/Tasks` |
 | Use one task folder in the desktop app and here | `plaintask link` | `Linked. The desktop app and plaintask use: /Users/you/Tasks` |
 | Print the version | `plaintask --version` | `0.1.0` |
-| See a list | `plaintask list today` | One task per line: `- Call the tiler when:2026-12-01 #home` |
-| See a list as data | `plaintask list today --json` | An array of `{"title", "when", "due", "repeat", "claimed", "tags"}`. `claimed` is there only when the task has one |
-| Add a task to the Inbox | `plaintask add "Call the tiler"` | `Added to Inbox: Call the tiler` |
-| Add a task to another list | `plaintask add "Pay rent" --to today` | `Added to Today: Pay rent` |
+| See a view | `plaintask view today` | One task per line: `- Call the tiler when:2026-12-01 #home` |
+| See a view as data | `plaintask view today --json` | An array of `{"title", "when", "due", "repeat", "claimed", "tags"}`. `claimed` is there only when the task has one |
+| See a project | `plaintask view "Q1 launch"` | The open tasks in that project, one per line |
+| Capture a task to the Inbox | `plaintask capture "Call the tiler"` | `Added to Inbox: Call the tiler` |
+| Capture a task to another view | `plaintask capture "Pay rent" --to today` | `Added to Today: Pay rent` |
+| Show areas and projects | `plaintask projects` | One line each: `Work/`, then `Work/Q1 launch deadline:2026-12-31` |
+| Find tasks | `plaintask find "floor tiles"` | `Work/Q1 launch: - Order tiles` |
 | Complete a task | `plaintask done tiler` | `Completed: Call the tiler` |
 | Reopen a completed task | `plaintask reopen tiler` | `Reopened: Call the tiler` |
 | Rename a task | `plaintask rename tiler "Call the plumber"` | `Renamed: Call the plumber` |
@@ -55,13 +58,13 @@ node apps/cli/dist/plaintask.mjs --help
 | Give up a claim this command holds | `plaintask release tiler` | `Released: Call the tiler` |
 | Delete every task in the Trash forever | `plaintask empty-trash` | `Trash is empty` |
 
-The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` prints the deleted tasks, the day deleted last first, each with `deleted:<day>`. A task cannot be added to `trash`.
+The views are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `view trash` prints the deleted tasks, the day deleted last first, each with `deleted:<day>`. A task cannot be captured to `trash`.
 
 - **Naming a task.** The text is any part of the task's title, case ignored. A task whose whole title is the text wins. When several tasks match, the command lists them and changes nothing; pass one of the listed titles.
-- **A title can hold fields and tags**, as in the file: `plaintask add "Renew passport due:2027-01-15 #admin"`.
+- **A title can hold fields and tags**, as in the file: `plaintask capture "Renew passport due:2027-01-15 #admin"`.
 - **A rename sets the tags too.** The new title is the task's words and its tags: `plaintask rename tiler "Call the plumber #home"` keeps `#home` and removes every other tag. The dates and the repeat rule stay.
 - **A repeat rule** is written as in the file ([docs/file-format.md](https://github.com/airshiplabs/plaintask/blob/main/docs/file-format.md) 5.4, 5.9 and 5.10): `daily`, `weekly`, `monthly`, `yearly`, `2w` for every 2 weeks, `weekly@mon,thu`, `monthly@1,lastfri`, `yearly@may-25`, or `after-10d` for 10 days after the task is completed. `never` stops it. A rule with named days moves a planned day that is not one of them to the next one. Completing a repeating task writes its next copy under it. Any rule may end after `/`: `weekly/until-2027-06-30` writes no copy planned after that day, and `daily/5x` is 5 times, this task included, so each copy has one fewer (`daily/4x`) and completing the `1x` task writes no copy. To remove an end, set the rule without it.
-- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore`, `claim`, `release`, `empty-trash`, `link` and `folder <path>` print the same result the second time and write nothing. Two differ: `add` adds another task, and `done` on a repeating task completes its next copy. `claim` renews its lease only in the last 5 minutes, so a second run before that writes nothing. The agent name is `$PLAINTASK_AGENT`, or `cli` when it is unset.
+- **Running a command again is safe.** `done`, `reopen`, `rename`, `plan`, `unplan`, `repeat`, `delete`, `restore`, `claim`, `release`, `empty-trash`, `link` and `folder <path>` print the same result the second time and write nothing. Two differ: `capture` writes another task, and `done` on a repeating task completes its next copy. `claim` renews its lease only in the last 5 minutes, so a second run before that writes nothing. The agent name is `$PLAINTASK_AGENT`, or `cli` when it is unset.
 - **A failed command writes nothing.** Exit 0: done. Exit 1: could not do it; stderr says why and what to do. Exit 2: wrong usage.
 - **The task folder** is `--folder <path>`, else `$PLAINTASK_ROOT`, else the path set with `plaintask folder <path>`, else the desktop app's folder. The set path is kept as one line in `$XDG_CONFIG_HOME/plaintask/folder`, or `~/.config/plaintask/folder`.
 - **No setup beside the desktop app.** With no folder set, every command works on the folder the desktop app uses, and saves nothing. `plaintask folder <path>` gives the folder to a desktop app that has none: it opens the app on it, behind the other windows. An app with a folder of its own is left alone, and no app installed is no error. An app first run after the CLI offers the CLI's folder: one button, then Open in the folder panel.
@@ -79,14 +82,16 @@ The lists are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `list trash` 
 }
 ```
 
-With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup. A server whose folder `--folder` or `$PLAINTASK_ROOT` fixes refuses `task_folder` `set` and `link`: what they save would not change the folder it uses.
+With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup. The task folder is not a tool. Set it with `plaintask folder` or in the app before the agent connects. A server started with `--folder` or `$PLAINTASK_ROOT` uses that folder.
 
 | Tool | Does | Command |
 | --- | --- | --- |
-| `list_tasks` | The tasks of one list, one per line | `list` |
-| `add_task` | Add a task to a list, the Inbox by default | `add` |
-| `change_task` | `done`, `reopen`, `rename` (with `title`), `plan`, `unplan`, `when`, `due`, `repeat` (with `rule`), `delete`, `restore`, `claim` or `release` one task | each of those |
-| `task_folder` | `show`, `set` (with `path`) or `link` the task folder | `folder`, `link` |
+| `view` | The tasks in one view, or in a project, one per line. Read-only | `view` |
+| `capture` | Capture a task, to the Inbox unless `view` names another | `capture` |
+| `plan` | `reopen`, `rename` (with `title`), `plan`, `unplan`, `when`, `due`, `repeat` (with `rule`), `delete`, `restore`, `claim` or `release` one task | each of those |
+| `done` | Tick a task off. A repeating task writes its next copy | `done` |
+| `projects` | The areas and projects, with their deadlines. Read-only | `projects` |
+| `find` | Tasks whose line or notes contain the words. Read-only | `find` |
 
 There is no tool to empty the Trash. It deletes tasks for good, so only a person does it, in the app or with `plaintask empty-trash`. An agent can move a task to the Trash and restore it.
 
@@ -101,7 +106,7 @@ Each answer is the line the command prints. A call that cannot be done changes n
 - A save holds a short advisory lock (`flock`) on this machine, on macOS and Linux, then re-reads and renames a temporary file into place, so two writers on one machine do not drop each other's edits. The lock is outside the task folder and is not reliable on a network drive. [docs/task-claims.md](https://github.com/airshiplabs/plaintask/blob/main/docs/task-claims.md) is the claim field, the merge rule and that lock.
 - `delete` names open tasks only: a completed task cannot be deleted. The desktop app cannot delete one either.
 - `empty-trash` asks nothing and has no undo: the tasks in the Trash are gone once it runs. The desktop app asks "Delete N tasks forever?" first.
-- Everything the desktop app lists under "Not built yet": Someday, projects, areas, due dates and tags as controls, reordering, a view of completed tasks.
+- Someday and Completed as views, capturing a task into a project, and moving a task between projects. `projects`, `find` and `view` of a project read files that are already in the folder. The app does not show areas, projects or Find yet.
 
 ## Layout
 

@@ -99,11 +99,11 @@ test('initialize answers the version the client asked for, the tools capability 
   assert.equal((await close()).code, 0);
 });
 
-test('four tools; none is destructive, since each change can be undone; the definitions stay small', async () => {
+test('six tools; none is destructive, since each change can be undone; the definitions stay small', async () => {
   const { env } = folder();
   const { init, request, close } = await server(env);
   const { tools } = (await request('tools/list')).result;
-  assert.deepEqual(tools.map(tool => tool.name), ['list_tasks', 'add_task', 'change_task', 'task_folder']);
+  assert.deepEqual(tools.map(tool => tool.name), ['view', 'capture', 'plan', 'done', 'projects', 'find']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', tool.name);
     for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) {
@@ -112,9 +112,11 @@ test('four tools; none is destructive, since each change can be undone; the defi
     assert.equal(tool.annotations.openWorldHint, false, tool.name);
     assert.equal(tool.annotations.destructiveHint, false, tool.name);
   }
-  assert.deepEqual(tools.find(tool => tool.name === 'list_tasks').annotations, {
+  assert.deepEqual(tools.find(tool => tool.name === 'view').annotations, {
     readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false,
   });
+  for (const name of ['view', 'projects', 'find']) assert.equal(tools.find(tool => tool.name === name).annotations.readOnlyHint, true, name);
+  for (const name of ['capture', 'plan', 'done']) assert.equal(tools.find(tool => tool.name === name).annotations.readOnlyHint, false, name);
   const size = JSON.stringify(tools).length + init.result.instructions.length;
   assert.ok(size <= 3600, 'tools/list and the instructions are ' + size + ' bytes, sent to the model every turn: keep them at most 3600');
   await close();
@@ -132,26 +134,26 @@ const withoutNewIds = files => Object.fromEntries(Object.entries(files)
   .map(([name, text]) => [name, typeof text === 'string' ? text.replace(/ \^(?!abc123|def456)[a-z0-9]{6}$/gm, ' ^new') : text]));
 
 const PARITY = [
-  [['list', 'inbox'], 'list_tasks', { list: 'inbox' }],
-  [['list', 'trash'], 'list_tasks', { list: 'trash' }],
-  [['add', 'Pay the tiler #home', '--to', 'today'], 'add_task', { title: 'Pay the tiler #home', list: 'today' }],
-  [['add', 'Buy bread'], 'add_task', { title: 'Buy bread' }],
-  [['done', 'tiler'], 'change_task', { task: 'tiler', action: 'done' }],
-  [['reopen', 'water'], 'change_task', { task: 'water', action: 'reopen' }],
-  [['rename', 'tiler', 'Call the plumber'], 'change_task', { task: 'tiler', action: 'rename', title: 'Call the plumber' }],
-  [['plan', 'milk'], 'change_task', { task: 'milk', action: 'plan' }],
-  [['plan', 'read a book'], 'change_task', { task: 'Read a book', action: 'plan' }],
-  [['unplan', 'rent'], 'change_task', { task: 'rent', action: 'unplan' }],
-  [['when', 'milk', '2999-03-01'], 'change_task', { task: 'milk', action: 'when', date: '2999-03-01' }],
-  [['when', 'rent', 'none'], 'change_task', { task: 'rent', action: 'when', date: 'none' }],
-  [['due', 'milk', '2999-03-01'], 'change_task', { task: 'milk', action: 'due', date: '2999-03-01' }],
-  [['due', 'taxes', 'none'], 'change_task', { task: 'taxes', action: 'due', date: 'none' }],
-  [['repeat', 'rent', 'weekly@mon,thu'], 'change_task', { task: 'rent', action: 'repeat', rule: 'weekly@mon,thu' }],
-  [['repeat', 'rent', 'monthly@1/until-2027-06-30'], 'change_task', { task: 'rent', action: 'repeat', rule: 'monthly@1/until-2027-06-30' }],
-  [['repeat', 'milk', 'weekly/1x'], 'change_task', { task: 'milk', action: 'repeat', rule: 'weekly/1x' }],
-  [['repeat', 'taxes', 'never'], 'change_task', { task: 'taxes', action: 'repeat', rule: 'never' }],
-  [['delete', 'flights'], 'change_task', { task: 'flights', action: 'delete' }],
-  [['restore', 'shoes'], 'change_task', { task: 'shoes', action: 'restore' }],
+  [['view', 'inbox'], 'view', { view: 'inbox' }],
+  [['view', 'trash'], 'view', { view: 'trash' }],
+  [['capture', 'Pay the tiler #home', '--to', 'today'], 'capture', { title: 'Pay the tiler #home', view: 'today' }],
+  [['capture', 'Buy bread'], 'capture', { title: 'Buy bread' }],
+  [['done', 'tiler'], 'done', { task: 'tiler' }],
+  [['reopen', 'water'], 'plan', { task: 'water', action: 'reopen' }],
+  [['rename', 'tiler', 'Call the plumber'], 'plan', { task: 'tiler', action: 'rename', title: 'Call the plumber' }],
+  [['plan', 'milk'], 'plan', { task: 'milk', action: 'plan' }],
+  [['plan', 'read a book'], 'plan', { task: 'Read a book', action: 'plan' }],
+  [['unplan', 'rent'], 'plan', { task: 'rent', action: 'unplan' }],
+  [['when', 'milk', '2999-03-01'], 'plan', { task: 'milk', action: 'when', date: '2999-03-01' }],
+  [['when', 'rent', 'none'], 'plan', { task: 'rent', action: 'when', date: 'none' }],
+  [['due', 'milk', '2999-03-01'], 'plan', { task: 'milk', action: 'due', date: '2999-03-01' }],
+  [['due', 'taxes', 'none'], 'plan', { task: 'taxes', action: 'due', date: 'none' }],
+  [['repeat', 'rent', 'weekly@mon,thu'], 'plan', { task: 'rent', action: 'repeat', rule: 'weekly@mon,thu' }],
+  [['repeat', 'rent', 'monthly@1/until-2027-06-30'], 'plan', { task: 'rent', action: 'repeat', rule: 'monthly@1/until-2027-06-30' }],
+  [['repeat', 'milk', 'weekly/1x'], 'plan', { task: 'milk', action: 'repeat', rule: 'weekly/1x' }],
+  [['repeat', 'taxes', 'never'], 'plan', { task: 'taxes', action: 'repeat', rule: 'never' }],
+  [['delete', 'flights'], 'plan', { task: 'flights', action: 'delete' }],
+  [['restore', 'shoes'], 'plan', { task: 'shoes', action: 'restore' }],
 ];
 
 test('each tool says the line its CLI command prints and leaves the same bytes', async () => {
@@ -169,14 +171,14 @@ test('each tool says the line its CLI command prints and leaves the same bytes',
 test('an empty list says the app\'s empty state, not nothing', async () => {
   const { env, tasks } = folder({});
   const { call, close } = await server(env, ['--folder', tasks]);
-  assert.deepEqual(await call('list_tasks', { list: 'inbox' }), said('Inbox zero'));
-  assert.deepEqual(await call('list_tasks', { list: 'today' }), said('All clear for today'));
-  assert.deepEqual(await call('list_tasks', { list: 'trash' }), said('Trash is empty'));
+  assert.deepEqual(await call('view', { view: 'inbox' }), said('Inbox zero'));
+  assert.deepEqual(await call('view', { view: 'today' }), said('All clear for today'));
+  assert.deepEqual(await call('view', { view: 'trash' }), said('Trash is empty'));
   await close();
 });
 
 test('each change twice is the same as once: same line, no write (9)', async () => {
-  const twice = PARITY.filter(([, tool]) => tool === 'change_task').filter(([args]) => args[0] !== 'reopen');
+  const twice = PARITY.filter(([, tool]) => tool === 'plan' || tool === 'done').filter(([args]) => args[0] !== 'reopen');
   for (const [args, tool, input] of twice) {
     const { env, tasks, bytes } = folder();
     const { call, close } = await server(env, ['--folder', tasks]);
@@ -192,11 +194,11 @@ test('text that names several tasks lists them and changes nothing; a listed tit
   const { env, tasks, bytes } = folder({ 'Inbox.md': '- [ ] Call the tiler\n- [ ] Call the tiler back\n', 'Tasks.md': '- [ ] Call mum\n' });
   const { call, close } = await server(env, ['--folder', tasks]);
   const before = bytes();
-  const several = await call('change_task', { task: 'call', action: 'done' });
+  const several = await call('done', { task: 'call' });
   assert.equal(several.isError, true);
   assert.equal(several.text, '3 tasks match "call". Nothing changed. Pass one of these titles as task:\n  Inbox: Call the tiler\n  Inbox: Call the tiler back\n  Anytime: Call mum');
   assert.deepEqual(bytes(), before);
-  assert.deepEqual(await call('change_task', { task: 'Call the tiler back', action: 'done' }), said('Completed: Call the tiler back'));
+  assert.deepEqual(await call('done', { task: 'Call the tiler back' }), said('Completed: Call the tiler back'));
   await close();
 });
 
@@ -205,22 +207,23 @@ test('a call that cannot be done is a tool error that says what to do, and write
   const { call, close } = await server(env, ['--folder', tasks]);
   const before = bytes();
   const refusals = [
-    [['change_task', { task: 'zzz', action: 'done' }], /^No open task matches "zzz"\. See the titles with list_tasks\.$/],
-    [['change_task', { task: 'zzz', action: 'restore' }], /list_tasks, list "trash"/],
-    [['change_task', { task: 'zzz', action: 'unplan' }], /list_tasks, list "today"/],
-    [['change_task', { task: 'milk', action: 'rename' }], /^rename needs title/],
-    [['change_task', { task: 'milk', action: 'repeat' }], /^repeat needs rule/],
-    [['change_task', { task: 'milk', action: 'repeat', rule: 'fortnightly' }], /"fortnightly" is not a repeat rule/],
-    [['change_task', { task: 'milk', action: 'repeat', rule: 'daily/0x' }], /"daily\/0x" is not a repeat rule\. Use one such as .+ weekly\/until-2027-06-30, daily\/5x/],
-    [['change_task', { task: 'milk', action: 'when' }], /^when needs date: YYYY-MM-DD, or none to remove it\.$/],
-    [['change_task', { task: 'milk', action: 'due', date: '2027-13-01' }], /^"2027-13-01" is not a date\. Use YYYY-MM-DD/],
-    [['change_task', { task: 'milk', action: 'finish' }], /^action must be one of: done, reopen, rename, plan, unplan, when, due, repeat, delete, restore, claim, release\.$/],
-    [['list_tasks', { list: 'someday' }], /^list must be one of: inbox, today, upcoming, anytime, trash\.$/],
-    [['add_task', { title: 'Pay rent', list: 'trash' }], /^list must be one of: inbox, today, upcoming, anytime\.$/],
-    [['add_task', { title: '   ' }], /^title: /],
-    [['task_folder', { action: 'set' }], /^set needs path/],
-    [['no_such_tool', {}], /^There is no tool "no_such_tool"\. The tools are list_tasks, add_task/],
-    [['empty_trash', {}], /^There is no tool "empty_trash"\. The tools are list_tasks, add_task, change_task, task_folder\.$/],
+    [['done', { task: 'zzz' }], /^No open task matches "zzz"\. See the titles with view "inbox"\.$/],
+    [['plan', { task: 'zzz', action: 'restore' }], /view "trash"/],
+    [['plan', { task: 'zzz', action: 'unplan' }], /view "today"/],
+    [['plan', { task: 'milk', action: 'rename' }], /^rename needs title/],
+    [['plan', { task: 'milk', action: 'repeat' }], /^repeat needs rule/],
+    [['plan', { task: 'milk', action: 'repeat', rule: 'fortnightly' }], /"fortnightly" is not a repeat rule/],
+    [['plan', { task: 'milk', action: 'repeat', rule: 'daily/0x' }], /"daily\/0x" is not a repeat rule\. Use one such as .+ weekly\/until-2027-06-30, daily\/5x/],
+    [['plan', { task: 'milk', action: 'when' }], /^when needs date: YYYY-MM-DD, or none to remove it\.$/],
+    [['plan', { task: 'milk', action: 'due', date: '2027-13-01' }], /^"2027-13-01" is not a date\. Use YYYY-MM-DD/],
+    [['plan', { task: 'milk', action: 'finish' }], /^action must be one of: reopen, rename, plan, unplan, when, due, repeat, delete, restore, claim, release\.$/],
+    [['plan', { task: 'milk', action: 'done' }], /^Tick a task off with done\.$/],
+    [['view', { view: 'someday' }], /^view must be one of: inbox, today, upcoming, anytime, trash\.$/],
+    [['capture', { title: 'Pay rent', view: 'trash' }], /^view must be one of: inbox, today, upcoming, anytime\.$/],
+    [['capture', { title: '   ' }], /^title: /],
+    [['find', {}], /^words must be the text to find\.$/],
+    [['no_such_tool', {}], /^There is no tool "no_such_tool"\. The tools are view, capture, plan, done, projects, find\.$/],
+    [['empty_trash', {}], /^There is no tool "empty_trash"\. The tools are view, capture, plan, done, projects, find\.$/],
   ];
   for (const [[tool, input], wanted] of refusals) {
     const result = await call(tool, input);
@@ -228,7 +231,7 @@ test('a call that cannot be done is a tool error that says what to do, and write
     assert.match(result.text, wanted);
   }
   assert.deepEqual(bytes(), before);
-  assert.deepEqual(await call('list_tasks', { list: 'inbox' }), said('- Buy milk\n- Call the tiler #home'), 'the server still answers after the refusals');
+  assert.deepEqual(await call('view', { view: 'inbox' }), said('- Buy milk\n- Call the tiler #home'), 'the server still answers after the refusals');
   await close();
 });
 
@@ -236,7 +239,7 @@ test('changes sent at once are saved one after the other, so none is lost', asyn
   const { env, tasks, file } = folder({});
   const { call, close } = await server(env, ['--folder', tasks]);
   const titles = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
-  const results = await Promise.all(titles.map(title => call('add_task', { title })));
+  const results = await Promise.all(titles.map(title => call('capture', { title })));
   assert.deepEqual(results, titles.map(title => said('Added to Inbox: ' + title)));
   assert.equal(file('Inbox.md'), titles.map(title => '- [ ] ' + title + '\n').join(''));
   await close();
@@ -252,7 +255,7 @@ test('several tasks created at once with a when all leave the Inbox', async () =
     ...(process.env.TZ !== undefined && { TZ: process.env.TZ }),
   }, ['--folder', tasks]);
   const made = [['Book flights', soon], ['See the dentist', later]];
-  const results = await Promise.all(made.map(([title, when]) => call('add_task', { title: title + ' when:' + when })));
+  const results = await Promise.all(made.map(([title, when]) => call('capture', { title: title + ' when:' + when })));
   assert.deepEqual(results, made.map(([title]) => said('Added to Upcoming: ' + title)));
   assert.equal(file('Inbox.md'), null, 'a when is not saved in the Inbox');
   assert.match(file('Tasks.md'), new RegExp('^- \\[ \\] Book flights when:' + soon + ' \\^[a-z0-9]{6}\\n- \\[ \\] See the dentist when:' + later + ' \\^[a-z0-9]{6}\\n$'));
@@ -268,18 +271,18 @@ test('add_task takes a when word out of the title and plans that day', async () 
     NODE_OPTIONS: '--import ' + path('./clock-preload.mjs'),
     ...(process.env.TZ !== undefined && { TZ: process.env.TZ }),
   }, ['--folder', tasks]);
-  assert.deepEqual(await call('add_task', { title: 'Water plants when:tomorrow' }), said('Added to Upcoming: Water plants'));
+  assert.deepEqual(await call('capture', { title: 'Water plants when:tomorrow' }), said('Added to Upcoming: Water plants'));
   assert.equal(file('Inbox.md'), '- [ ] Buy milk\n');
   assert.match(file('Tasks.md'), new RegExp('^- \\[ \\] Water plants when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
-  assert.deepEqual(await call('add_task', { title: 'Call mom when:today', list: 'inbox' }), said('Added to Today: Call mom'));
-  assert.deepEqual(await call('add_task', { title: 'Pack the bag when:tomorrow', list: 'upcoming' }), said('Added to Upcoming: Pack the bag'));
-  assert.deepEqual(await call('add_task', { title: 'Fold laundry when:today', list: 'today' }), said('Added to Today: Fold laundry'));
-  assert.deepEqual(await call('add_task', { title: 'Learn to sail when:someday', list: 'anytime' }), said('Added to Anytime: Learn to sail'));
-  assert.deepEqual(await call('add_task', { title: 'Mend the gate when:nextweek', list: 'upcoming' }), said('Added to Upcoming: Mend the gate when:nextweek'));
+  assert.deepEqual(await call('capture', { title: 'Call mom when:today', view: 'inbox' }), said('Added to Today: Call mom'));
+  assert.deepEqual(await call('capture', { title: 'Pack the bag when:tomorrow', view: 'upcoming' }), said('Added to Upcoming: Pack the bag'));
+  assert.deepEqual(await call('capture', { title: 'Fold laundry when:today', view: 'today' }), said('Added to Today: Fold laundry'));
+  assert.deepEqual(await call('capture', { title: 'Learn to sail when:someday', view: 'anytime' }), said('Added to Anytime: Learn to sail'));
+  assert.deepEqual(await call('capture', { title: 'Mend the gate when:nextweek', view: 'upcoming' }), said('Added to Upcoming: Mend the gate when:nextweek'));
   assert.match(file('Tasks.md'), new RegExp('Pack the bag when:' + tomorrow + '\n- \\[ \\] Fold laundry when:' + dayFromToday(0) + '\n- \\[ \\] Learn to sail when:someday\n- \\[ \\] Mend the gate when:nextweek when:' + tomorrow + '\n$'));
   assert.doesNotMatch(file('Tasks.md'), /when:tomorrow|when:today/);
   const before = file('Tasks.md');
-  const refused = await call('add_task', { title: 'when:tomorrow', list: 'upcoming' });
+  const refused = await call('capture', { title: 'when:tomorrow', view: 'upcoming' });
   assert.equal(refused.isError, true);
   assert.match(refused.text, /Give the task a name first/);
   assert.equal(file('Tasks.md'), before);
@@ -297,64 +300,56 @@ test('add_task refuses a title made only of when: tokens', async () => {
   }, ['--folder', tasks]);
   const refused = text => ({ text, isError: true });
   const noName = refused('title: Give the task a name first.');
-  assert.deepEqual(await call('add_task', { title: 'when:tomorrow   when:today' }), noName);
-  assert.deepEqual(await call('add_task', { title: '  when:today when:tomorrow when:monday  ' }), noName);
+  assert.deepEqual(await call('capture', { title: 'when:tomorrow   when:today' }), noName);
+  assert.deepEqual(await call('capture', { title: '  when:today when:tomorrow when:monday  ' }), noName);
   assert.equal(file('Inbox.md'), '- [ ] Buy milk\n');
   assert.equal(file('Tasks.md'), null);
-  assert.deepEqual(await call('add_task', { title: 'Call the tiler when:tomorrow when:today' }), said('Added to Upcoming: Call the tiler'));
+  assert.deepEqual(await call('capture', { title: 'Call the tiler when:tomorrow when:today' }), said('Added to Upcoming: Call the tiler'));
   assert.match(file('Tasks.md'), new RegExp('^- \\[ \\] Call the tiler when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
   assert.equal(file('Inbox.md'), '- [ ] Buy milk\n');
   await close();
 });
 
 test('the folder is found on each call, so one set by the CLI or the app while the server runs is used (Parity)', async () => {
-  const { env, tasks, root, cli, opened } = folder();
+  const { env, tasks, root, cli } = folder();
   const { call, close } = await server(env);
-  const none = await call('list_tasks', { list: 'inbox' });
+  const none = await call('view', { view: 'inbox' });
   assert.equal(none.isError, true);
-  assert.match(none.text, /task_folder, action "set"/);
-  assert.deepEqual(await call('task_folder', { action: 'show' }), { text: none.text, isError: true });
+  assert.match(none.text, /plaintask folder <path>/);
   const other = join(root, 'Other');
   mkdirSync(other);
   writeFileSync(join(other, 'Inbox.md'), '- [ ] From the app\n');
   mkdirSync(join(env.XDG_CONFIG_HOME, 'plaintask'), { recursive: true });
   writeFileSync(join(env.XDG_CONFIG_HOME, 'plaintask', 'app-folder'), other + '\n');
-  assert.deepEqual(await call('list_tasks', { list: 'inbox' }), said('- From the app'), 'the desktop app\'s folder, with none set');
-  assert.deepEqual(await call('task_folder', { action: 'set', path: tasks }), said('Task folder: ' + tasks));
-  assert.deepEqual(await call('task_folder', { action: 'show' }), said(tasks));
-  assert.equal(cli('list', 'inbox').stdout, '- Buy milk\n- Call the tiler #home\n', 'the CLI sees the folder the server set');
-  assert.deepEqual(await call('task_folder', { action: 'link' }), said('Linked. The desktop app and plaintask use: ' + tasks));
-  assert.match(opened(), new RegExp('com\\.airshiplabs\\.plaintask\\n' + tasks.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.deepEqual(await call('view', { view: 'inbox' }), said('- From the app'), 'the desktop app\'s folder, with none set');
+  assert.equal(cli('folder', tasks).status, 0);
+  assert.deepEqual(await call('view', { view: 'inbox' }), said('- Buy milk\n- Call the tiler #home'), 'a folder set with the CLI while the server runs');
   await close();
 });
 
 test('a folder that is gone is named with what to do, and the server keeps answering (10)', async () => {
-  const { env, tasks, root } = folder();
+  const { env, root } = folder();
   const { call, close } = await server(env, ['--folder', join(root, 'Gone')]);
-  const gone = await call('change_task', { task: 'milk', action: 'done' });
+  const gone = await call('done', { task: 'milk' });
   assert.equal(gone.isError, true);
   assert.equal(gone.text, 'The task folder cannot be found: ' + join(root, 'Gone') + '. Change --folder in this server\'s config.');
   await close();
   const unfixed = await server({ ...env, XDG_CONFIG_HOME: join(root, 'config') });
   mkdirSync(join(root, 'config', 'plaintask'), { recursive: true });
   writeFileSync(join(root, 'config', 'plaintask', 'folder'), join(root, 'Gone') + '\n');
-  assert.equal((await unfixed.call('list_tasks', { list: 'inbox' })).text, 'The task folder cannot be found: ' + join(root, 'Gone') + '. Set it again with task_folder, action "set".');
-  assert.deepEqual(await unfixed.call('task_folder', { action: 'set', path: tasks }), said('Task folder: ' + tasks));
+  assert.equal((await unfixed.call('view', { view: 'inbox' })).text, 'The task folder cannot be found: ' + join(root, 'Gone') + '. Set it again with: plaintask folder <path>.');
+  assert.deepEqual(await unfixed.call('projects'), { text: 'The task folder cannot be found: ' + join(root, 'Gone') + '. Set it again with: plaintask folder <path>.', isError: true });
   await unfixed.close();
 });
 
-test('a server whose folder --folder or PLAINTASK_ROOT fixes refuses to set or link another, and saves nothing', async () => {
-  const { env, tasks, root, opened } = folder();
+test('a server uses the folder --folder or PLAINTASK_ROOT fixes, and has no tool to set another', async () => {
+  const { env, tasks, opened } = folder();
   const saved = join(env.XDG_CONFIG_HOME, 'plaintask', 'folder');
-  for (const [extra, args, fixed] of [[{}, ['--folder', tasks], '--folder'], [{ PLAINTASK_ROOT: tasks }, [], '$PLAINTASK_ROOT']]) {
-    const { call, close } = await server({ ...env, ...extra }, args);
-    for (const action of ['set', 'link']) {
-      const result = await call('task_folder', { action, path: root });
-      assert.equal(result.isError, true, fixed + ' ' + action);
-      assert.equal(result.text, 'This server was started with ' + fixed + ', so it uses that folder whatever is saved, and cannot ' + action
-        + ' one. Change ' + fixed + ' in its config, or use the plaintask command.');
-    }
-    assert.deepEqual(await call('task_folder', { action: 'show' }), said(tasks));
+  for (const [extra, args] of [[{}, ['--folder', tasks]], [{ PLAINTASK_ROOT: tasks }, []]]) {
+    const { call, request, close } = await server({ ...env, ...extra }, args);
+    assert.deepEqual(await call('view', { view: 'inbox' }), said('- Buy milk\n- Call the tiler #home'));
+    const names = (await request('tools/list')).result.tools.map(tool => tool.name);
+    assert.equal(names.includes('task_folder'), false);
     await close();
   }
   assert.equal(existsSync(saved), false, 'no folder was saved');
@@ -368,11 +363,31 @@ test('stdout holds only JSON-RPC; a line that is not JSON gets a parse error and
   mcp.raw('not json');
   assert.equal((await parsed).error.code, -32700);
   mcp.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 99 } });
-  assert.deepEqual(await mcp.call('list_tasks', { list: 'today' }), said('- Pay rent when:2026-01-01\n- File taxes due:2026-01-01 #admin'));
+  assert.deepEqual(await mcp.call('view', { view: 'today' }), said('- Pay rent when:2026-01-01\n- File taxes due:2026-01-01 #admin'));
   const { code, stderr } = await mcp.close();
   assert.equal(code, 0);
   assert.equal(stderr, '');
   for (const line of mcp.lines) assert.equal(JSON.parse(line).jsonrpc, '2.0');
+});
+
+test('projects, find and view of a project say what the CLI prints and write nothing', async () => {
+  const { env, tasks, cli } = folder({ 'Inbox.md': '- [ ] Buy milk\n  oat milk\n' });
+  mkdirSync(join(tasks, 'Work'));
+  writeFileSync(join(tasks, 'Work', 'Q1 launch.md'), '---\ndeadline: 2026-12-31\n---\n- [ ] Order tiles\n  measure the hallway\n');
+  const mcp = await server(env, ['--folder', tasks]);
+  const before = readFileSync(join(tasks, 'Work', 'Q1 launch.md'), 'utf8');
+  for (const [args, tool, input] of [
+    [['projects'], 'projects', {}],
+    [['find', 'hallway'], 'find', { words: 'hallway' }],
+    [['find', 'oat'], 'find', { words: 'oat' }],
+    [['view', 'Q1 launch'], 'view', { view: 'Q1 launch' }],
+  ]) {
+    const printed = cli(...args);
+    assert.equal(printed.status, 0, args.join(' ') + ': ' + printed.stderr);
+    assert.deepEqual(await mcp.call(tool, input), said(printed.stdout.trimEnd()), args.join(' '));
+  }
+  assert.equal(readFileSync(join(tasks, 'Work', 'Q1 launch.md'), 'utf8'), before);
+  await mcp.close();
 });
 
 test('mcp takes only --folder (11)', () => {

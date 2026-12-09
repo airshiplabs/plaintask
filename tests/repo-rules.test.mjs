@@ -37,13 +37,17 @@ test('each CLI command has a parity row (docs/cli-principles.md, Parity)', () =>
   }
 });
 
-test('each MCP tool and each change_task action has a parity row (docs/cli-principles.md, Parity)', () => {
+test('each MCP tool and each plan action has a parity row (docs/cli-principles.md, Parity)', () => {
   const mcp = parityRows().map(row => row[3]).join('\n');
   const tools = [...read('apps/cli/src/mcp.ts').matchAll(/^ {4}name: '([a-z_]+)',$/gm)].map(m => m[1]);
-  assert.ok(tools.length >= 4, 'found the tool names in apps/cli/src/mcp.ts');
+  assert.ok(tools.length >= 6, 'found the tool names in apps/cli/src/mcp.ts');
   for (const tool of tools) assert.match(mcp, new RegExp('`' + tool + '`'), `add the MCP tool \`${tool}\` to the Parity table of docs/cli-principles.md`);
   for (const action of ACTIONS) {
-    assert.match(mcp, new RegExp('`change_task`, action `' + action + '`'), `add change_task action \`${action}\` to the Parity table of docs/cli-principles.md`);
+    if (action === 'done') {
+      assert.match(mcp, /`done`/, 'add the done tool to the Parity table of docs/cli-principles.md');
+      continue;
+    }
+    assert.match(mcp, new RegExp('`plan`, action `' + action + '`'), `add plan action \`${action}\` to the Parity table of docs/cli-principles.md`);
   }
 });
 

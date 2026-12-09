@@ -2,12 +2,13 @@
 // docs/cli-principles.md holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  ACTIONS, addTask, changeTask, emptyTrashIn, FolderGone, LISTS, listTasks, localDate, NO_TITLE, taskLine, titleOf, valueOf,
-  type Action, type Among, type ListId, type Match, type Storage, type Task,
+  ACTIONS, addTask, changeTask, emptyTrashIn, findLines, FolderGone, LISTS, listTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
+  taskLine, titleOf, valueOf,
+  type Action, type Among, type ListId, type Match, type ProjectRef, type Storage, type Task,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
 import type { Stdio } from './mcp.ts';
-import { FileBusy, fsStorage } from './storage.ts';
+import { FileBusy, fsStorage, readTree } from './storage.ts';
 
 /** The version in apps/cli/package.json. build.mjs writes it in when it bundles. */
 declare const PLAINTASK_VERSION: string;
@@ -17,34 +18,34 @@ export interface Result { readonly code: 0 | 1 | 2; readonly out: string; readon
 export const USAGE = `plaintask: your tasks, kept as plain Markdown files in a folder you pick.
 
 Usage:
-  plaintask folder [<path>]              Set the task folder, or print the one in use
-  plaintask link                         Make the desktop app and this command use one task folder
-  plaintask list <list> [--json]         Print the tasks of a list
-  plaintask add <title> [--to <list>]    Add a task, to the Inbox unless --to names a list
-  plaintask done <text>                  Complete a task
-  plaintask reopen <text>                Reopen a completed task
-  plaintask rename <text> <new title>    Give a task a new title; a #tag left out of it is removed
-  plaintask plan <text>                  Plan a task for today
-  plaintask unplan <text>                Remove a task's plan for today
-  plaintask when <text> <date>           Plan a task for a day, YYYY-MM-DD, or none to remove the plan
-  plaintask due <text> <date>            Give a task a due date, YYYY-MM-DD, or none to remove it
-  plaintask repeat <text> <rule>         Make a task come back each time it is completed
-  plaintask delete <text>                Move a task to the Trash
-  plaintask restore <text>               Put a task in the Trash back in its list
-  plaintask claim <text>                 Claim a task, then sync and re-read before working
-  plaintask release <text>               Give up a claim this command holds
-  plaintask empty-trash                  Delete every task in the Trash forever
-  plaintask mcp                          Serve these commands to an agent app over MCP (stdio)
+  plaintask folder [<path>]                Set the task folder, or print the one in use
+  plaintask link                           Make the desktop app and this command use one task folder
+  plaintask view <view> [--json]           Print the tasks in a view, or in a project
+  plaintask capture <title> [--to <view>]  Capture a task, to the Inbox unless --to names a view
+  plaintask done <text>                    Tick a task off
+  plaintask reopen <text>                  Reopen a completed task
+  plaintask rename <text> <new title>      Give a task a new title; a #tag left out of it is removed
+  plaintask plan <text>                    Plan a task for today
+  plaintask unplan <text>                  Remove a task's plan for today
+  plaintask when <text> <date>             Plan a task for a day, YYYY-MM-DD, or none to remove the plan
+  plaintask due <text> <date>              Give a task a due date, YYYY-MM-DD, or none to remove it
+  plaintask repeat <text> <rule>           Make a task come back each time it is completed
+  plaintask delete <text>                  Move a task to the Trash
+  plaintask restore <text>                 Put a task in the Trash back where it came from
+  plaintask claim <text>                   Claim a task, then sync and re-read before working
+  plaintask release <text>                 Give up a claim this command holds
+  plaintask empty-trash                    Delete every task in the Trash forever
+  plaintask projects                       Show the areas and projects, with their deadlines
+  plaintask find <words>                   Find tasks by words in the task line or notes
+  plaintask mcp                            Serve these commands to an agent app over MCP (stdio)
 
-Lists: inbox, today, upcoming, anytime, trash.
+Views: inbox, today, upcoming, anytime, trash.
 Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d
 (10 days after it is completed), or never to stop. End a rule with /until-2027-06-30 or /5x (5 times).
 
-Naming a task: <text> is any part of its title, case ignored. A task whose whole
-title is <text> wins. If several tasks match, the command names them and changes nothing.
+Naming a task: <text> is any part of its title, case ignored. A whole title wins; several matches change nothing.
 
-Running a command again is safe: it prints the same result and changes nothing.
-Two differ: add adds another task, and done on a repeating task completes its next copy.
+Running a command again is safe: same result, nothing written. capture writes another task; done on a repeating task completes its next copy.
 
 Options:
   --folder <path>   Use this task folder for this command
@@ -52,7 +53,6 @@ Options:
   --version         Print the version of this command
 
 The task folder is --folder, else $PLAINTASK_ROOT, else plaintask folder <path>, else the desktop app's
-
 Exit codes: 0 done, 1 could not do it, 2 wrong usage.
 `;
 
@@ -61,7 +61,7 @@ const failed = (why: string): Result => ({ code: 1, out: '', err: 'plaintask: ' 
 const misused = (why: string): Result => ({ code: 2, out: '', err: 'plaintask: ' + why + '\nSee every command with: plaintask --help\n' });
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isList = (name: string | undefined): name is ListId => LISTS.includes(name as ListId);
-const NOT_A_LIST = (name: string) => '"' + name + '" is not a list. The lists are ' + LISTS.join(', ') + '.';
+const NOT_A_VIEW = (name: string) => '"' + name + '" is not a view. The views are ' + LISTS.join(', ') + '.';
 
 function several(matches: readonly Match[], text: string): Result {
   return failed(matches.length + ' tasks match "' + text + '". Give more of the title:\n'
@@ -75,12 +75,12 @@ async function link(env: Env): Promise<Result> {
 }
 const LINKED = 'Linked. The desktop app and plaintask use: ';
 
-const SEE_TITLES = 'See the titles with: plaintask list inbox';
+const SEE_TITLES = 'See the titles with: plaintask view inbox';
 const NO_MATCH: Readonly<Record<Among, (text: string) => string>> = {
   open: text => 'no open task matches "' + text + '". ' + SEE_TITLES,
   completed: text => 'no completed task matches "' + text + '". Use text from the title of a task you completed.',
-  trash: text => 'no task in the Trash matches "' + text + '". See them with: plaintask list trash',
-  planned: text => 'no task planned for today matches "' + text + '". See them with: plaintask list today',
+  trash: text => 'no task in the Trash matches "' + text + '". See them with: plaintask view trash',
+  planned: text => 'no task planned for today matches "' + text + '". See them with: plaintask view today',
 };
 
 function taskData(task: Task) {
@@ -95,27 +95,49 @@ const again = (name: string, args: readonly string[]) => 'plaintask ' + [name, .
 
 const isAction = (name: string): name is Action => ACTIONS.includes(name as Action);
 
-async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string, env: Env): Promise<Result> {
-  const arity: Record<string, number> = { list: 1, add: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, when: 2, due: 2, repeat: 2, delete: 1, restore: 1, claim: 1, release: 1, 'empty-trash': 0 };
+const linesOf = (lines: readonly string[]): Result => ({ code: 0, out: lines.length ? lines.join('\n') + '\n' : '', err: '' });
+const tasksOut = (tasks: readonly Task[], json: boolean | undefined): Result => json
+  ? done(JSON.stringify(tasks.map(taskData), null, 2))
+  : { code: 0, out: tasks.map(task => taskLine(task) + '\n').join(''), err: '' };
+
+async function treeOf(folder: string) {
+  const tree = await readTree(folder);
+  if (tree === null) throw new FolderGone();
+  return tree;
+}
+
+function severalProjects(projects: readonly ProjectRef[], text: string): Result {
+  return failed(projects.length + ' projects match "' + text + '". Give more of the name:\n'
+    + projects.map(project => '  ' + project.where).join('\n'));
+}
+
+async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string, env: Env, folder: string): Promise<Result> {
+  const arity: Record<string, number> = { view: 1, capture: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, when: 2, due: 2, repeat: 2, delete: 1, restore: 1, claim: 1, release: 1, 'empty-trash': 0, projects: 0, find: 1 };
   if (!(name in arity)) return misused('"' + name + '" is not a command.');
   if (args.length !== arity[name] && arity[name] === 0) return misused(name + ' takes no arguments, and got ' + args.length + '.');
   if (args.length !== arity[name]) return misused(name + ' takes ' + arity[name] + (arity[name] === 1 ? ' argument' : ' arguments') + ', and got ' + args.length + '. Put a title with spaces in quotes.');
-  if (flags.to !== undefined && name !== 'add') return misused('--to works only with add.');
-  if (flags.json && name !== 'list') return misused('--json works only with list.');
+  if (flags.to !== undefined && name !== 'capture') return misused('--to works only with capture.');
+  if (flags.json && name !== 'view') return misused('--json works only with view.');
   const first = args[0]!;
 
   if (name === 'empty-trash') return done(await emptyTrashIn(storage));
-  if (name === 'add') {
-    const list = flags.to ?? 'inbox';
-    if (!isList(list)) return misused(NOT_A_LIST(list));
-    if (list === 'trash') return misused('a task cannot be added to trash. Add it to inbox, today, upcoming or anytime.');
-    return done(await addTask(storage, list, first, today));
+  if (name === 'projects') return linesOf(projectLines(await treeOf(folder)));
+  if (name === 'find') {
+    if (!first.trim()) return misused('find needs the words to look for.');
+    return linesOf(findLines(await treeOf(folder), first, today));
   }
-  if (name === 'list') {
-    if (!isList(first)) return misused(NOT_A_LIST(first));
-    const tasks = await listTasks(storage, first, today);
-    if (flags.json) return done(JSON.stringify(tasks.map(taskData), null, 2));
-    return { code: 0, out: tasks.map(task => taskLine(task) + '\n').join(''), err: '' };
+  if (name === 'capture') {
+    const view = flags.to ?? 'inbox';
+    if (!isList(view)) return misused(NOT_A_VIEW(view));
+    if (view === 'trash') return misused('a task cannot be captured to trash. Capture it to inbox, today, upcoming or anytime.');
+    return done(await addTask(storage, view, first, today));
+  }
+  if (name === 'view') {
+    if (isList(first)) return tasksOut(await listTasks(storage, first, today), flags.json);
+    const match = projectMatch(await treeOf(folder), first);
+    if (match.kind === 'none') return misused(NOT_A_VIEW(first));
+    if (match.kind === 'several') return severalProjects(match.projects, first);
+    return tasksOut(openProjectTasks(match.project), flags.json);
   }
   if (!isAction(name)) return misused('"' + name + '" is not a command.');
   if (name === 'rename' && !titleOf(args[1]!)) return failed(NO_TITLE);
@@ -178,7 +200,7 @@ export async function run(argv: readonly string[], env: Env, now: Date, stdio?: 
         agent,
         onBusy: holder => stdio?.err?.write('tasks.md is busy (held by ' + holder + '), retrying\u2026\n'),
       });
-      return await command(name, args, values, storage, localDate(now), env);
+      return await command(name, args, values, storage, localDate(now), env, folder);
     } catch (e) {
       if (e instanceof FolderGone) return failed('Your task folder cannot be found: ' + folder + '\nSet it again with: plaintask folder <path>');
       if (e instanceof FileBusy) return failed(e.message.replace(/\.$/, ': ' + again(name!, args)));
