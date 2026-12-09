@@ -346,17 +346,28 @@ pub fn move_path(folder: &Path, from: &str, to: &str) -> Result<(), String> {
     move_path_unlocked(folder, from, to)
 }
 
-fn move_path_unlocked(folder: &Path, from: &str, to: &str) -> Result<(), String> {
+/// Why this move must not happen. Nothing is created: a hard link, a symlink, or a destination outside the folder
+/// is refused before a merge writes the original.
+fn refuse_unmovable(folder: &Path, from: &str, to: &str) -> Result<(), String> {
     let src = resolve_inside(folder, from)?;
-    let dest = resolve_inside(folder, to)?;
-    if fs::symlink_metadata(&src).is_ok_and(|meta| meta.file_type().is_symlink()) {
+    let meta = fs::symlink_metadata(&src).map_err(|e| format!("Could not move {from}: {e}"))?;
+    if meta.file_type().is_symlink() {
         return Err(format!("{from} is a symlink, so Plaintask will not use it."));
     }
-    if let Ok(meta) = fs::symlink_metadata(&src) {
-        if meta.nlink() > 1 {
-            return Err(format!("{from} has a hard link, so Plaintask will not move it."));
-        }
+    if meta.nlink() > 1 {
+        return Err(format!("{from} has a hard link, so Plaintask will not move it."));
     }
+    let dest = resolve_inside(folder, to)?;
+    if fs::symlink_metadata(&dest).is_ok() {
+        return Err(format!("{to} is already there, so the copy was not moved."));
+    }
+    Ok(())
+}
+
+fn move_path_unlocked(folder: &Path, from: &str, to: &str) -> Result<(), String> {
+    refuse_unmovable(folder, from, to)?;
+    let src = resolve_inside(folder, from)?;
+    let dest = resolve_inside(folder, to)?;
     if to.starts_with(CONFLICTS) {
         let root = fs::canonicalize(folder).map_err(|e| format!("Could not move {from}: {e}"))?;
         ensure_conflicts_dir(&root)?;
@@ -379,6 +390,7 @@ fn move_path_unlocked(folder: &Path, from: &str, to: &str) -> Result<(), String>
 /// moved to `to`.
 pub fn commit_merge(folder: &Path, original: &str, basis: &str, merged: &str, from: &str, to: &str) -> Result<(), String> {
     let _held = hold_lock(folder)?;
+    refuse_unmovable(folder, from, to)?;
     let current = read_path(folder, original)?.ok_or_else(|| "The task folder is gone.".to_string())?;
     if current != basis {
         return Err(format!("{original} changed while it was being merged, so it was not overwritten."));
@@ -748,5 +760,48 @@ mod tests {
         commit_merge(&folder.0, FILE_NAME, "- [ ] Buy milk\n", "- [ ] Buy milk\n- [ ] From the other phone\n", "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md").unwrap();
         assert_eq!(fs::read_to_string(folder.0.join(FILE_NAME)).unwrap(), "- [ ] Buy milk\n- [ ] From the other phone\n");
         assert!(!folder.0.join("Inbox 2.md").exists());
+    }
+
+    fn copy_and_original(folder: &Folder) {
+        fs::write(folder.0.join(FILE_NAME), "- [ ] Buy milk\n").unwrap();
+        fs::write(folder.0.join("Inbox 2.md"), "- [ ] From the other phone\n").unwrap();
+    }
+
+    #[test]
+    fn a_symlinked_plaintask_is_not_followed_by_a_merge() {
+        let folder = Folder::new();
+        let outside = Folder::new();
+        std::os::unix::fs::symlink(&outside.0, folder.0.join(".plaintask")).unwrap();
+        copy_and_original(&folder);
+        let error = commit_merge(&folder.0, FILE_NAME, "- [ ] Buy milk\n", "- [ ] Buy milk\n- [ ] From the other phone\n", "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md").unwrap_err();
+        assert!(error.contains("outside") || error.contains("symlink"), "{error}");
+        assert_eq!(fs::read_to_string(folder.0.join(FILE_NAME)).unwrap(), "- [ ] Buy milk\n");
+        assert!(outside.0.read_dir().unwrap().next().is_none());
+    }
+
+    #[test]
+    fn a_symlinked_conflicts_directory_is_not_followed_by_a_merge() {
+        let folder = Folder::new();
+        let outside = Folder::new();
+        fs::create_dir(folder.0.join(".plaintask")).unwrap();
+        std::os::unix::fs::symlink(&outside.0, folder.0.join(".plaintask/conflicts")).unwrap();
+        copy_and_original(&folder);
+        let error = commit_merge(&folder.0, FILE_NAME, "- [ ] Buy milk\n", "- [ ] Buy milk\n- [ ] From the other phone\n", "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md").unwrap_err();
+        assert!(error.contains("outside") || error.contains("symlink"), "{error}");
+        assert_eq!(fs::read_to_string(folder.0.join(FILE_NAME)).unwrap(), "- [ ] Buy milk\n");
+        assert!(outside.0.read_dir().unwrap().next().is_none());
+    }
+
+    #[test]
+    fn a_hard_linked_copy_is_not_merged() {
+        let folder = Folder::new();
+        let outside = Folder::new();
+        fs::write(folder.0.join(FILE_NAME), "- [ ] Buy milk\n").unwrap();
+        fs::write(outside.0.join("shared.md"), "- [ ] From the other phone\n").unwrap();
+        fs::hard_link(outside.0.join("shared.md"), folder.0.join("Inbox 2.md")).unwrap();
+        let error = commit_merge(&folder.0, FILE_NAME, "- [ ] Buy milk\n", "- [ ] Buy milk\n- [ ] From the other phone\n", "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md").unwrap_err();
+        assert!(error.contains("hard link"), "{error}");
+        assert_eq!(fs::read_to_string(folder.0.join(FILE_NAME)).unwrap(), "- [ ] Buy milk\n");
+        assert_eq!(fs::read_to_string(outside.0.join("shared.md")).unwrap(), "- [ ] From the other phone\n");
     }
 }

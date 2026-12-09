@@ -6,7 +6,7 @@ import { chmod, link, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, st
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fsStorage, moveRel, readRel } from '../apps/cli/src/storage.ts';
+import { fsStorage, keepCopies, mergeCopies, moveRel, readRel } from '../apps/cli/src/storage.ts';
 import type { FileId, Storage } from '../packages/core/src/folder.ts';
 
 interface Made { readonly storage: Storage; remove(): Promise<void> }
@@ -156,4 +156,42 @@ test('a symlink that points out of the folder is not read or moved, and a nested
   await assert.rejects(moveRel(folder, 'Notes.md', '.plaintask/conflicts/Notes.md'), /already there/);
   assert.equal(await readFile(join(folder, 'Notes.md'), 'utf8'), 'copy\n');
   assert.equal(await readFile(archive, 'utf8'), 'kept\n');
+});
+
+test('keep and merge do not follow a symlinked .plaintask out of the folder', async () => {
+  const folder = await tempFolder(), outside = await tempFolder();
+  const inbox = '- [ ] Buy milk\n', copy = '- [ ] From the other phone\n';
+  await writeFile(join(folder, 'Inbox.md'), inbox);
+  await writeFile(join(folder, 'Inbox 2.md'), copy);
+  await symlink(outside, join(folder, '.plaintask'));
+  await assert.rejects(keepCopies(folder, 'Inbox 2.md'), /outside the task folder/);
+  await assert.rejects(mergeCopies(folder, 'Inbox 2.md', new Date('2026-12-09T18:00:00Z')), /outside the task folder/);
+  assert.equal(await readFile(join(folder, 'Inbox.md'), 'utf8'), inbox);
+  assert.equal(await readFile(join(folder, 'Inbox 2.md'), 'utf8'), copy);
+  assert.deepEqual(await readdir(outside), []);
+});
+
+test('merge does not follow a symlinked .plaintask/conflicts out of the folder', async () => {
+  const folder = await tempFolder(), outside = await tempFolder();
+  const inbox = '- [ ] Buy milk\n', copy = '- [ ] From the other phone\n';
+  await writeFile(join(folder, 'Inbox.md'), inbox);
+  await writeFile(join(folder, 'Inbox 2.md'), copy);
+  await mkdir(join(folder, '.plaintask'));
+  await symlink(outside, join(folder, '.plaintask', 'conflicts'));
+  await assert.rejects(mergeCopies(folder, 'Inbox 2.md', new Date('2026-12-09T18:00:00Z')), /outside the task folder/);
+  assert.equal(await readFile(join(folder, 'Inbox.md'), 'utf8'), inbox);
+  assert.equal(await readFile(join(folder, 'Inbox 2.md'), 'utf8'), copy);
+  assert.deepEqual(await readdir(outside), []);
+});
+
+test('merge of a hard-linked copy writes nothing', async () => {
+  const folder = await tempFolder(), outside = await tempFolder();
+  const inbox = '- [ ] Buy milk\n', copy = '- [ ] From the other phone\n';
+  await writeFile(join(folder, 'Inbox.md'), inbox);
+  await writeFile(join(outside, 'shared.md'), copy);
+  await link(join(outside, 'shared.md'), join(folder, 'Inbox 2.md'));
+  await assert.rejects(mergeCopies(folder, 'Inbox 2.md', new Date('2026-12-09T18:00:00Z')), /hard link/);
+  assert.equal(await readFile(join(folder, 'Inbox.md'), 'utf8'), inbox);
+  assert.equal(await readFile(join(outside, 'shared.md'), 'utf8'), copy);
+  assert.equal(await readFile(join(folder, 'Inbox 2.md'), 'utf8'), copy);
 });

@@ -1,6 +1,6 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
 import type { Stats } from 'node:fs';
-import { chmod, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import {
@@ -44,14 +44,25 @@ function rooted(folder: string, rel: string): string {
   return join(folder, rel);
 }
 
-/** Refuses a symlink whose target is outside the task folder. A missing file is not one. The three task files are
-    not checked on a save: a save of those follows a symlink, as it always has. */
-async function staysInside(folder: string, target: string): Promise<void> {
-  const root = await realpath(folder).catch(() => null);
-  const resolved = await realpath(target).catch(() => null);
-  if (!root || !resolved) return;
-  const fromRoot = relative(root, resolved);
-  if (fromRoot === '' || fromRoot.startsWith('..') || isAbsolute(fromRoot)) throw new Error(target + ' is outside the task folder.');
+/** The real path of `target` after its deepest existing ancestor is resolved. A symlink ancestor that leaves the task
+    folder is refused, including when the file itself does not exist yet, so a later mkdir cannot follow it out. */
+async function resolveInside(folder: string, target: string): Promise<string> {
+  const root = await realpath(folder);
+  let ancestor = target;
+  for (;;) {
+    try {
+      const resolved = await realpath(ancestor);
+      const fromRoot = relative(root, resolved);
+      if (fromRoot.startsWith('..') || isAbsolute(fromRoot)) throw new Error(target + ' is outside the task folder.');
+      const rest = relative(ancestor, target);
+      return rest === '' ? resolved : join(resolved, rest);
+    } catch (e) {
+      if (code(e) !== 'ENOENT') throw e;
+      const parent = dirname(ancestor);
+      if (parent === ancestor) throw new Error(target + ' is outside the task folder.');
+      ancestor = parent;
+    }
+  }
 }
 
 async function write(folder: string, name: string, text: string): Promise<boolean> {
@@ -60,10 +71,10 @@ async function write(folder: string, name: string, text: string): Promise<boolea
 
 async function writeRel(folder: string, rel: string, text: string): Promise<boolean> {
   const named = rooted(folder, rel);
-  if (!STANDARD_FILE.has(rel)) await staysInside(folder, named);
-  const parent = dirname(named);
-  if (parent !== folder) await mkdir(parent, { recursive: true });
-  const target = await realpath(named).catch(() => named);
+  const target = STANDARD_FILE.has(rel) ? await realpath(named).catch(() => named) : await resolveInside(folder, named);
+  const parent = dirname(target);
+  const root = STANDARD_FILE.has(rel) ? folder : await realpath(folder);
+  if (parent !== root) await mkdir(parent, { recursive: true });
   let existing: Stats | null = null;
   try {
     const file = await open(target, 'r+');
@@ -260,7 +271,7 @@ export async function listRoot(folder: string): Promise<string[] | null> {
 /** The text of a file in the folder, or null when there is no such file. A file that is not UTF-8 is refused. */
 export async function readRel(folder: string, rel: string): Promise<string | null> {
   const path = rooted(folder, rel);
-  if (!STANDARD_FILE.has(rel)) await staysInside(folder, path);
+  if (!STANDARD_FILE.has(rel)) await resolveInside(folder, path);
   let bytes: Uint8Array;
   try { bytes = await readFile(path); }
   catch (e) {
@@ -271,11 +282,24 @@ export async function readRel(folder: string, rel: string): Promise<string | nul
   catch { throw new Error(path + ' is not UTF-8 text, so Plaintask will not change it.'); }
 }
 
+/** The move `moveRel` would make, or the reason it must not. Nothing is created. A hard link and a path whose
+    existing ancestor leaves the folder are refused here, before a merge writes the original. */
+async function planMove(folder: string, from: string, to: string): Promise<{ readonly src: string; readonly dest: string }> {
+  const src = rooted(folder, from);
+  const dest = await resolveInside(folder, rooted(folder, to));
+  await resolveInside(folder, src);
+  const info = await lstat(src);
+  if (info.nlink > 1) throw new Error(from + ' has a hard link, so Plaintask will not move it.');
+  let destExists = false;
+  try { await lstat(dest); destExists = true; }
+  catch (e) { if (code(e) !== 'ENOENT') throw new Error('Could not move ' + from + ': ' + reason(e)); }
+  if (destExists) throw new Error(to + ' is already there, so the copy was not moved.');
+  return { src, dest };
+}
+
 /** Moves `from` to `to` inside the folder. The destination is never replaced, and `from` is not deleted if the move fails. */
 export async function moveRel(folder: string, from: string, to: string): Promise<void> {
-  const src = rooted(folder, from);
-  const dest = rooted(folder, to);
-  await staysInside(folder, src);
+  const { src, dest } = await planMove(folder, from, to);
   await mkdir(dirname(dest), { recursive: true });
   // Claim the name before the rename. A file that appears in between is left as it is, and the copy stays.
   let claimed: Awaited<ReturnType<typeof open>> | null = null;
@@ -319,12 +343,14 @@ export async function mergeCopies(folder: string, name: string | undefined, now:
     const chosen = name === undefined ? [...copies] : copies.filter(copy => copy.name === name);
     if (name !== undefined && chosen.length === 0) throw new Error('"' + name + '" is not a sync conflict copy. See them with: plaintask list inbox');
     for (const copy of chosen) {
+      const archive = await freeArchive(folder, conflictArchiveName(copy.name, now));
+      await planMove(folder, copy.name, archive);
       const original = await readRel(folder, copy.original);
       const text = await readRel(folder, copy.name);
       if (original === null || text === null) throw new Error('Could not read ' + copy.name + '.');
       const merged = mergeConflictText(original, text, copy.original.toLowerCase() === 'trash.md');
       if (merged !== original) await writeRel(folder, copy.original, merged);
-      await moveRel(folder, copy.name, await freeArchive(folder, conflictArchiveName(copy.name, now)));
+      await moveRel(folder, copy.name, archive);
     }
     return mergedLine(chosen);
   });
