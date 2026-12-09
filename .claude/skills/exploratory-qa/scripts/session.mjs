@@ -158,6 +158,15 @@ export function videoEncodeArgs(input, output) {
   return ['-y', '-loglevel', 'error', '-i', input, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output];
 }
 
+/** How long the app leaves a toast up (toast() in packages/design-system/components/bundle.js). A recording pauses this timer. */
+export const TOAST_LIFE_MS = 5000;
+
+/** A setTimeout that drops the toast's own timer while `hold` is true. Every other timer runs, including the
+    shorter one that closes the toast when its button is clicked. The result hold is not shortened. */
+export function holdToastTimer(setTimeout, hold) {
+  return (fn, ms, ...args) => (ms === TOAST_LIFE_MS && hold() ? 0 : setTimeout(fn, ms, ...args));
+}
+
 function playwright() {
   const roots = [import.meta.url];
   try { roots.push(join(execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim(), '@playwright/cli/node_modules/')); } catch { /* no npm: the local package is the only place to look */ }
@@ -204,6 +213,14 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(harness.url);
   await page.waitForSelector('[data-list] > *');
+  // The 5 s life starts when the toast appears, which is before the hold. Pausing it for the whole recording
+  // leaves Show clickable through that hold and the paced click that follows. A run with no video does not pause it.
+  if (recording) {
+    await page.evaluate(life => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => (ms === life ? 0 : real(fn, ms, ...args));
+    }, TOAST_LIFE_MS);
+  }
   const onDisk = () => existsSync(file) ? readFileSync(file, 'utf8') : null;
 
   let subtitle = '';

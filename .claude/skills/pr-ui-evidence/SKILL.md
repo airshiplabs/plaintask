@@ -36,7 +36,7 @@ The times are the `PACE` block in `.claude/skills/exploratory-qa/scripts/session
 5. No dead air over 4 s. Aim for 20–40 s per demo, and never past 90 s. Split a bigger change into several demos.
 6. If a teammate cannot say what changed after one watch at 1×, slow it down. If they are waiting, tighten it.
 
-The passport toast "Moved to Upcoming · Wed, Dec 16: Renew passport" is 8 words under that formula, so the hold is 3.8 s. "Show" on the toast is not one of those words. Pacing applies only when `evidence.video` is set. A real-window capture follows the same rules; that path has no recorder of its own.
+The passport toast "Moved to Upcoming · Wed, Dec 16: Renew passport" is 8 words under that formula, so the hold is 3.8 s. "Show" on the toast is not one of those words. Pacing applies only when `evidence.video` is set. While a video is recording, that toast's 5 s timer does not run, so Show stays clickable through the hold and the paced click that follows. A click on the button still closes the toast. The hold is not shortened. A real-window capture follows the same rules; that path has no recorder of its own.
 
 NN/g, 1 s limit (KLM mental step is 1.35 s): https://www.nngroup.com/articles/response-times-3-important-limits
 NN/g, feedback motion 100–500 ms: https://www.nngroup.com/articles/animation-duration

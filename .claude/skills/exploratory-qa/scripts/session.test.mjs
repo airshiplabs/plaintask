@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  PACE, finalPadMs, idleMs, leadInMs, resultHoldMs, stepWaitMs, subtitleOverflow, subtitleTimeMs,
+  PACE, TOAST_LIFE_MS, finalPadMs, holdToastTimer, idleMs, leadInMs, resultHoldMs, stepWaitMs, subtitleOverflow, subtitleTimeMs,
   typeDelayMs, typeMsPerChar, typingOverBudget, videoEncodeArgs, waitForToastText, wordCount,
 } from './session.mjs';
 
@@ -47,6 +47,29 @@ test('a toast that appears after the step sets the hold', async () => {
   assert.match(finish, /\[data-toasts\] \.pt-toast > span/);
   assert.ok(finish.indexOf('if (!recording || !acted)') < finish.indexOf('waitForToastText('));
   assert.ok(finish.includes('forcedWords == null'));
+});
+
+test('a recording pauses the toast life so Show outlasts the hold', () => {
+  const calls = [];
+  const real = (fn, ms, ...args) => { calls.push({ fn, ms, args }); return calls.length; };
+  const close = () => {};
+  const leave = () => {};
+  const paused = holdToastTimer(real, () => true);
+  assert.equal(paused(close, TOAST_LIFE_MS), 0);
+  assert.equal(calls.length, 0);
+  assert.equal(paused(leave, 220), 1);
+  assert.equal(calls[0].ms, 220);
+  assert.equal(resultHoldMs(8), 3800);
+  const running = holdToastTimer(real, () => false);
+  assert.equal(running(close, TOAST_LIFE_MS), 2);
+  assert.equal(calls[1].ms, TOAST_LIFE_MS);
+
+  const source = readFileSync(new URL('./session.mjs', import.meta.url), 'utf8');
+  const open = source.slice(source.indexOf('await page.goto'), source.indexOf('const onDisk'));
+  assert.ok(open.indexOf('if (recording)') < open.indexOf('TOAST_LIFE_MS'));
+  const bundle = readFileSync(new URL('../../../../packages/design-system/components/bundle.js', import.meta.url), 'utf8');
+  assert.match(bundle, /setTimeout\(close, 5000\)/);
+  assert.equal(TOAST_LIFE_MS, 5000);
 });
 
 test('result hold and subtitle time clamp, and the step waits for the longer one', () => {
