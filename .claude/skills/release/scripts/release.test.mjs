@@ -792,7 +792,7 @@ test('CLI stage and publish never mark the release latest, and publish has CI pu
   const dry = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': notOnNpm });
   assert.equal(dry.status, 0, dry.stderr);
   const publishes = dry.stderr.split('\n').filter((line) => line.startsWith('would run: '));
-  assert.equal(publishes[0], 'would run: gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0');
+  assert.equal(publishes[0], `would run: gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0 --raw-field sha256=${sha256(TARBALL_BYTES)}`);
   assert.equal(publishes[1], 'would run: gh release edit cli-v0.1.0 --draft=false --latest=false');
   assert.ok(!dry.stderr.includes('--latest\n') && !/--latest(?!=false)/.test(dry.stderr), 'never --latest');
 
@@ -821,7 +821,7 @@ test('CLI stage and publish never mark the release latest, and publish has CI pu
   const dispatched = repo.cli(['publish', ...CLI, '--version', VERSION], {
     'gh release view': cliRelease(true), 'npm view': [notOnNpm, notOnNpm, { stdout: 'sha512-other\n' }], 'gh run list': { stdout: [] }, 'gh workflow run': {},
   });
-  assert.ok(dispatched.log.includes('gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0'));
+  assert.ok(dispatched.log.includes(`gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0 --raw-field sha256=${sha256(TARBALL_BYTES)}`));
   assert.equal(dispatched.status, 1);
   assert.match(dispatched.stderr, /npm has plaintask@0\.1\.0 with integrity sha512-other; the verified build has/);
   assert.ok(!dispatched.log.some((line) => line.startsWith('gh release edit')));

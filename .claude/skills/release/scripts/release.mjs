@@ -1348,7 +1348,7 @@ function publishToNpm(record, tag) {
   if (earlier?.status === 'completed' && earlier.conclusion !== 'success') {
     fail(`the ${PUBLISH_WORKFLOW} run for ${tag} ended ${earlier.conclusion}: ${earlier.url}. Fix the cause, run "gh run rerun ${earlier.databaseId}", then this command again`, SEE.setup);
   }
-  if (!earlier) change('gh', ['workflow', 'run', PUBLISH_WORKFLOW, '--repo', REPO, '--ref', tag]);
+  if (!earlier) change('gh', ['workflow', 'run', PUBLISH_WORKFLOW, '--repo', REPO, '--ref', tag, '--raw-field', `sha256=${record.sha256}`]);
   if (dryRun) return;
   const published = waitFor(`npm publishing ${spec}`, PUBLISH_LIMIT_MS, () => {
     const integrity = npmIntegrity(spec);
