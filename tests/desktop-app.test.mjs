@@ -100,6 +100,19 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
         delete disk.files[args.from];
         return null;
       }
+      if (command === 'commit_merge') {
+        const current = args.original === 'Inbox.md' ? disk.inbox : args.original === 'Tasks.md' ? disk.tasks : args.original === 'Trash.md' ? disk.trash : (disk.files[args.original] ?? '');
+        if (current !== args.basis) throw args.original + ' changed while it was being merged, so it was not overwritten.';
+        if (args.original === 'Inbox.md') { disk.inbox = args.merged; disk.writes.push(args.merged); }
+        else if (args.original === 'Tasks.md') { disk.tasks = args.merged; disk.taskWrites.push(args.merged); }
+        else if (args.original === 'Trash.md') { disk.trash = args.merged; disk.trashWrites.push(args.merged); }
+        else disk.files[args.original] = args.merged;
+        if (disk.files[args.to] !== undefined) throw args.to + ' is already there, so the copy was not moved.';
+        if (disk.files[args.from] === undefined) throw 'Could not move ' + args.from;
+        disk.files[args.to] = disk.files[args.from];
+        delete disk.files[args.from];
+        return null;
+      }
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;

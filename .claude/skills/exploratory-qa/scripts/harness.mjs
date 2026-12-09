@@ -86,6 +86,22 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
       try { await writeFile(path, args.text); } catch (e) { throw `Could not save ${path}: ${e.message}`; }
       return made;
     }
+    if (name === 'commit_merge') {
+      const path = rooted(args.original);
+      let text = '';
+      try { text = await readFile(path, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw `Could not read ${path}: ${e.message}`; }
+      if (text !== args.basis) throw args.original + ' changed while it was being merged, so it was not overwritten.';
+      if (text !== args.merged) {
+        const parent = dirname(path);
+        if (parent !== current) await mkdir(parent, { recursive: true });
+        await writeFile(path, args.merged);
+      }
+      const src = rooted(args.from), dest = rooted(args.to);
+      if (existsSync(dest)) throw args.to + ' is already there, so the copy was not moved.';
+      await mkdir(dirname(dest), { recursive: true });
+      try { await rename(src, dest); } catch (e) { throw `Could not move ${args.from}: ${e.message}`; }
+      return null;
+    }
     if (name === 'move_named') {
       const src = rooted(args.from), dest = rooted(args.to);
       if (existsSync(dest)) throw args.to + ' is already there, so the copy was not moved.';

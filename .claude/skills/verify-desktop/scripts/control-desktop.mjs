@@ -20,9 +20,9 @@ const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the p
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const NAMED = ['list_names', 'read_named', 'write_named', 'move_named'];
+const NAMED = ['list_names', 'read_named', 'write_named', 'move_named', 'commit_merge'];
 const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', ...NAMED, 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
-const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'list_names', 'read_named', 'write_named', 'move_named'];
+const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'list_names', 'read_named', 'write_named', 'move_named', 'commit_merge'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
   desktop: { folder: 'apps/desktop', commands: COMMANDS, sources: ['apps/desktop/src', ...DESIGN_SYSTEM], tracked: ['apps/desktop/src', 'apps/desktop/build.mjs', 'packages/design-system'] },
@@ -337,6 +337,22 @@ async function daemon(launchFile) {
       for (const entry of await fsp.readdir(p.tasks, { withFileTypes: true })) if (entry.isFile()) names.push(entry.name);
       names.sort();
       return names;
+    }
+    if (command === 'commit_merge') {
+      const path = rooted(args.original);
+      let text = '';
+      try { text = await fsp.readFile(path, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      if (text !== args.basis) throw args.original + ' changed while it was being merged, so it was not overwritten.';
+      if (text !== args.merged) {
+        const parent = dirname(path);
+        if (parent !== p.tasks) await fsp.mkdir(parent, { recursive: true });
+        await fsp.writeFile(path, args.merged);
+      }
+      const src = rooted(args.from), dest = rooted(args.to);
+      if (fs.existsSync(dest)) throw args.to + ' is already there, so the copy was not moved.';
+      await fsp.mkdir(dirname(dest), { recursive: true });
+      await fsp.rename(src, dest);
+      return null;
     }
     if (command === 'read_named' || command === 'write_named' || command === 'move_named') {
       if (command === 'read_named') {

@@ -40,6 +40,7 @@ await mount({
   readNamed: name => call<string | null>('read_named', { name }),
   writeNamed: (name, text) => call<boolean>('write_named', { name, text }),
   moveNamed: (from, to) => call<void>('move_named', { from, to }),
+  commitMerge: (original, basis, merged, from, to) => call<void>('commit_merge', { original, basis, merged, from, to }),
   badge: async () => {},
   onUpdate: async () => {},
   showMenu: async () => {},

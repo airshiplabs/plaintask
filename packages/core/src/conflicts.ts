@@ -216,7 +216,7 @@ export function keptLine(names: readonly string[]): string {
 /** `.plaintask/conflicts/<name> <timestamp>.md`. `<name>` is the copy's name without `.md`. The timestamp is UTC
     `YYYY-MM-DDTHHMMSSZ` with the colons taken out, so the name needs no character section 4.3 would replace. */
 export function conflictArchiveName(copyName: string, now: Date): string {
-  const stem = copyName.replace(/\.md$/i, '');
+  const stem = copyName.length >= 3 && copyName.slice(-3).toLowerCase() === '.md' ? copyName.slice(0, -3) : copyName;
   const iso = now.toISOString();
   const stamp = iso.slice(0, 10) + 'T' + iso.slice(11, 13) + iso.slice(14, 16) + iso.slice(17, 19) + 'Z';
   return '.plaintask/conflicts/' + stem + ' ' + stamp + '.md';

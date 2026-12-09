@@ -64,6 +64,19 @@ function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', files
         delete disk.files[args.from];
         return null;
       }
+      if (command === 'commit_merge') {
+        const current = args.original === 'Inbox.md' ? disk.inbox : args.original === 'Tasks.md' ? disk.tasks : args.original === 'Trash.md' ? disk.trash : (disk.files[args.original] ?? '');
+        if (current !== args.basis) throw args.original + ' changed while it was being merged, so it was not overwritten.';
+        if (args.original === 'Inbox.md') disk.inbox = args.merged;
+        else if (args.original === 'Tasks.md') disk.tasks = args.merged;
+        else if (args.original === 'Trash.md') disk.trash = args.merged;
+        else disk.files[args.original] = args.merged;
+        if (disk.files[args.to] !== undefined) throw args.to + ' is already there, so the copy was not moved.';
+        if (disk.files[args.from] === undefined) throw 'Could not move ' + args.from;
+        disk.files[args.to] = disk.files[args.from];
+        delete disk.files[args.from];
+        return null;
+      }
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
   return openSite(t, 'apps/mobile/dist', width, height, { before: standIn, touch: true });

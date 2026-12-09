@@ -117,7 +117,14 @@ const agentOf = (env: Env) => env.PLAINTASK_AGENT?.trim() || 'mcp';
 
 /** The same warning the CLI prints, on the tool's text, so an agent sees the copy. `list_tasks` names each one. */
 async function noted(result: ToolResult, folder: string, nameThem: boolean): Promise<ToolResult> {
-  const copies = await conflictCopiesIn(folder).catch(() => []);
+  let copies;
+  try {
+    copies = await conflictCopiesIn(folder);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    console.error('plaintask: could not look for a sync conflict copy: ' + reason);
+    return result;
+  }
   if (!copies.length) return result;
   const line = conflictNotice(copies, { nameThem, see: 'list_tasks', merge: 'merge_conflict, action "merge"' });
   const text = result.content[0]?.text ?? '';

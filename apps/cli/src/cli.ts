@@ -141,7 +141,13 @@ const MERGE_COPIES = 'plaintask merge';
 
 /** The one-line warning while a conflict copy is in the folder, or '' when there is none. `list` names each copy. */
 async function warningLine(folder: string, nameThem: boolean): Promise<string> {
-  const copies = await conflictCopiesIn(folder).catch(() => []);
+  let copies;
+  try {
+    copies = await conflictCopiesIn(folder);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    return 'plaintask: could not look for a sync conflict copy: ' + reason + '\n';
+  }
   if (!copies.length) return '';
   return 'plaintask: ' + conflictNotice(copies, { nameThem, see: SEE_COPIES, merge: MERGE_COPIES }) + '\n';
 }

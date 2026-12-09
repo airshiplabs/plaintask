@@ -239,6 +239,15 @@ async fn move_named(state: State<'_, TaskFolder>, from: String, to: String) -> R
     inbox_file::move_path(&state.get()?, &from, &to)
 }
 
+/// Merges into `original` under the write lock, after reading it again, then moves the copy to `to`.
+#[tauri::command]
+async fn commit_merge(state: State<'_, TaskFolder>, original: String, basis: String, merged: String, from: String, to: String) -> Result<(), String> {
+    let folder = state.get()?;
+    tauri::async_runtime::spawn_blocking(move || inbox_file::commit_merge(&folder, &original, &basis, &merged, &from, &to))
+        .await
+        .map_err(|e| format!("Could not merge: {e}"))?
+}
+
 #[tauri::command]
 fn set_badge(window: tauri::WebviewWindow, count: u32) -> Result<(), String> {
     window.set_badge_count((count > 0).then_some(i64::from(count))).map_err(|e| e.to_string())
@@ -301,7 +310,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, list_names, read_named, write_named, move_named, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, list_names, read_named, write_named, move_named, commit_merge, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

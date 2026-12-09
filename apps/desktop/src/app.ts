@@ -41,6 +41,9 @@ export interface Backend extends Storage {
   writeNamed(name: string, text: string): Promise<boolean>;
   /** Moves a file to another path in the folder. The destination is never replaced. */
   moveNamed(from: string, to: string): Promise<void>;
+  /** Writes `original` under the Rust write lock after reading it again, then moves the copy to `to`.
+      Rejects when the file no longer matches `basis`, so a save that landed during the merge is kept. */
+  commitMerge(original: string, basis: string, merged: string, from: string, to: string): Promise<void>;
 }
 
 export interface MenuChoice { readonly id: string; readonly label: string }
@@ -701,17 +704,24 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   async function mergeCopy(copyName: string) {
     const run = async () => {
-      const found = await backend.names();
-      if (found === null) return;
-      const copy = conflictCopies(found, keptPaths((await backend.readNamed('.plaintask/ignore')) ?? '')).find(item => item.name === copyName);
-      if (!copy) return;
-      const original = await backend.readNamed(copy.original);
-      const text = await backend.readNamed(copy.name);
-      if (original === null || text === null) throw new Error('Could not read ' + copy.name + '.');
-      const merged = mergeConflictText(original, text, copy.original.toLowerCase() === 'trash.md');
-      if (merged !== original) await backend.writeNamed(copy.original, merged);
-      await backend.moveNamed(copy.name, conflictArchiveName(copy.name, new Date()));
-      toast('Merged ' + copy.name + ' into ' + copy.original);
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const found = await backend.names();
+        if (found === null) return;
+        const copy = conflictCopies(found, keptPaths((await backend.readNamed('.plaintask/ignore')) ?? '')).find(item => item.name === copyName);
+        if (!copy) return;
+        const original = await backend.readNamed(copy.original);
+        const text = await backend.readNamed(copy.name);
+        if (original === null || text === null) throw new Error('Could not read ' + copy.name + '.');
+        const merged = mergeConflictText(original, text, copy.original.toLowerCase() === 'trash.md');
+        try {
+          await backend.commitMerge(copy.original, original, merged, copy.name, conflictArchiveName(copy.name, new Date()));
+          toast('Merged ' + copy.name + ' into ' + copy.original);
+          return;
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          if (attempt === 4 || !message.includes('changed while it was being merged')) throw e;
+        }
+      }
     };
     await (backend.lock ? backend.lock(run) : run());
     await load(true);

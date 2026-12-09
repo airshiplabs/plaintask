@@ -76,39 +76,155 @@ pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<bool, String
     Ok(existing.is_none())
 }
 
-/// A conflict copy lives in the folder itself. Merge also writes `.plaintask/ignore` and moves the copy under
-/// `.plaintask/conflicts/`. Any other path is refused.
+const IGNORE: &str = ".plaintask/ignore";
+const CONFLICTS: &str = ".plaintask/conflicts/";
+
+/// A task file, a detected conflict-copy name, `.plaintask/ignore`, or one file under `.plaintask/conflicts/`.
 fn allowed(rel: &str) -> bool {
-    if !rel.contains('/') {
-        return !rel.is_empty() && rel != "." && rel != "..";
-    }
-    if rel == ".plaintask/ignore" {
+    if rel == IGNORE {
         return true;
     }
-    matches!(
-        rel.strip_prefix(".plaintask/conflicts/"),
-        Some(name) if !name.is_empty() && !name.contains('/')
-    )
-}
-
-/// A path relative to the task folder. `..` and an absolute path are outside it, so they are refused.
-pub fn rooted(folder: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
-    if !allowed(rel)
-        || rel.starts_with('/')
-        || rel.contains('\\')
-        || rel.contains('\0')
-        || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..")
-    {
-        return Err(format!("{rel} is outside the task folder."));
+    if let Some(name) = rel.strip_prefix(CONFLICTS) {
+        return !name.is_empty() && !name.contains('/') && name != "." && name != "..";
     }
-    Ok(folder.join(rel))
+    if rel.contains('/') {
+        return false;
+    }
+    rel == FILE_NAME || rel == TASKS_FILE_NAME || rel == TRASH_FILE_NAME || conflict_copy_name(rel)
 }
 
-/// True when `path` is a symlink whose target is outside the task folder. A missing file is not.
-fn escapes(folder: &Path, path: &Path) -> bool {
-    let Ok(root) = fs::canonicalize(folder) else { return false };
-    let Ok(target) = fs::canonicalize(path) else { return false };
-    !target.starts_with(&root)
+/// The relative path is one the commands may use: not absolute, and no empty, `.` or `..` component.
+fn shaped(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.contains('\\')
+        && !rel.contains('\0')
+        && !rel.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+fn outside(rel: &str) -> String {
+    format!("{rel} is outside the task folder.")
+}
+
+fn digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// A file name one of the four sync tools writes for a conflict copy. The same shapes as `conflictOf` in
+/// packages/core/src/conflicts.ts. The original does not have to be present: the name itself is what is allowed.
+fn conflict_copy_name(name: &str) -> bool {
+    if name.starts_with('.') || name.len() < 4 || !name.to_ascii_lowercase().ends_with(".md") {
+        return false;
+    }
+    let stem = &name[..name.len() - 3];
+    let lower = stem.to_ascii_lowercase();
+    if let Some(at) = lower.rfind(".sync-conflict-") {
+        let rest = &stem[at + ".sync-conflict-".len()..];
+        if at > 0
+            && rest.len() >= 17
+            && rest.as_bytes().get(8) == Some(&b'-')
+            && rest.as_bytes().get(15) == Some(&b'-')
+            && digits(&rest[..8])
+            && digits(&rest[9..15])
+            && rest[16..].bytes().all(|byte| byte.is_ascii_alphanumeric())
+        {
+            return true;
+        }
+    }
+    if lower.ends_with(')') {
+        if let Some(marker) = lower.rfind("conflicted copy") {
+            if let Some(open) = lower[..marker].rfind(" (") {
+                if open > 0 {
+                    return true;
+                }
+            }
+        }
+        if let Some(open) = lower.rfind(" (") {
+            if open > 0 {
+                let inside = &stem[open + 2..stem.len() - 1];
+                if digits(inside) && !inside.starts_with('0') {
+                    return true;
+                }
+            }
+        }
+    }
+    if let Some(space) = stem.rfind(' ') {
+        let num = &stem[space + 1..];
+        if space > 0 && digits(num) && !num.starts_with('0') && num.parse::<u32>().unwrap_or(0) >= 2 {
+            return true;
+        }
+    }
+    false
+}
+
+/// The path `rel` names, after the deepest existing ancestor is canonicalized. A symlink ancestor whose target
+/// leaves the task folder is refused, and so is a symlink at the leaf: a write must not follow it.
+fn resolve_inside(folder: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    if !shaped(rel) {
+        return Err(outside(rel));
+    }
+    if !allowed(rel) {
+        return Err(format!("{rel} is not a task file or a sync conflict copy."));
+    }
+    let root = fs::canonicalize(folder).map_err(|e| format!("Could not read {}: {e}", folder.display()))?;
+    let mut base = root.clone();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for (i, part) in parts.iter().enumerate() {
+        let next = base.join(part);
+        let leaf = i + 1 == parts.len();
+        match fs::symlink_metadata(&next) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let canon = fs::canonicalize(&next).map_err(|_| outside(rel))?;
+                if !canon.starts_with(&root) || leaf {
+                    return Err(if leaf { format!("{rel} is a symlink, so Plaintask will not use it.") } else { outside(rel) });
+                }
+                base = canon;
+            }
+            Ok(_) => base = next,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let mut rest = next;
+                for extra in &parts[i + 1..] {
+                    rest.push(extra);
+                }
+                if !rest.starts_with(&root) {
+                    return Err(outside(rel));
+                }
+                return Ok(rest);
+            }
+            Err(e) => return Err(format!("Could not read {rel}: {e}")),
+        }
+    }
+    if !base.starts_with(&root) {
+        return Err(outside(rel));
+    }
+    Ok(base)
+}
+
+/// Makes `.plaintask/conflicts` and nothing else. A `.plaintask` that is a symlink is refused, so the new directory
+/// cannot land outside the task folder.
+fn ensure_conflicts_dir(root: &Path) -> Result<(), String> {
+    let parent = root.join(".plaintask");
+    if fs::symlink_metadata(&parent).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(".plaintask is a symlink, so Plaintask will not use it.".to_string());
+    }
+    let dir = parent.join("conflicts");
+    fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+    let canon = fs::canonicalize(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+    if !canon.starts_with(root) {
+        return Err(".plaintask/conflicts is outside the task folder.".to_string());
+    }
+    Ok(())
+}
+
+fn ensure_ignore_dir(root: &Path) -> Result<(), String> {
+    let dir = root.join(".plaintask");
+    if fs::symlink_metadata(&dir).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(".plaintask is a symlink, so Plaintask will not use it.".to_string());
+    }
+    if !dir.exists() {
+        fs::create_dir(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+    }
+    Ok(())
 }
 
 /// File names in the folder itself, or None when the folder is gone. A directory is not a file.
@@ -133,40 +249,58 @@ pub fn list_root(folder: &Path) -> Result<Option<Vec<String>>, String> {
 
 /// The file's text, an empty string when it is not there, or None when the folder itself is gone.
 pub fn read_path(folder: &Path, rel: &str) -> Result<Option<String>, String> {
-    let path = rooted(folder, rel)?;
-    if escapes(folder, &path) {
-        return Err(format!("{} is outside the task folder.", path.display()));
+    if !shaped(rel) {
+        return Err(outside(rel));
     }
-    match fs::read(&path) {
-        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| format!("{} is not UTF-8 text, so Plaintask will not change it.", path.display())),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => match fs::metadata(folder) {
-            Ok(found) if found.is_dir() => Ok(Some(String::new())),
+    if !allowed(rel) {
+        return Err(format!("{rel} is not a task file or a sync conflict copy."));
+    }
+    if !folder.is_dir() {
+        return match fs::metadata(folder) {
             Ok(_) => Err(format!("Could not read {}: not a folder", folder.display())),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(format!("Could not read {}: {e}", path.display())),
-        },
+            Err(e) => Err(format!("Could not read {}: {e}", folder.display())),
+        };
+    }
+    let path = resolve_inside(folder, rel)?;
+    match fs::read(&path) {
+        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| format!("{} is not UTF-8 text, so Plaintask will not change it.", path.display())),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Some(String::new())),
         Err(e) => Err(format!("Could not read {}: {e}", path.display())),
     }
 }
 
-/// Replaces the file's text, as `write_named` does, for any path inside the folder. A parent folder such as
-/// `.plaintask/` is made. The task folder itself is not.
+fn hold_lock(folder: &Path) -> Result<crate::write_lock::Held, String> {
+    crate::write_lock::acquire(folder, "app")
+}
+
+/// Replaces an allowed file. A symlink leaf and a hard-linked file are refused. `.plaintask/conflicts/` is the only
+/// directory this creates. The task files keep the metadata `write_named` preserves.
 pub fn write_path(folder: &Path, rel: &str, text: &str) -> Result<bool, String> {
-    // A save of the three task files follows a symlink, as write_named always has. Any other file stays in the folder:
-    // a symlink that points out of it is refused, and the write does not resolve the path first.
+    if !shaped(rel) {
+        return Err(outside(rel));
+    }
+    if !allowed(rel) {
+        return Err(format!("{rel} is not a task file or a sync conflict copy."));
+    }
+    let _held = hold_lock(folder)?;
+    write_path_unlocked(folder, rel, text)
+}
+
+fn write_path_unlocked(folder: &Path, rel: &str, text: &str) -> Result<bool, String> {
+    let target = resolve_inside(folder, rel)?;
+    if fs::symlink_metadata(&target).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(format!("{rel} is a symlink, so Plaintask will not use it."));
+    }
     if rel == FILE_NAME || rel == TASKS_FILE_NAME || rel == TRASH_FILE_NAME {
         return write_named(folder, rel, text);
     }
-    let named = rooted(folder, rel)?;
-    if escapes(folder, &named) {
-        return Err(format!("{} is outside the task folder.", named.display()));
+    let root = fs::canonicalize(folder).map_err(|e| format!("Could not read {}: {e}", folder.display()))?;
+    if rel.starts_with(CONFLICTS) {
+        ensure_conflicts_dir(&root)?;
+    } else if rel == IGNORE {
+        ensure_ignore_dir(&root)?;
     }
-    if let Some(parent) = named.parent() {
-        if parent != folder {
-            fs::create_dir_all(parent).map_err(|e| format!("Could not save {}: {e}", named.display()))?;
-        }
-    }
-    let target = named;
     let dir = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
     let file_name = target.file_name().and_then(|name| name.to_str()).unwrap_or("file");
     let temp = dir.join(format!(".{file_name}.{}.tmp", std::process::id()));
@@ -196,17 +330,37 @@ pub fn write_path(folder: &Path, rel: &str, text: &str) -> Result<bool, String> 
 
 /// Moves `from` to `to` inside the folder. The destination is never replaced, and `from` stays if the move fails.
 pub fn move_path(folder: &Path, from: &str, to: &str) -> Result<(), String> {
-    let src = rooted(folder, from)?;
-    let dest = rooted(folder, to)?;
-    if escapes(folder, &src) {
-        return Err(format!("{} is outside the task folder.", src.display()));
+    if !shaped(from) {
+        return Err(outside(from));
     }
-    if let Some(parent) = dest.parent() {
-        if parent != folder {
-            fs::create_dir_all(parent).map_err(|e| format!("Could not move {from}: {e}"))?;
+    if !shaped(to) {
+        return Err(outside(to));
+    }
+    if !allowed(from) {
+        return Err(format!("{from} is not a task file or a sync conflict copy."));
+    }
+    if !allowed(to) {
+        return Err(format!("{to} is not a task file or a sync conflict copy."));
+    }
+    let _held = hold_lock(folder)?;
+    move_path_unlocked(folder, from, to)
+}
+
+fn move_path_unlocked(folder: &Path, from: &str, to: &str) -> Result<(), String> {
+    let src = resolve_inside(folder, from)?;
+    let dest = resolve_inside(folder, to)?;
+    if fs::symlink_metadata(&src).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(format!("{from} is a symlink, so Plaintask will not use it."));
+    }
+    if let Ok(meta) = fs::symlink_metadata(&src) {
+        if meta.nlink() > 1 {
+            return Err(format!("{from} has a hard link, so Plaintask will not move it."));
         }
     }
-    // Claim the destination before the rename, so a file that appears in between is not replaced.
+    if to.starts_with(CONFLICTS) {
+        let root = fs::canonicalize(folder).map_err(|e| format!("Could not move {from}: {e}"))?;
+        ensure_conflicts_dir(&root)?;
+    }
     match fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
         Ok(_) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
@@ -218,6 +372,21 @@ pub fn move_path(folder: &Path, from: &str, to: &str) -> Result<(), String> {
         let _ = fs::remove_file(&dest);
         format!("Could not move {from}: {e}")
     })
+}
+
+/// Writes `original` from a merge, under the folder's write lock, after reading it again. A file that no longer
+/// matches `basis` is left as it is, so a save that landed during the merge is not overwritten. The copy is then
+/// moved to `to`.
+pub fn commit_merge(folder: &Path, original: &str, basis: &str, merged: &str, from: &str, to: &str) -> Result<(), String> {
+    let _held = hold_lock(folder)?;
+    let current = read_path(folder, original)?.ok_or_else(|| "The task folder is gone.".to_string())?;
+    if current != basis {
+        return Err(format!("{original} changed while it was being merged, so it was not overwritten."));
+    }
+    if merged != current {
+        write_path_unlocked(folder, original, merged)?;
+    }
+    move_path_unlocked(folder, from, to)
 }
 
 /// Removes the file. A file that is not there is no error.
@@ -519,5 +688,65 @@ mod tests {
         assert!(blocked.contains("already there"), "{blocked}");
         assert_eq!(fs::read_to_string(folder.0.join("Inbox 2.md")).unwrap(), "- [ ] Again\n", "a blocked move does not delete the copy");
         assert_eq!(fs::read_to_string(&occupied).unwrap(), "- [ ] From the other phone\n");
+    }
+
+    #[test]
+    fn a_dotdot_or_an_absolute_path_is_refused() {
+        let folder = Folder::new();
+        for rel in ["../outside.md", "/etc/passwd", ".plaintask/conflicts/../../outside.md", ""] {
+            let error = write_path(&folder.0, rel, "x").unwrap_err();
+            assert!(error.contains("outside"), "{rel}: {error}");
+            let error = read_path(&folder.0, rel).unwrap_err();
+            assert!(error.contains("outside"), "{rel}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_symlinked_parent_cannot_leave_the_task_folder() {
+        let folder = Folder::new();
+        let outside = Folder::new();
+        std::os::unix::fs::symlink(&outside.0, folder.0.join(".plaintask")).unwrap();
+        fs::write(folder.0.join("Inbox 2.md"), "- [ ] From the other phone\n").unwrap();
+        let error = write_path(&folder.0, IGNORE, "!keep Inbox 2.md\n").unwrap_err();
+        assert!(error.contains("outside") || error.contains("symlink"), "{error}");
+        assert!(!outside.0.join("ignore").exists(), "the write must not follow the symlink");
+        let error = move_path(&folder.0, "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md").unwrap_err();
+        assert!(error.contains("outside") || error.contains("symlink"), "{error}");
+        assert!(folder.0.join("Inbox 2.md").is_file(), "a refused move leaves the copy");
+        assert!(outside.0.read_dir().unwrap().next().is_none(), "nothing is written outside");
+    }
+
+    #[test]
+    fn a_name_that_is_not_a_task_file_or_a_conflict_copy_is_refused() {
+        let folder = Folder::new();
+        let error = write_path(&folder.0, "Notes.md", "secret").unwrap_err();
+        assert!(error.contains("Notes.md"), "{error}");
+        assert!(!folder.0.join("Notes.md").exists());
+        let error = read_path(&folder.0, ".plaintask/secret").unwrap_err();
+        assert!(error.contains("secret"), "{error}");
+    }
+
+    #[test]
+    fn moving_a_copy_makes_the_conflicts_directory() {
+        let folder = Folder::new();
+        fs::write(folder.0.join("Inbox 2.md"), "- [ ] From the other phone\n").unwrap();
+        move_path(&folder.0, "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md").unwrap();
+        assert!(folder.0.join(".plaintask/conflicts").is_dir());
+        assert_eq!(fs::read_to_string(folder.0.join(".plaintask/conflicts/Inbox 2.md")).unwrap(), "- [ ] From the other phone\n");
+    }
+
+    #[test]
+    fn a_merge_rereads_the_original_under_the_lock_and_keeps_a_newer_save() {
+        let folder = Folder::new();
+        fs::write(folder.0.join(FILE_NAME), "- [ ] Buy milk\n").unwrap();
+        fs::write(folder.0.join("Inbox 2.md"), "- [ ] From the other phone\n").unwrap();
+        let stale = commit_merge(&folder.0, FILE_NAME, "- [ ] stale\n", "- [ ] stale\n- [ ] From the other phone\n", "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md");
+        let error = stale.unwrap_err();
+        assert!(error.contains("changed while it was being merged"), "{error}");
+        assert_eq!(fs::read_to_string(folder.0.join(FILE_NAME)).unwrap(), "- [ ] Buy milk\n");
+        assert!(folder.0.join("Inbox 2.md").is_file(), "a refused merge leaves the copy");
+        commit_merge(&folder.0, FILE_NAME, "- [ ] Buy milk\n", "- [ ] Buy milk\n- [ ] From the other phone\n", "Inbox 2.md", ".plaintask/conflicts/Inbox 2.md").unwrap();
+        assert_eq!(fs::read_to_string(folder.0.join(FILE_NAME)).unwrap(), "- [ ] Buy milk\n- [ ] From the other phone\n");
+        assert!(!folder.0.join("Inbox 2.md").exists());
     }
 }
