@@ -58,7 +58,7 @@ For each scenario decide the expected result from the README before you read the
 Rerun the bug alone with `openApp`'s `evidence` option: a strip under the app shows each `say()` subtitle and `Inbox.md` as it is on disk. Say "BUG:" in the subtitle where it goes wrong.
 
 - Record a video when the bug depends on order or timing. A screenshot is enough for a state that stays on screen.
-- Call `say()` after the action it describes, so the file panel shows the file after that action.
+- Call `say()` before the action, then `hold()` after it, so the subtitle is up before the cursor moves and the file panel shows the file the action wrote.
 - Open two or three of the screenshots and read them before filing. Drop any claim the picture does not show.
 - Use realistic input. If the bug needs unusual input, say which input in the issue.
 

@@ -18,18 +18,37 @@ A reviewer must see the change without building the branch. CI (`scripts/check-p
 
 Screenshots: the `verify-desktop` skill (`control-desktop.mjs launch`, `screenshot`, `cleanup`). Video: build with `node apps/desktop/build.mjs`, then script a run with `openApp` from `.claude/skills/exploratory-qa/scripts/session.mjs`; its header shows the API. Write `OUT` outside the repo.
 
-- Call `say()` after the action it describes. Each subtitle says what the viewer sees, in the person's terms, not the code's.
-- `say()` reads `Inbox.md` when called: after a click that saves, wait for the save first.
+- Call `say(text)` before the action. The subtitle says what the viewer is about to see, in the person's terms, not the code's.
+- Call `hold()` after the result, once the save has landed. It reads `Inbox.md` then, so the strip shows the file the action wrote.
 - `openApp` writes `Inbox.md` only; write any other file the demo needs first.
 - Look buttons up with `exact: true` inside their region: a role lookup also finds the closed new-task form's buttons.
 - Release Command after a shortcut (`page.keyboard.up('Meta')`), or the sidebar keeps showing key hints.
 - Video needs Playwright's own ffmpeg at the version its error names (`playwright-cli install ffmpeg`). Ask the user before the download. A video joined from stills shows no animation: say so in the PR.
 
+## Pace
+
+The times are the `PACE` block in `.claude/skills/exploratory-qa/scripts/session.mjs`. A recording applies them only when `evidence.video` is set. Record at 1×. Never speed the file up afterwards. Pass `pace: 1.25` when a watch at 1× cannot be followed, or `pace: 0.8` when the viewer is waiting.
+
+1. Show the subtitle, wait about 1 s, move a visible cursor, then act.
+2. Leave about 0.4 s between chained actions. Pause fully when the goal or the screen changes.
+3. Type like a person, 80–180 ms per character. Keep a burst under about 3.5 s by shortening the text, never by going under 80 ms.
+4. After a result, hold 1 s plus 0.35 s per new word. End on the final state for 3 s.
+5. No dead air over 4 s. Aim for 20–40 s per demo, and never past 90 s. Split a bigger change into several demos.
+6. If a teammate cannot say what changed after one watch at 1×, slow it down. If they are waiting, tighten it.
+
+The toast "Moved to Upcoming · Wed, Dec 16: Renew passport" holds about 3.5 s. A real-window capture follows the same rules; that path has no recorder of its own.
+
+NN/g, 1 s limit (KLM mental step is 1.35 s): https://www.nngroup.com/articles/response-times-3-important-limits
+NN/g, feedback motion 100–500 ms: https://www.nngroup.com/articles/animation-duration
+BBC subtitles, 160–180 words per minute: https://www.bbc.co.uk/accessibility/forproducts/guides/subtitles/
+Dhakal et al., CHI 2018, 239 ms mean (KLM is 0.12–0.20 s per key): https://userinterfaces.aalto.fi/136Mkeystrokes
+Netflix timed text, at most 2 lines of 42 characters: https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements
+
 A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) is shot in the real window: the `checking-desktop-app` skill. With computer use, pass `save_to_disk: true` to the batch that zooms or screenshots the window; its result names each saved file.
 
 ## Check every picture
 
-Open every picture. Watch the video as a contact sheet, `ffmpeg -v error -i demo.mp4 -vf "fps=1/3,scale=600:-1,tile=3x2" -frames:v 1 sheet.png`, and check each tile shows its subtitle's claim. Recapture if the change is cut off, under a toast, or off screen. Drop any claim in the PR body the evidence does not show.
+Open every picture. Watch the video as a contact sheet, `ffmpeg -v error -i demo.mp4 -vf "fps=1/3,scale=600:-1,tile=3x2" -frames:v 1 sheet.png`, and check each tile shows its subtitle's claim. Recapture if the change is cut off, under a toast, or off screen. Watch once at 1×: if you cannot say what changed, re-record with `pace: 1.25`; if you are waiting, `pace: 0.8`. Drop any claim in the PR body the evidence does not show.
 
 ## Attach
 
