@@ -18,7 +18,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | Term | Meaning | Where it lives | Avoid |
 | --- | --- | --- | --- |
 | **task** | One thing to do: one task line in a list, with the checklist items and notes that belong to it. | A line `- [ ] title` in `Inbox.md`, `Tasks.md`, `Trash.md` or a project; a row in the app (`docs/file-format.md` §5.3) | to-do, item, entry |
-| **task folder** | The folder the person picked. It is the only source of truth for their tasks. | The root folder; Settings → `Task folder`; `plaintask folder`; MCP tool `task_folder` (`docs/file-format.md` §2, §4) | root (outside the spec), vault, workspace |
+| **task folder** | The folder the person picked. It is the only source of truth for their tasks. | The root folder; Settings → `Task folder`; `plaintask folder` and `plaintask link` (setup, in the CLI and the app; not an MCP tool) (`docs/file-format.md` §2, §4) | root (outside the spec), vault, workspace |
 | **list** | A file whose tasks the app shows: Inbox, Trash, `Tasks.md` or a project. | A `.md` file in the task folder (`docs/file-format.md` §2) | Do not use for a computed view such as Today |
 | **view** | A computed set of tasks shown together: Inbox, Today, Upcoming, Anytime, Someday, Completed, Trash. Only Inbox and Trash have a file of their own. | The sidebar; `docs/file-format.md` §8; the `view` tool (planned) | list (for Today, Upcoming, Anytime, Someday, Completed) |
 | **title** | The words of a task, without its fields, tags and id. | The task line; the title field of the task card | name |
@@ -112,7 +112,8 @@ Matthew's rule (Dec 9, 2026): MCP tool names and every other public API name use
 | `done` | `change_task` action `done` | Tick a task off; a repeating task writes its next copy | done |
 | `projects` | none (site: `list_projects`) | Show the areas and projects, with their deadlines | project, area |
 | `find` | none (site: `search_tasks`) | Find tasks by words in the task line or notes | find |
-| `task_folder` | unchanged | Show, set or link the task folder | task folder |
+
+The MCP surface is exactly these six tools. `task_folder` is no longer an MCP tool: choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)).
 
 ### CLI commands
 
