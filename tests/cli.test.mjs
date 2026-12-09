@@ -15,11 +15,16 @@ import { dayFromToday, freezeNow } from './clock.mjs';
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
 const BIN = path('../apps/cli/dist/plaintask.mjs');
 const PRELOAD = path('./clock-preload.mjs');
-let TODAY;
+let TODAY, TRASH, DELETED_RECENT, DELETED_OLDER;
 
 const made = [];
 before(() => {
   TODAY = dayFromToday(0);
+  // Older than today, and not tied with it: a pin on or before the old fixed days (20 and 28 Nov 2026) used to
+  // sort a task deleted today after the fixtures.
+  DELETED_RECENT = dayFromToday(-3);
+  DELETED_OLDER = dayFromToday(-11);
+  TRASH = '- [ ] Old shoes #home from:Tasks.md deleted:' + DELETED_OLDER + ' ^abc123\n  size 9\n- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:' + DELETED_RECENT + ' ^def456\n';
   execFileSync(process.execPath, [path('../apps/cli/build.mjs')]);
 });
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
@@ -56,7 +61,6 @@ const INBOX = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler #home\n- [x] Wate
 const TASKS = [
   '- [ ] Pay rent when:2026-01-01', '- [ ] Book flights when:2999-01-01', '- [ ] Read a book', '- [ ] File taxes due:2026-01-01 #admin', '',
 ].join('\n');
-const TRASH = '- [ ] Old shoes #home from:Tasks.md deleted:2026-11-20 ^abc123\n  size 9\n- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n';
 
 test('--help is the whole CLI on one screen: every command, the rule for naming a task, the exit codes (13)', () => {
   const { run } = folder();
@@ -481,10 +485,10 @@ test('delete moves a task to the Trash, list trash shows it with the day, and re
   assert.deepEqual(cli('list', 'inbox'), ok('- Buy milk\n'));
 
   const listed = cli('list', 'trash');
-  assert.deepEqual(listed, ok('- Call the tiler deleted:' + TODAY + ' #home\n- Old receipt deleted:2026-11-28\n- Old shoes deleted:2026-11-20 #home\n'), 'the day deleted last comes first');
+  assert.deepEqual(listed, ok('- Call the tiler deleted:' + TODAY + ' #home\n- Old receipt deleted:' + DELETED_RECENT + '\n- Old shoes deleted:' + DELETED_OLDER + ' #home\n'), 'the day deleted last comes first');
   assert.doesNotMatch(listed.out, /\.md|\^/, 'the list names no file and no id (2)');
   assert.deepEqual(JSON.parse(cli('list', 'trash', '--json').out), [
-    { title: 'Call the tiler', deleted: TODAY, tags: ['home'] }, { title: 'Old receipt', deleted: '2026-11-28', tags: [] }, { title: 'Old shoes', deleted: '2026-11-20', tags: ['home'] },
+    { title: 'Call the tiler', deleted: TODAY, tags: ['home'] }, { title: 'Old receipt', deleted: DELETED_RECENT, tags: [] }, { title: 'Old shoes', deleted: DELETED_OLDER, tags: ['home'] },
   ]);
 
   assert.deepEqual(cli('restore', 'shoes'), ok('Restored: Old shoes\n'));
@@ -492,7 +496,7 @@ test('delete moves a task to the Trash, list trash shows it with the day, and re
   assert.deepEqual(cli('list', 'anytime'), ok('- Read a book\n- Old shoes #home\n'));
   assert.deepEqual(cli('restore', 'tiler'), ok('Restored: Call the tiler\n'));
   assert.match(bytes().inbox, /\n- \[ \] Call the tiler #home \^[a-z0-9]{6}\n$/);
-  assert.equal(bytes().trash, '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n');
+  assert.equal(bytes().trash, '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:' + DELETED_RECENT + ' ^def456\n');
 });
 
 test('empty-trash deletes every task in the Trash forever and keeps the other lines and the other lists (5, 12)', () => {
