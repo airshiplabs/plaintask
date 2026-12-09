@@ -1,14 +1,39 @@
 // Tauri's page-side API calls window.__TAURI_INTERNALS__.invoke(command, args); the stand-in below answers the same commands src-tauri/src/main.rs does.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { before, test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
-import { movedDay } from '../packages/core/src/dates.ts';
+import { movedDay, shortDate } from '../packages/core/src/dates.ts';
 import { movedToast } from '../packages/core/src/folder.ts';
 import { openSite } from './browser.mjs';
+import { clockAnchor, dayFromToday, freezeNow } from './clock.mjs';
 
-before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/desktop/build.mjs', import.meta.url))], { stdio: 'inherit' }); });
+// Filled when the tests start, from the frozen clock, so a run that crosses midnight does not rebuild these on a new day.
+let TODAY, TOMORROW, YESTERDAY, LATER, IN_A_WEEK, LONG_AGO, INBOX, TASKS, TRASH;
+function fillDates() {
+  TODAY = dayFromToday(0);
+  TOMORROW = dayFromToday(1);
+  YESTERDAY = dayFromToday(-1);
+  LATER = dayFromToday(5);
+  IN_A_WEEK = dayFromToday(7);
+  LONG_AGO = dayFromToday(-400);
+  INBOX = `# Inbox\n\n- [ ] Buy milk\n  - [ ] oat\n- [ ] Book flights when:${TOMORROW}\n- [ ] Typed for today when:${TODAY}\n- [x] Water the plants\n`;
+  TASKS = `# Tasks\n\n- [ ] Call the tiler when:${TODAY} #call\n- [ ] Pay the invoice due:${YESTERDAY}\n- [ ] See the dentist when:${LATER}\n- [ ] Renew passport when:${YESTERDAY}T09:00\n- [ ] Plan the trip when:${TOMORROW}\n- [ ] Learn to sail when:someday\n- [ ] Sort the shed\n- [x] Mow the lawn done:${YESTERDAY}\n`;
+  TRASH = `# Trash\n\n- [ ] Old shoes #home from:Tasks.md deleted:${LONG_AGO} ^abc123\n  size 9\n- [x] Old receipt done:${LONG_AGO} from:Inbox.md deleted:${YESTERDAY} ^def456\n- [ ] Old rope when:${TODAY} from:Tasks.md deleted:${YESTERDAY} ^ghi789\n`;
+}
+
+before(() => {
+  fillDates();
+  execFileSync(process.execPath, [fileURLToPath(new URL('../apps/desktop/build.mjs', import.meta.url))], { stdio: 'inherit' });
+});
+
+after(() => {
+  if (process.env.PLAINTASK_TEST_NOW === undefined) return;
+  const frozen = freezeNow();
+  const advanced = frozen + (Date.now() - clockAnchor());
+  console.log('test clock: frozen ' + new Date(frozen).toISOString() + ' (' + dayFromToday(0, frozen) + '), advancing ' + new Date(advanced).toISOString() + ' (' + dayFromToday(0, advanced) + ')');
+});
 
 /** A value written into the JavaScript these tests run in the page: JSON, with the characters JSON leaves alone but
     script source must not carry raw (a tag's brackets and slash, the two Unicode line ends) written as escapes. */
@@ -72,10 +97,6 @@ const WRITES = 'window.__disk.writes';
 const DOCK = 'window.__disk.dock';
 const TASK_WRITES = 'window.__disk.taskWrites';
 const TRASH_WRITES = 'window.__disk.trashWrites';
-/** The page and these tests run on one machine, so they agree on the date. */
-const dayFromToday = days => { const now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
-const TODAY = dayFromToday(0);
-const TOMORROW = dayFromToday(1), YESTERDAY = dayFromToday(-1);
 /** a task line as the app writes it once ticked */
 const ticked = title => '- [x] ' + title + ' done:' + TODAY;
 /** the date and tag text a row shows beside its title */
@@ -1461,9 +1482,6 @@ test('in a 10,000-task Inbox, adding a task and ticking one each take under 16 m
 
 const UPDATE_TOAST = '[data-toasts] .pt-toast[data-update]:not(.is-leaving)';
 const UPDATE_TOASTS = `document.querySelectorAll(${js(UPDATE_TOAST)}).length`;
-const LATER = dayFromToday(5);
-const INBOX = `# Inbox\n\n- [ ] Buy milk\n  - [ ] oat\n- [ ] Book flights when:${TOMORROW}\n- [ ] Typed for today when:${TODAY}\n- [x] Water the plants\n`;
-const TASKS = `# Tasks\n\n- [ ] Call the tiler when:${TODAY} #call\n- [ ] Pay the invoice due:${YESTERDAY}\n- [ ] See the dentist when:${LATER}\n- [ ] Renew passport when:${YESTERDAY}T09:00\n- [ ] Plan the trip when:${TOMORROW}\n- [ ] Learn to sail when:someday\n- [ ] Sort the shed\n- [x] Mow the lawn done:${YESTERDAY}\n`;
 const INBOX_TITLES = ['Buy milk', 'Book flights', 'Typed for today'];
 const TODAY_TITLES = ['Call the tiler', 'Pay the invoice', 'Renew passport'];
 const UPCOMING_TITLES = ['Plan the trip', 'See the dentist'];
@@ -1475,6 +1493,19 @@ const SHORT_DATE = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} [A-Z][a-z]{2}$/;
 const show = list => click(`[data-view="${list}"]`);
 const LIST_TOP = 'document.querySelector("[data-list]").getBoundingClientRect().top';
 const TITLE_AND_DATE = '[...document.querySelectorAll(".pt-view-h h2, .pt-view-h p")].map(e => e.getBoundingClientRect().toJSON())';
+
+test('the page keeps the frozen day, so a task for tomorrow is not in Today', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: `- [ ] Call the tiler when:${TODAY}\n- [ ] Plan the trip when:${TOMORROW}\n` });
+  assert.equal(await page.poll(DRAWN), true, 'precondition: the page never asked for its window');
+  assert.equal(await page.evaluate('Date.now()'), freezeNow(), 'the page clock is the one the fixtures used');
+  await page.evaluate(click('[data-view="today"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Call the tiler'], 'a task for tomorrow stays out of Today');
+  const pageDay = await page.evaluate('((n, two) => n.getFullYear() + "-" + two(n.getMonth() + 1) + "-" + two(n.getDate()))(new Date(), n => String(n).padStart(2, "0"))');
+  assert.equal(pageDay, TODAY);
+  const rolled = dayFromToday(0, freezeNow() + 31_000);
+  if (rolled !== TODAY) assert.notEqual(pageDay, rolled, 'thirty seconds later is the next day, and the page is still on the frozen one');
+});
+
 /** Opens the app on the two files above and waits for the Inbox. */
 async function openLists(t, options = {}) {
   const page = await openApp(t, { inbox: INBOX, tasks: TASKS, ...options });
@@ -2115,7 +2146,6 @@ const REPEAT_OPEN = 'document.querySelector("[data-repeat]").open';
 const REPEAT_PANEL = '[...document.querySelectorAll("[data-repeat] .app__repeat-panel > .app__repeat-line > :not([hidden])")].map(e => e.matches("input, select") ? "[" + e.value + "]" : e.textContent).join(" ")';
 const setRepeat = (mode, count, unit) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.mode.value = ${js(mode)}; f.mode.dispatchEvent(new Event("change", { bubbles: true })); f.count.value = ${js(count)}; ${unit ? `f.unit.value = ${js(unit)};` : ''} f.count.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 const REPEAT_OK = `(() => { document.querySelector("[data-repeat-form]").requestSubmit(); ${ACCEPT_OVERWRITE}; })()`;
-const IN_A_WEEK = dayFromToday(7);
 
 test('R on a row opens the repeat dialog, its mode and count write repeat to the task, and Undo takes it back', { timeout: 60000 }, async t => {
   const page = await openLists(t);
@@ -2181,7 +2211,6 @@ const rightClickRow = title => `[...document.querySelectorAll("[data-list] li[da
     right-click can land on a row that is going away: try again, but never while a card is open, as a right-click
     there would act on the card the last one opened. */
 const openFromMenu = (title, id) => `(() => { if (${PICKER_OPEN}) return true; if (!document.querySelector(${js(CARD)})) { ${rightClickRow(title)}; ${chooseFromMenu(id)}; } return ${PICKER_OPEN}; })()`;
-const shortDay = date => new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
 
 test('When… and Due… in a row\'s menu open the task\'s card with that day picker; a When day moves an Inbox task out of the Inbox, a Due day leaves it, and Undo takes each back', { timeout: 60000 }, async t => {
   const page = await openLists(t);
@@ -2209,7 +2238,7 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   const inbox = INBOX.replace('- [ ] Buy milk\n', `- [ ] Buy milk ^${ref}\n`);
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes('due:')), inbox.replace(`when:${TOMORROW}`, `when:${TOMORROW} due:${IN_A_WEEK}`),
     'a Due day keeps the task in the Inbox');
-  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'))).at(-1), 'Due ' + shortDay(IN_A_WEEK) + ': Book flights');
+  assert.equal((await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'))).at(-1), 'Due ' + shortDate(IN_A_WEEK, TODAY) + ': Book flights');
   await page.evaluate(LAST_TOAST_BUTTON);
   assert.equal(await page.poll('window.__disk.inbox', text => !text.includes('due:')), inbox);
   await page.poll(TOAST, toasts => toasts.length === 0);
@@ -2405,8 +2434,6 @@ test('the repeat dialog names days: weekday toggles, "on the" lines for months, 
   assert.match(await page.poll('window.__disk.tasks', text => text.includes('repeat:')), /Call the tiler when:\d{4}-05-25 #call repeat:yearly@may-25\n/, 'when moves to 25 May');
 });
 
-const LONG_AGO = dayFromToday(-400);
-const TRASH = `# Trash\n\n- [ ] Old shoes #home from:Tasks.md deleted:${LONG_AGO} ^abc123\n  size 9\n- [x] Old receipt done:${LONG_AGO} from:Inbox.md deleted:${YESTERDAY} ^def456\n- [ ] Old rope when:${TODAY} from:Tasks.md deleted:${YESTERDAY} ^ghi789\n`;
 const TRASH_TITLES = ['Old receipt', 'Old rope', 'Old shoes'];
 const HEAD_BUTTONS = '[...document.querySelectorAll("[data-head] .pt-btn")].map(b => b.textContent.trim())';
 const headButton = label => `[...document.querySelectorAll("[data-head] .pt-btn")].find(b => b.textContent.trim() === ${js(label)}).click()`;

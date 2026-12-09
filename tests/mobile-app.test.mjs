@@ -7,8 +7,12 @@ import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { movedDay } from '../packages/core/src/dates.ts';
 import { openSite } from './browser.mjs';
+import { dayFromToday, freezeNow } from './clock.mjs';
 
-before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mobile/build.mjs', import.meta.url))], { stdio: 'inherit' }); });
+before(() => {
+  freezeNow();
+  execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mobile/build.mjs', import.meta.url))], { stdio: 'inherit' });
+});
 
 const PHONE = [402, 874], TABLET = [1032, 1376];
 
@@ -354,7 +358,6 @@ test('a tap on a task\'s When icon opens a day picker that fits the screen, and 
 });
 
 test('a phone asks before a typed When replaces one, and Cancel leaves the typed title', { timeout: 60000 }, async t => {
-  const dayFromToday = days => { const now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
   const today = dayFromToday(0), next = dayFromToday(7);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !/^\d{4}-\d{2}-\d{2}$/.test(next)) throw new Error('not a day');
   const page = await openApp(t, PHONE, { inbox: `- [ ] Renew passport when:${today}\n` });

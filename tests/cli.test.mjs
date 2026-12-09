@@ -9,15 +9,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './clock-preload.mjs';
+import { dayFromToday, freezeNow } from './clock.mjs';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
 const BIN = path('../apps/cli/dist/plaintask.mjs');
-const two = n => String(n).padStart(2, '0');
-const now = new Date();
-const TODAY = now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
+const PRELOAD = path('./clock-preload.mjs');
+let TODAY, TRASH, DELETED_RECENT, DELETED_OLDER;
 
 const made = [];
-before(() => { execFileSync(process.execPath, [path('../apps/cli/build.mjs')]); });
+before(() => {
+  TODAY = dayFromToday(0);
+  // Older than today, and not tied with it: a pin on or before the old fixed days (20 and 28 Nov 2026) used to
+  // sort a task deleted today after the fixtures.
+  DELETED_RECENT = dayFromToday(-3);
+  DELETED_OLDER = dayFromToday(-11);
+  TRASH = '- [ ] Old shoes #home from:Tasks.md deleted:' + DELETED_OLDER + ' ^abc123\n  size 9\n- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:' + DELETED_RECENT + ' ^def456\n';
+  execFileSync(process.execPath, [path('../apps/cli/build.mjs')]);
+});
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
 /** A task folder with these files, and a home with no saved folder. A stand-in `open` is first on PATH, so no run
@@ -30,9 +39,15 @@ function folder(files = {}) {
   mkdirSync(home);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(tasks, name), text);
   const { PATH, calls: opened } = fakeOpen(home);
-  const env = { PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config') };
+  // The child gets the frozen instant, and this process's zone when one is set. The zone is what makes that
+  // instant the same local day in the command as in the assertions. --import runs before the command reads new Date().
+  const env = {
+    PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config'),
+    PLAINTASK_CLOCK_PRELOAD: '1', PLAINTASK_TEST_NOW: new Date(freezeNow()).toISOString(),
+    ...(process.env.TZ !== undefined && { TZ: process.env.TZ }),
+  };
   const run = (args, extra = {}) => {
-    const ran = spawnSync(process.execPath, [BIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const ran = spawnSync(process.execPath, ['--import', PRELOAD, BIN, ...args], { env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     return { code: ran.status, out: ran.stdout, err: ran.stderr };
   };
   const cli = (...args) => run(['--folder', tasks, ...args]);
@@ -46,7 +61,6 @@ const INBOX = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler #home\n- [x] Wate
 const TASKS = [
   '- [ ] Pay rent when:2026-01-01', '- [ ] Book flights when:2999-01-01', '- [ ] Read a book', '- [ ] File taxes due:2026-01-01 #admin', '',
 ].join('\n');
-const TRASH = '- [ ] Old shoes #home from:Tasks.md deleted:2026-11-20 ^abc123\n  size 9\n- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n';
 
 test('--help is the whole CLI on one screen: every command, the rule for naming a task, the exit codes (13)', () => {
   const { run } = folder();
@@ -433,8 +447,7 @@ test('rename removes a tag the new title leaves out and keeps one it holds', () 
 
 test('a person sets a folder, adds a task, makes it repeat, completes it and stops the copy repeating (1, 9)', () => {
   const { tasks, run, file } = folder();
-  const week = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
-  const NEXT_WEEK = week.getFullYear() + '-' + two(week.getMonth() + 1) + '-' + two(week.getDate());
+  const NEXT_WEEK = dayFromToday(7);
   assert.deepEqual(run(['folder', tasks]), ok('Task folder: ' + tasks + '\n'));
   assert.deepEqual(run(['add', 'Call the tiler']), ok('Added to Inbox: Call the tiler\n'));
   assert.equal(file('Inbox.md'), '- [ ] Call the tiler\n');
@@ -472,10 +485,10 @@ test('delete moves a task to the Trash, list trash shows it with the day, and re
   assert.deepEqual(cli('list', 'inbox'), ok('- Buy milk\n'));
 
   const listed = cli('list', 'trash');
-  assert.deepEqual(listed, ok('- Call the tiler deleted:' + TODAY + ' #home\n- Old receipt deleted:2026-11-28\n- Old shoes deleted:2026-11-20 #home\n'), 'the day deleted last comes first');
+  assert.deepEqual(listed, ok('- Call the tiler deleted:' + TODAY + ' #home\n- Old receipt deleted:' + DELETED_RECENT + '\n- Old shoes deleted:' + DELETED_OLDER + ' #home\n'), 'the day deleted last comes first');
   assert.doesNotMatch(listed.out, /\.md|\^/, 'the list names no file and no id (2)');
   assert.deepEqual(JSON.parse(cli('list', 'trash', '--json').out), [
-    { title: 'Call the tiler', deleted: TODAY, tags: ['home'] }, { title: 'Old receipt', deleted: '2026-11-28', tags: [] }, { title: 'Old shoes', deleted: '2026-11-20', tags: ['home'] },
+    { title: 'Call the tiler', deleted: TODAY, tags: ['home'] }, { title: 'Old receipt', deleted: DELETED_RECENT, tags: [] }, { title: 'Old shoes', deleted: DELETED_OLDER, tags: ['home'] },
   ]);
 
   assert.deepEqual(cli('restore', 'shoes'), ok('Restored: Old shoes\n'));
@@ -483,7 +496,7 @@ test('delete moves a task to the Trash, list trash shows it with the day, and re
   assert.deepEqual(cli('list', 'anytime'), ok('- Read a book\n- Old shoes #home\n'));
   assert.deepEqual(cli('restore', 'tiler'), ok('Restored: Call the tiler\n'));
   assert.match(bytes().inbox, /\n- \[ \] Call the tiler #home \^[a-z0-9]{6}\n$/);
-  assert.equal(bytes().trash, '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:2026-11-28 ^def456\n');
+  assert.equal(bytes().trash, '- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:' + DELETED_RECENT + ' ^def456\n');
 });
 
 test('empty-trash deletes every task in the Trash forever and keeps the other lines and the other lists (5, 12)', () => {
