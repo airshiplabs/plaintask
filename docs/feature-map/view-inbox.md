@@ -1,6 +1,6 @@
 # View the Inbox
 
-The Inbox is the open tasks of `Inbox.md` as rows, in file order, and shows at launch. A line stays in the Inbox whatever its dates say (a `when:<today>` row reads `Today`, a past `due` reads `Overdue · …`) until `T` or a When day moves it to `Tasks.md`. A row's title is the line's words; tags show under it and dates at its right. The sidebar item `Inbox` carries the row count; the Dock icon carries Inbox plus Today. The window rereads the files each time it regains focus.
+The Inbox is the open tasks of `Inbox.md` as rows, in file order, and shows at launch. A line stays in the Inbox whatever its dates say (a `when:<today>` row reads `Today`, a past `due` reads `Overdue · …`) until `T` or a When day moves it to `Tasks.md`. A new task whose title has a `when` is not written here: it goes to `Tasks.md`. A row's title is the line's words; tags show under it and dates at its right. The sidebar item `Inbox` carries the row count; the Dock icon carries Inbox plus Today. The window rereads the files each time it regains focus.
 
 ## Sub-features
 

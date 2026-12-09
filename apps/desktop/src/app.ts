@@ -767,9 +767,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (saved.list === shown) {
       const row = rows.reveal(listed.findIndex(other => rowKey(other) === rowKey(saved.task)));
       if (row) P.enter($('.pt-task', row));
-    } else {
-      P.toast(toasts, 'Added to ' + TITLE[saved.list] + ': ' + saved.task.title, 'Show', () => { select(saved.list); });
     }
+    // The same toast as a when that moves a task already on screen. Typed into the new task, so Show opens that list,
+    // as a when typed into a title does. A when that leaves the task in the list on screen says nothing.
+    const where = movedToast(to, saved.list === 'inbox' ? 'inbox' : 'tasks', saved.task, day);
+    if (where) P.toast(toasts, where + saved.task.title, 'Show', () => { showMoved(saved.list, saved.task); });
     performance.measure('plaintask:add', { start: started });
   }
 

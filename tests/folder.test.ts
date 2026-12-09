@@ -3,6 +3,7 @@
 //   node --experimental-strip-types --test tests/folder.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dayFromToday } from './clock.mjs';
 import {
   add, added, complete, completion, doneOf, emptyTrash, FolderGone, listsOf, movedToast, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, schedule, trash,
   Unreadable,
@@ -91,6 +92,57 @@ test('a when typed in the title wins, and added() names the list the task landed
   const landed = added(parseAll(out), 'today', 'Renew passport when:2026-12-20', TODAY);
   assert.equal(landed?.list, 'upcoming');
   assert.equal(landed?.task.title, 'Renew passport');
+});
+
+test('a new Inbox task with a when leaves the Inbox for the list that day belongs to', async () => {
+  const today = dayFromToday(0), later = dayFromToday(7), past = dayFromToday(-2), soon = dayFromToday(3), after = dayFromToday(9);
+  const inbox = '- [ ] Buy milk';
+  const store = memory(inbox, '- [ ] Already when:' + later + '\n');
+  const titled = (name: string, when: string) => name + ' when:' + when;
+  const out = await save(store, add('inbox', titled('Renew passport', later) + ' #trip', today));
+  assert.equal(out.inbox, inbox, 'the Inbox file is not written: the task was never saved there');
+  assert.match(out.tasks, new RegExp('^- \\[ \\] Already when:' + later + '\\n- \\[ \\] Renew passport when:' + later + ' #trip \\^[a-z0-9]{6}\\n$'));
+  const landed = added(parseAll(out), 'inbox', titled('Renew passport', later) + ' #trip', today);
+  assert.equal(landed?.list, 'upcoming');
+  assert.equal(landed?.task.title, 'Renew passport');
+  assert.equal(movedToast('inbox', 'tasks', landed!.task, today), movedToast('inbox', 'tasks', { when: later }, today));
+  assert.deepEqual(writes(store), ['write tasks']);
+
+  const todayTask = await save(store, add('inbox', titled('Call the tiler', today), today));
+  assert.equal(added(parseAll(todayTask), 'inbox', titled('Call the tiler', today), today)?.list, 'today');
+  assert.equal(movedToast('inbox', 'tasks', { when: today }, today), 'Moved to Today: ');
+  const pastTask = await save(store, add('inbox', titled('File the papers', past), today));
+  assert.equal(added(parseAll(pastTask), 'inbox', titled('File the papers', past), today)?.list, 'today', 'a past when is Today');
+  const timed = await save(store, add('inbox', titled('Meet the tiler', later + 'T09:30'), today));
+  assert.equal(added(parseAll(timed), 'inbox', titled('Meet the tiler', later + 'T09:30'), today)?.list, 'upcoming', 'a time is not part of the day');
+  const someday = await save(store, add('inbox', 'Learn to sail when:someday', today));
+  assert.equal(added(parseAll(someday), 'inbox', 'Learn to sail when:someday', today)?.list, 'anytime');
+  const dueWins = await save(store, add('inbox', 'Return the book when:' + later + ' due:' + today, today));
+  assert.equal(added(parseAll(dueWins), 'inbox', 'Return the book when:' + later + ' due:' + today, today)?.list, 'today', 'a due day of today wins over a later when');
+  assert.equal(movedToast('inbox', 'tasks', { when: later, due: today }, today), 'Moved to Today: ');
+
+  const dueOnly = await save(store, add('inbox', 'Pay rent due:' + today, today));
+  assert.match(dueOnly.inbox, new RegExp('^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:' + today + '\\n$'), 'a due alone stays in the Inbox');
+  assert.equal(added(parseAll(dueOnly), 'inbox', 'Pay rent due:' + today, today)?.list, 'inbox');
+  const words = await save(store, add('inbox', 'Water plants when:tomorrow', today));
+  assert.match(words.inbox, /Water plants when:tomorrow\n$/, 'a when that is not a date stays words in the Inbox');
+  assert.equal(added(parseAll(words), 'inbox', 'Water plants when:tomorrow', today)?.list, 'inbox');
+
+  await save(store, add('inbox', titled('Book flights', soon), today));
+  const both = await save(store, add('inbox', titled('See the dentist', after), today));
+  assert.match(both.tasks, new RegExp('Book flights when:' + soon + ' \\^[a-z0-9]{6}\\n- \\[ \\] See the dentist when:' + after + ' \\^[a-z0-9]{6}\\n$'));
+  assert.equal(added(parseAll(both), 'inbox', titled('See the dentist', after), today)?.list, 'upcoming');
+  assert.equal(both.inbox, words.inbox, 'the later adds still leave the Inbox file as it was');
+
+  const fromToday = await save(store, add('today', titled('Order the cake', later), today));
+  assert.equal(added(parseAll(fromToday), 'today', titled('Order the cake', later), today)?.list, 'upcoming');
+  assert.equal(movedToast('today', 'tasks', { when: later }, today) !== null, true);
+  assert.equal(movedToast('today', 'tasks', { when: today }, today), null, 'a when of today leaves a task added in Today where it is');
+  const staying = await save(store, add('upcoming', titled('Paint the fence', after), today));
+  assert.equal(added(parseAll(staying), 'upcoming', titled('Paint the fence', after), today)?.list, 'upcoming');
+  assert.equal(movedToast('upcoming', 'tasks', { when: after }, today), null, 'another later day stays in Upcoming, so no toast');
+  const toToday = await save(store, add('upcoming', titled('Mow the lawn', today), today));
+  assert.equal(added(parseAll(toToday), 'upcoming', titled('Mow the lawn', today), today)?.list, 'today');
 });
 
 test('added() is null when the new line is saved but is not read as a task', async () => {
