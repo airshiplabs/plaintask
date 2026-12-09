@@ -1,4 +1,5 @@
-// test-copy.test.mjs - what test-copy.mjs refuses before it copies or launches anything, and where it keeps a copy.
+// test-copy.test.mjs - what test-copy.mjs refuses before it copies or launches anything, where it keeps a copy,
+// and that stop waits for a late quit before it looks for another app. The wait is stubbed, so it runs where lsappinfo does not.
 //   node --test test-copy.test.mjs     (run from this directory)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { identifierProblem, layout } from './test-copy.mjs';
+import { identifierProblem, layout, stopVerdict } from './test-copy.mjs';
 
 const cliPath = fileURLToPath(new URL('./test-copy.mjs', import.meta.url));
 
@@ -24,6 +25,12 @@ function fakeBuild(identifier) {
 }
 
 const cli = (args, home) => spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+
+/** A clock the wait can poll without sleeping, so a 10 s quit bound finishes in this test at once. */
+function manualClock() {
+  let now = 0;
+  return { now: () => now, sleep: async (ms) => { now += ms; }, at: () => now };
+}
 
 test('a test identifier is the installed one plus a suffix', () => {
   assert.equal(identifierProblem('com.airshiplabs.plaintask.dev'), null);
@@ -98,4 +105,53 @@ test('an unknown command or a stop with no identifier is a usage error', () => {
   const { home } = fakeBuild('com.airshiplabs.plaintask.dev');
   assert.equal(cli(['launch'], home).status, 2);
   assert.equal(cli(['stop'], home).status, 2);
+});
+
+test('a quit that finishes late is not another app, so the first stop can delete', async () => {
+  const seen = [];
+  let polls = 0;
+  const clock = manualClock();
+  const outcome = await stopVerdict({
+    processRunning: () => {
+      polls += 1;
+      const running = polls < 4;
+      seen.push(running ? 'running' : 'exited');
+      return running;
+    },
+    otherAppRunning: () => {
+      seen.push('other');
+      return false;
+    },
+    pollMs: 200,
+    now: clock.now,
+    sleep: clock.sleep,
+  });
+  assert.equal(outcome, 'clear');
+  assert.deepEqual(seen, ['running', 'running', 'running', 'exited', 'other']);
+  assert.ok(clock.at() < 10_000, `a late quit of a few polls took ${clock.at()} ms`);
+});
+
+test('a copy still running when the quit timeout ends is not reported as another app', async () => {
+  let others = 0;
+  const clock = manualClock();
+  const outcome = await stopVerdict({
+    processRunning: () => true,
+    otherAppRunning: () => { others += 1; return true; },
+    pollMs: 200,
+    now: clock.now,
+    sleep: clock.sleep,
+  });
+  assert.equal(outcome, 'still-running');
+  assert.equal(others, 0);
+  assert.equal(clock.at(), 10_000);
+});
+
+test('once the copy has exited, another app under the identifier keeps the container', async () => {
+  const outcome = await stopVerdict({
+    processRunning: () => false,
+    otherAppRunning: () => true,
+    now: () => 0,
+    sleep: async () => { throw new Error('stop waited after the copy had already exited'); },
+  });
+  assert.equal(outcome, 'other-app');
 });
