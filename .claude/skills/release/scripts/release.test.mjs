@@ -768,7 +768,7 @@ test('a CLI release goes from verify to stage with no QA, and status reads dist/
   }
 });
 
-test('CLI stage and publish never mark the release latest, and publish puts the tarball on npm first', (t) => {
+test('CLI stage and publish never mark the release latest, and publish has CI put the tarball on npm first', (t) => {
   const repo = makeRepo(t);
   addCli(repo);
   const sha = landCliRelease(repo);
@@ -792,35 +792,49 @@ test('CLI stage and publish never mark the release latest, and publish puts the 
   const dry = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': notOnNpm });
   assert.equal(dry.status, 0, dry.stderr);
   const publishes = dry.stderr.split('\n').filter((line) => line.startsWith('would run: '));
-  assert.match(publishes[0], /^would run: npm publish .*plaintask-0\.1\.0\.tgz --access public$/);
+  assert.equal(publishes[0], 'would run: gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0');
   assert.equal(publishes[1], 'would run: gh release edit cli-v0.1.0 --draft=false --latest=false');
   assert.ok(!dry.stderr.includes('--latest\n') && !/--latest(?!=false)/.test(dry.stderr), 'never --latest');
 
   const already = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: `${INTEGRITY}\n` } });
-  assert.ok(!already.stderr.includes('npm publish'), 'npm already holds these bytes: publish only the GitHub release');
+  assert.ok(!already.stderr.includes('gh workflow run'), 'npm already holds these bytes: publish only the GitHub release');
   const other = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: 'sha512-other\n' } });
   assert.equal(other.status, 1);
   assert.match(other.stderr, /A version on npm cannot be replaced/);
 
-  const otp = repo.cli(['publish', ...CLI, '--version', VERSION], { 'gh release view': cliRelease(true), 'npm view': notOnNpm, 'npm publish': { status: 1, stderr: 'npm error code EOTP\n' } });
-  assert.equal(otp.status, 2);
-  assert.match(otp.stderr, /npm publish .*plaintask-0\.1\.0\.tgz --access public --otp <code>/);
-  assert.ok(!otp.log.some((line) => line.startsWith('gh release edit')), 'the GitHub release stays a draft until npm has the version');
+  const failedRun = { stdout: [{ databaseId: 7, status: 'completed', conclusion: 'failure', url: 'https://github.com/airshiplabs/plaintask/actions/runs/7' }] };
+  const failed = repo.cli(['publish', ...CLI, '--version', VERSION], { 'gh release view': cliRelease(true), 'npm view': notOnNpm, 'gh run list': failedRun });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /publish-cli\.yml run for cli-v0\.1\.0 ended failure: .*gh run rerun 7/);
+  assert.ok(!failed.log.some((line) => line.startsWith('gh workflow run')), 'a failed run is rerun by the person, not dispatched again');
+  assert.ok(!failed.log.some((line) => line.startsWith('gh release edit')), 'the GitHub release stays a draft until npm has the version');
 
-  const latest = repo.cli(['publish', ...CLI, '--version', VERSION], {
-    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }], 'npm view': { stdout: `${INTEGRITY}\n` }, 'gh release edit': {},
+  const running = { stdout: [{ databaseId: 8, status: 'in_progress', conclusion: '', url: 'https://github.com/airshiplabs/plaintask/actions/runs/8' }] };
+  const resumed = repo.cli(['publish', ...CLI, '--version', VERSION], {
+    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }], 'npm view': [notOnNpm, notOnNpm, { stdout: `${INTEGRITY}\n` }], 'gh run list': running, 'gh release edit': {},
   });
-  assert.equal(latest.status, 1);
-  assert.match(latest.stderr, /GitHub marks cli-v0\.1\.0 as the latest release/);
+  assert.ok(!resumed.log.some((line) => line.startsWith('gh workflow run')), 'a run in progress is waited for, not dispatched again');
+  assert.ok(resumed.log.includes('gh release edit cli-v0.1.0 --draft=false --latest=false'), 'the draft is published once npm has the verified bytes');
+  assert.equal(resumed.status, 1);
+  assert.match(resumed.stderr, /GitHub marks cli-v0\.1\.0 as the latest release/);
+
+  const dispatched = repo.cli(['publish', ...CLI, '--version', VERSION], {
+    'gh release view': cliRelease(true), 'npm view': [notOnNpm, notOnNpm, { stdout: 'sha512-other\n' }], 'gh run list': { stdout: [] }, 'gh workflow run': {},
+  });
+  assert.ok(dispatched.log.includes('gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0'));
+  assert.equal(dispatched.status, 1);
+  assert.match(dispatched.stderr, /npm has plaintask@0\.1\.0 with integrity sha512-other; the verified build has/);
+  assert.ok(!dispatched.log.some((line) => line.startsWith('gh release edit')));
 });
 
-test('CLI preflight runs no signing, notary or Sparkle check, and needs npm signed in', (t) => {
+test('CLI preflight runs no signing, notary or Sparkle check, and needs the publish workflow', (t) => {
   const repo = makeRepo(t);
   addCli(repo);
-  const result = repo.cli(['preflight', ...CLI], { 'npm whoami': { status: 1, stderr: 'ENEEDAUTH' } });
+  const result = repo.cli(['preflight', ...CLI], { 'gh workflow view': { status: 1, stderr: 'could not find any workflows named publish-cli.yml' } });
   assert.equal(result.status, 2);
   const ids = result.json.checks.map((item) => item.id);
   for (const id of ['host', 'signing-identity', 'signing-probe', 'notary-profile', 'sparkle-key', 'sparkle-pubkey', 'gate-rust']) assert.ok(!ids.includes(id), id);
-  assert.equal(result.json.checks.find((item) => item.id === 'npm-auth').ok, false);
-  assert.ok(!repo.cli(['preflight'], {}).json.checks.some((item) => item.id === 'npm-auth'), 'the desktop preflight does not ask for npm');
+  assert.equal(result.json.checks.find((item) => item.id === 'publish-workflow').ok, false);
+  assert.ok(!ids.includes('npm-auth'), 'publishing needs no npm sign-in on this Mac');
+  assert.ok(!repo.cli(['preflight'], {}).json.checks.some((item) => item.id === 'publish-workflow'), 'the desktop preflight does not ask for the CLI workflow');
 });

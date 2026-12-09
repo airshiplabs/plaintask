@@ -19,7 +19,7 @@
 //   node release.mjs stage     --version V [--dry-run]           signed tag, tag push, Sparkle signature and appcast, draft GitHub release with the assets
 //   node release.mjs publish   --version V [--dry-run]           publishes the draft as the latest release, downloads the assets, compares them
 // With --component cli: build bundles apps/cli at SHA and packs the npm tarball (no --adhoc, no --identity); verify installs the tarball and runs it;
-// there is no qa; stage makes a draft GitHub release that is not the latest; publish runs "npm publish", then publishes the draft, still not the latest.
+// there is no qa; stage makes a draft GitHub release that is not the latest; publish runs the publish-cli.yml workflow, which puts the draft's tarball on npm, then publishes the draft, still not the latest.
 // Output: one JSON object on stdout (survey: a list), or nothing. Diagnostics and the output of wrapped tools go to stderr.
 // --dry-run prints "would run: <command>" for each command that changes something, and runs the read-only ones.
 // The changelog format, its scripts, and the desktop-v<V> tag name belong to .claude/skills/keep-a-changelog/.
@@ -102,6 +102,8 @@ const NOTARY_ACCEPTED = 'Accepted';
 const LAUNCH_LIMIT_MS = 15000;
 const CI_LIMIT_MS = 20 * 60 * 1000;
 const MERGE_LIMIT_MS = 2 * 60 * 1000;
+const PUBLISH_WORKFLOW = 'publish-cli.yml';
+const PUBLISH_LIMIT_MS = 15 * 60 * 1000;
 // How often to ask GitHub again while waiting. Tests set RELEASE_POLL_MS to keep the wait short.
 const POLL_MS = Number(process.env.RELEASE_POLL_MS ?? 10000);
 
@@ -620,9 +622,9 @@ function setupChecks() {
       const bugs = openBugs();
       return bugs.length === 0 ? null : `open issues of type ${BUG_TYPE}: ${listBugs(bugs)}`;
     }],
-    ['npm-auth', `sign in with "npm login" as a user who can publish ${CLI_PACKAGE}: ${SEE.setup}`, () => {
-      const who = run('npm', ['whoami']);
-      return who.status === 0 && who.stdout.trim() !== '' ? null : 'npm is not signed in';
+    ['publish-workflow', `merge .github/workflows/${PUBLISH_WORKFLOW} to main and add it as ${CLI_PACKAGE}'s trusted publisher on npm: ${SEE.setup}`, () => {
+      const listed = run('gh', ['workflow', 'view', PUBLISH_WORKFLOW, '--repo', REPO, '--json', 'state']);
+      return listed.status === 0 && JSON.parse(listed.stdout).state === 'active' ? null : `${PUBLISH_WORKFLOW} is not an active workflow on ${REPO}`;
     }],
   ].filter(([id]) => !component.skipChecks.includes(id));
 }
@@ -1319,27 +1321,47 @@ function stageCli({ version }) {
   print({ tag, sha, url: release.url, isDraft: true, assets: release.assets.map(({ name, size }) => ({ name, size })) });
 }
 
-/** Publishes the tarball to npm unless npm already holds these bytes as this version. A version on npm is never replaced. */
-function publishToNpm(record, tarball) {
-  const spec = `${CLI_PACKAGE}@${record.version}`;
+/** The integrity npm holds for `spec`, or '' when npm has no such version. */
+function npmIntegrity(spec) {
   const viewed = run('npm', ['view', spec, 'dist.integrity']);
   if (viewed.notFound) missing(viewed.stderr);
   if (viewed.status !== 0 && !/E404/.test(viewed.stderr)) fail(`npm view ${spec}: exit ${viewed.status}\n${viewed.stderr.trim()}`);
-  const onNpm = viewed.status === 0 ? viewed.stdout.trim() : '';
+  return viewed.status === 0 ? viewed.stdout.trim() : '';
+}
+
+/** The newest run of the publish workflow for `tag`, or null. */
+function latestPublishRun(tag) {
+  const runs = ghJson(['run', 'list', '--repo', REPO, '--workflow', PUBLISH_WORKFLOW, '--branch', tag, '--limit', '1', '--json', 'databaseId,status,conclusion,url']);
+  return runs[0] ?? null;
+}
+
+/**
+ * Has GitHub Actions publish the tarball on the draft release to npm through trusted publishing, unless npm already holds
+ * these bytes as this version. A version on npm is never replaced.
+ */
+function publishToNpm(record, tag) {
+  const spec = `${CLI_PACKAGE}@${record.version}`;
+  const onNpm = npmIntegrity(spec);
   if (onNpm === record.integrity) return;
   if (onNpm !== '') fail(`npm already has ${spec} with integrity ${onNpm}; the verified build has ${record.integrity}. A version on npm cannot be replaced: release the next version`);
-  if (dryRun) {
-    change('npm', ['publish', tarball, '--access', 'public']);
-    return;
+  const earlier = dryRun ? null : latestPublishRun(tag);
+  if (earlier?.status === 'completed' && earlier.conclusion !== 'success') {
+    fail(`the ${PUBLISH_WORKFLOW} run for ${tag} ended ${earlier.conclusion}: ${earlier.url}. Fix the cause, run "gh run rerun ${earlier.databaseId}", then this command again`, SEE.setup);
   }
-  const published = run('npm', ['publish', tarball, '--access', 'public']);
-  if (published.notFound) missing(published.stderr);
-  if (/EOTP/.test(published.stderr)) missing(`npm asks for a one-time password, which is the person's to type. They run:\n  npm publish ${tarball} --access public --otp <code>\nthen this command again`);
-  if (published.status !== 0) fail(`npm publish ${tarball}: exit ${published.status}\n${published.stderr.trim()}`, SEE.setup);
+  if (!earlier) change('gh', ['workflow', 'run', PUBLISH_WORKFLOW, '--repo', REPO, '--ref', tag]);
+  if (dryRun) return;
+  const published = waitFor(`npm publishing ${spec}`, PUBLISH_LIMIT_MS, () => {
+    const integrity = npmIntegrity(spec);
+    if (integrity !== '') return integrity;
+    const latest = latestPublishRun(tag);
+    if (latest?.status === 'completed' && latest.conclusion !== 'success') fail(`the ${PUBLISH_WORKFLOW} run for ${tag} ended ${latest.conclusion}: ${latest.url}`, SEE.setup);
+    return undefined;
+  });
+  if (published !== record.integrity) fail(`npm has ${spec} with integrity ${published}; the verified build has ${record.integrity}`);
 }
 
 function publishCli({ version }) {
-  const { dir, record, verdict, tarball } = requireVerifiedCliBuild(version);
+  const { dir, record, verdict } = requireVerifiedCliBuild(version);
   requireNoOpenBugs();
   const tag = tagFor(version);
   let release = viewRelease(version);
@@ -1347,7 +1369,7 @@ function publishCli({ version }) {
   if (remoteTagSha(tag) !== record.sha) fail(`tag ${tag} on origin does not point at the built commit ${record.sha}`);
   requireCliAssets(release, record);
   // npm first: it is the step that cannot be undone, and the draft stays a draft if it fails.
-  publishToNpm(record, tarball);
+  publishToNpm(record, tag);
   if (release.isDraft) change('gh', ['release', 'edit', tag, '--draft=false', NOT_LATEST]);
   if (dryRun) return;
 

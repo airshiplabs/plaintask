@@ -121,19 +121,24 @@ This copies `.githooks/commit-msg` and `.githooks/pre-commit` into the shared `.
 
 ## `tools` and `host`
 
-Xcode supplies `codesign`, `notarytool`, `stapler`, `hdiutil`, `spctl`, and `syspolicy_check` (macOS 14 or later). The build needs `node` 22 or later, `pnpm`, `cargo`, and `gh`. A CLI release needs only `git`, `gh`, `pnpm`, `npm`, `tar` and `node` 22 or later, on any machine: its `host` check does not run. `rustc -vV` must report `host: aarch64-apple-darwin`: a release is built on an Apple Silicon Mac, for Apple Silicon Macs.
+Xcode supplies `codesign`, `notarytool`, `stapler`, `hdiutil`, `spctl`, and `syspolicy_check` (macOS 14 or later). The build needs `node` 22 or later, `pnpm`, `cargo`, and `gh`. A CLI release needs only `git`, `gh`, `pnpm`, `npm`, `tar` and `node` 22 or later, and no npm sign-in, on any machine: its `host` check does not run. `rustc -vV` must report `host: aarch64-apple-darwin`: a release is built on an Apple Silicon Mac, for Apple Silicon Macs.
 
-## `npm-auth`: publishing the CLI
+## `publish-workflow`: publishing the CLI
 
-Only a CLI release (`--component cli`) runs this check. The CLI ships as `plaintask` on npm.
+Only a CLI release (`--component cli`) runs this check. The CLI ships as `plaintask` on npm. No one signs in to npm on this Mac: `publish` runs `.github/workflows/publish-cli.yml` on the release tag, which downloads the verified tarball from the draft release, checks it against `SHA256SUMS.txt`, and publishes it with npm trusted publishing. GitHub Actions proves its identity to npm for that run, so no npm token is stored anywhere. The check passes when the workflow is active on `main`.
 
-Once, the person creates the `plaintask` organization on npmjs.com, which holds the `@plaintask` scope so no one else can publish under it, and then signs in on this Mac:
+Once, an owner of `plaintask` on npmjs.com opens the package's Settings, Trusted Publisher, chooses GitHub Actions, and enters:
 
-```sh
-npm login
-```
+| Field | Value |
+| --- | --- |
+| Organization or user | `airshiplabs` |
+| Repository | `plaintask` |
+| Workflow filename | `publish-cli.yml` |
+| Environment | `npm` |
 
-`npm whoami` must print the user. The first publish makes that user the owner of `plaintask`. After it, give the organization's developers team the package with `npm access grant read-write plaintask:developers plaintask`; from then on, a member of that team can publish. An agent never types the npm password or a one-time password: when the account asks for one at publish time, `publish` stops and prints the `npm publish` command for the person to run.
+Then, on the same page, set Publishing access to "Require two-factor authentication and disallow tokens", so only the workflow can publish. To make a person approve each publish, add required reviewers to the `npm` environment in the repository's Settings, Environments.
+
+A failed run stops `publish` with the run's link. Fix the cause, rerun it with `gh run rerun <id>`, then run `publish` again: it waits for a run in progress and never starts a second one for the same tag.
 
 ## `github`
 

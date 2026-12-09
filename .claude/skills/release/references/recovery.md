@@ -26,6 +26,7 @@ Every subcommand inspects first and skips finished work, so the default recovery
 | `publish` | `the published ... has sha256 <other>` | Urgent. `gh release edit <tag> --draft=true`, find out why, re-upload only from the verified folder with `gh release upload <tag> <file> --clobber`, `publish` again |
 | CLI `build` | `pnpm pack wrote no plaintask-<V>.tgz` | `apps/cli/package.json` does not record `<V>` or its `name` changed: `R check --component cli --version <V>` |
 | CLI `verify` | `tarball-files` or `version` fails | Fix `files` in `apps/cli/package.json`, or `apps/cli/build.mjs`, forward; build again |
+| CLI `publish` | `the publish-cli.yml run for cli-v<V> ended failure` | Open the run's link. A 404 or `ENEEDAUTH` from npm means the trusted publisher on npmjs.com does not match the workflow (`references/setup.md`). After the fix, `gh run rerun <id>`, then `publish` again |
 | CLI `publish` | `npm already has plaintask@<V>`, or a bad version on npm | Never `npm unpublish`. Ask the person; the usual answer is `npm deprecate plaintask@<V> "<reason>"`, undo the stage if unpublished on GitHub, and release the next patch |
 
 ## Fix forward

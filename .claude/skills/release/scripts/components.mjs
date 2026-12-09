@@ -32,7 +32,7 @@ export const COMPONENTS = Object.freeze({
     tasks: NEXT_TASK,
     latest: true,
     outPrefix: '',
-    skipChecks: Object.freeze(['npm-auth']),
+    skipChecks: Object.freeze(['publish-workflow']),
     tools: Object.freeze(['git', 'gh', 'pnpm', 'cargo', 'rustc', 'xcrun', 'codesign', 'security', 'hdiutil', 'spctl', 'syspolicy_check', 'ditto', 'plutil', 'lipo']),
     gates: Object.freeze([
       ['gate-typecheck', 'pnpm', ['--filter', '@plaintask/desktop', 'typecheck']],
