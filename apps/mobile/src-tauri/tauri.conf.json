@@ -17,6 +17,6 @@
   "bundle": {
     "active": true,
     "icon": ["icons/icon.png"],
-    "iOS": { "minimumSystemVersion": "17.0", "developmentTeam": "S83BW9J7XW", "bundleVersion": "1" }
+    "iOS": { "minimumSystemVersion": "17.0", "developmentTeam": "S83BW9J7XW", "bundleVersion": "3" }
   }
 }
