@@ -406,5 +406,6 @@ test('a phone asks before a typed When replaces one, and Cancel leaves the typed
   assert.equal(await page.evaluate('window.__disk.inbox'), `- [ ] Renew passport when:${today}\n`, 'the old day stays');
   await page.evaluate('document.querySelector("[data-list] .app__rename").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))');
   await tap(page, '[data-overwrite] .pt-btn--primary');
-  assert.equal(await page.poll('window.__disk.inbox', text => text.includes(next)), `- [ ] Renew passport when:${next}\n`, 'Confirm applies the new day');
+  assert.match(await page.poll('window.__disk.tasks ?? ""', text => text.includes(next)), new RegExp('^- \\[ \\] Renew passport when:' + next + ' \\^[a-z0-9]{6}\\n$'), 'Confirm applies the new day');
+  assert.equal(await page.evaluate('window.__disk.inbox'), '', 'a new When moves the task out of the Inbox');
 });

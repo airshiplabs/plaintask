@@ -9,6 +9,7 @@ import {
   Unreadable,
   type FileId, type ListId, type Storage, type Texts,
 } from '../packages/core/src/folder.ts';
+import { serialize } from '../packages/core/src/inbox.ts';
 
 const TODAY = '2026-12-01';
 const TOMORROW = '2026-12-02';
@@ -243,7 +244,7 @@ test('complete, reopen and rename change one task of one file', async () => {
   assert.deepEqual(done.map(found => [found.file, found.task.title]), [['tasks', 'Three']]);
   await save(store, reopen('tasks', done[0]!.task.id));
   assert.equal(store.files!.tasks, '- [ ] Three when:2026-12-01 ^abc123\n');
-  await save(store, rename('inbox', lists.inbox[0]!.id, 'Uno #a'));
+  await save(store, rename('inbox', lists.inbox[0]!.id, 'Uno #a', TODAY));
   assert.equal(store.files!.inbox, '- [ ] Uno #a\n- [ ] Two\n');
 });
 
@@ -534,7 +535,7 @@ test('a when typed into a title replaces the one the task has, and the move toas
     const before = docsOf('', text);
     const open = listsOf(before, today);
     const task = open.today[0] ?? open.upcoming[0] ?? open.anytime[0]!;
-    return rename('tasks', task.id, typed)(before);
+    return rename('tasks', task.id, typed, today)(before);
   };
   const later = apply(`- [ ] Renew passport when:${today} #trip\n`, 'Renew passport when:2026-12-15 #trip');
   const moved = listsOf(later, today).upcoming[0]!;
@@ -562,6 +563,23 @@ test('a when typed into a title replaces the one the task has, and the move toas
   const due = apply('- [ ] Pay rent\n', `Pay rent due:${today}`);
   assert.equal(due.tasks[0]!.text, `- [ ] Pay rent due:${today}`);
   assert.equal(movedToast('anytime', 'tasks', listsOf(due, today).today[0]!, today), 'Moved to Today: ', 'a typed due that puts the task in Today fires the same toast');
+});
+
+test('a day word typed into a title is written as its date, and an Inbox task with a when moves to Tasks.md', () => {
+  const today = '2026-12-08';
+  const anytime = docsOf('', '- [ ] Sort the shed\n');
+  const scheduled = rename('tasks', listsOf(anytime, today).anytime[0]!.id, 'Sort the garage when:tomorrow', today)(anytime);
+  assert.equal(scheduled.tasks[0]!.text, '- [ ] Sort the garage when:2026-12-09');
+  assert.equal(listsOf(scheduled, today).upcoming[0]!.title, 'Sort the garage');
+
+  const inbox = docsOf('- [ ] Call mum\n- [ ] Stay\n', '');
+  const moved = rename('inbox', listsOf(inbox, today).inbox[0]!.id, 'Call mum when:tomorrow #family', today)(inbox);
+  assert.equal(serialize(moved.inbox), '- [ ] Stay\n');
+  assert.match(serialize(moved.tasks), /^- \[ \] Call mum #family when:2026-12-09 \^[a-z0-9]+\n$/);
+  assert.equal(listsOf(moved, today).upcoming[0]!.title, 'Call mum');
+
+  const kept = rename('inbox', listsOf(inbox, today).inbox[0]!.id, 'Call mum #family', today)(inbox);
+  assert.equal(serialize(kept.inbox), '- [ ] Call mum #family\n- [ ] Stay\n', 'a rename with no when stays in the Inbox');
 });
 
 test('a move toast names the list the task lands in, and a later day, and says nothing when it stays', () => {

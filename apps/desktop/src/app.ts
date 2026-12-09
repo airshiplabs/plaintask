@@ -1172,7 +1172,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     };
     const save = async (byKey: boolean, patch?: MetadataEdit): Promise<HTMLElement | undefined> => {
       if (settled || asking) return undefined;
-      const title = cleanTitle(input.value);
+      const title = resolveTypedWhen(cleanTitle(input.value), day);
       const named = titleOf(title) !== '';
       if (!named && byKey) {
         row.getAnimations().forEach(anim => anim.cancel());   // the shake owns the row's transform; the shell keeps growing
@@ -1201,14 +1201,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       const from = shown;
       go('saveRename');
       try {
-        const saved = await edit(rename(file, id, title));
+        const saved = await edit(rename(file, id, title, day));
         go('renameSaved');
         // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
         close();
         if (!saved) return undefined;
         showTasks(saved);
-        const found = file === 'trash' ? undefined : afterRename(saved, file, task, titleOf(title));
-        const where = found ? movedToast(from, file === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
+        const home = file === 'inbox' && afterRename(saved, 'inbox', task, titleOf(title)) === undefined ? 'tasks' : file;
+        const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
+        const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
         if (where && found) P.toast(toasts, where + found.task.title, 'Show', () => { showMoved(found.list, found.task); });
         const renamed = byKey ? rows.reveal(at) : rows.row(at);

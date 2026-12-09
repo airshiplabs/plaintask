@@ -228,9 +228,19 @@ export function reopen(file: FileId, id: TaskId): Change {
   return inFile(file, doc => reopenTask(doc, id));
 }
 
-/** Gives a task a new title. Throws NO_TITLE for a title with no words. */
-export function rename(file: FileId, id: TaskId, title: string): Change {
-  return inFile(file, doc => renameTask(doc, id, title));
+/** Gives a task a new title. A `when:` in the title is read as add() reads it, so `when:tomorrow` is written as that
+    date. An Inbox task the new title gives a new when leaves for the end of Tasks.md, as schedule() moves it. Throws
+    NO_TITLE for a title with no words. */
+export function rename(file: FileId, id: TaskId, title: string, today: string): Change {
+  const typed = resolveTypedWhen(cleanTitle(title), today);
+  return docs => {
+    const renamed = inFile(file, doc => renameTask(doc, id, typed))(docs);
+    if (file !== 'inbox') return renamed;
+    const before = tasks(docs.inbox), at = before.findIndex(task => task.id.title === id.title && task.id.occurrence === id.occurrence);
+    const task = tasks(renamed.inbox)[at];
+    if (!task || task.done || task.when === undefined || task.when === before[at]?.when) return renamed;
+    return schedule('inbox', task, { when: task.when }).apply(renamed);
+  };
 }
 
 /** The folder with this task's claim set to `value`. A task with no id gets one, so a later merge can find it. */

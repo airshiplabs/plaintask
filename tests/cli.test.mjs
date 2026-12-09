@@ -331,6 +331,16 @@ test('done, reopen and rename change one task and nothing else', () => {
   assert.equal(bytes().tasks, TASKS.replace('File taxes due:2026-01-01 #admin', 'File my taxes due:2026-01-01'), 'a tag the new title leaves out is removed');
 });
 
+test('rename reads a day word typed in the title as its date, and moves an Inbox task given a when to Upcoming', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
+  const tomorrow = dayFromToday(1);
+  assert.deepEqual(cli('rename', 'milk', 'Buy oat milk when:tomorrow'), ok('Renamed: Buy oat milk\n'));
+  assert.equal(bytes().inbox, '# Inbox\n\n- [ ] Call the tiler #home\n- [x] Water the plants done:2026-11-30\n');
+  assert.match(bytes().tasks, new RegExp('- \\[ \\] Buy oat milk when:' + tomorrow + ' \\^[a-z0-9]{6}\\n$'));
+  assert.deepEqual(cli('rename', 'read a', 'Read a novel when:tomorrow'), ok('Renamed: Read a novel\n'));
+  assert.match(bytes().tasks, new RegExp('- \\[ \\] Read a novel when:' + tomorrow + '\\n'));
+});
+
 test('plan moves an Inbox task to Today, plans a task of another list, and unplan takes the plan away', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
   assert.deepEqual(cli('plan', 'milk'), ok('Planned for today: Buy milk\n'));
