@@ -79,10 +79,10 @@ fn allowed(rel: &str) -> bool {
     if rel == ".plaintask/ignore" {
         return true;
     }
-    match rel.strip_prefix(".plaintask/conflicts/") {
-        Some(name) if !name.is_empty() && !name.contains('/') => true,
-        _ => false,
-    }
+    matches!(
+        rel.strip_prefix(".plaintask/conflicts/"),
+        Some(name) if !name.is_empty() && !name.contains('/')
+    )
 }
 
 /// A path relative to the task folder. `..` and an absolute path are outside it, so they are refused.
