@@ -66,11 +66,17 @@ const stop = async child => {
 // A start takes about 1 s, but macOS checks Chrome's code signature as it loads, and starts that overlap wait their turn:
 // with 6 to 8 starting at once, 1 in 15 waited 10 to 31 s (Dec 2026), and a whole pnpm test, which started one Chrome
 // per test, saw a start pass 40 s. Each test still gets its own browser context, with storage no other test sees.
+// Hover and pointer are bit fields (ui/base/pointer/pointer_device.h): hover is 1 for none and 2 for hover, pointer is
+// 1 for none, 2 for coarse and 4 for fine. Emulation.setEmulatedMedia ignores both, and a later preference push puts
+// the machine's pointer back over setTouchEmulationEnabled: a Mac's trackpad, so (hover: hover). The flag is part of
+// that push, so a touch page stays a phone. The first page in a file chooses, and a file does not open both.
+const PHONE_POINTER = 'primaryHoverType=1,availableHoverTypes=1,primaryPointerType=2,availablePointerTypes=2';
 let chrome = null;   // a promise of { child, debugPort, quit }; null until a test asks, and again once Chrome has gone
-async function launch() {
+async function launch(touch) {
   const prof = await mkdtemp(join(tmpdir(), 'pt-test-'));
   const child = spawn(CHROME, ['--headless=new', '--user-data-dir=' + prof, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', NO_APP_BUNDLE_COPY, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--hide-scrollbars', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', NO_APP_BUNDLE_COPY,
+    ...(touch ? ['--blink-settings=' + PHONE_POINTER] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   killWithParent(child, prof);
   // the profile goes only after Chrome has exited
   const quit = async () => { await stop(child); await rm(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
@@ -80,7 +86,7 @@ async function launch() {
     return { child, debugPort, quit };
   } catch (e) { await quit(); throw e; }
 }
-const sharedChrome = () => (chrome ??= launch().catch(e => { chrome = null; throw e; }));
+const sharedChrome = touch => (chrome ??= launch(touch).catch(e => { chrome = null; throw e; }));
 after(async () => { if (chrome) await (await chrome.catch(() => null))?.quit(); });
 
 /** A DevTools connection. send() answers with the call's result; every event goes to onEvent. */
@@ -107,7 +113,8 @@ async function connect(url, onEvent = () => {}) {
 
 /** Serves one folder of the repo (such as apps/desktop/dist) on a spare port and opens it
     in a width x height viewport. `before` is JavaScript that runs in the page ahead of the page's own scripts; `page` is the
-    path and query to open, '' for the folder's index; `touch` makes the page a touch screen, with no hover.
+    path and query to open, '' for the folder's index; `touch` makes the page a touch screen, with no hover,
+    whatever pointer the machine reports.
     Everything started here is stopped and removed when the test ends, whatever its outcome; Chrome itself, when the file's tests end. */
 export async function openSite(t, site, width, height, { before, page = '', touch = false } = {}) {
   await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
@@ -119,7 +126,7 @@ export async function openSite(t, site, width, height, { before, page = '', touc
   undo.unshift(() => stop(server));
   await output(server, server.stdout, /http:\/\/127\.0\.0\.1:\d+\//, 'scripts/serve.mjs');
 
-  const { child, debugPort } = await sharedChrome();
+  const { child, debugPort } = await sharedChrome(touch);
   const { webSocketDebuggerUrl } = await (await fetch('http://127.0.0.1:' + debugPort + '/json/version')).json();
   const browser = await connect(webSocketDebuggerUrl);
   undo.unshift(() => browser.close());
@@ -154,6 +161,8 @@ export async function openSite(t, site, width, height, { before, page = '', touc
   const load = new Promise(res => { loaded = res; });
   await send('Page.navigate', { url: 'http://127.0.0.1:' + port + '/' + page });
   await load;
+  // Loading pushes the machine's pointer again. A touch page says once more that it cannot hover.
+  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 
   return {
     evaluate,
