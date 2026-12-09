@@ -44,7 +44,7 @@ test('a TLA+ spec change runs the model checks and the tests that compare code w
 
 test('a plan.mjs change needs TLC for the test that compares it with ReleasePhases.tla, but not the model checks', () => {
   const result = selected(['.claude/skills/release/scripts/plan.mjs']);
-  assert.deepEqual(result.tests, ['.claude/skills/release/scripts/plan.test.mjs', 'tests/spec-release-phases.test.mjs']);
+  assert.deepEqual(result.tests, ['.claude/skills/release/scripts/plan.test.mjs', '.claude/skills/release/scripts/release.test.mjs', 'tests/spec-release-phases.test.mjs']);
   assert.deepEqual([result.specs, result.tlc], [false, true]);
 });
 
