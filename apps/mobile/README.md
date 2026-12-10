@@ -54,6 +54,7 @@ Once per Mac:
 The scripts are in `scripts` in `apps/mobile/package.json`; run them from the repo root with `pnpm --filter @plaintask/mobile <script>`. What they do not say:
 
 - `pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug` builds `src-tauri/gen/apple/build/arm64-sim/Plaintask.app` for the simulator. CI runs it on macOS when the app or the page it mounts changes (`.github/workflows/mobile-ios.yml`).
+- Every `tauri ios build` and `tauri ios dev` first runs `check-rust-target.mjs`: when the `rustc` first on `PATH` has no std for the target (Homebrew's `rust` ahead of rustup), it stops in seconds and names the `PATH` fix from Setup.
 - The `tauri` crate must stay on the same minor version as `@tauri-apps/api`, or the build stops. `src-tauri/Cargo.lock` pins it to the desktop app's version.
 - `pnpm --filter @plaintask/mobile check:rust` runs clippy with warnings denied, then the Rust layer's tests, on the Mac. CI runs it in the same job as the build.
 
@@ -67,6 +68,7 @@ The `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md`) drives the p
 | --- | --- |
 | `src/main.ts` | Mounts the desktop page's `app.ts` on the Rust commands, with the phone shell at under the width `tokens.css` gives as `--breakpoint-compact`, sets the sheet on the height the keyboard covers (the app's `plaintask:keyboard` event, or `visualViewport` before the app has said), and keeps the focused field and the form's buttons above the keyboard |
 | `src/index.html`, `src/mobile.css` | Shell markup, the safe-area insets, and the phone layout: tab bar, Browse, + button, sheet, and where toasts and the two dialogs sit in each layout |
+| `check-rust-target.mjs` | Stops an iOS build whose `rustc` has no std for the target, before the page is bundled |
 | `build.mjs` | Bundles `src/main.ts` and copies the CSS and the design system into `dist/` |
 | `src-tauri/src/lib.rs` | The Rust commands: opening the folder in the shared container, and reading and writing the three files |
 | `src-tauri/plugins/screen` | A Tauri plugin: Swift that makes the window follow a turn of the device, so its safe area does too, and tells the page how much of it the keyboard or its bar covers (the event `plaintask:keyboard`) |
