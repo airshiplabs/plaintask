@@ -791,7 +791,7 @@ test('a double-click opens the task\'s card: a chip for each field it has, an ic
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) !== null`), true, 'a double-click should open the card');
   assert.equal(await page.evaluate(`document.activeElement === document.querySelector(${js(RENAME)})`), true, 'the title field should have the keyboard');
   assert.deepEqual(await page.evaluate(CHIPS), ['Due soon · Tomorrow', 'Repeat: Every 2 weeks'], 'the due day reads as the row does');
-  assert.deepEqual(await page.evaluate(TOOLS), ['When'], 'a field the task has not is an icon');
+  assert.deepEqual(await page.evaluate(TOOLS), ['When', 'Move to Trash'], 'a field the task has not is an icon, and Move to Trash comes last');
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(${js(CARD + ' .pt-chip__clear')})].map(x => x.getAttribute('aria-label'))`), ['Remove due day', 'Stop repeating']);
   assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-list] li:nth-child(1) .pt-task__side")).display'), 'none', 'the card\'s chips take the place of the row\'s dates');
 
@@ -1151,7 +1151,7 @@ test('the card\'s Repeat opens the Repeat dialog for the task, and Return on a r
   await page.evaluate(press('Enter'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) !== null`), true, 'Return should open the card');
   assert.deepEqual(await page.evaluate(CHIPS), [], 'a task with no fields has no chips');
-  assert.deepEqual(await page.evaluate(TOOLS), ['When', 'Due day', 'Repeat']);
+  assert.deepEqual(await page.evaluate(TOOLS), ['When', 'Due day', 'Repeat', 'Move to Trash']);
   await page.evaluate(click(CARD + ' [data-card-open="repeat"]'));
   assert.equal(await page.poll('document.querySelector("[data-repeat]").open'), true, 'Repeat should open the Repeat dialog');
   assert.equal(await page.evaluate(TEXT('[data-repeat-task]')), 'Buy milk', 'the dialog should be headed with the task\'s title');
@@ -2654,17 +2654,18 @@ test('Delete on a row moves its lines to the end of Trash.md with from, deleted 
   assert.deepEqual(await page.evaluate(BADGES), ['3', '3']);
 });
 
-test('Backspace and the row\'s Move to Trash button delete a task of Tasks.md, and a deleted task leaves every list', { timeout: 60000 }, async t => {
+test('Backspace and the card\'s Move to Trash button delete a task of Tasks.md, and a deleted task leaves every list', { timeout: 60000 }, async t => {
   const page = await openLists(t);
   await open(page, 'today', TODAY_TITLES);
-  assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-trash-btn").length'), 3, 'each row should carry the button');
-  assert.equal(await page.evaluate('document.querySelector("[data-list] .pt-trash-btn").getAttribute("aria-label")'), 'Move to Trash: Call the tiler');
-  await page.evaluate(click('[data-list] .pt-trash-btn'));
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-trash-btn, [data-list] [data-card-trash]").length'), 0, 'a row shows no trash button');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(`document.querySelector(${js(CARD)}) !== null`);
+  assert.equal(await page.evaluate('document.querySelector(".app__card [data-card-trash]").getAttribute("aria-label")'), 'Move to Trash');
+  await page.evaluate(click('.app__card [data-card-trash]'));
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Pay the invoice', 'Renew passport']);
   assert.match((await page.poll(TRASH_WRITES, w => w.length === 1))[0], new RegExp('^- \\[ \\] Call the tiler when:' + TODAY + ' #call from:Tasks\\.md deleted:' + TODAY + ' \\^[a-z0-9]{6}\\n$'));
   assert.deepEqual(await page.evaluate(BADGES), ['3', '2']);
 
-  await page.evaluate(press('j'));
   await page.evaluate(press('Backspace'));
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport']);
   const tasks = (await page.poll(TASK_WRITES, w => w.length === 2)).at(-1);

@@ -149,13 +149,14 @@ interface CardField { kind: CardKind; label: string; name: string; soon?: boolea
 const CARD_ICON: Record<CardKind, Parameters<typeof P.icon>[0]> = { when: 'today', due: 'upcoming', repeat: 'repeat' };
 const CARD_TOOL: Record<CardKind, string> = { when: 'When', due: 'Due day', repeat: 'Repeat' };
 /** A task's card under its title field: a chip for each field the task has, which opens that field's picker or dialog, with an ×
-    that removes the field; then, at the end, an icon button for each field it has not. */
+    that removes the field; then an icon button for each field it has not, and last a Move to Trash button. */
 const cardHTML = (fields: readonly CardField[]) =>
   '<div class="app__card" role="group" aria-label="Details"><div class="app__card-chips">' +
   fields.map(field => P.Chip({ key: field.kind, label: field.label, name: field.name, icon: CARD_ICON[field.kind], clear: field.clear, ...(field.soon && { soon: true }) })).join('') +
   '</div><div class="app__card-tools">' +
   (['when', 'due', 'repeat'] as const).filter(kind => !fields.some(field => field.kind === kind)).map(kind =>
     '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__card-tool" data-card-open="' + kind + '" aria-label="' + CARD_TOOL[kind] + '" title="' + CARD_TOOL[kind] + '">' + P.icon(CARD_ICON[kind]) + '</button>').join('') +
+  '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__card-tool app__card-trash" data-card-trash aria-label="Move to Trash" title="Move to Trash">' + P.icon('trash') + '</button>' +
   '</div></div>';
 
 const folderGone = (button: string | null) => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', button);
@@ -211,7 +212,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       ...row,
       ...(task.when !== undefined && { when: whenLabel(task.when, day) }),
       ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
-    }, { showWhen: shown !== 'today', trashButton: true });
+    }, { showWhen: shown !== 'today' });
   };
   /** One heading per day deleted, over that day's first row: "Yesterday Mon 30 Nov". */
   function headingsOf(trashed: readonly Task[]): Map<string, string> {
@@ -865,7 +866,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     performance.measure('plaintask:tick', { start: started });
   }
 
-  /** Delete or Backspace on a row, or its "Move to Trash" button. Moves the task's lines to the end of Trash.md; Undo
+  /** Delete or Backspace on a row, Move to Trash in its menu or card, or a swipe left on a phone. Moves the task's lines to the end of Trash.md; Undo
       moves them back to where they were. */
   function moveToTrash(li: HTMLElement) {
     const task = rows.taskOf(li), from = shown;
@@ -1486,7 +1487,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     e.preventDefault();
     e.stopImmediatePropagation();
     const li = aimed.key === null ? undefined : rows.byKey(aimed.key);
-    const part = ['.pt-check', '.pt-trash-btn', '.pt-restore'].find(selector => (e.target as Element).closest(selector));
+    const part = ['.pt-check', '.pt-restore'].find(selector => (e.target as Element).closest(selector));
     li?.querySelector(part ?? '.pt-task__title')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   }, true);
 
@@ -1494,11 +1495,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!(e.target instanceof Element)) return;
     const ticked = rowOf(e.target, '.pt-check');
     if (ticked) { if (s.rename === 'none' || ticked !== renamed) { check(ticked).focus({ preventScroll: true }); complete(ticked); } }
-    else if (rowOf(e.target, '.pt-trash-btn')) moveToTrash(rowOf(e.target)!);
     else if (rowOf(e.target, '.pt-restore')) void restoreTask(rowOf(e.target)!);
     else if (e.target.closest('.app__card')) {
       const tool = e.target.closest<HTMLElement>('[data-card-open]'), chip = e.target.closest<HTMLElement>('[data-chip]');
       if (tool) openField(tool.dataset.cardOpen as CardKind, tool);
+      else if (e.target.closest('[data-card-trash]')) void fromCard(li => moveToTrash(li));
       else if (chip && e.target.closest('.pt-chip__clear')) clearField(chip.dataset.chip as CardKind);
       else if (chip && e.target.closest('.pt-chip__open')) openField(chip.dataset.chip as CardKind, $('.pt-chip__open', chip));
     }
@@ -1536,6 +1537,53 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     new ResizeObserver(keepEnd).observe(scroll);
     addEventListener('resize', keepEnd);
   }
+  if (phone) {
+    const SWIPE_START_PX = 10, SWIPE_TRASH_SHARE = 0.35;
+    let swipe: { li: HTMLElement; task: HTMLElement; pointer: number; x: number; y: number; dx: number; moving: boolean } | null = null;
+    let swiped: HTMLElement | null = null;
+    const settleSwipe = (trashIt: boolean) => {
+      if (!swipe) return;
+      const { li, task } = swipe;
+      swipe = null;
+      if (trashIt) { moveToTrash(li); return; }
+      task.style.transition = 'transform var(--d-2) var(--ease-out)';
+      task.style.transform = '';
+      task.addEventListener('transitionend', () => { task.style.transition = ''; delete li.dataset.swipe; li.querySelector('.app__swipe-trash')?.remove(); }, { once: true });
+    };
+    document.addEventListener('pointerdown', e => {
+      swiped = null;
+      if (e.pointerType !== 'touch' || !e.isPrimary || swipe || shown === 'trash' || !(e.target instanceof Element) || e.target.closest('input')) return;
+      const li = rowOf(e.target);
+      if (!li || !rows.taskOf(li) || li.dataset.leaving !== undefined || (s.rename !== 'none' && li === renamed)) return;
+      swipe = { li, task: $('.pt-task', li), pointer: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, moving: false };
+    });
+    document.addEventListener('pointermove', e => {
+      if (!swipe || e.pointerId !== swipe.pointer) return;
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+      if (!swipe.moving) {
+        if (Math.abs(dy) > SWIPE_START_PX && Math.abs(dy) >= Math.abs(dx)) { swipe = null; return; }
+        if (dx > -SWIPE_START_PX || Math.abs(dx) < Math.abs(dy)) return;
+        swipe.moving = true;
+        swipe.li.dataset.swipe = '';
+        swipe.task.before(Object.assign(document.createElement('span'), { className: 'app__swipe-trash', ariaHidden: 'true', innerHTML: P.icon('trash') }));
+      }
+      swipe.dx = Math.min(0, dx);
+      swipe.task.style.transform = 'translateX(' + swipe.dx + 'px)';
+    });
+    document.addEventListener('pointerup', e => {
+      if (!swipe || e.pointerId !== swipe.pointer) return;
+      if (!swipe.moving) { swipe = null; return; }
+      swiped = swipe.li;
+      settleSwipe(-swipe.dx > swipe.task.getBoundingClientRect().width * SWIPE_TRASH_SHARE);
+    });
+    document.addEventListener('pointercancel', e => { if (swipe?.pointer === e.pointerId) settleSwipe(false); });
+    document.addEventListener('click', e => {
+      if (!swiped || rowOf(e.target) !== swiped) return;
+      swiped = null;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+  }
   phone?.narrow.addEventListener('change', () => {
     const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
     if (s.composer === 'open') moveComposerToLayout();
@@ -1552,7 +1600,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (task) picked[shown] = rowKey(task);
   });
 
-  // A double-click anywhere on the row opens the card. The checkbox, Move to Trash and Restore keep their own clicks.
+  // A double-click anywhere on the row opens the card. The checkbox and Restore keep their own clicks.
   document.addEventListener('dblclick', e => {
     if (!(e.target instanceof Element) || e.target.closest('button, input')) return;
     const li = rowOf(e.target);

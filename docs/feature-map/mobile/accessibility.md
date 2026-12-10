@@ -7,7 +7,7 @@ Every control of the app has the role and the name it has in the desktop app, so
 - `a11y-names` — each control's role and name equal the desktop page's for the same control, on every screen. Covered by: mobile-names.test.mjs "a phone's page gives each control the desktop page's role and name"; mobile-names.test.mjs "an iPad's page tells a screen reader what the desktop page does"; mobile-names.test.mjs "a phone's Browse lists Anytime and Trash"
 
   ```sh
-  control-mobile snapshot | grep -E 'switch "Complete: Buy milk"|button "Move to Trash: Buy milk"|button "New task"'
+  control-mobile snapshot | grep -E 'switch "Complete: Buy milk"|button "New task"'
   ```
 
 - `a11y-selected-tab` — the tab bar is a tab list named `Tabs`; the tab of the list on screen is selected, `Browse` in Anytime and Trash. Covered by: mobile-names.test.mjs "the tab bar is a tab list"
