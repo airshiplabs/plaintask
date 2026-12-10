@@ -76,7 +76,7 @@ type Dated = { readonly when?: string; readonly due?: string };
 /** The view an open task belongs to. An Inbox.md task is in the Inbox whatever its dates. A Tasks.md task is in Today
     when it is planned or due by today, in Upcoming when it is planned for a later day, and in Anytime otherwise,
     including `when:someday`. This is the one rule the views and a move toast both use. */
-function listOf(file: LiveFile, task: Dated, today: string): OpenList {
+export function listOf(file: LiveFile, task: Dated, today: string): OpenList {
   return file === 'inbox' ? 'inbox' : inToday(task, today) ? 'today' : plannedLater(task.when, today) ? 'upcoming' : 'anytime';
 }
 
