@@ -20,6 +20,13 @@ The app shows one of five views. In the phone layout `Inbox`, `Today` and `Upcom
   control-mobile wait --role switch --name "Complete: Pay rent"
   ```
 
+- `lists-tab-counts` — in the phone layout the tabs `Inbox` and `Today` show the counts the sidebar shows, blank at zero, as the end of their names (`Inbox 3`, `Today`), 4 points after the name on its line, or on the next line when the tab has no room; at no text size does a count cover the name or leave its tab, the four names share one top, and the bar grows only by the line a wrapped count needs. Covered by: mobile-app.test.mjs "the tab bar counts the Inbox and Today as the sidebar does, blank at zero"; mobile-app.test.mjs "at each of the 12 system text sizes, a tab's count covers no part of its name and stays inside its tab, the four names share one top, and the bar is no taller than its tallest tab needs"
+
+  ```sh
+  control-mobile wait --role button --name "Inbox 3"
+  control-mobile wait --role button --name "Today 1"
+  ```
+
 - `lists-upcoming` — Upcoming shows the tasks planned for a later day. Covered by: desktop-app.test.mjs "the Inbox is Inbox.md line for line, and Today, Upcoming and Anytime are the tasks of Tasks.md"
 
   ```sh

@@ -30,4 +30,4 @@ The + button over the tab bar (phone layout) or `New task` in the header (sideba
 - The simulator's field capitalises a first letter typed in lower case: type titles with a capital first letter.
 - In the phone layout a long toast covers the + button for its 5 s: wait for `Undo` to go before a tap on `New task`.
 - Where the sheet sits depends on the simulator's on-screen keyboard setting: see "The on-screen keyboard" in `verify-mobile`.
-- `add-save-button` on `--device iphone` waits on PR #111: with a hardware keyboard, iOS's form bar covers `Cancel` and `Add task`, so the tap goes to the bar and the form stays open. `add-save-return` adds the task on the iPhone meanwhile.
+- `add-save-button` on `--device iphone` with a hardware keyboard: iOS's form bar covered `Cancel` and `Add task`, so the tap went to the bar and the form stayed open. The form now stays above that bar (`plaintask:keyboard` in `apps/mobile/README.md`); the recipe is not driven again on the iPhone since. `add-save-return` adds the task on the iPhone.

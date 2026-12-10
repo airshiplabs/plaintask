@@ -4,7 +4,7 @@ A tap on a row's checkbox ticks the task: the file gets `- [x] <title> done:<tod
 
 ## Sub-features
 
-- `complete-tap` — a tap on the checkbox writes the tick in place, shows the toast and folds the row. Covered by: desktop-app.test.mjs "ticking a task changes one character of the file at once"; mobile-app.test.mjs "a tap on a task opens its card, a tap elsewhere closes it, and a tap on a checkbox still completes its task"
+- `complete-tap` — a tap on the checkbox writes the tick in place, shows the toast and folds the row. Covered by: desktop-app.test.mjs "ticking a task changes one character of the file at once"; mobile-app.test.mjs "a tap on a task opens its card with nothing focused, a tap elsewhere closes it, and a tap on a checkbox still completes its task"
 
   ```sh
   control-mobile tap --role switch --name "Complete: Buy milk"

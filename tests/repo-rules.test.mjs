@@ -15,30 +15,37 @@ const read = rel => readFileSync(join(ROOT, rel), 'utf8');
 /** The commands `plaintask --help` lists, in order: `folder`, `link`, `list`, ... */
 const commands = () => [...USAGE.matchAll(/^ {2}plaintask ([a-z][\w-]*)/gm)].map(m => m[1]);
 
-/** The rows of the Parity table in docs/cli-principles.md, as [feature, app, cli, mcp]. */
-function parityRows() {
+function parity() {
   const section = read('docs/cli-principles.md').split(/^## /m).find(s => s.startsWith('Parity\n'));
   assert.ok(section, 'docs/cli-principles.md has a "## Parity" section');
-  return section.split('\n').filter(line => /^\|/.test(line)).slice(2)
+  const [head, , ...rows] = section.split('\n').filter(line => /^\|/.test(line))
     .map(line => line.slice(1, -1).split(' | ').map(cell => cell.trim()));
+  return { head, rows };
+}
+
+function parityColumn(name) {
+  const { head, rows } = parity();
+  assert.ok(head.includes(name), `the Parity table of docs/cli-principles.md has a "${name}" column`);
+  return rows.map(row => row[head.indexOf(name)]);
 }
 
 test('the parity table has a filled row for each feature: app, CLI and MCP (AGENTS.md)', () => {
-  for (const row of parityRows()) {
-    assert.equal(row.length, 4, `a parity row has four cells: ${row.join(' | ')}`);
+  const { head, rows } = parity();
+  for (const row of rows) {
+    assert.equal(row.length, head.length, `a parity row has a cell for each of ${head.join(', ')}: ${row.join(' | ')}`);
     for (const cell of row) assert.ok(cell.length > 0, `fill every cell of the parity row "${row[0]}"; write "None: <why>" for a gap`);
   }
 });
 
 test('each CLI command has a parity row (docs/cli-principles.md, Parity)', () => {
-  const cli = parityRows().map(row => row[2]).join('\n');
+  const cli = parityColumn('CLI').join('\n');
   for (const name of commands().filter(name => name !== 'mcp')) {
     assert.match(cli, new RegExp('`plaintask ' + name + '\\b'), `add a row to the Parity table of docs/cli-principles.md for \`plaintask ${name}\`, with its app and MCP counterparts`);
   }
 });
 
 test('each MCP tool and each plan action has a parity row (docs/cli-principles.md, Parity)', () => {
-  const mcp = parityRows().map(row => row[3]).join('\n');
+  const mcp = parityColumn('MCP server').join('\n');
   const tools = [...read('apps/cli/src/mcp.ts').matchAll(/^ {4}name: '([a-z_]+)',$/gm)].map(m => m[1]);
   assert.ok(tools.length >= 6, 'found the tool names in apps/cli/src/mcp.ts');
   for (const tool of tools) assert.match(mcp, new RegExp('`' + tool + '`'), `add the MCP tool \`${tool}\` to the Parity table of docs/cli-principles.md`);

@@ -92,8 +92,8 @@ const unitWord = (unit: RepeatUnit, count: number) => UNITS.find(([u]) => u === 
 /** How a rule ends: never, after a last day (`until`), or after a number of times, this one included (`left`). */
 const ENDS: [string, string][] = [['never', 'never'], ['until', 'on date'], ['left', 'after']];
 const REPEAT =
-  '<form class="app__repeat-body" data-repeat-form novalidate>' +
-  '<h2 class="app__repeat-task" data-repeat-task></h2>' +
+  '<form class="app__repeat-body pt-sheet-dialog__body" data-repeat-form novalidate>' +
+  '<h2 class="app__repeat-task pt-sheet-dialog__head" data-repeat-task></h2>' +
   '<div class="app__repeat-head"><label class="app__repeat-label" for="repeat-mode">Repeat</label>' +
   '<select class="pt-select" id="repeat-mode" name="mode">' + MODES.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select></div>' +
   '<div class="app__repeat-panel"><div class="app__repeat-line">' +
@@ -109,7 +109,7 @@ const REPEAT =
   '<span data-repeat-times></span></div>' +
   '<div class="app__repeat-line app__repeat-next"><span class="app__repeat-label">Next:</span><span data-repeat-next></span></div></div>' +
   '<p class="pt-error" aria-live="polite"></p>' +
-  '<div class="pt-composer__actions app__repeat-actions">' +
+  '<div class="pt-composer__actions app__repeat-actions pt-sheet-dialog__actions">' +
   '<span data-repeat-stop>' + P.Button({ label: 'Don\'t repeat', variant: 'ghost' }) + '</span>' +
   '<span data-repeat-cancel>' + P.Button({ label: 'Cancel', variant: 'ghost' }) + '</span>' +
   P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) + '</div></form>';
@@ -184,7 +184,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const offer = (button: string) => backend.chooseFolder ? button : null;
   const shell = phone && (() => {
     const app = $('.app');
-    app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab })) }) + '</div>' +
+    app.insertAdjacentHTML('beforeend', '<div class="app__tabs" data-tabs>' + P.Fab({}) + P.TabBar({ tabs: TABS.map(tab => ({ ...tab, ...((tab.id === 'inbox' || tab.id === 'today') && { count: 0 }) })) }) + '</div>' +
       '<div class="pt-sheet-host app__sheet" data-sheet>' + P.Sheet({ title: 'New task', body: '' }) + '</div>');
     $('main', app).insertAdjacentHTML('beforeend', '<div class="app__browse" data-browse hidden>' +
       P.Sidebar({ items: BROWSED.map(id => ({ id, label: TITLE[id], icon: id })) }) + '</div>');
@@ -195,7 +195,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function showShell() {
     if (!shell) return;
     const tab = browsing || BROWSED.includes(shown) ? 'browse' : shown;
-    for (const item of shell.tabs.querySelectorAll<HTMLElement>('[data-view]')) item.setAttribute('aria-current', String(item.dataset.view === tab));
+    for (const item of shell.tabs.querySelectorAll<HTMLElement>('[data-view]')) item.setAttribute('aria-selected', String(item.dataset.view === tab));
     shell.browse.hidden = !browsing;
     scroll.hidden = browsing;
     shell.fab.hidden = browsing || shown === 'trash' || text === null;
@@ -229,7 +229,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
-  const badges = { inbox: $('[data-badge="inbox"]'), today: $('[data-badge="today"]') };
+  const badgesOf = (counted: string) => [...document.querySelectorAll<HTMLElement>('[data-badge="' + counted + '"]')];
+  const badges = { inbox: badgesOf('inbox'), today: badgesOf('today') };
   type Counted = keyof typeof badges;   // the lists the sidebar counts
   const NONE: Record<OpenList, number> = { inbox: 0, today: 0, upcoming: 0, anytime: 0 };   // Trash has no count
   let counts = NONE;
@@ -237,6 +238,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const composer = $('[data-composer]');
   $('div', composer).innerHTML = COMPOSER;
   const form = $<HTMLFormElement>('form', composer), input = $<HTMLInputElement>('input', form), error = $('.pt-error', form);
+  let lastFocusedInForm: HTMLElement = input;
+  form.addEventListener('focusin', e => { lastFocusedInForm = e.target as HTMLElement; });
 
   const keys = $<HTMLDialogElement>('[data-keys]');
   keys.innerHTML = KEYS;
@@ -257,7 +260,40 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const repeatMode = $<HTMLSelectElement>('#repeat-mode', repeatForm), repeatCount = $<HTMLInputElement>('#repeat-count', repeatForm);
   const repeatUnit = $<HTMLSelectElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
   const repeatEnds = $<HTMLSelectElement>('#repeat-ends', repeatForm), repeatUntil = $<HTMLInputElement>('#repeat-until', repeatForm);
-  const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm);
+  const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm), repeatPanel = $('.app__repeat-panel', repeatForm);
+  const repeatHead = $('[data-repeat-task]', repeatForm), repeatActions = $('.app__repeat-actions', repeatForm);
+  const keepFocusClearOfThePinnedParts = new ResizeObserver(() => {
+    repeatForm.style.scrollPaddingTop = repeatHead.offsetHeight + 'px';
+    repeatForm.style.scrollPaddingBottom = repeatActions.offsetHeight + 'px';
+  });
+  for (const pinned of [repeatHead, repeatActions]) keepFocusClearOfThePinnedParts.observe(pinned, { box: 'border-box' });
+  const keyboardStartsOnRepeatDialog = phone !== undefined;
+  if (keyboardStartsOnRepeatDialog) repeatDialog.tabIndex = -1;
+  const opensAMenuOnIOS = (control: Element) => control.matches('select, input[type="date"]');
+  function keysWithNoMenuOnIOS(e: KeyboardEvent) {
+    const at = e.target instanceof HTMLElement ? e.target : null;
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const controls = [...repeatForm.querySelectorAll<HTMLElement>('select, input, button')].filter(control => control.getClientRects().length > 0);
+      const from = at ? controls.indexOf(at) : -1, step = e.shiftKey ? -1 : 1;
+      const next = controls[from < 0 ? (step < 0 ? controls.length - 1 : 0) : (from + step + controls.length) % controls.length];
+      setTimeout(() => {
+        next?.focus();
+        if (next instanceof HTMLInputElement && !opensAMenuOnIOS(next)) next.select();
+      });
+    } else if (e.key === 'Enter' && !(at instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      repeatForm.requestSubmit();
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && at && opensAMenuOnIOS(at)) {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      if (at instanceof HTMLSelectElement) at.selectedIndex = Math.min(Math.max(at.selectedIndex + step, 0), at.options.length - 1);
+      else if (at instanceof HTMLInputElement && !at.value) at.value = localDate(new Date());
+      else if (at instanceof HTMLInputElement) at.stepUp(-step);
+      at.dispatchEvent(new Event(at instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    }
+  }
+  if (keyboardStartsOnRepeatDialog) repeatDialog.addEventListener('keydown', keysWithNoMenuOnIOS);
   /** The named days the panel holds now, and a yearly rule's month. */
   function daysOfDialog(): { days: string[]; month: string } {
     const toggles = [...repeatDays.querySelectorAll<HTMLElement>('[data-weekday][aria-pressed="true"]')].map(b => b.dataset.weekday!);
@@ -321,9 +357,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     $('[data-repeat-stop]', repeatForm).hidden = task.repeat === undefined;
     repeatError.textContent = '';
     showRepeat();
+    if (keyboardStartsOnRepeatDialog) repeatForm.inert = true;
     repeatDialog.showModal();
+    if (keyboardStartsOnRepeatDialog) repeatForm.inert = false;
     repeatDialog.scrollTop = 0;   // WKWebView keeps where the last task's dialog was scrolled to
-    repeatMode.focus();
+    repeatForm.scrollTop = repeatPanel.scrollTop = 0;
+    (keyboardStartsOnRepeatDialog ? repeatDialog : repeatMode).focus();
   }
   function closeRepeat(rule?: string | null) {
     const li = repeating?.li;
@@ -380,7 +419,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     'Change ' + META_NAME[change.field] + ' from ' + metaValue(change.field, change.from, today) + ' to ' + metaValue(change.field, change.to, today) +
     (movesTo ? ' and move to ' + movesTo : '') + '?';
   function clearedWhenMovesTo(change: MetadataChange, changes: readonly MetadataChange[], task: Task | undefined): string | null {
-    if (phone || !task || change.field !== 'when' || change.to !== null || shown === 'trash') return null;
+    if (!task || change.field !== 'when' || change.to !== null || shown === 'trash') return null;
     const dueChange = changes.find(other => other.field === 'due');
     const due = dueChange ? dueChange.to ?? undefined : task.due;
     const list = listOf(fileOf(shown) === 'inbox' ? 'inbox' : 'tasks', { due }, day);
@@ -525,7 +564,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays
       or the person refuses a metadata change. A patch is a field the card's control is about to write, confirmed with the
       title in one dialog. leave() saves it as the keyboard leaving the card does. */
-  let field: { drop(): void; keep(): void; settle(patch?: MetadataEdit): Promise<HTMLElement | undefined>; leave(): void; input: HTMLInputElement } | null = null;
+  let field: { drop(): void; keep(): void; settle(patch?: MetadataEdit): Promise<HTMLElement | undefined>; leave(): void; input: HTMLInputElement; tapped: boolean } | null = null;
+  let titleSaving: Promise<unknown> = Promise.resolve();
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
   let confirming = false;     // Trash's header asks "Delete N tasks forever?" in place of its Empty Trash button
@@ -579,11 +619,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const check = (li: Element) => $('.pt-check, .pt-restore', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
   function showBadge(list: Counted, count: number, animate: boolean): boolean {
-    const badge = badges[list], label = count ? String(count) : '';
-    if (badge.textContent === label) return false;
-    badge.textContent = label;
-    if (animate) P.bump(badge);
-    return true;
+    const label = count ? String(count) : '', stale = badges[list].filter(badge => badge.textContent !== label);
+    for (const badge of stale) {
+      badge.textContent = label;
+      if (animate) P.bump(badge);
+    }
+    return stale.length > 0;
   }
   /** The Dock icon counts the Inbox and Today together. */
   function showCounts(next: Record<OpenList, number>, animate: boolean) {
@@ -702,10 +743,13 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   };
 
   function openComposer() {
-    if (shown === 'trash' || !can(s, 'openComposer')) return;
+    if (shown === 'trash' || browsing || !can(s, 'openComposer')) return;
     go('openComposer');
     input.value = '';
     clearError();
+    showComposer();
+  }
+  function showComposer() {
     if (shell && narrow()) {
       $('.pt-sheet', shell.sheet).append(form);
       shell.fab.setAttribute('aria-expanded', 'true');
@@ -733,6 +777,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (returnFocus) shell.fab.focus({ preventScroll: true });
     } else if (returnFocus) head.querySelector<HTMLElement>('.pt-btn')?.focus({ preventScroll: true });
     if (restartWaits) restartForUpdate();
+  }
+  function moveComposerToLayout() {
+    const caret = [input.selectionStart, input.selectionEnd, input.selectionDirection ?? undefined] as const;
+    const focused = lastFocusedInForm;
+    hideComposer(false);
+    showComposer();
+    input.setSelectionRange(...caret);
+    if (focused !== input) focused.focus({ preventScroll: true });
   }
   function clearError() {
     error.textContent = '';
@@ -1109,7 +1161,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** Return on a row, a double-click on the row, or a tap on a phone: opens the task's card in the row. Its title is a field
       holding the words and tags; under it are the task's plan, due day and repeat, with the buttons T and R have.
       Return, or the keyboard leaving the card, saves the title; Escape keeps the old one. False when the card cannot open. */
-  function startRename(li: HTMLElement): boolean {
+  function startRename(li: HTMLElement, focusTitle = true): boolean {
     const task = rows.taskOf(li), id = task?.id, file = fileOf(shown);
     if (shown === 'trash' || !can(s, 'startRename') || !task || !id) return false;
     const opened = [id.title, ...task.tags.map(tag => '#' + tag)].join(' ');
@@ -1140,8 +1192,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const card = $('.app__card', body);
     renamed = li;
     go('startRename');
-    input.focus({ preventScroll: true });
-    input.select();
+    if (focusTitle) {
+      input.focus({ preventScroll: true });
+      input.select();
+    } else li.scrollIntoView({ block: 'nearest' });
 
     let settled = false, asking = false;   // asking: the overwrite dialog is up, so a blur must not save again
     const listening = new AbortController();
@@ -1208,6 +1262,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       listening.abort();
       const from = shown;
       go('saveRename');
+      const written = write(title, byKey, from);
+      titleSaving = written;
+      return written;
+    };
+    const write = async (title: string, byKey: boolean, from: ListId): Promise<HTMLElement | undefined> => {
       try {
         const saved = await edit(rename(file, id, title, day));
         go('renameSaved');
@@ -1230,7 +1289,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         return undefined;
       }
     };
-    field = { drop, keep: () => keep(false), settle: patch => save(true, patch), leave: () => void save(false), input };
+    field = { drop, keep: () => keep(false), settle: patch => save(true, patch), leave: () => void save(false), input, tapped: !focusTitle };
     const on = { signal: listening.signal };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void save(true); } }, on);
     body.addEventListener('keydown', e => { if (e.key === 'Escape' && !overwriteDialog.open) { e.preventDefault(); e.stopPropagation(); keep(true); } }, on);
@@ -1242,6 +1301,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (asking || overwriteDialog.open) return;
       if (!(e.relatedTarget instanceof Node && (body.contains(e.relatedTarget) || picker.contains(e.relatedTarget) || overwriteDialog.contains(e.relatedTarget)))) void save(false);
     }, on);
+    if (!focusTitle) {
+      document.addEventListener('click', e => { if (!(e.target instanceof Node && (body.contains(e.target) || picker.contains(e.target)))) void save(false); }, { ...on, capture: true });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); keep(true); } }, on);
+    }
     return true;
   }
 
@@ -1277,24 +1340,24 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   picker.className = 'app__picker';
   picker.hidden = true;
   document.body.append(picker);
-  let picking: { kind: 'when' | 'due'; opener: HTMLElement; li: HTMLElement; month: string; chosen: string } | null = null;
+  let picking: { kind: 'when' | 'due'; opener: HTMLElement; li: HTMLElement; month: string; chosen: string; typing: boolean } | null = null;
   function openPicker(kind: 'when' | 'due', opener: HTMLElement, li: HTMLElement) {
     const task = rows.taskOf(li);
     if (!task) return;
     const chosen = dayOf(task[kind]), today = localDate(new Date());
-    picking = { kind, opener, li, month: (chosen || today).slice(0, 7), chosen };
+    picking = { kind, opener, li, month: (chosen || today).slice(0, 7), chosen, typing: !field?.tapped && document.activeElement === field?.input };
     drawPicker();
     picker.hidden = false;
     placePicker();
     $<HTMLElement>('.pt-daypicker__grid [data-pick="' + (chosen || today) + '"]', picker).focus();
   }
-  /** Takes the picker away. With `back`, the keyboard goes back to the button that opened it. */
+  /** Takes the picker away. With `back`, or when the title field did not have the keyboard or its card was opened by a tap, it goes to the button that opened it. */
   function closePicker(back = false) {
     if (!picking) return;
-    const { opener } = picking;
+    const { opener, typing } = picking;
     picking = null;
     if (back && opener.isConnected) opener.focus();
-    else if (picker.contains(document.activeElement)) field?.input.focus({ preventScroll: true });
+    else if (picker.contains(document.activeElement)) (typing ? field?.input : opener)?.focus({ preventScroll: true });
     picker.hidden = true;
     picker.innerHTML = '';
   }
@@ -1310,8 +1373,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function placePicker() {
     if (!picking) return;
     const at = picking.opener.getBoundingClientRect(), width = picker.offsetWidth, height = picker.offsetHeight, gap = 4;
-    const left = Math.round(Math.max(8, Math.min(at.left, innerWidth - width - 8)));
-    const top = Math.round(at.bottom + gap + height <= innerHeight - 8 ? at.bottom + gap : Math.max(8, at.top - gap - height));
+    const main = $('.app__main'), box = main.getBoundingClientRect(), { paddingTop, paddingBottom } = getComputedStyle(main);
+    const keep = getComputedStyle(picker), fromEdge = (margin: string) => 8 + parseFloat(margin);
+    const right = Math.min(innerWidth - fromEdge(keep.scrollMarginRight), box.right - 8), first = Math.max(fromEdge(keep.scrollMarginTop), box.top + parseFloat(paddingTop) + 8), last = Math.min(innerHeight - fromEdge(keep.scrollMarginBottom), box.bottom - parseFloat(paddingBottom) - 8);
+    const left = Math.round(Math.max(fromEdge(keep.scrollMarginLeft), Math.min(at.left, right - width)));
+    const top = Math.round(at.bottom + gap + height <= last ? at.bottom + gap : Math.max(first, at.top - gap - height));
     picker.style.left = left + 'px';
     picker.style.top = top + 'px';
   }
@@ -1365,8 +1431,30 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   document.addEventListener('mousedown', e => {
     if (picking && e.target instanceof Node && !picker.contains(e.target) && !picking.opener.contains(e.target)) closePicker();
   }, true);
-  addEventListener('resize', () => closePicker());
-  document.addEventListener('scroll', e => { if (picking && e.target instanceof Node && e.target.contains(picking.opener)) closePicker(); }, true);
+  function showOpener() {
+    if (!picking) return;
+    const shown = scroll.getBoundingClientRect(), at = picking.opener.getBoundingClientRect();
+    if (at.top >= shown.top && at.bottom <= shown.bottom) return;
+    scroll.scrollTop += (picking.opener.closest('.pt-task') ?? picking.opener).getBoundingClientRect().top - shown.top;
+  }
+  addEventListener('resize', () => {
+    if (!phone) { closePicker(); return; }
+    requestAnimationFrame(() => { showOpener(); placePicker(); });
+  });
+  document.addEventListener('scroll', e => {
+    if (e.target instanceof Node && picker.contains(e.target)) return;
+    if (!phone) {
+      if (!picking || !(e.target instanceof Node) || !e.target.contains(picking.opener)) return;
+      if (e.target === document) placePicker();
+      else closePicker();
+      return;
+    }
+    showOpener();
+    placePicker();
+  }, true);
+  for (const scrollByHand of ['wheel', 'touchmove']) document.addEventListener(scrollByHand, e => {
+    if (phone && picking && e.target instanceof Node && !picker.contains(e.target)) closePicker();
+  }, { capture: true, passive: true });
 
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
   let commandFolder: string | null = null;
@@ -1378,6 +1466,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
 
   await backend.onFolderChanged(() => { if (can(s, 'folderPicked')) { go('folderPicked'); void load(); } });   // while starting, the launch's own read finds the folder
+
+  function tapRow(li: HTMLElement) {
+    if (phone && s.rename === 'saving') void titleSaving.then(() => { if (li.isConnected && s.rename === 'none') startRename(li, false); });
+    else if (!(phone && startRename(li, false))) check(li).focus();
+  }
 
   form.addEventListener('submit', e => { e.preventDefault(); void add(); });
   input.addEventListener('input', clearError);
@@ -1416,7 +1509,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (rowOf(e.target) && !e.target.closest('input')) {
       const li = rowOf(e.target)!;
       if (!phone && e.detail > 1) startRename(li);
-      else if (!(phone && startRename(li))) check(li).focus();
+      else tapRow(li);
     }
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
@@ -1430,10 +1523,27 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (e.target.closest('.pt-btn--ghost')?.closest('form') === form) closeComposer();
   });
 
+  let scrolledToEnd = false, scrollerHeight = scroll.clientHeight;
+  if (phone) {
+    scroll.addEventListener('scroll', () => {
+      const atEnd = scroll.scrollTop >= scroll.scrollHeight - scroll.clientHeight - 1;
+      if (atEnd || scroll.clientHeight === scrollerHeight) scrolledToEnd = atEnd;
+    }, { passive: true });
+    const keepEnd = () => {
+      scrollerHeight = scroll.clientHeight;
+      if (scrolledToEnd) scroll.scrollTop = scroll.scrollHeight;
+    };
+    new ResizeObserver(keepEnd).observe(scroll);
+    addEventListener('resize', keepEnd);
+  }
   phone?.narrow.addEventListener('change', () => {
-    closeComposer(false);
+    const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
+    if (s.composer === 'open') moveComposerToLayout();
     browsing &&= narrow();
+    P.moveIndicator(nav);
     showHeader(text !== null);
+    rows.fit();
+    if (focusedInHeader !== null) [...head.querySelectorAll<HTMLElement>('.pt-btn')].find(button => button.textContent === focusedInHeader)?.focus({ preventScroll: true });
   });
 
   document.addEventListener('focusin', e => {
