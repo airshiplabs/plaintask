@@ -1,0 +1,11 @@
+---
+name: logo-clearspace-holds
+description: Logo usage preserves clearspace, lockup integrity, and glyph rules.
+severity: medium
+references:
+  - asset.logo
+---
+
+Grade whether the change preserves the logo guidance in `asset.logo`. Flag
+compressed clearspace, altered lockups, stretched marks, or cases where the glyph
+is used when the full lockup is required.
