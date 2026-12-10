@@ -75,9 +75,13 @@ const KEYS =
   '<div class="app__keys-body"><div class="app__keys-head"><h2>Keyboard shortcuts</h2>' +
   P.Button({ label: 'Close', variant: 'ghost', icon: 'close', iconOnly: true }) + '</div>' + P.Field({ id: 'keys-search', name: 'search', label: 'Search shortcuts', placeholder: 'e.g. today' }) +
   '<div class="app__keys-found" aria-live="polite" data-keys-found></div></div>';
+const doesHTML = ({ does, hint }: Shortcut) => {
+  const at = hint ? does.indexOf(hint) : -1;
+  return at < 0 ? esc(does) : esc(does.slice(0, at)) + '<span class="app__keys-hint">' + esc(hint!) + '</span>' + esc(does.slice(at + hint!.length));
+};
 const shortcutHTML = (shortcut: Shortcut) =>
   '<li><span class="app__keys-key">' + shortcut.keys.map(k => '<kbd class="pt-kbd">' + esc(k) + '</kbd>').join(' ') + '</span>' +
-  '<span>' + esc(shortcut.does) + '</span></li>';
+  '<span>' + doesHTML(shortcut) + '</span></li>';
 const groupHTML = (group: ShortcutGroup) =>
   '<section><h3>' + esc(group.title) + '</h3><ul>' + group.shortcuts.map(shortcutHTML).join('') + '</ul></section>';
 const shortcutsHTML = (query: string) => {
@@ -1620,6 +1624,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const focused = rowOf(e.target, '.pt-check');
     if (e.key === 'Enter' && focused) { e.preventDefault(); startRename(focused); return; }
     if ((e.key === 't' || e.key === 'T') && focused) { e.preventDefault(); void planForToday(focused); return; }
+    if ((e.key === 'p' || e.key === 'P') && focused) { e.preventDefault(); openDayPicker(focused, 'when'); return; }
+    if ((e.key === 'd' || e.key === 'D') && focused) { e.preventDefault(); openDayPicker(focused, 'due'); return; }
     if ((e.key === 'r' || e.key === 'R') && focused) { e.preventDefault(); openRepeat(focused); return; }
     if ((e.key === 'Backspace' || e.key === 'Delete') && focused) { e.preventDefault(); moveToTrash(focused); return; }
     const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp';

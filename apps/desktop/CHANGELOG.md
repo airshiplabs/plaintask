@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - A typed due:today, due:tomorrow, or weekday is that date and leaves the title ([#244])
+- P and D open the focused task's When and Due day pickers ([#241])
+- The keyboard shortcuts list underlines the letter of the word each key stands for ([#241])
 
 ## [0.8.1] - 2026-12-10
 
@@ -219,6 +221,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#215]: https://github.com/airshiplabs/plaintask/pull/215
 [#235]: https://github.com/airshiplabs/plaintask/pull/235
 [#236]: https://github.com/airshiplabs/plaintask/pull/236
+[#241]: https://github.com/airshiplabs/plaintask/pull/241
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee

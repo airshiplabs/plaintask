@@ -11,7 +11,7 @@ test('an empty search shows every shortcut in its group', () => {
 });
 
 test('"today" finds the shortcuts that name Today', () => {
-  assert.deepEqual(does('today'), ['Plan for Today, or take that plan away', 'Show Today']);
+  assert.deepEqual(does('today'), ['Plan for Today', 'Show Today']);
 });
 
 test('a group with no match is left out', () => {
@@ -23,7 +23,7 @@ test('a search ignores case', () => {
 });
 
 test('a search finds a shortcut by its key', () => {
-  assert.deepEqual(does('space'), ['Complete the task']);
+  assert.deepEqual(does('space'), ['Mark done']);
   assert.deepEqual(does('?'), ['Show keyboard shortcuts']);
 });
 
@@ -32,11 +32,20 @@ test('a search finds a group\'s shortcuts by the group\'s title', () => {
 });
 
 test('every word of a search must be in the shortcut', () => {
-  assert.deepEqual(does('rename return'), ['Open the task to rename, plan or repeat it']);
+  assert.deepEqual(does('rename return'), ['Open to rename']);
   assert.deepEqual(does('rename today'), []);
 });
 
 test('the keys of a form are not listed', () => {
   assert.deepEqual(does('escape'), []);
   assert.deepEqual(does('add'), []);
+});
+
+test('a shortcut\'s hint is a word of what it does that starts with its key', () => {
+  const hinted = GROUPS.flatMap(group => group.shortcuts).filter(shortcut => shortcut.hint);
+  assert.deepEqual(hinted.map(shortcut => shortcut.keys[0]), ['N', 'T', 'P', 'D', 'R']);
+  for (const { keys, does, hint } of hinted) {
+    assert.match(does, new RegExp('\\b' + hint + '\\b'), `"${hint}" should be a word of "${does}"`);
+    assert.equal(hint!.charAt(0).toUpperCase(), keys[0], `"${hint}" should start with ${keys[0]}`);
+  }
 });
