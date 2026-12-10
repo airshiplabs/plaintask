@@ -16,7 +16,7 @@ A reviewer must see the change without building the branch. CI (`scripts/check-p
 - Take the "before" picture before your first UI edit. If you missed it, run the same recipe from a worktree of `origin/main`.
 - Never use the person's own task folder or the installed app.
 
-Screenshots: the `verify-desktop` skill (`control-desktop.mjs launch`, `screenshot`, `cleanup`). Video: build with `node apps/desktop/build.mjs`, then script a run with `openApp` from `.claude/skills/exploratory-qa/scripts/session.mjs`; its header shows the API. Write `OUT` outside the repo.
+Screenshots: the `verify-desktop` skill (`control-desktop.mjs launch`, `screenshot`, `cleanup`). Video: build with `node apps/desktop/build.mjs`, then script a run with `openApp` from `.claude/skills/exploratory-qa/scripts/session.mjs`; its header shows the API. Write `OUT` outside the repo. A recording shows each key press and typed text in the strip under the app (⌘N, ↩, Buy bread), so a keyboard step needs no subtitle to name the key.
 
 - Call `say(text)` before the action. The subtitle says what the viewer is about to see, in the person's terms, not the code's.
 - Call `hold()` after the result, once the save has landed. It reads `Inbox.md` then, so the strip shows the file the action wrote.

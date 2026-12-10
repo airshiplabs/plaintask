@@ -5,6 +5,7 @@
 //   const app = await openApp({ folder, inbox: '- [ ] Buy milk\n', evidence: { dir, video: 'tick' } });
 //   await app.say('Tick "Buy milk".');              // subtitle, then ORIENT_PAUSE before the cursor moves
 //   await app.check('Buy milk').click();            // cursor glides, rests, clicks; a ring marks the click
+//   await app.page.keyboard.press('Meta+n');        // the strip shows ⌘N, as a screencast tool would
 //   await app.hold();                                // after the result settles, stepWaitMs
 //   await app.close();                               // FINAL_HOLD if the result hold was shorter, then a 1x mp4
 //
@@ -62,6 +63,8 @@ export const PACE = Object.freeze({
   MULTIPLIER: 1.0,
   TOAST_APPEAR: 300,
   TOAST_POLL: 20,
+  KEYS_SHOW: 1500,
+  KEYS_MAX_CHARS: 16,
 });
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -147,6 +150,22 @@ export function finalPadMs(heldMs, multiplier = PACE.MULTIPLIER) {
   return Math.min(Math.max(0, PACE.FINAL_HOLD * multiplier - heldMs), PACE.MAX_DEAD_AIR * multiplier);
 }
 
+const KEY_GLYPHS = Object.freeze({
+  Meta: '⌘', ControlOrMeta: '⌘', Control: '⌃', Alt: '⌥', Shift: '⇧',
+  Enter: '↩', Escape: '⎋', Backspace: '⌫', Delete: '⌦', Tab: '⇥', Space: '␣', ' ': '␣',
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  Home: '↖', End: '↘', PageUp: '⇞', PageDown: '⇟',
+});
+
+/** How the strip shows a Playwright key press: 'Meta+Shift+z' is ⌘⇧Z, 'Enter' is ↩, a lone 'a' stays a. */
+export function keyLabel(key) {
+  const parts = String(key ?? '').split(/\+(?=.)/);
+  const glyph = part => KEY_GLYPHS[part] ?? part;
+  const last = parts.at(-1);
+  const shown = parts.length > 1 && [...last].length === 1 ? last.toUpperCase() : glyph(last);
+  return parts.slice(0, -1).map(glyph).join('') + shown;
+}
+
 /** More than two lines, or a line over 42 characters (Netflix / BBC). */
 export function subtitleOverflow(text) {
   const lines = String(text ?? '').split('\n');
@@ -179,8 +198,10 @@ const warn = message => console.warn('session.mjs: ' + message);
 // The strip holds the subtitle and Inbox.md as it is on disk, so one frame shows the screen and the file together.
 // The cursor and ring are drawn only for a recording. Playwright's own pointer is invisible on video.
 const STRIP_CSS = `.app{height:${HEIGHT}px!important}.app__toasts{bottom:${STRIP + 20}px!important}
-#qa{position:fixed;inset:auto 0 0 0;height:${STRIP}px;display:grid;grid-template-columns:1fr 300px;z-index:99;background:#111;color:#fff;border-top:2px solid #f5c400}
+#qa{position:fixed;inset:auto 0 0 0;height:${STRIP}px;display:grid;grid-template-columns:1fr auto 300px;z-index:99;background:#111;color:#fff;border-top:2px solid #f5c400}
 #qa-say{padding:12px 16px;align-self:center;font:600 17px/1.35 -apple-system,sans-serif;max-width:42ch}
+#qa-keys{align-self:center;margin-right:12px;padding:6px 12px;border:1px solid #555;border-radius:8px;background:#222;white-space:pre;font:600 22px/1.2 -apple-system,sans-serif}
+#qa-keys:empty{visibility:hidden}
 #qa-file{padding:8px 12px;overflow:hidden;white-space:pre;background:#000;color:#9f9;font:12px/1.4 ui-monospace,Menlo,monospace}
 #qa-file b{color:#f5c400;font-weight:400}
 #qa-cursor{position:fixed;z-index:100;width:20px;height:20px;pointer-events:none;background:#111;filter:drop-shadow(0 0 1px #fff);
@@ -336,6 +357,11 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
 
+  const showKeys = (label, typed) => page.evaluate(
+    ([label, typed, ms]) => window.qaShowKeys?.(label, typed, ms),
+    [label, typed, PACE.KEYS_SHOW * speed],
+  );
+
   const markActed = () => { acted = true; actionsSinceSay += 1; };
 
   const gesture = async (loc, act) => {
@@ -357,6 +383,7 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
     if (typingOverBudget(value)) warn(`typing ${chars.length} characters at ${PACE.TYPE_MS_MIN} ms each passes ${PACE.TYPE_BUDGET} ms; shorten the text`);
     for (let i = 0; i < chars.length; i++) {
       await rawType(chars[i]);
+      await showKeys(chars[i], true);
       if (i < chars.length - 1) await page.waitForTimeout(typeDelayMs(value, Math.random, speed));
     }
     justTyped = chars.length > 0;
@@ -364,18 +391,27 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
 
   if (evidence) {
     await page.addStyleTag({ content: STRIP_CSS });
-    await page.evaluate(drawCursor => {
+    await page.evaluate(([drawCursor, maxChars]) => {
       const strip = document.createElement('div');
       strip.id = 'qa';
-      strip.innerHTML = '<div id="qa-say"></div><div id="qa-file"></div>';
+      strip.innerHTML = '<div id="qa-say"></div><div id="qa-keys"></div><div id="qa-file"></div>';
       document.body.append(strip);
       if (!drawCursor) return;
+      const keys = document.getElementById('qa-keys');
+      let hide = 0;
+      window.qaShowKeys = (label, typed, ms) => {
+        const before = typed && keys.dataset.typed ? keys.textContent : '';
+        keys.textContent = [...(before + label)].slice(-maxChars).join('');
+        keys.dataset.typed = typed ? '1' : '';
+        clearTimeout(hide);
+        hide = setTimeout(() => { keys.textContent = ''; }, ms);
+      };
       const cursor = document.createElement('div');
       cursor.id = 'qa-cursor';
       const ring = document.createElement('div');
       ring.id = 'qa-click';
       document.body.append(cursor, ring);
-    }, recording);
+    }, [recording, PACE.KEYS_MAX_CHARS]);
   }
 
   if (recording) {
@@ -392,7 +428,7 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
       const rawPress = loc.press.bind(loc);
       loc.click = (options) => gesture(loc, () => rawClick(options));
       loc.dblclick = (options) => gesture(loc, () => rawDbl(options));
-      loc.press = (key, options) => gesture(loc, () => rawPress(key, options));
+      loc.press = (key, options) => gesture(loc, async () => { await showKeys(keyLabel(key), false); return rawPress(key, options); });
       loc.fill = async (text) => { await gesture(loc, () => rawClick({ clickCount: 3 })); await humanType(text); };
       loc.pressSequentially = async (text) => { await gesture(loc, () => rawClick()); await humanType(text); };
       return loc;
@@ -410,6 +446,7 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
     };
     page.keyboard.press = async (key, options) => {
       await beforeGesture();
+      await showKeys(keyLabel(key), false);
       markActed();
       return rawPress(key, options);
     };

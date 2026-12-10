@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  PACE, TOAST_LIFE_MS, finalPadMs, holdToastTimer, idleMs, leadInMs, resultHoldMs, stepWaitMs, subtitleOverflow, subtitleTimeMs,
+  PACE, TOAST_LIFE_MS, finalPadMs, holdToastTimer, idleMs, keyLabel, leadInMs, resultHoldMs, stepWaitMs, subtitleOverflow, subtitleTimeMs,
   typeDelayMs, typeMsPerChar, typingOverBudget, videoEncodeArgs, waitForToastText, wordCount,
 } from './session.mjs';
 
@@ -137,4 +137,16 @@ test('PACE is the only place the numbers live', () => {
   assert.equal(PACE.CURSOR_GLIDE, 600);
   assert.ok(PACE.CURSOR_GLIDE < 1100);
   assert.ok(PACE.CLICK_RING >= 100 && PACE.CLICK_RING <= 500);
+});
+
+test('a key press shows as the glyphs a screencast tool draws', () => {
+  assert.equal(keyLabel('Meta+n'), '⌘N');
+  assert.equal(keyLabel('Meta+Shift+z'), '⌘⇧Z');
+  assert.equal(keyLabel('ControlOrMeta+a'), '⌘A');
+  assert.equal(keyLabel('Enter'), '↩');
+  assert.equal(keyLabel('Escape'), '⎋');
+  assert.equal(keyLabel('Shift+ArrowDown'), '⇧↓');
+  assert.equal(keyLabel('Meta++'), '⌘+');
+  assert.equal(keyLabel('a'), 'a');
+  assert.equal(keyLabel('F5'), 'F5');
 });
