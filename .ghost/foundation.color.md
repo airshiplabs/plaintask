@@ -5,32 +5,31 @@ materials:
   - packages/design-system/tokens.css
 ---
 
-The palette rule below is a proposed answer awaiting the brand owner's review.
-The other rules are starter guidance not yet reviewed; cite all of it as
-provisional.
+The role, status, expression, and palette rules below are the brand owner's
+confirmed answers. The other rules are starter guidance not yet reviewed;
+cite them as provisional.
 
 ## Usage
 
 Color is assigned by role, not by taste. The roles are the source of truth;
 raw color values are implementation detail, never product language. If a
-container needs a color, it first needs a role. Richness beyond the base
-spine comes from a closed expression set, used at the volume the situation
-allows — a marketing page may turn it up; a settings form stays quiet.
+container needs a color, it first needs a role. There is no expression
+set: the neutral spine and the one accent are the whole palette.
 
 The status roles exist only when meaning demands them. None of them are
 brand accents.
 
 ## Rules
 
-- Every colored element uses a named role: `background`, `foreground`,
-  `card`, `popover`, `primary`, `secondary`, `muted`, `accent`, `border`,
-  `input`, `ring`, or a status role.
-- Status roles carry their meaning exactly: destructive means destructive or
-  error, success means success, warning warns, info informs.
+- Every colored element uses a token from `tokens.json`: `bg`, `surface`,
+  `surface-2`, `line`, `ink`, `muted`, `accent`, `on-accent`, `accent-soft`,
+  `warn`, `danger`, `on-danger`, or `scrim`.
+- Status tokens carry their meaning exactly: `warn` marks due-soon and
+  overdue dates; `danger` marks errors and destructive acts.
 - When a status color is present, the rest of the view stays on the base
   roles. One view does not perform a color palette.
-- Expression color comes only from the closed `--expression-*` set, at the
-  volume the situation allows.
+- There is no expression set. A color beyond the listed tokens needs the
+  brand owner's approval.
 - The palette is one quiet neutral spine and one accent, in light and dark
   themes, from `packages/design-system/tokens.json`. Spine: `bg` (`#eef0f3`
   light, `#0b0c0e` dark), `surface` (`#ffffff`, `#17181a`), `surface-2`
@@ -47,8 +46,7 @@ brand accents.
 
 - Never use status colors as atmosphere, in any context — status color
   appears only where its meaning applies.
-- Never put expression color on what you click. Buttons, inputs, and links
-  stay on the base roles everywhere; a colored control is a different design
-  system.
+- Never put a color on what you click beyond the fills the controls
+  foundation names; a colored control is a different design system.
 - Never use a one-off hex value — if a color has no role, it has no place;
   give it a role or delete it.

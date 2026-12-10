@@ -5,21 +5,20 @@ materials:
   - packages/design-system/tokens.css
 ---
 
-The typeface rule below is a proposed answer awaiting the brand owner's review.
-The other rules are starter guidance not yet reviewed; cite all of it as
+The style, tone, and typeface rules below are the brand owner's confirmed
+answers. The other rules are starter guidance not yet reviewed; cite them as
 provisional.
 
 ## Usage
 
 Hierarchy is a closed vocabulary, not a size slider. Every piece of text
 picks from a named set; anything outside the set is a broken primitive, not
-a variant. Variant names are jobs: display leads a rare editorial moment,
-headline names a section, title anchors a card, dialog, or compact region,
-body carries reading, label names structure — field labels, category tags,
-metadata, compact status — and mono carries code and machine detail.
+a variant. Style names are jobs, as `tokens.json` lists them: view titles,
+page and dialog titles, sheet titles, task titles and inputs, task meta,
+section labels, tab labels, and tags as written in the Markdown file.
 
 Tone is part of the message. Hierarchy starts with tone and weight before
-size — a secondary note usually wants muted body or label, not a smaller
+size — a secondary note usually wants muted `body` or `callout`, not a smaller
 custom font. If prose needs emphasis, improve the sentence before adding a
 style.
 
@@ -29,10 +28,11 @@ vocabularies in one view. A modal title is not a poster.
 
 ## Rules
 
-- The text variants are exactly six: display, headline, title, body, label,
-  mono.
-- The tones are exactly seven: default, muted, inverse, success, warning,
-  info, destructive.
+- The text styles are exactly nine, from `tokens.json`: `large-title`,
+  `view-title`, `title`, `headline`, `body`, `callout`, `caption`,
+  `tab-label`, `tag`.
+- Text takes its color from the color tokens: `ink`, `muted`, `accent`,
+  `warn`, `danger`, and `on-accent` or `on-danger` on a fill.
 - Status tones appear only when the words carry that state meaning.
 - Balanced text is for headings and compact statements, never long body
   copy.
@@ -45,9 +45,9 @@ vocabularies in one view. A modal title is not a poster.
 
 ## Never
 
-- Never fake hierarchy with arbitrary font sizes — choose the variant that
+- Never fake hierarchy with arbitrary font sizes — choose the style that
   matches the job.
-- Never apply a status tone to words that do not carry that state meaning —
-  use default or muted instead.
+- Never color words `warn` or `danger` when they do not carry that state
+  meaning — use `ink` or `muted` instead.
 - Never add a second display face to make a view feel branded — brand
   expression comes from the one voice, scale, and composition.

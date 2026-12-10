@@ -4,9 +4,8 @@ materials:
   - packages/design-system/tokens.json
 ---
 
-The view title rule below is a proposed answer awaiting the brand owner's review.
-The other rules are starter guidance not yet reviewed; cite all of it as
-provisional.
+The view title rule below is the brand owner's confirmed answer. The other
+rules are starter guidance not yet reviewed; cite them as provisional.
 
 ## Usage
 

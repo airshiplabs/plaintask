@@ -6,8 +6,8 @@ materials:
   - AGENTS.md
 ---
 
-The cover rule below is a proposed answer awaiting the brand owner's review.
-The other rules are starter guidance not yet reviewed; cite all of it as
+The essence and refusal rules below are the brand owner's confirmed answers.
+The other rules are starter guidance not yet reviewed; cite them as
 provisional.
 
 Plaintask is a free, open-source to-do app that keeps your tasks in plain

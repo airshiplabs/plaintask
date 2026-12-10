@@ -5,9 +5,8 @@ materials:
   - packages/design-system/tokens.css
 ---
 
-The radius rule below is a proposed answer awaiting the brand owner's review.
-The other rules are starter guidance not yet reviewed; cite all of it as
-provisional.
+The gap and radius rules below are the brand owner's confirmed answers. The
+other rules are starter guidance not yet reviewed; cite them as provisional.
 
 ## Usage
 
@@ -29,18 +28,18 @@ ordinary text. Use space, tone, and type hierarchy instead.
 
 ## Rules
 
-- The gap steps are exactly five: `--gap-xs` through `--gap-xl`.
+- The gap steps are exactly six: `--space-1` (4px) through `--space-6`
+  (32px).
 - The surface vocabulary is closed: role, padding, radius, border,
   elevation.
 - The elevation tiers are exactly three: card, popover, modal. Pick the
   tier that matches the interaction.
-- Buttons and inputs take `--radius-control`; cards and containers take
-  `--radius-surface`. The two never swap.
-- Controls take `--radius-md` (10px): buttons, inputs, task rows, nav items.
-  Containers take `--radius-lg` (14px): the composer card and toasts. Icon
-  buttons and the focus outline take `--radius-sm` (6px); the mobile bottom
-  sheet's top corners take `--radius-sheet` (20px); tags, the checkbox and
-  the floating add button take `--radius-pill`.
+- The radius tokens are exactly five. Controls take `--radius-md` (10px):
+  buttons, inputs, task rows, nav items. Containers take `--radius-lg`
+  (14px): the composer card and toasts. Icon buttons and the focus outline
+  take `--radius-sm` (6px); the mobile bottom sheet's top corners take
+  `--radius-sheet` (20px); tags, the checkbox and the floating add button
+  take `--radius-pill`.
 
 ## Never
 
