@@ -4,7 +4,7 @@ export {
   type MetadataChange, type MetadataEdit, type MetaField, type Task, type TaskId, type TaskMetadata,
 } from './inbox.ts';
 export {
-  dueLabel, dueSoon, isDate, isRepeatRule, localDate, movedDay, ordinal, pastDayLabel, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel,
+  dueLabel, dueSoon, isDate, isRepeatRule, localDate, movedDay, ordinal, pastDayLabel, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, upcomingGroup, whenLabel,
   type RepeatMode, type RepeatUnit,
 } from './dates.ts';
 export {

@@ -2,7 +2,7 @@
 import {
   add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
-  repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
+  repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, upcomingGroup, whenLabel,
   type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
 import { addDays, addMonths } from './picker.ts';
@@ -207,19 +207,21 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
   const picked: Partial<Record<ListId, string>> = {};
   let day = localDate(new Date());   // the day the list and the header are drawn for
-  /** In Trash: the heading over the first row of each day, by that row's key. */
+  /** In Trash and Upcoming: the heading over the first row of each group, by that row's key. */
   let headings = new Map<string, string>();
+  const withHeading = (html: string, id: string) => html.replace(/^<li[^>]*>/, li => li + (headings.get(id) ?? ''));
   const rowHTML = (task: Task) => {
     const row = { id: rowKey(task), title: task.title, tags: [...task.tags], ...(task.repeat !== undefined && { repeat: repeatLabel(task.repeat) }) };
-    if (shown === 'trash') return P.TaskRow({ ...row, trashed: true }).replace(/^<li[^>]*>/, li => li + (headings.get(row.id) ?? ''));
-    return P.TaskRow({
+    if (shown === 'trash') return withHeading(P.TaskRow({ ...row, trashed: true }), row.id);
+    const html = P.TaskRow({
       ...row,
       ...(task.when !== undefined && { when: whenLabel(task.when, day) }),
       ...(task.due !== undefined && { due: dueLabel(task.due, day), dueSoon: dueSoon(task.due, day) }),
-    }, { showWhen: shown !== 'today' });
+    }, { showWhen: shown !== 'today' && !(shown === 'upcoming' && task.when!.length === 10 && upcomingGroup(task.when!, day).note) });
+    return shown === 'upcoming' ? withHeading(html, row.id) : html;
   };
   /** One heading per day deleted, over that day's first row: "Yesterday Mon 30 Nov". */
-  function headingsOf(trashed: readonly Task[]): Map<string, string> {
+  function trashHeadingsOf(trashed: readonly Task[]): Map<string, string> {
     const found = new Map<string, string>();
     let last: string | undefined | null = null;
     for (const task of trashed) {
@@ -227,6 +229,18 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       last = task.deleted;
       const short = last === undefined ? '' : shortDate(last, day), label = last === undefined ? 'Unknown day' : pastDayLabel(last, day);
       found.set(rowKey(task), P.GroupHeader({ label, ...(short && short !== label && { note: short }) }));
+    }
+    return found;
+  }
+  /** One heading per group of days, over that group's first row: "Tomorrow 11 Dec", "January 2027", "2028". */
+  function upcomingHeadingsOf(upcoming: readonly Task[]): Map<string, string> {
+    const found = new Map<string, string>();
+    let last: string | null = null;
+    for (const task of upcoming) {
+      const group = upcomingGroup(task.when!.slice(0, 10), day);
+      if (group.key === last) continue;
+      last = group.key;
+      found.set(rowKey(task), P.GroupHeader({ label: group.label, ...(group.note && { note: group.note }) }));
     }
     return found;
   }
@@ -643,7 +657,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** Draws the shown list from the files and counts the lists. Returns the tasks it lists. */
   function showTasks(docs: Docs, animate = true): Task[] {
     const lists = listsOf(docs, day), listed = lists[shown];
-    if (shown === 'trash') { headings = headingsOf(listed); rows.clear(''); }   // a heading belongs to its day's first row, so every row is drawn again
+    if (shown === 'trash') { headings = trashHeadingsOf(listed); rows.clear(''); }   // a heading belongs to its day's first row, so every row is drawn again
+    if (shown === 'upcoming') {
+      const next = upcomingHeadingsOf(listed);
+      if (next.size !== headings.size || [...next].some(([id, html]) => headings.get(id) !== html)) { headings = next; rows.clear(''); }
+    }
     const count = lists.trash.length, changed = count !== trashed;
     trashed = count;
     if (shown === 'trash' && changed) showHeader(true);   // Empty Trash shows only while Trash holds a task, and its question names how many

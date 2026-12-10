@@ -34,7 +34,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | --- | --- | --- | --- |
 | **Inbox** | Open tasks the person has captured and not yet planned or filed. | `Inbox.md`; the sidebar; `⌘1` (`docs/file-format.md` §6) | backlog |
 | **Today** | Open tasks outside the Inbox that are planned for today or earlier, or due today or earlier. | Computed (`docs/file-format.md` §8); the sidebar; `⌘2` | |
-| **Upcoming** | Open tasks outside the Inbox whose `when` is after today. | Computed (`docs/file-format.md` §8); the sidebar; `⌘3` | scheduled |
+| **Upcoming** | Open tasks outside the Inbox whose `when` is after today, grouped by day for a week, then by month, then by year. | Computed (`docs/file-format.md` §8); the sidebar; `⌘3` | scheduled |
 | **Anytime** | Open tasks with no `when`, in `Tasks.md` or in active projects. The shipped app also shows `someday` tasks here. | Computed (`docs/file-format.md` §8); the sidebar; `⌘4`; `Tasks.md` (§6.1) | |
 | **Someday** | Open tasks outside the Inbox with `when:someday`, and undated open tasks in `someday` projects. *Planned (#181).* | Computed (`docs/file-format.md` §8) | later, maybe |
 | **Completed** | Closed tasks outside the Trash, grouped by the day they were done or cancelled. *Planned (#181).* | Computed (`docs/file-format.md` §8) | logbook, archive, history |
