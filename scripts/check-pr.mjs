@@ -33,12 +33,30 @@ const ATTACHMENT = /^https:\/\/github\.com\/user-attachments\//i;
 // Motion utilities are class-like tokens: animate-*, motion-*, transition-*.
 const MOTION_NAME = /anim|motion|transition/i;
 const MOTION_ADDED = /@keyframes\b|animation(?:-[a-z]+)?\s*:|transition(?:-[a-z]+)?\s*:|(?:^|[\s"'`])(?:animate-|motion-|transition-)[\w-]+/;
+const MOTION_OFF = /(?:animation|transition)(?:-[a-z]+)?\s*:\s*(['"]?)none\1(?:\s*!important)?\s*(?=[;,}]|$)/gm;
 const md = markdownit({ html: true, linkify: true });
 
 /** True when this change is animation or motion: the file name says so, or an added line does. */
 export function isMotionChange(path, added = '') {
   const name = path.slice(path.lastIndexOf('/') + 1);
-  return MOTION_NAME.test(name) || MOTION_ADDED.test(added);
+  return MOTION_NAME.test(name) || MOTION_ADDED.test(added.replace(MOTION_OFF, ''));
+}
+
+/** The lines a file's unified diff adds, less each one that only moves or re-indents a line the same diff removes. */
+export function addedLines(diff) {
+  const lines = diff.split('\n');
+  const removed = new Map();
+  for (const line of lines.filter(l => l.startsWith('-') && !l.startsWith('---'))) {
+    const key = line.slice(1).trim();
+    removed.set(key, (removed.get(key) ?? 0) + 1);
+  }
+  const added = [];
+  for (const line of lines.filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1))) {
+    const left = removed.get(line.trim()) ?? 0;
+    if (left > 0) removed.set(line.trim(), left - 1);
+    else added.push(line);
+  }
+  return added;
 }
 
 function attr(token, name) {
@@ -198,7 +216,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const diffs = {};
   for (const path of changed) {
     const diff = execFileSync('git', ['diff', '--unified=0', `${values.base}...HEAD`, '--', path], { encoding: 'utf8' });
-    diffs[path] = diff.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++')).map(line => line.slice(1)).join('\n');
+    diffs[path] = addedLines(diff).join('\n');
   }
   const body = readFileSync(0, 'utf8');
   const found = problems({
