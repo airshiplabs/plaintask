@@ -143,39 +143,46 @@ export function titleOf(content: string): string {
   return readContent(cleanTitle(content)).title;
 }
 
-const TYPED_WHEN = /^when:(?:"((?:[^"\\]|\\"|\\\\)*)"|([^"\s]+))$/;
+const TYPED_DAY = /^(when|due):(?:"((?:[^"\\]|\\"|\\\\)*)"|([^"\s]+))$/;
 
-/** A `when:` token this writer knows: a date, a date-time or `someday` (`already`), or a day word written as `date`.
-    Null for a token that is not `when:`, and for one this writer does not know (`when:nextweek`). */
-function knownWhen(raw: string, today: string): { readonly date: string; readonly already: boolean } | null {
-  const match = TYPED_WHEN.exec(raw);
+/** A `when:` or `due:` token this writer knows: a valid value (`already`), or a day word written as `date`.
+    Null for any other token, and for one this writer does not know (`when:nextweek`, `due:someday`). */
+function knownDay(raw: string, today: string): { readonly key: 'when' | 'due'; readonly date: string; readonly already: boolean } | null {
+  const match = TYPED_DAY.exec(raw);
   if (!match) return null;
-  const value = match[1] !== undefined ? match[1].replace(/\\(["\\])/g, '$1') : match[2]!;
-  if (isWhen(value)) return { date: value, already: true };
+  const key = match[1] as 'when' | 'due';
+  const value = match[2] !== undefined ? match[2].replace(/\\(["\\])/g, '$1') : match[3]!;
+  if (key === 'when' ? isWhen(value) : isDate(value)) return { key, date: value, already: true };
   const date = dateOfWhenWord(value, today);
-  return date === null ? null : { date, already: false };
+  return date === null ? null : { key, date, already: false };
 }
 
-/** A new task's title with every recognized `when:` taken out of the words. The first is the task's day: `today`,
-    `tomorrow` and a weekday (`mon` or `monday`, any case) are written as `when:YYYY-MM-DD`, and a `when:` that is
-    already a date, a date-time or `someday` stays as typed. A later recognized `when:` is removed. A task has one
-    when, and a when this writer knows is not a word of the title, however many were typed and however they were
-    spaced. A `when:` this writer does not know (`when:nextweek`) stays as typed. The shown name is the words that
-    remain, joined by one space. A file that already holds `when:tomorrow` is not rewritten here; only a new task's
-    title is. */
+/** A new task's title with every recognized `when:` and `due:` taken out of the words. The first of each key is the
+    task's day: `today`, `tomorrow` and a weekday (`mon` or `monday`, any case) are written as `when:YYYY-MM-DD` or
+    `due:YYYY-MM-DD`, and a value that is already valid stays as typed. A later recognized token of the same key is
+    removed. A task has one when and one due, and one this writer knows is not a word of the title, however many were
+    typed and however they were spaced. One this writer does not know (`when:nextweek`) stays as typed. The shown name
+    is the words that remain, joined by one space. A file that already holds `when:tomorrow` is not rewritten here;
+    only a new task's title is. */
 export function resolveTypedWhen(title: string, today: string): string {
   const tokens = tokenize(title);
-  const known: { readonly at: number; readonly date: string | null }[] = [];
+  const known: { readonly at: number; readonly key: 'when' | 'due'; readonly date: string | null }[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    const found = knownWhen(title.slice(tokens[i]!.start, tokens[i]!.end), today);
-    if (found) known.push({ at: i, date: found.already ? null : found.date });
+    const found = knownDay(title.slice(tokens[i]!.start, tokens[i]!.end), today);
+    if (found) known.push({ at: i, key: found.key, date: found.already ? null : found.date });
   }
-  if (known.length === 0) return title;
-  // Drop from the end. Each removal sits to the right of the next, so the earlier tokens' indexes still address `result`.
+  const kept = new Set<number>();
+  for (const key of ['when', 'due'] as const) {
+    const first = known.find(k => k.key === key);
+    if (first) kept.add(first.at);
+  }
   let result = title;
-  for (let n = known.length - 1; n >= 1; n--) result = dropToken(result, tokens, tokens[known[n]!.at]!);
-  const first = tokens[known[0]!.at]!, date = known[0]!.date;
-  return date === null ? result : result.slice(0, first.start) + 'when:' + date + result.slice(first.end);
+  for (let n = known.length - 1; n >= 0; n--) {
+    const { at, key, date } = known[n]!, token = tokens[at]!;
+    if (!kept.has(at)) result = dropToken(result, tokens, token);
+    else if (date !== null) result = result.slice(0, token.start) + key + ':' + date + result.slice(token.end);
+  }
+  return result;
 }
 
 function setField(content: string, key: FieldKey, value: string): string {

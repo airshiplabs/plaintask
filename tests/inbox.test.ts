@@ -321,6 +321,20 @@ test('a title made only of when: tokens has no words', () => {
   assert.equal(line('Water plants when:nextweek'), 'Water plants when:nextweek');
 });
 
+test('a due day word in a new task is that date, and only the first due stays', () => {
+  const today = '2026-12-01';
+  const line = (title: string) => resolveTypedWhen(title, today);
+  assert.equal(line('CAB $150 check due:today'), 'CAB $150 check due:' + today);
+  assert.equal(line('Pay rent due:TOMORROW'), 'Pay rent due:2026-12-02');
+  assert.equal(line('Pay rent due:fri'), 'Pay rent due:2026-12-04');
+  assert.equal(line('Pay rent due:2026-12-20'), 'Pay rent due:2026-12-20');
+  assert.equal(line('Pay rent due:tomorrow due:today'), 'Pay rent due:2026-12-02');
+  assert.equal(line('Pay rent due:someday'), 'Pay rent due:someday', 'a due is never someday');
+  assert.equal(line('Pay rent due:nextweek'), 'Pay rent due:nextweek');
+  assert.equal(line('Pay rent when:today due:fri'), 'Pay rent when:' + today + ' due:2026-12-04');
+  assert.equal(titleOf(line('Pay rent when:today due:fri')), 'Pay rent');
+});
+
 test('a task added with a when gets the field, unless its title already holds one', () => {
   const add = (title: string) => serialize(append(parse(''), title, TODAY));
   assert.equal(add('Buy milk'), '- [ ] Buy milk when:2026-11-30\n');
