@@ -24,11 +24,6 @@ Reject hover-lift (`translateY` + growing shadow) as the default interaction
 → confirm with color and background change at the package's fast
 duration. (measured: 341)
 
-### Indigo accent
-Reject the indigo/blue/purple default accent (`#4f46e5`, `#2563eb`,
-`#8b5cf6` family; purple/violet hue 260–310) → the package's declared
-palette; absent one, monochrome plus a single functional accent.
-
 ### Dark theme
 Reject unprompted dark theme → the package's declared surface.
 Dark-to-look-cool and light-to-be-safe are the same retreat from a decision.
@@ -60,10 +55,6 @@ assistant text plain on the page surface; user turns marked compactly.
 ### Stock copy
 Reject stock template copy ("Simple, transparent pricing") → headings that
 state what this product specifically does.
-
-### Celebration
-Reject celebration copy and UI (exclamation success, confetti language) →
-quiet factual confirmation.
 
 ### Nested cards
 Reject nested cards and everything-in-cards → one surface level per region;
