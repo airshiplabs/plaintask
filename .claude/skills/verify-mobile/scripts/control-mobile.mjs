@@ -2,6 +2,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,9 @@ const APP_STAMP = join(VERIFY, '.mobile-app.json');
 const DRIVER = join(VERIFY, '.mobile-driver');
 const DRIVER_RUNNER = 'com.airshiplabs.plaintask.verify.driver.xctrunner';
 const RUSTUP = '/opt/homebrew/opt/rustup/bin';
-const PREFIX = process.env.VERIFY_SIM_PREFIX || 'plaintask-verify';
+const SIM_PREFIX = 'plaintask-verify';
+// One lock per device class, outside any checkout, so two runs cannot create two simulators.
+const SIM_ROOT = join(os.homedir(), '.cache', 'plaintask');
 const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the plants\n';
 const CLASSES = { iphone: 'iPhone-18-Pro', duo: 'iPhone-Duo', ipad: 'iPad-Pro-13-inch-M5-12GB' };
 const TEXT_SIZES = ['extra-small', 'small', 'medium', 'large', 'extra-large', 'extra-extra-large', 'extra-extra-extra-large',
@@ -32,7 +35,7 @@ const QUICK_TAP_WRITE_WAIT = 3000;
 const APPEARANCE_FADE = 1500;
 
 const USAGE = `control-mobile.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
-simulators are named $VERIFY_SIM_PREFIX-<class>; the prefix is "plaintask-verify" when the variable is unset
+simulators are named plaintask-verify-<class>, one per class, shared by every run. VERIFY_SIM_PREFIX is not read
 on a loaded Mac give more time, in ms: $VERIFY_LAUNCH_WAIT for launch (default 240000) and $VERIFY_STEP_WAIT for every other step (default 90000)
 exit: 0 done; 1 refused or not found (the reason is on stderr), or audit with an issue; 2 the helper or the driver failed; 3 file absent
 evidence goes to .verify/<id>/evidence/ with transcript.log, one line per drive and evidence command; an existing file is never overwritten
@@ -46,8 +49,11 @@ evidence goes to .verify/<id>/evidence/ with transcript.log, one line per drive 
   background                     press the Home button, so the app leaves the screen and keeps running
   foreground                     bring the app back to the front
   doctor                         read-only health check; exit 0 when the run is worth driving
-  cleanup                        stop what this run started, delete its scratch state, keep its evidence
-  delete-simulators              delete the simulators named $VERIFY_SIM_PREFIX-iphone, -duo and -ipad
+  cleanup [--keep-simulator]     stop what this run started, delete its scratch state, keep its evidence;
+                                 shut down and delete simulators named plaintask-verify-<class> when no live run is using them;
+                                 --keep-simulator leaves those simulators. A simulator with any other name is never deleted
+  delete-simulators              delete every simulator named plaintask-verify-iphone, -duo and -ipad, including duplicates;
+                                 a simulator a live run is using is left
 
   tap    <target> [--quick] | --at <x>,<y>
                                  a real touch at the centre of the element, or at a point of the screen in points;
@@ -101,7 +107,7 @@ const taskFiles = folder => ({ inbox: join(folder, 'Inbox.md'), tasks: join(fold
 
 const TARGET = { role: 'value', name: 'value', contains: 'value', id: 'value', nth: 'value' };
 const SPEC = {
-  simulator: { args: 1 }, build: {}, doctor: {}, cleanup: {}, 'delete-simulators': {},
+  simulator: { args: 1 }, build: {}, doctor: {}, cleanup: { flags: { 'keep-simulator': 'bool' } }, 'delete-simulators': {},
   launch: { flags: { device: 'value', inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'text-size': 'value', theme: 'value' } },
   relaunch: {}, background: {}, foreground: {},
   tap: { flags: { ...TARGET, at: 'value', quick: 'bool' } },
@@ -143,31 +149,172 @@ function parse(argv) {
 
 function simulatorName(deviceClass) {
   if (!CLASSES[deviceClass]) die('the device class is one of: ' + Object.keys(CLASSES).join(', '));
-  return PREFIX + '-' + deviceClass;
+  return SIM_PREFIX + '-' + deviceClass;
 }
+const ownedSimulator = name => Object.keys(CLASSES).some(deviceClass => name === SIM_PREFIX + '-' + deviceClass);
+const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const claimFile = udid => join(SIM_ROOT, 'claims', udid + '.json');
+const readClaim = udid => quietly(() => JSON.parse(fs.readFileSync(claimFile(udid), 'utf8')));
+function writeClaim(udid, claim) {
+  const file = claimFile(udid);
+  fs.mkdirSync(dirname(file), { recursive: true });
+  const tmp = file + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(claim));
+  fs.renameSync(tmp, file);
+}
+const forgetClaim = udid => fs.rmSync(claimFile(udid), { force: true });
 
-function findSimulator(name) {
-  const { devices } = JSON.parse(simctl('list', 'devices', '-j'));
-  for (const [runtime, list] of Object.entries(devices)) for (const device of list) if (device.name === name) return { ...device, runtime };
+function drivingRun(udid, exceptRun) {
+  if (!fs.existsSync(VERIFY)) return null;
+  for (const other of fs.readdirSync(VERIFY)) {
+    if (other === exceptRun) continue;
+    const theirs = quietly(() => JSON.parse(fs.readFileSync(paths(other).runFile, 'utf8')));
+    if (theirs?.udid === udid && alive(theirs.driverPid)) return other;
+  }
   return null;
 }
-
-function ensureSimulator(deviceClass) {
-  const name = simulatorName(deviceClass), type = 'com.apple.CoreSimulator.SimDeviceType.' + CLASSES[deviceClass];
-  let device = findSimulator(name), made = false;
-  if (!device) {
-    const runtimes = JSON.parse(simctl('list', 'runtimes', '-j')).runtimes
-      .filter(r => r.isAvailable && r.supportedDeviceTypes?.some(t => t.identifier === type))
-      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
-    if (!runtimes.length) die('no installed simulator runtime supports ' + type + '. Install one in Xcode, Settings, Components.');
-    simctl('create', name, type, runtimes[0].identifier);
-    device = findSimulator(name);
-    made = true;
+// A live claim is this process, still running, or the driver it recorded. A dead pid does not count:
+// the next cleanup can delete the simulator. This process is excluded so its own cleanup can.
+function simulatorBusy(udid, exceptRun) {
+  const claim = readClaim(udid);
+  if (claim) {
+    const pid = Number(claim.pid), driver = Number(claim.driverPid);
+    if (pid && pid !== process.pid && alive(pid)) return true;
+    if (driver && alive(driver)) return true;
   }
-  if (device.state !== 'Booted') quietly(() => simctl('boot', device.udid));
-  simctl('bootstatus', device.udid, '-b');
-  const version = JSON.parse(simctl('list', 'runtimes', '-j')).runtimes.find(r => r.identifier === device.runtime)?.version ?? 'unknown';
-  return { name, udid: device.udid, made, version };
+  return drivingRun(udid, exceptRun) !== null;
+}
+function refuseIfBusy(sim, run) {
+  if (!sim.busy) return;
+  const other = drivingRun(sim.udid, run);
+  die(other ? 'run "' + other + '" is driving ' + sim.name + '. Run `cleanup --run ' + other + '` first.'
+    : 'another run is using the simulator ' + sim.name + '. Run `cleanup` once it finishes.');
+}
+
+// One simulator per class: a live run beats a booted one, which beats a shut-down one.
+// createdUdid is a simulator this call just made; it is dropped when another can be kept.
+export function chooseSimulator(existing, createdUdid, isBusy = () => false) {
+  const byUdid = new Map(existing.map(device => [device.udid, { udid: device.udid, state: device.state }]));
+  if (createdUdid && !byUdid.has(createdUdid)) byUdid.set(createdUdid, { udid: createdUdid, state: 'Shutdown' });
+  const score = device => (isBusy(device.udid) ? 2 : 0) + (device.state === 'Booted' ? 1 : 0);
+  const createdLast = (a, b) => (a.udid === createdUdid ? 1 : 0) - (b.udid === createdUdid ? 1 : 0);
+  const ranked = [...byUdid.values()].sort((a, b) => score(b) - score(a) || createdLast(a, b) || (a.udid < b.udid ? -1 : 1));
+  if (!ranked.length) return { keep: null, made: false, remove: [] };
+  const keep = ranked[0].udid;
+  const remove = ranked.filter(device => device.udid !== keep && !isBusy(device.udid)).map(device => device.udid);
+  return { keep, made: keep === createdUdid, remove };
+}
+
+// Exclusive lock for one device class. A dead holder's file is removed; a live one is waited out.
+export function withSimulatorLock(deviceClass, fn, dir = join(SIM_ROOT, 'locks')) {
+  fs.mkdirSync(dir, { recursive: true });
+  const lock = join(dir, deviceClass + '.lock');
+  const start = Date.now();
+  for (;;) {
+    let fd;
+    try {
+      fd = fs.openSync(lock, 'wx');
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const pid = Number(quietly(() => fs.readFileSync(lock, 'utf8')));
+      const age = Date.now() - (quietly(() => fs.statSync(lock).mtimeMs) ?? Date.now());
+      if (pid && alive(pid)) {
+        if (Date.now() - start > 30 * 60 * 1000) die('timed out waiting for the ' + deviceClass + ' simulator. Another run still holds it.');
+        sleepSync(50);
+        continue;
+      }
+      if (!pid && age < 2000) { sleepSync(50); continue; }
+      fs.rmSync(lock, { force: true });
+      continue;
+    }
+    try {
+      fs.writeSync(fd, String(process.pid));
+      return fn();
+    } finally {
+      fs.closeSync(fd);
+      if (quietly(() => fs.readFileSync(lock, 'utf8'))?.trim() === String(process.pid)) fs.rmSync(lock, { force: true });
+    }
+  }
+}
+
+function listNamed(name) {
+  const { devices } = JSON.parse(simctl('list', 'devices', '-j'));
+  const found = [];
+  for (const [runtime, list] of Object.entries(devices)) for (const device of list ?? []) if (device.name === name) found.push({ ...device, runtime });
+  return found;
+}
+function findSimulator(name, udid) {
+  return listNamed(name).find(device => device.udid === udid) ?? null;
+}
+function runtimeFor(type) {
+  const runtimes = JSON.parse(simctl('list', 'runtimes', '-j')).runtimes
+    .filter(r => r.isAvailable && r.supportedDeviceTypes?.some(t => t.identifier === type))
+    .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
+  if (!runtimes.length) die('no installed simulator runtime supports ' + type + '. Install one in Xcode, Settings, Components.');
+  return runtimes[0].identifier;
+}
+function simctlFailure(error) {
+  return (error.stderr ?? error.stdout ?? error.message ?? error).toString().trim().split('\n').at(-1) || 'simctl failed';
+}
+function removeIdle(udid) {
+  quietly(() => simctl('shutdown', udid));
+  try {
+    simctl('delete', udid);
+    forgetClaim(udid);
+    return null;
+  } catch (error) {
+    return simctlFailure(error);
+  }
+}
+
+function ensureSimulator(deviceClass, run) {
+  const name = simulatorName(deviceClass), type = 'com.apple.CoreSimulator.SimDeviceType.' + CLASSES[deviceClass];
+  const reserved = withSimulatorLock(deviceClass, () => {
+    let existing = listNamed(name), created = null, runtime = null;
+    if (!existing.length) {
+      runtime = runtimeFor(type);
+      created = simctl('create', name, type, runtime).match(/[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/)?.[0] ?? null;
+      if (!created) die('simctl create did not return a simulator id for ' + name);
+      existing = listNamed(name);
+    }
+    const choice = chooseSimulator(existing, created, udid => simulatorBusy(udid, run));
+    if (!choice.keep) die('the simulator ' + name + ' was not created');
+    for (const udid of choice.remove) {
+      const error = removeIdle(udid);
+      if (error && listNamed(name).some(device => device.udid === udid)) console.error('could not delete the extra simulator ' + name + ' ' + udid + ': ' + error);
+    }
+    const device = listNamed(name).find(item => item.udid === choice.keep) ?? existing.find(item => item.udid === choice.keep) ?? { udid: choice.keep, runtime, state: 'Shutdown' };
+    const busy = simulatorBusy(device.udid, run);
+    if (!busy) writeClaim(device.udid, { pid: process.pid, driverPid: null, name, run: run ?? null });
+    return { name, udid: device.udid, made: choice.made, runtime: device.runtime, state: device.state, busy };
+  });
+  if (reserved.busy) return reserved;
+  if (reserved.state !== 'Booted') quietly(() => simctl('boot', reserved.udid));
+  simctl('bootstatus', reserved.udid, '-b');
+  const version = JSON.parse(simctl('list', 'runtimes', '-j')).runtimes.find(r => r.identifier === reserved.runtime)?.version ?? 'unknown';
+  return { name: reserved.name, udid: reserved.udid, made: reserved.made, version, busy: false };
+}
+function noteDriver(deviceClass, udid, driverPid, run) {
+  withSimulatorLock(deviceClass, () => {
+    const claim = readClaim(udid) ?? { pid: process.pid, name: simulatorName(deviceClass), run };
+    writeClaim(udid, { ...claim, pid: process.pid, driverPid, run });
+  });
+}
+function deleteOwnedSimulators(exceptRun, onlyUdid = null) {
+  const removed = [], failed = [], kept = [];
+  for (const deviceClass of Object.keys(CLASSES)) {
+    const name = SIM_PREFIX + '-' + deviceClass;
+    withSimulatorLock(deviceClass, () => {
+      for (const device of listNamed(name)) {
+        if (onlyUdid && device.udid !== onlyUdid) continue;
+        if (simulatorBusy(device.udid, exceptRun)) { kept.push({ name, udid: device.udid }); continue; }
+        const error = removeIdle(device.udid);
+        if (error && listNamed(name).some(left => left.udid === device.udid)) failed.push({ name, udid: device.udid, error });
+        else { forgetClaim(device.udid); removed.push({ name, udid: device.udid }); }
+      }
+    });
+  }
+  return { removed, failed, kept };
 }
 
 export function sourcesChanged(root = ROOT) {
@@ -352,11 +499,8 @@ async function launch(run, flags) {
   const seed = flags['no-inbox'] ? null : flags.inbox ? fs.readFileSync(resolve(flags.inbox)) : Buffer.from(SEED);
   const copies = [['tasks', 'Tasks.md'], ['trash', 'Trash.md']].filter(([flag]) => flags[flag]).map(([flag, name]) => [name, fs.readFileSync(resolve(flags[flag]))]);
 
-  const sim = ensureSimulator(flags.device);
-  for (const other of fs.existsSync(VERIFY) ? fs.readdirSync(VERIFY) : []) {
-    const theirs = quietly(() => JSON.parse(fs.readFileSync(paths(other).runFile, 'utf8')));
-    if (theirs?.udid === sim.udid && alive(theirs.driverPid)) die('run "' + other + '" is driving ' + sim.name + '. Run `cleanup --run ' + other + '` first.');
-  }
+  const sim = ensureSimulator(flags.device, run);
+  refuseIfBusy(sim, run);
   const built = [buildApp(), buildDriver()];
 
   fs.mkdirSync(p.evidence, { recursive: true });
@@ -383,6 +527,7 @@ async function launch(run, flags) {
   driver.unref();
   fs.writeFileSync(p.runFile, JSON.stringify({ run, device: flags.device, simulator: sim.name, udid: sim.udid, version: sim.version, bundle, build: appStamp().commit, driverPid: driver.pid,
     folder, textSize, theme }, null, 2));
+  noteDriver(flags.device, sim.udid, driver.pid, run);
   record(run, 'launch ' + bundle + ' on ' + sim.name + ' (' + flags.device + ', iOS ' + sim.version + ') folder ' + folder);
 
   const answer = await step(run, { do: 'launch', timeout: PAGE_WAIT }, LAUNCH_WAIT);
@@ -401,10 +546,25 @@ async function launch(run, flags) {
     'evidence: ' + p.evidence, 'ready: the app launched and its page drew'].join('\n'));
 }
 
-async function cleanup(run, quiet = false) {
+function simulatorFootnote(info, flags, outcome) {
+  if (!info?.simulator) return '';
+  if (flags['keep-simulator']) {
+    const booted = quietly(() => findSimulator(info.simulator, info.udid))?.state === 'Booted';
+    return '. The simulator ' + info.simulator + (booted ? ' stays booted.' : ' is not booted.');
+  }
+  const same = device => device.udid === info.udid;
+  if (outcome.removed.some(same)) return '. Deleted the simulator ' + info.simulator + ' that this skill created.';
+  const failed = outcome.failed.find(same);
+  if (failed) return '. Could not delete the simulator ' + info.simulator + ': ' + failed.error + '.';
+  if (!ownedSimulator(info.simulator)) return '. The simulator ' + info.simulator + ' stays: this skill did not create it.';
+  if (outcome.kept.some(same)) return '. The simulator ' + info.simulator + ' stays: a live run is using it.';
+  return '. The simulator ' + info.simulator + ' is already gone.';
+}
+async function cleanup(run, quiet = false, flags = {}) {
   const p = paths(run), say = quiet ? () => {} : line => console.log(line);
   const info = quietly(() => JSON.parse(fs.readFileSync(p.runFile, 'utf8')));
-  if (!fs.existsSync(p.scratch)) say('run "' + run + '" has no scratch state: nothing to stop');
+  const hadScratch = fs.existsSync(p.scratch);
+  if (!hadScratch) say('run "' + run + '" has no scratch state: nothing to stop');
   else {
     if (info) {
       if (alive(info.driverPid)) await step(run, { do: 'quit' }, 5000);
@@ -415,8 +575,17 @@ async function cleanup(run, quiet = false) {
       quietly(() => simctl('status_bar', info.udid, 'clear'));
     }
     fs.rmSync(p.scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    const booted = info && quietly(() => findSimulator(info.simulator))?.state === 'Booted';
-    say('stopped run "' + run + '" and removed ' + p.scratch + (info ? '. The simulator ' + info.simulator + (booted ? ' stays booted.' : ' is not booted.') : ''));
+  }
+  let outcome = { removed: [], failed: [], kept: [] };
+  // A launch that fails calls cleanup quietly and deletes only the simulator that launch was using.
+  if (!flags['keep-simulator'] && !(quiet && !info?.udid)) {
+    try { outcome = deleteOwnedSimulators(run, quiet ? info.udid : null); }
+    catch (error) { if (!quiet) throw error; }
+  }
+  if (hadScratch) say('stopped run "' + run + '" and removed ' + p.scratch + simulatorFootnote(info, flags, outcome));
+  if (!flags['keep-simulator']) {
+    for (const device of outcome.removed) if (!(hadScratch && device.udid === info?.udid)) say('deleted the simulator ' + device.name + ' ' + device.udid + ' that this skill created');
+    for (const device of outcome.failed) if (!(hadScratch && device.udid === info?.udid)) say('could not delete the simulator ' + device.name + ' ' + device.udid + ': ' + device.error);
   }
   const kept = fs.existsSync(p.evidence) ? fs.readdirSync(p.evidence).sort() : [];
   say('evidence kept: ' + p.evidence + (kept.length ? '\n' + kept.map(name => '  ' + name).join('\n') : ' (empty)'));
@@ -426,7 +595,7 @@ async function doctor(run) {
   const p = paths(run), info = readRun(run), lines = [];
   let bad = 0;
   const check = (ok, text) => { lines.push((ok ? 'ok    ' : 'FAIL  ') + text); if (!ok) bad++; };
-  const device = findSimulator(info.simulator);
+  const device = findSimulator(info.simulator, info.udid);
   check(device?.udid === info.udid && device.state === 'Booted', 'simulator ' + info.simulator + ' ' + info.udid + ' is booted');
   check(alive(info.driverPid) && commandOf(info.driverPid).includes(DRIVER + '/'), 'driver pid ' + info.driverPid + ' is alive and is the driver\'s xcodebuild');
   const pong = alive(info.driverPid) ? await step(run, { do: 'ping' }, 20000) : {};
@@ -443,20 +612,24 @@ async function doctor(run) {
 
 const commands = {
   async simulator(run, flags, [deviceClass]) {
-    const sim = ensureSimulator(deviceClass);
+    const sim = ensureSimulator(deviceClass, run);
+    refuseIfBusy(sim, run);
     console.log('simulator: ' + sim.name + ' ' + sim.udid + (sim.made ? ' (created)' : ' (reused)') + ', iOS ' + sim.version + ', booted');
   },
   async build() { console.log(buildApp() + '\n' + buildDriver()); },
   async 'delete-simulators'() {
+    const { removed, failed, kept } = deleteOwnedSimulators();
     for (const deviceClass of Object.keys(CLASSES)) {
-      const name = simulatorName(deviceClass), device = findSimulator(name);
-      if (!device) { console.log(name + ': none'); continue; }
-      simctl('delete', device.udid);
-      console.log(name + ': deleted ' + device.udid);
+      const name = SIM_PREFIX + '-' + deviceClass, of = list => list.filter(device => device.name === name);
+      const gone = of(removed), stuck = of(failed), busy = of(kept);
+      if (!gone.length && !stuck.length && !busy.length) console.log(name + ': none');
+      for (const device of gone) console.log(name + ': deleted ' + device.udid);
+      for (const device of busy) console.log(name + ': left ' + device.udid + ', a live run is using it');
+      for (const device of stuck) console.log(name + ': could not delete ' + device.udid + ': ' + device.error);
     }
   },
   launch,
-  cleanup: run => cleanup(run),
+  cleanup: (run, flags) => cleanup(run, false, flags),
   doctor,
   async relaunch(run) {
     const info = readRun(run);

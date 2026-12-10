@@ -5,7 +5,7 @@ import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { sourcesChanged } from '../.claude/skills/verify-mobile/scripts/control-mobile.mjs';
+import { chooseSimulator, sourcesChanged, withSimulatorLock } from '../.claude/skills/verify-mobile/scripts/control-mobile.mjs';
 
 const HELPER = fileURLToPath(new URL('../.claude/skills/verify-mobile/scripts/control-mobile.mjs', import.meta.url));
 const RUN = 'test-' + process.pid;
@@ -135,6 +135,59 @@ test('launch and relaunch take no flag that chooses a folder', () => {
     assert.notEqual(helper.status, 0, args.join(' '));
     assert.match(helper.stderr, /no-folder/, args.join(' '));
   }
+});
+
+test('help shares one simulator per class and cleanup can keep it', () => {
+  const help = spawnSync(process.execPath, [HELPER, 'help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /plaintask-verify-<class>/);
+  assert.match(help.stdout, /--keep-simulator/);
+  assert.match(help.stdout, /VERIFY_SIM_PREFIX is not read/);
+  const skill = fs.readFileSync(fileURLToPath(new URL('../.claude/skills/verify-mobile/SKILL.md', import.meta.url)), 'utf8');
+  assert.match(skill, /plaintask-verify-iphone/);
+  assert.match(skill, /--keep-simulator/);
+  assert.match(skill, /does not read it/);
+  assert.doesNotMatch(skill, /own `VERIFY_SIM_PREFIX`|own run ids and `VERIFY_SIM_PREFIX`/);
+});
+
+test('cleanup accepts --keep-simulator and rejects an unknown flag before it asks simctl', () => {
+  const unknown = spawnSync(process.execPath, [HELPER, 'cleanup', '--keep-simulator', '--nope', '--run', 'x'], { encoding: 'utf8' });
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /cleanup has no flag --nope/);
+  const missing = spawnSync(process.execPath, [HELPER, 'cleanup', '--keep', '--run', 'x'], { encoding: 'utf8' });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /cleanup has no flag --keep/);
+});
+
+test('chooseSimulator keeps one simulator, a booted or in-use one first, and drops a second just created', () => {
+  const device = (udid, state = 'Shutdown') => ({ udid, state });
+  assert.deepEqual(chooseSimulator([], 'created'), { keep: 'created', made: true, remove: [] });
+  assert.deepEqual(chooseSimulator([device('old', 'Booted'), device('shut')], null), { keep: 'old', made: false, remove: ['shut'] });
+  assert.deepEqual(chooseSimulator([device('b'), device('a')], null), { keep: 'a', made: false, remove: ['b'] });
+  assert.deepEqual(chooseSimulator([device('old', 'Booted')], 'created'), { keep: 'old', made: false, remove: ['created'] });
+  assert.deepEqual(chooseSimulator([device('old')], 'created'), { keep: 'old', made: false, remove: ['created'] });
+  const busy = udid => udid === 'busy';
+  assert.deepEqual(chooseSimulator([device('busy'), device('booted', 'Booted')], null, busy), { keep: 'busy', made: false, remove: ['booted'] });
+  assert.deepEqual(chooseSimulator([device('busy', 'Booted'), device('also', 'Booted')], null, () => true), { keep: 'also', made: false, remove: [] });
+  assert.deepEqual(chooseSimulator([device('busy'), { udid: 'created', state: 'Booted' }], 'created', busy), { keep: 'busy', made: false, remove: ['created'] });
+});
+
+test('a stale simulator lock is taken and released, including when the critical section throws', () => {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), 'plaintask-sim-lock-'));
+  scratch.push(dir);
+  const lock = join(dir, 'iphone.lock');
+  fs.writeFileSync(lock, '99999999');
+  let ran = 0;
+  withSimulatorLock('iphone', () => { ran += 1; }, dir);
+  assert.equal(ran, 1);
+  assert.equal(fs.existsSync(lock), false);
+  fs.writeFileSync(lock, '');
+  const old = new Date(Date.now() - 10000);
+  fs.utimesSync(lock, old, old);
+  assert.throws(() => withSimulatorLock('iphone', () => { throw new Error('boom'); }, dir), /boom/);
+  assert.equal(fs.existsSync(lock), false);
+  withSimulatorLock('iphone', () => { ran += 1; }, dir);
+  assert.equal(ran, 2);
 });
 
 test('a file the build writes into a source folder, which git ignores, does not make the app stale', () => {
