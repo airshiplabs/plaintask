@@ -375,18 +375,18 @@
 			path = ../../../native/Widgets;
 			sourceTree = "<group>";
 		};
-		"TEMP_A5F9D545-697A-4899-96A4-181A441FC4A8" /* x86_64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = x86_64;
-			sourceTree = "<group>";
-		};
-		"TEMP_C586C575-B290-4736-AE4A-9CAE5CB28C42" /* arm64 */ = {
+		"TEMP_659019E1-D570-4EB8-9709-724291ED921A" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = arm64;
+			sourceTree = "<group>";
+		};
+		"TEMP_94B8E543-C434-42DC-8D41-36F4DD843396" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -516,8 +516,24 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					02EC5E44C672ED5D6A77B11A = {
+						DevelopmentTeam = S83BW9J7XW;
+						ProvisioningStyle = Automatic;
+					};
 					5E6E5E3C17F67FAFEDD91FC5 = {
 						TestTargetID = 8FF7C7FB443EDF00E302CE4E;
+					};
+					67B490EC414BDD2693B2AA56 = {
+						DevelopmentTeam = S83BW9J7XW;
+						ProvisioningStyle = Automatic;
+					};
+					8FF7C7FB443EDF00E302CE4E = {
+						DevelopmentTeam = S83BW9J7XW;
+						ProvisioningStyle = Automatic;
+					};
+					D0975FE41B15AC96BF90E952 = {
+						DevelopmentTeam = S83BW9J7XW;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -725,6 +741,8 @@
 			buildSettings = {
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskShare/PlaintaskShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskShare/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -746,6 +764,8 @@
 			buildSettings = {
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskShare/PlaintaskShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskShare/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -767,6 +787,8 @@
 			buildSettings = {
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskWidgets/PlaintaskWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -957,6 +979,8 @@
 			buildSettings = {
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskWatchWidgets/PlaintaskWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskWatchWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -979,6 +1003,8 @@
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskWatch/PlaintaskWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskWatch/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.airshiplabs.plaintask.watchkitapp;
@@ -996,6 +1022,8 @@
 			buildSettings = {
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskWatchWidgets/PlaintaskWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskWatchWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1017,6 +1045,8 @@
 			buildSettings = {
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskWidgets/PlaintaskWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -1059,6 +1089,8 @@
 				APP_GROUP = group.com.airshiplabs.plaintask;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = PlaintaskWatch/PlaintaskWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PlaintaskWatch/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.airshiplabs.plaintask.watchkitapp;
