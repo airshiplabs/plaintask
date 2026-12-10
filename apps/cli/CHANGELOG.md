@@ -7,13 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
 ### Added
 
 - projects lists areas and projects, and find searches the task line and notes ([#212])
+- view shows a project's open tasks: plaintask view "Q1 launch", and the MCP view tool ([#212])
 
 ### Changed
 
 - **Breaking:** list and add are view and capture; MCP is view, capture, plan, done, projects, find ([#212])
+
+### Removed
+
+- **Breaking:** MCP list_tasks, add_task and change_task are gone: use view, capture, plan and done ([#212])
+- **Breaking:** MCP task_folder is gone: set the folder with plaintask folder or plaintask link ([#212])
 
 ### Fixed
 
@@ -68,7 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
 - With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.4.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.5.0...HEAD
+[0.5.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.4.0...cli-v0.5.0
 [0.4.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.3.0...cli-v0.4.0
 [0.3.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.2.0...cli-v0.3.0
 [0.2.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.1.0...cli-v0.2.0
