@@ -1067,6 +1067,26 @@ test('Cancel and Escape keep the old metadata and the typed text', { timeout: 60
   assert.equal(await page.evaluate(`document.querySelector(${js(RENAME)}).value`), 'Renew passport', 'the title is unchanged');
 });
 
+test('clearing a When that takes the task to Anytime says so in the question and the toast', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: `- [ ] Renew passport when:${IN_A_WEEK}\n- [ ] Pay rent when:${YESTERDAY} due:${TODAY}\n` });
+  await page.evaluate(click('[data-view="upcoming"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport'], 'precondition: the task did not show');
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(click(CARD + ' [data-chip="when"] .pt-chip__clear'));
+  assert.equal(await page.evaluate(OVERWRITE_HEAD), question('When', movedDay(IN_A_WEEK, TODAY), 'none and move to Anytime'));
+  await page.evaluate(click('[data-overwrite] .pt-btn--primary'));
+  assert.equal(await page.poll(TOAST, toasts => toasts.length > 0).then(toasts => toasts.at(-1)), 'Moved to Anytime: Renew passport');
+  assert.equal(await page.evaluate('window.__disk.tasks'), `- [ ] Renew passport\n- [ ] Pay rent when:${YESTERDAY} due:${TODAY}\n`);
+
+  await page.evaluate(click('[data-view="today"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Pay rent']);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(click(CARD + ' [data-chip="when"] .pt-chip__clear'));
+  assert.equal(await page.evaluate(OVERWRITE_HEAD), question('When', movedDay(YESTERDAY, TODAY), 'none'), 'a task its due day keeps in Today names no move');
+});
+
 test('a metadata field that was empty, or set to the value it has, is saved with no dialog', { timeout: 60000 }, async t => {
   const page = await openApp(t, { tasks: `- [ ] Sort the shed\n- [ ] Renew passport when:${YESTERDAY}\n` });
   await page.evaluate(click('[data-view="anytime"]'));

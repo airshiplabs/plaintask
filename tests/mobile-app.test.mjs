@@ -409,3 +409,15 @@ test('a phone asks before a typed When replaces one, and Cancel leaves the typed
   assert.match(await page.poll('window.__disk.tasks ?? ""', text => text.includes(next)), new RegExp('^- \\[ \\] Renew passport when:' + next + ' \\^[a-z0-9]{6}\\n$'), 'Confirm applies the new day');
   assert.equal(await page.evaluate('window.__disk.inbox'), '', 'a new When moves the task out of the Inbox');
 });
+
+test('a phone asks before a When is cleared and names no move to Anytime', { timeout: 60000 }, async t => {
+  const today = dayFromToday(0), next = dayFromToday(7);
+  const page = await openApp(t, PHONE, { tasks: `- [ ] Renew passport when:${next}\n` });
+  await tap(page, '.pt-tab[data-view="upcoming"]');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Renew passport']);
+  await tap(page, '[data-list] .pt-task__title');
+  await page.poll('document.querySelector("[data-list] .app__card") !== null');
+  await tap(page, '[data-list] [data-chip="when"] .pt-chip__clear');
+  assert.equal(await page.poll('document.querySelector("[data-overwrite]")?.open === true'), true);
+  assert.equal(await page.evaluate('document.querySelector("[data-overwrite] h2").textContent'), 'Change When from ' + movedDay(next, today) + ' to none?');
+});

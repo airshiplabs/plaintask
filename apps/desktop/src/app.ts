@@ -1,6 +1,6 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listsOf, metadataEditOverwrites, movedDay, movedToast,
+  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
   type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
@@ -376,14 +376,22 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const time = field === 'when' && value.length > 10 ? ' ' + value.slice(11) : '';
     return movedDay(value.slice(0, 10), today) + time;
   };
-  const overwriteQuestion = (change: MetadataChange, today: string) =>
-    'Change ' + META_NAME[change.field] + ' from ' + metaValue(change.field, change.from, today) + ' to ' + metaValue(change.field, change.to, today) + '?';
+  const overwriteQuestion = (change: MetadataChange, today: string, movesTo: string | null) =>
+    'Change ' + META_NAME[change.field] + ' from ' + metaValue(change.field, change.from, today) + ' to ' + metaValue(change.field, change.to, today) +
+    (movesTo ? ' and move to ' + movesTo : '') + '?';
+  function clearedWhenMovesTo(change: MetadataChange, changes: readonly MetadataChange[], task: Task | undefined): string | null {
+    if (phone || !task || change.field !== 'when' || change.to !== null || shown === 'trash') return null;
+    const dueChange = changes.find(other => other.field === 'due');
+    const due = dueChange ? dueChange.to ?? undefined : task.due;
+    const list = listOf(fileOf(shown) === 'inbox' ? 'inbox' : 'tasks', { due }, day);
+    return list === 'anytime' && list !== shown ? TITLE.anytime : null;
+  }
   /** Asks before a save replaces or clears a field that already has a value. Confirm applies it, and Return does when
       Confirm has the keyboard. Return on Cancel, Cancel, and Escape keep the old value. No changes resolves without a
       dialog. Focus starts on Confirm and stays in the dialog. */
-  function askOverwrite(changes: readonly MetadataChange[]): Promise<boolean> {
+  function askOverwrite(changes: readonly MetadataChange[], task?: Task): Promise<boolean> {
     if (!changes.length) return Promise.resolve(true);
-    const questions = changes.map(change => overwriteQuestion(change, day));
+    const questions = changes.map(change => overwriteQuestion(change, day, clearedWhenMovesTo(change, changes, task)));
     const heading = questions.length === 1 ? questions[0]! : 'Change these details?';
     const items = questions.length === 1 ? '' : '<ul class="app__overwrite-list">' + questions.map(q => '<li>' + esc(q) + '</li>').join('') + '</ul>';
     overwriteDialog.innerHTML = '<form class="app__overwrite-body">' +
@@ -1189,7 +1197,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       const changes = overwritesFor(id, { ...(titleChanged && { title }), ...patch });
       if (changes.length) {
         asking = true;
-        const ok = await askOverwrite(changes);
+        const ok = await askOverwrite(changes, task);
         asking = false;
         if (settled) return undefined;
         if (!ok) { input.focus(); return undefined; }

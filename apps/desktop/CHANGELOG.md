@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Clearing a When that moves the task to Anytime says so when it asks first ([#215])
+
 ### Fixed
 
 - Renaming a task with when:tomorrow sets its day and moves it to Upcoming ([#209])
@@ -203,6 +207,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#169]: https://github.com/airshiplabs/plaintask/pull/169
 [#172]: https://github.com/airshiplabs/plaintask/pull/172
 [#209]: https://github.com/airshiplabs/plaintask/pull/209
+[#215]: https://github.com/airshiplabs/plaintask/pull/215
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
