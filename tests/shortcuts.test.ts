@@ -46,6 +46,6 @@ test('a shortcut\'s hint is a word of what it does that starts with its key', ()
   assert.deepEqual(hinted.map(shortcut => shortcut.keys[0]), ['N', 'T', 'P', 'D', 'R']);
   for (const { keys, does, hint } of hinted) {
     assert.match(does, new RegExp('\\b' + hint + '\\b'), `"${hint}" should be a word of "${does}"`);
-    assert.equal(hint![0].toUpperCase(), keys[0], `"${hint}" should start with ${keys[0]}`);
+    assert.equal(hint!.charAt(0).toUpperCase(), keys[0], `"${hint}" should start with ${keys[0]}`);
   }
 });
