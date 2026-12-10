@@ -1,7 +1,7 @@
 // Plaintask — generated from tokens.json by build-tokens.mjs. Do not edit.
 // Holds: each colour as 0xRRGGBBAA for light and for dark; spacing, radius and sizes in points; each type size in
 // points at the default text size, with the text style it scales with under Dynamic Type.
-// CSS only, not in this file: shadow-1, shadow-2, shadow-3, breakpoint-compact, inset-top, inset-right, inset-bottom, inset-left, font-sans, font-mono.
+// CSS only, not in this file: shadow-1, shadow-2, shadow-3, size-control-line, size-tab-min, size-sidebar-max, size-title-share, size-shortcut-keys, size-shortcut-column, size-text-min, size-list-min, size-pinned-min, size-count-digits, size-day-min, size-day-picker-head-line, root-text-size, root-system-text-size, breakpoint-compact, breakpoint-short, inset-top, inset-right, inset-bottom, inset-left, font-sans, font-mono.
 
 public struct PlaintaskColor: Equatable, Sendable {
   public let light: UInt32
@@ -46,6 +46,8 @@ public enum PlaintaskTokens {
   public static let sizeTarget: Double = 48
   public static let sizeSidebar: Double = 220
   public static let sizeFab: Double = 56
+  public static let sizeFabGap: Double = 20
+  public static let sizeToastGap: Double = 20
   public static let sizeIcon: Double = 16
   public static let sizeIconLg: Double = 24
   public static let sizeIconFab: Double = 26
@@ -54,6 +56,7 @@ public enum PlaintaskTokens {
   public static let sizeGrabber: Double = 36
   public static let sizeChip: Double = 28
   public static let sizeDay: Double = 32
+  public static let sizeWeekday: Double = 24
   public static let sizeDayPicker: Double = 252
   public static let textLargeTitle = PlaintaskTextSize(points: 32, scalesWith: .largeTitle)
   public static let textViewTitle = PlaintaskTextSize(points: 30, scalesWith: .title)

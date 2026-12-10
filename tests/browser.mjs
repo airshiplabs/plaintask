@@ -116,7 +116,7 @@ async function connect(url, onEvent = () => {}) {
     path and query to open, '' for the folder's index; `touch` makes the page a touch screen, with no hover,
     whatever pointer the machine reports.
     Everything started here is stopped and removed when the test ends, whatever its outcome; Chrome itself, when the file's tests end. */
-export async function openSite(t, site, width, height, { before, page = '', touch = false } = {}) {
+export async function openSite(t, site, width, height, { before, page = '', touch = false, motion = 'no-preference' } = {}) {
   await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
   const undo = [];   // newest first
   t.after(async () => { for (const step of undo) await step(); });
@@ -149,7 +149,7 @@ export async function openSite(t, site, width, height, { before, page = '', touc
 
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   // the scenes rest under reduced motion: the machine's own setting must not decide the test
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
   // a headless page does not hold the keyboard, and a page without it gets no focus or blur events: tests of leaving a field need them
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -166,6 +166,7 @@ export async function openSite(t, site, width, height, { before, page = '', touc
 
   return {
     evaluate,
+    send,
     /** Polls an expression until ok(value) or the bound, and returns the last value either way,
         so a miss is reported by the test's own assertion and not by a timeout in here. */
     async poll(expression, ok = Boolean) {
@@ -179,6 +180,10 @@ export async function openSite(t, site, width, height, { before, page = '', touc
     /** Resolves once the browser has reported the element outside the viewport. Intersection observers are all
         told in the same frame, so a page's own observers have heard about the scroll by then too. */
     leftView: selector => evaluate('new Promise(done => new IntersectionObserver((es, io) => { if (!es[0].isIntersecting) { io.disconnect(); done(true); } }).observe(document.querySelector(' + JSON.stringify(selector) + ')))'),
+    /** Changes the viewport's size on the open page, as a rotation, a fold or a dragged window edge does. */
+    resize: (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
+    /** Sets the space the screen keeps free at each edge, in px: what a notch, a home indicator or the closed iPhone Duo's status strip takes. */
+    insets: ({ top = 0, right = 0, bottom = 0, left = 0 }) => send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } }),
     /** the accessibility tree a screen reader reads, as Chrome builds it */
     axTree: () => send('Accessibility.getFullAXTree').then(r => r.nodes),
     /** a PNG (base64) of what the screen shows inside the element's box */
@@ -193,6 +198,15 @@ export async function openSite(t, site, width, height, { before, page = '', touc
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+      },
+    },
+    touch: {
+      start: (x, y) => send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }),
+      move: (x, y) => send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }),
+      end: () => send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+      async tap(x, y) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       },
     },
     /** the number of pixels that differ visibly between two screenshots of the same box */

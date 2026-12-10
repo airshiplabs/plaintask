@@ -1,0 +1,19 @@
+<!-- @dsCard group="Feedback" height=420 subtitle="Click Repeat: in a window under 600 wide or 500 tall the dialog is a full-height sheet" -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SheetDialog</title>
+<style>body { margin: 0; background: var(--surface); } .stage { padding: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }</style>
+</head>
+<body class="pt-root" data-platform="ios">
+<div class="stage"><button class="pt-btn pt-btn--primary" id="open" type="button">Repeat</button></div>
+<script>
+var P = window.Plaintask;
+var lines = ['Every 1 week', 'on Mon', 'Ends never', 'Next: Mon 7 Dec, Mon 14 Dec, Mon 21 Dec, Mon 28 Dec, Mon 4 Jan, …'].map(function (text) { return '<p>' + text + '</p>'; }).join('');
+document.body.insertAdjacentHTML('beforeend', P.SheetDialog({ title: 'Call the tiler', body: lines + lines, actions: P.Button({ label: 'Cancel', variant: 'ghost' }) + P.Button({ label: 'OK', variant: 'primary', type: 'submit' }) }));
+var d = document.querySelector('.pt-sheet-dialog');
+document.getElementById('open').onclick = function () { d.showModal(); };
+d.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); d.close(); });
+d.querySelector('.pt-btn--ghost').onclick = function () { d.close(); };
+</script>
+</body>
+</html>

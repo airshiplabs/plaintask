@@ -6,7 +6,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const NATIVE_NUMBER_FAMILIES = ['spacing', 'radius', 'size'];
-const CSS_ONLY_FAMILIES = ['shadow', 'breakpoint', 'inset'];
+const CSS_ONLY_FAMILIES = ['shadow', 'relative', 'root', 'breakpoint', 'inset'];
 const NATIVE_THEMES = ['light', 'dark'];
 const APPLE_TEXT_STYLE_POINTS = { largeTitle: 34, title: 28, title2: 22, title3: 20, body: 17, callout: 16, subheadline: 15, footnote: 13, caption: 12, caption2: 11 };
 
@@ -24,7 +24,8 @@ export function renderCss(t) {
   const fonts = Object.entries(t.type.families).map(([k, v]) => `  --font-${k}: ${v};`);
   // tokens.json gives each type size in px at the default text size. It is written in rem (16px to the rem), so text
   // grows with the reader's text size where the root follows it, such as Dynamic Type on iOS.
-  const rem = px => `${parseFloat(px) / 16}rem`;
+  const rootTextSize = parseFloat(t.root.tokens.find(tok => tok.name === 'root-text-size').value);
+  const rem = px => `${parseFloat(px) / rootTextSize}rem`;
   const sizes = t.type.groups.flatMap(g => g.styles.map(s => `  --text-${s.name}: ${rem(s.fontSize)};`));
   const styles = t.type.groups.flatMap(g => g.styles.map(s => {
     const decl = [`font-family: var(--font-${s.family ?? g.family})`, `font-size: var(--text-${s.name})`, `line-height: ${s.lineHeight}`, `font-weight: ${s.fontWeight}`];

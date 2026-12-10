@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"Toast"},{"name":"Chip"},{"name":"DayPicker"}]} */
+/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"SheetDialog"},{"name":"Toast"},{"name":"Chip"},{"name":"DayPicker"}]} */
 // Plaintask components: plain functions that return HTML strings, plus the behaviours that animate them.
 // No framework. Wrap a screen in class="pt-root". Every component reads tokens.css and bundle.css.
 (function () {
@@ -69,7 +69,7 @@
       (p.sections || []).map(function (s) { return '<h3 class="pt-nav-h">' + esc(s.label) + '</h3>' + s.items.map(item).join(''); }).join('') + '</div></nav>';
   }
   function TabBar(p) {
-    return '<nav class="pt-tabbar" aria-label="Tabs">' + p.tabs.map(function (t) { return '<button type="button" class="pt-tab" data-view="' + esc(t.id) + '" aria-current="' + !!t.current + '">' + icon(t.icon) + '<span>' + esc(t.label) + '</span></button>'; }).join('') + '</nav>';
+    return '<nav class="pt-tabbar" role="tablist" aria-label="Tabs">' + p.tabs.map(function (t) { return '<button type="button" class="pt-tab" role="tab" data-view="' + esc(t.id) + '" aria-selected="' + !!t.current + '">' + icon(t.icon) + '<span>' + esc(t.label) + '</span>' + (t.count === undefined ? '' : Badge(t.count, t.id)) + '</button>'; }).join('') + '</nav>';
   }
   function ViewHeader(p) {
     if (p.large) return '<header class="pt-view-h pt-view-h--large">' + (p.back ? '<button type="button" class="pt-back" aria-label="Back to ' + esc(p.back) + '">' + icon('back', 'pt-icon pt-icon--apple') + icon('arrow-back', 'pt-icon pt-icon--android') + '<span>' + esc(p.back) + '</span></button>' : '') + '<h2>' + esc(p.title) + '</h2>' + (p.subtitle ? '<p>' + esc(p.subtitle) + '</p>' : '') + '</header>';
@@ -94,6 +94,7 @@
       '<div class="pt-composer__actions">' + Button({ label: 'Cancel', variant: 'ghost' }) + Button({ label: 'Add task', variant: 'primary', type: 'submit' }) + '</div></form>';
   }
   function Sheet(p) { return '<div class="pt-scrim" data-sheet-close></div><div class="pt-sheet" role="dialog" aria-modal="true" aria-label="' + esc(p.title) + '" inert><h3>' + esc(p.title) + '</h3>' + p.body + '</div>'; }
+  function SheetDialog(p) { return '<dialog class="pt-sheet-dialog" aria-label="' + esc(p.title) + '"><form class="pt-sheet-dialog__body" method="dialog"><h2 class="pt-sheet-dialog__head">' + esc(p.title) + '</h2>' + p.body + '<div class="pt-sheet-dialog__actions">' + p.actions + '</div></form></dialog>'; }
   // A field a task has, on its open card: the words open the field's picker or dialog, and the × removes the field.
   // p: { key, label, name?, icon?, clear, soon? }. `key` is set as data-chip, for the app to tell chips apart.
   function Chip(p) {
@@ -194,7 +195,7 @@
   window.Plaintask = {
     icon: icon, esc: esc,
     Button: Button, Fab: Fab, Checkbox: Checkbox, TaskRow: TaskRow, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
-    Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, Toast: Toast, Chip: Chip, DayPicker: DayPicker,
+    Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, SheetDialog: SheetDialog, Toast: Toast, Chip: Chip, DayPicker: DayPicker,
     complete: complete, trash: trash, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
     platform: platform, shortcut: shortcut
   };

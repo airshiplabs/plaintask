@@ -162,6 +162,7 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
 pub fn run() {
     let away = Away::default();
     tauri::Builder::default()
+        .plugin(tauri_plugin_screen::init())
         .manage(TaskFolder::default())
         .on_window_event(move |window, event| {
             if let WindowEvent::Focused(focused) = event {

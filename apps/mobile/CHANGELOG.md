@@ -15,11 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tap a task to open its card: rename it, plan it for today or set its repeat ([#125])
 - A phone can set a task's when and due days: tap the task, then its When or Due icon. ([#128])
 - The app shows changes to its files when it comes back to the front ([#114])
+- The Inbox and Today tabs show how many tasks each holds ([#115])
 
 ### Changed
 
 - The app keeps its task files on the device and no longer asks for a folder ([#114])
 - Changing a When, Due day, Repeat, Done or Cancelled that already has a value asks first ([#155])
+- A task card's chips, their × and its icons are a finger's size on a touch screen ([#115])
+- A tap on a task opens its card without the keyboard; a tap on its title brings it ([#115])
+- VoiceOver reads the tab bar as tabs and says which one is selected ([#115])
+- Under 600 points wide or 500 tall, Repeat is a full-height sheet with its title and buttons in view ([#115])
+- Clearing a When that moves the task to Anytime says so when it asks first ([#115])
 
 ### Fixed
 
@@ -33,10 +39,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A title made only of when: tokens is refused, the same as one when: token ([#172])
 - Renaming a task with when:tomorrow sets its day and moves it to Upcoming ([#209])
 - A view's large title stays at one height when you switch views, with a date or back button or not ([#216])
+- Tapping a text field no longer zooms the page in, and pinch zoom still works outside a field ([#115])
+- A card opened on the last task above the tab bar shows above it ([#115])
+- At the largest text sizes a card's × buttons stay a finger's size and its title is not cut off ([#115])
+- A tap on another task just after changing a task's title opens that task's card ([#115])
+- A swipe that closes a card's day picker no longer brings up the keyboard ([#115])
+- Pinch zoom works after any drag on a card's title that leaves the keyboard down ([#115])
+- A card's day picker opened while typing its title stays open as the keyboard leaves ([#115])
+- At large text sizes a tab's count no longer covers the tab's name ([#115])
+- Pinch zoom works again after Return, Escape or a tab closes a card while its title has the keyboard ([#115])
+- When a tab's count wraps under its name, all four tab names stay on one line ([#115])
+- Folding, unfolding or turning the screen keeps a half-typed title, the open list and open dialogs ([#115])
+- The closed iPhone Duo keeps the tabs, the add button and the form clear of its clock ([#115])
+- The new-task form stays above the keyboard after the screen turns, folds or unfolds ([#115])
+- An iPhone or a closed iPhone Duo on its side keeps the lists clear of the camera ([#115])
+- Cancel and Add task stay above the bar iOS draws over the keyboard ([#115])
+- A list scrolled to its end keeps its end through fast folds and unfolds ([#115])
+- A task's open day picker stays open under its button through a fold or a turn ([#115])
+- The closed new-task sheet no longer shows above the keyboard while a task's card has it ([#115])
+- A task's day picker stays clear of the closed iPhone Duo's clock ([#115])
+- On an iPhone on its side a task's card keeps When, Due day and Repeat above the keyboard's bar ([#115])
+- A task's day picker opened low in the list stays in sight with its When button after a turn ([#115])
+- A task's day picker on a phone stays clear of the tab bar and the home indicator ([#115])
+- A task's day picker stays open when the half-open iPhone Duo turns with its list at its end ([#115])
+- With a hardware keyboard a task's card stays above the bar iOS shows, on the last row too ([#115])
+- At the largest text sizes no label is cut off and no screen scrolls sideways ([#115])
+- Text follows a text size change while the app is open ([#115])
+- Tabs, sidebar items, back buttons, new-task and Repeat fields, menus, toasts: 48 points or taller ([#115])
+- A row's checkbox, Move to Trash and Restore and a toast's Undo take a 48 by 48 point touch ([#115])
+- A task's card, its chips and its day picker grow with the text size and cut nothing off ([#115])
+- Toasts, dialogs and the Trash question fit every iPad window size ([#115])
+- R opens the Repeat dialog with no menu open, and the dialog fits a narrow or a short window ([#115])
+- A task's day picker stays clear of the screen's edges on a phone on its side ([#115])
+- With Reduce Motion on, a list scrolled to its end stays still, and a tap on its last task opens it ([#115])
+- In the Repeat sheet, Tab or a field taking focus brings the control into view above the buttons ([#115])
+- At a large text size, tasks are no longer cut short after the iPad window changes width ([#115])
+- With a keyboard, Tab reaches the weekday buttons, Cancel and OK of Repeat, and Return applies it ([#115])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
 [#114]: https://github.com/airshiplabs/plaintask/pull/114
+[#115]: https://github.com/airshiplabs/plaintask/pull/115
 [#125]: https://github.com/airshiplabs/plaintask/pull/125
 [#128]: https://github.com/airshiplabs/plaintask/pull/128
 [#148]: https://github.com/airshiplabs/plaintask/pull/148
