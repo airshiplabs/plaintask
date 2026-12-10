@@ -1,0 +1,38 @@
+name: Ghost validate
+
+on:
+  pull_request:
+    paths:
+      - .ghost/**
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/ghost-validate.yml
+  push:
+    branches: [main]
+    paths:
+      - .ghost/**
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/ghost-validate.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghost-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ghost-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter plaintask
+      - run: pnpm exec ghost validate
