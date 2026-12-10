@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const read = path => readFileSync(ROOT + path, 'utf8');
 
 const DESKTOP = 'apps/desktop/src-tauri/src/main.rs', MOBILE = 'apps/mobile/src-tauri/src/lib.rs';
 
@@ -14,45 +16,29 @@ function rustCommands(rust) {
 
 const quotes = (source, name) => source.includes(`'${name}'`) || source.includes(`"${name}"`);
 
-function functionSource(path, name) {
-  const source = read(path), start = source.indexOf(`\nfunction ${name}(`);
-  assert.ok(start >= 0, `${path} has no function ${name}`);
-  return source.slice(start, source.indexOf('\n}\n', start));
+const PAGES = {
+  desktop: { rust: DESKTOP, entry: 'apps/desktop/src/main.ts' },
+  about: { rust: DESKTOP, entry: 'apps/desktop/src/about-main.ts' },
+  settings: { rust: DESKTOP, entry: 'apps/desktop/src/settings-main.ts' },
+  mobile: { rust: MOBILE, entry: 'apps/mobile/src/main.ts' },
+};
+
+const STAND_IN = /__TAURI_INTERNALS__ = \{/g;
+const ONLY_ON_DESKTOP = rustCommands(DESKTOP).filter(name => !rustCommands(MOBILE).includes(name));
+
+function standInsIn(path) {
+  const source = read(path);
+  return [...source.matchAll(STAND_IN)].map(({ index }) => {
+    const file = `${path}:${source.slice(0, index).split('\n').length}`, opens = source.indexOf('openSite(', index);
+    assert.ok(opens >= 0, `${file} sets a stand-in but no openSite call follows it, so this test cannot tell which page it stands in for`);
+    const standIn = source.slice(index, opens), html = source.slice(opens, source.indexOf(')', opens)).match(/\bpage: '([a-z]+)\.html'/)?.[1];
+    const page = html ?? (ONLY_ON_DESKTOP.some(name => quotes(standIn, name)) ? 'desktop' : 'mobile');
+    assert.ok(PAGES[page], `${file} opens ${html}.html, a page this test does not know: add it to PAGES`);
+    return { file, page, source: () => standIn };
+  });
 }
 
-const PAGES = [
-  {
-    rust: DESKTOP,
-    entry: 'apps/desktop/src/main.ts',
-    standIns: [
-      { file: 'tests/desktop-app.test.mjs (openApp)', source: () => functionSource('tests/desktop-app.test.mjs', 'openApp') },
-      { file: '.claude/skills/verify-desktop/scripts/control-desktop.mjs', source: () => read('.claude/skills/verify-desktop/scripts/control-desktop.mjs') },
-      { file: '.claude/skills/exploratory-qa/scripts/harness.mjs', source: () => read('.claude/skills/exploratory-qa/scripts/harness.mjs') },
-    ],
-  },
-  {
-    rust: DESKTOP,
-    entry: 'apps/desktop/src/about-main.ts',
-    standIns: [
-      { file: 'tests/desktop-app.test.mjs (openAbout)', source: () => functionSource('tests/desktop-app.test.mjs', 'openAbout') },
-    ],
-  },
-  {
-    rust: DESKTOP,
-    entry: 'apps/desktop/src/settings-main.ts',
-    standIns: [
-      { file: 'tests/desktop-app.test.mjs (openSettings)', source: () => functionSource('tests/desktop-app.test.mjs', 'openSettings') },
-    ],
-  },
-  {
-    rust: MOBILE,
-    entry: 'apps/mobile/src/main.ts',
-    standIns: [
-      { file: '.claude/skills/verify-desktop/scripts/control-desktop.mjs (--app mobile)', source: () => mobileStandIn() },
-      { file: 'tests/mobile-app.test.mjs (openApp)', source: () => functionSource('tests/mobile-app.test.mjs', 'openApp') },
-    ],
-  },
-];
+const TEST_STAND_INS = globSync('tests/**/*.{mjs,js,ts}', { cwd: ROOT }).filter(path => !path.startsWith('tests/dist/')).sort().flatMap(standInsIn);
 
 function mobileStandIn() {
   const list = read('.claude/skills/verify-desktop/scripts/control-desktop.mjs').match(/\nconst MOBILE_COMMANDS = \[[^\]]*\];/);
@@ -60,9 +46,21 @@ function mobileStandIn() {
   return list[0];
 }
 
+const STAND_INS = [
+  ...TEST_STAND_INS,
+  { file: '.claude/skills/verify-desktop/scripts/control-desktop.mjs', page: 'desktop', source: () => read('.claude/skills/verify-desktop/scripts/control-desktop.mjs') },
+  { file: '.claude/skills/exploratory-qa/scripts/harness.mjs', page: 'desktop', source: () => read('.claude/skills/exploratory-qa/scripts/harness.mjs') },
+  { file: '.claude/skills/verify-desktop/scripts/control-desktop.mjs (--app mobile)', page: 'mobile', source: mobileStandIn },
+];
+
+test('tests/ has a stand-in for every page', () => {
+  const missing = Object.keys(PAGES).filter(page => !TEST_STAND_INS.some(standIn => standIn.page === page));
+  assert.deepEqual(missing, [], `no file in tests/ matches /${STAND_IN.source}/ for these pages, so this test checks no stand-in of theirs: ${missing.join(', ')}`);
+});
+
 for (const rust of [DESKTOP, MOBILE]) {
   test(`some page calls each command ${rust} registers`, () => {
-    const entries = PAGES.filter(page => page.rust === rust).map(page => read(page.entry));
+    const entries = Object.values(PAGES).filter(page => page.rust === rust).map(page => read(page.entry));
     const uncalled = rustCommands(rust).filter(name => !entries.some(source => quotes(source, name)));
     assert.deepEqual(uncalled, [], `no page entry names these commands, so this test cannot tell which stand-ins need them: ${uncalled.join(', ')}. Write each command's name as one literal string where apps/desktop/src calls it: not built from parts, not matched by prefix`);
   });
@@ -100,21 +98,19 @@ test(`${MOBILE} registers every command the mobile page calls`, () => {
   assert.deepEqual(unknown, [], `the mobile page calls commands ${MOBILE} does not register, so no stand-in answers them: ${unknown.join(', ')}`);
 });
 
-for (const page of PAGES) {
-  for (const standIn of page.standIns) {
-    test(`${standIn.file} answers every command ${page.entry} calls`, () => {
-      const entry = read(page.entry), source = standIn.source();
-      const missing = rustCommands(page.rust).filter(name => quotes(entry, name) && !quotes(source, name));
-      assert.deepEqual(missing, [], `${standIn.file} does not handle: ${missing.join(', ')}. Answer each one there, under its literal name, as the stand-in for the Rust command`);
-    });
-  }
+for (const standIn of STAND_INS) {
+  const { rust, entry } = PAGES[standIn.page];
+  test(`${standIn.file} answers every command ${entry} calls`, () => {
+    const page = read(entry), source = standIn.source();
+    const missing = rustCommands(rust).filter(name => quotes(page, name) && !quotes(source, name));
+    assert.deepEqual(missing, [], `${standIn.file} does not handle: ${missing.join(', ')}. Answer each one there, under its literal name, as the stand-in for the Rust command`);
+  });
 }
 
 test('the mobile page and its stand-ins name no command the mobile app lacks', () => {
   const commands = rustCommands(MOBILE);
   const named = source => [...source.matchAll(/['"]([a-z]+(?:_[a-z]+)+|folder)['"]/g)].map(m => m[1]);
-  const sources = [['apps/mobile/src/main.ts', read('apps/mobile/src/main.ts')], ['tests/mobile-app.test.mjs (openApp)', functionSource('tests/mobile-app.test.mjs', 'openApp')],
-    ['.claude/skills/verify-desktop/scripts/control-desktop.mjs (--app mobile)', mobileStandIn()]];
+  const sources = [['apps/mobile/src/main.ts', read('apps/mobile/src/main.ts')], ...STAND_INS.filter(standIn => standIn.page === 'mobile').map(standIn => [standIn.file, standIn.source()])];
   for (const [file, source] of sources) {
     assert.deepEqual(named(source).filter(name => !commands.includes(name)), [], file);
   }

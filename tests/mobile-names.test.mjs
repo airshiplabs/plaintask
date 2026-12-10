@@ -28,8 +28,13 @@ function openDesktop(t) {
       if (command === 'write_inbox') { disk.inbox = args.text; return null; }
       if (command === 'write_tasks') { disk.tasks = args.text; return null; }
       if (command === 'write_trash') { disk.trash = args.text; return null; }
+      if (command === 'remove_inbox') { disk.inbox = ''; return null; }
+      if (command === 'remove_tasks') { disk.tasks = ''; return null; }
+      if (command === 'remove_trash') { disk.trash = ''; return null; }
+      if (command === 'choose_folder') return null;
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
-      if (command === 'set_badge' || command === 'ready' || command === 'first_frame') return null;
+      if (command === 'set_badge' || command === 'task_menu' || command === 'ready' || command === 'first_frame') return null;
+      if (command === 'check_for_updates' || command === 'restart_for_update') return null;
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
   return openSite(t, desktop, ...DESKTOP, { before: standIn, motion: 'reduce' });
