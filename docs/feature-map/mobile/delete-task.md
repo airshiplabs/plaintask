@@ -1,6 +1,6 @@
 # Delete a task and Undo
 
-A row shows no trash button. A swipe left on a row, past about a third of its width, or a tap on `Move to Trash` at the end of the task's open card, moves the task's line and its indented lines to the end of `Trash.md` with `from:<file>`, `deleted:<today>` and an id, and the toast `Moved to Trash: <title>` offers `Undo` for 5 s. A shorter swipe slides the row back and deletes nothing. Delete and Backspace are in [Hardware keyboard](./hardware-keyboard.md); what `Trash.md` gains is in [Delete a task and Undo](../delete-task.md).
+A row shows no trash button. A swipe left on a row, past about a third of its width, or a tap on `Move to Trash` at the end of the task's open card, moves the task's line and its indented lines to the end of `Trash.md` with `from:<file>`, `deleted:<today>` and an id, and the toast `Moved to Trash` offers `Undo` for 5 s. A shorter swipe slides the row back and deletes nothing. Delete and Backspace are in [Hardware keyboard](./hardware-keyboard.md); what `Trash.md` gains is in [Delete a task and Undo](../delete-task.md).
 
 ## Sub-features
 

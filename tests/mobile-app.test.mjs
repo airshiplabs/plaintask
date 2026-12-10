@@ -214,8 +214,8 @@ const READ_ONLY = 'Inbox.md is read-only or locked, so Plaintask will not change
 const STAYING = '[...document.querySelectorAll("[data-list] li:not([data-leaving]) .pt-task__title")].map(e => e.textContent)';
 const TOAST_TEXT_CUT_OFF = '[...document.querySelectorAll("[data-toasts] .pt-toast > span")].filter(s => s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight).map(s => s.textContent)';
 const EDITS = [
-  ['tick', `document.querySelector('[data-list] li .pt-check').click()`, 'Completed: Buy milk'],
-  ['delete', `(c => { c.focus(); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })); })(document.querySelector('[data-list] li .pt-check'))`, 'Moved to Trash: Buy milk'],
+  ['tick', `document.querySelector('[data-list] li .pt-check').click()`, 'Completed'],
+  ['delete', `(c => { c.focus(); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })); })(document.querySelector('[data-list] li .pt-check'))`, 'Moved to Trash'],
 ];
 
 for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
@@ -304,7 +304,7 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
     assert.equal(await page.evaluate(`document.elementFromPoint(${at[0]}, ${at[1]}).closest('li').querySelector('.pt-task__title').textContent`), 'New one', 'precondition: another row is under the finger');
     await page.evaluate(tapLands(at));
     assert.match(await page.poll('window.__disk.inbox', text => text.includes('[x]')), /^- \[ \] New one\n- \[ \] New two\n- \[x\] Buy milk done:\d{4}-\d{2}-\d{2}\n- \[ \] Call the tiler\n$/);
-    assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), ['Completed: Buy milk']);
+    assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length > 0), ['Completed']);
   });
 }
 
@@ -785,7 +785,7 @@ test('by touch, Today in the card\'s When picker plans an Inbox task and Undo pu
   const ref = tasks.match(/Call Sam when:\S+ \^([a-z0-9]{6})\n/)?.[1];
   assert.equal(tasks, TASKS + `- [ ] Call Sam when:${TODAY} ^${ref}\n`);
   assert.equal(await page.evaluate(DISK('inbox')), INBOX.replace('- [ ] Call Sam\n', ''));
-  assert.equal((await page.evaluate(ALL_TOASTS)).at(-1), 'Moved to Today: Call Sam');
+  assert.equal((await page.evaluate(ALL_TOASTS)).at(-1), 'Moved to Today');
   assert.deepEqual((await page.evaluate('window.__focused')).filter(name => name.startsWith('Rename')), [], 'a day picked should not bring up the keyboard');
   await page.evaluate(UNDO);
   assert.equal(await page.poll(DISK('tasks'), text => !text.includes('Sam')), TASKS);
@@ -797,7 +797,7 @@ test('by touch, Today in the card\'s When picker plans an Inbox task and Undo pu
   await touch(page, '[data-list] [data-chip="when"] .pt-chip__clear');
   await confirmOverwrite(page);
   assert.equal(await page.poll(DISK('tasks'), text => !text.includes('when:')), TASKS.replace(` when:${TODAY}`, ''));
-  assert.match((await page.evaluate(ALL_TOASTS)).at(-1), /: Call the tiler$/);
+  assert.equal((await page.evaluate(ALL_TOASTS)).at(-1), 'Moved to Anytime');
 });
 
 test('on a phone, the × on an Upcoming task\'s When chip asks to move it to Anytime, moves it there and the toast says so', { timeout: 60000 }, async t => {
@@ -812,7 +812,7 @@ test('on a phone, the × on an Upcoming task\'s When chip asks to move it to Any
   assert.equal(await page.evaluate('document.querySelector("[data-overwrite] h2").textContent'), 'Change When from ' + movedDay(tomorrow, dayFromToday(0)) + ' to none and move to Anytime?', 'the question names the list the task moves to');
   await confirmOverwrite(page);
   assert.equal(await page.poll(DISK('tasks'), text => !text.includes('when:')), '- [ ] Paint the fence\n');
-  assert.equal((await page.poll(ALL_TOASTS, toasts => toasts.length > 0)).at(-1), 'Moved to Anytime: Paint the fence');
+  assert.equal((await page.poll(ALL_TOASTS, toasts => toasts.length > 0)).at(-1), 'Moved to Anytime');
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 0), [], 'the task should leave Upcoming');
   await touch(page, '.pt-tab[data-view="browse"]');
   await touch(page, '.app__browse [data-view="anytime"]');
@@ -871,7 +871,7 @@ test('on an iPad by touch, the card\'s Repeat opens the Repeat dialog headed wit
   await touch(page, '[data-list] [data-chip="repeat"] .pt-chip__clear');
   await confirmOverwrite(page);
   assert.equal(await page.poll(DISK('tasks'), text => !text.includes('repeat:')), TASKS);
-  assert.equal((await page.evaluate(ALL_TOASTS)).at(-1), 'Stopped repeating: Call the tiler');
+  assert.equal((await page.evaluate(ALL_TOASTS)).at(-1), 'Stopped repeating');
 });
 
 test('by touch, ticking a repeating task writes its next copy', { timeout: 60000 }, async t => {
@@ -899,7 +899,7 @@ test('by touch, a row shows no trash button, and a swipe left moves the task to 
   await page.poll(ROWS, rows => rows.length === 3);
   assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-trash-btn").length'), 0, 'a row shows no trash button');
   await swipeLeft(page, '[data-list] li:nth-child(2) .pt-task', 0.6);
-  assert.deepEqual(await page.evaluate(ALL_TOASTS), ['Moved to Trash: Call Sam']);
+  assert.deepEqual(await page.evaluate(ALL_TOASTS), ['Moved to Trash']);
   const trash = await page.poll(DISK('trash'), Boolean);
   const ref = trash.match(/ \^([a-z0-9]{6})\n$/)?.[1];
   assert.equal(trash, `- [ ] Call Sam from:Inbox.md deleted:${TODAY} ^${ref}\n`);

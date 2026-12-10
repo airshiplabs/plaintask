@@ -67,10 +67,10 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | --- | --- | --- | --- |
 | **capture** | Write a new task. It goes to the Inbox unless a project or `when` is given. | `N` in a view, the new-task form; `plaintask capture`; the `capture` tool; `Inbox.md` "holds tasks the person has captured" (§6) | add, create, insert |
 | **plan** | Set a task's `when`. Today, `plaintask plan` plans a task for today and `plaintask unplan` removes that plan. | `T`, or `Today` in the card's When picker; `plaintask plan`, `unplan`, `when` | schedule (as a command) |
-| **done** | Tick a task off. A repeating task writes its next copy. The toast reads `Completed: <title>`. | Tick the checkbox; `plaintask done`; `done:<date>` on the task line | complete (as a command or field name), finish, check off |
+| **done** | Tick a task off. A repeating task writes its next copy. The toast reads `Completed`. | Tick the checkbox; `plaintask done`; `done:<date>` on the task line | complete (as a command or field name), finish, check off |
 | **reopen** | Make a done task open again, removing `done` and `cancelled`. | Undo after a tick; `plaintask reopen` | uncomplete |
 | **cancel** (a task) | Close a task without doing it. | `x` and `cancelled:<date>` on the task line (§5.8) | |
-| **delete** | Move a task to the Trash. It can be restored. | `Delete`, or `Move to Trash` in the task menu; `plaintask delete`; the toast reads `Moved to Trash: <title>` | remove, destroy |
+| **delete** | Move a task to the Trash. It can be restored. | `Delete`, or `Move to Trash` in the task menu; `plaintask delete`; the toast reads `Moved to Trash` | remove, destroy |
 | **restore** | Move a deleted task back to the list it came from. | `Restore` in Trash; `plaintask restore` | undelete |
 | **empty the Trash** | Delete every task in the Trash for good. Only a person does this. | `Empty Trash` in Trash, then `Delete forever`; `plaintask empty-trash`. No MCP tool (§7) | purge, clear |
 | **rename** | Change a task's title. | The title field of the task card; `plaintask rename` | edit title |

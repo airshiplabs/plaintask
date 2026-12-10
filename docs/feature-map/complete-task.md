@@ -1,6 +1,6 @@
 # Complete a task and Undo
 
-A click on a row's checkbox, or Space on a focused row, ticks the task: its line changes at once from `- [ ]` to `- [x]` with ` done:<today>` (the device's date), the row is struck through, folds away after about 1 s, and the toast `Completed: <title>` offers `Undo` for 5 s. Undo puts the row back in its place and the file back byte for byte. Undo has no key; Return on a row renames, it does not tick. A task ticked in Today, Upcoming or Anytime is saved the same way in `Tasks.md`. A repeating task's tick also writes its next copy (see [Repeat a task](./repeat-task.md), `repeat-next-copy`).
+A click on a row's checkbox, or Space on a focused row, ticks the task: its line changes at once from `- [ ]` to `- [x]` with ` done:<today>` (the device's date), the row is struck through, folds away after about 1 s, and the toast `Completed` offers `Undo` for 5 s. Undo puts the row back in its place and the file back byte for byte. Undo has no key; Return on a row renames, it does not tick. A task ticked in Today, Upcoming or Anytime is saved the same way in `Tasks.md`. A repeating task's tick also writes its next copy (see [Repeat a task](./repeat-task.md), `repeat-next-copy`).
 
 ## Sub-features
 

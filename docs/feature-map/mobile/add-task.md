@@ -22,7 +22,7 @@ The + button over the tab bar (phone layout) or `New task` in the header (sideba
   ```
 
 - `add-save-return` — Return in the field does the same. Covered by: desktop-app.test.mjs "N opens the new-task form, Return adds the task". The recipe of `add-save-button` with `control-mobile press Enter` (a hardware Return) in place of the tap on `Add task`; in the phone layout with the on-screen keyboard up, also with `control-mobile tap --role button --name "return"`, the on-screen key a person taps.
-- `add-when` — a `when` in the title puts the task in the view that day belongs to, and the toast `Moved to Upcoming · <day>: <title>` offers `Show`. Covered by: desktop-app.test.mjs "a task created with a when leaves for the list that day belongs to"
+- `add-when` — a `when` in the title puts the task in the view that day belongs to, and the toast `Moved to Upcoming · <day>` offers `Show`. Covered by: desktop-app.test.mjs "a task created with a when leaves for the list that day belongs to"
 
   ```sh
   control-mobile tap --role button --contains "New task"

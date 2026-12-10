@@ -1,6 +1,6 @@
 # Complete a task and Undo
 
-A tap on a row's checkbox ticks the task: the file gets `- [x] <title> done:<today>` at once, the toast `Completed: <title>` offers `Undo` for 5 s, and the row folds away after about 1 s. Only the box ticks: a tap on the title opens the task's card ([Open a task's card](../task-card.md), `card-open-tap`). Space on a focused row is in [Hardware keyboard](./hardware-keyboard.md); what is written is in [Complete a task and Undo](../complete-task.md).
+A tap on a row's checkbox ticks the task: the file gets `- [x] <title> done:<today>` at once, the toast `Completed` offers `Undo` for 5 s, and the row folds away after about 1 s. Only the box ticks: a tap on the title opens the task's card ([Open a task's card](../task-card.md), `card-open-tap`). Space on a focused row is in [Hardware keyboard](./hardware-keyboard.md); what is written is in [Complete a task and Undo](../complete-task.md).
 
 ## Sub-features
 
