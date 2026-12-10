@@ -235,6 +235,16 @@ test('a change that alters nothing writes nothing and creates no file', async ()
   assert.deepEqual(writes(store), []);
 });
 
+test('a due word is that date in a new task and in a renamed one', async () => {
+  const added = await save(memory(), add('inbox', 'CAB $150 check due:today', TODAY));
+  assert.equal(added.inbox, '- [ ] CAB $150 check due:2026-12-01\n');
+  const store = memory('- [ ] Pay rent due:2026-12-20\n- [ ] Call the tiler\n');
+  const lists = listsOf(parseAll(store.files!), TODAY);
+  await save(store, rename('inbox', lists.inbox[0]!.id, 'Pay rent due:tomorrow', TODAY));
+  await save(store, rename('inbox', lists.inbox[1]!.id, 'Call the tiler due:fri', TODAY));
+  assert.equal(store.files!.inbox, '- [ ] Pay rent due:2026-12-02\n- [ ] Call the tiler due:2026-12-04\n');
+});
+
 test('complete, reopen and rename change one task of one file', async () => {
   const store = memory('- [ ] One #a\n- [ ] Two\n', '- [ ] Three when:2026-12-01 ^abc123\n');
   const lists = listsOf(parseAll(store.files!), TODAY);
