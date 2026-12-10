@@ -3,7 +3,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { access, mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after } from 'node:test';
@@ -17,10 +16,6 @@ const WAIT = 15000;   // the bound on every wait below, in ms
 const CHROME_START_WAIT = 40000;
 // Chrome on macOS copies its app bundle into a code_sign_clone folder at each start and a headless Chrome leaves the copy behind
 const NO_APP_BUNDLE_COPY = '--disable-features=MacAppCodeSignClone';
-
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer().once('error', rej).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
-});
 
 // the first output of a child that matches, or an error naming what never came
 const output = (child, stream, re, what, wait = WAIT) => new Promise((res, rej) => {
@@ -121,10 +116,9 @@ export async function openSite(t, site, width, height, { before, page = '', touc
   const undo = [];   // newest first
   t.after(async () => { for (const step of undo) await step(); });
 
-  const port = await freePort();
-  const server = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), site, String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const server = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), site, '0'], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
   undo.unshift(() => stop(server));
-  await output(server, server.stdout, /http:\/\/127\.0\.0\.1:\d+\//, 'scripts/serve.mjs');
+  const [, port] = await output(server, server.stdout, /http:\/\/127\.0\.0\.1:(\d+)\//, 'scripts/serve.mjs');
 
   const { child, debugPort } = await sharedChrome(touch);
   const { webSocketDebuggerUrl } = await (await fetch('http://127.0.0.1:' + debugPort + '/json/version')).json();
