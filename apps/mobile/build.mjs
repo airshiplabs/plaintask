@@ -19,6 +19,16 @@ await build({
   logLevel: 'warning',
 });
 
+await build({
+  entryPoints: { rules: path('native/rules.ts') },
+  outdir: path('native/build/'),
+  bundle: true,
+  format: 'iife',
+  target: 'safari15',
+  minify: true,
+  logLevel: 'warning',
+});
+
 const copies = [
   ['src/index.html', 'index.html'],
   ['../desktop/src/app.css', 'app.css'],

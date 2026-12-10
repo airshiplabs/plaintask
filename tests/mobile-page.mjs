@@ -27,6 +27,7 @@ export function openMobile(t, site, [width, height], { inbox = '', tasks = '', t
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
       const disk = window.__disk;
       if (command === 'folder') return '/private/var/mobile/Tasks';
+      if (command === 'opened_view') return null;
       if (command === 'read_inbox') return disk.inbox;
       if (command === 'read_tasks') return disk.tasks;
       if (command === 'read_trash') return disk.trash;

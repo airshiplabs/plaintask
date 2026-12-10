@@ -24,13 +24,14 @@ const KEEP_TOASTS = 'const TOAST_LIFETIME = 5000, setTimer = window.setTimeout; 
 
 const LARGEST_TEXT_BODY_PX = 53;
 
-function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null, inboxWriteError = null, bodyPx = null, before = '' } = {}, { touch = false, bodyPx: textPx = bodyPx, writesLater = false } = {}) {
+function openApp(t, [width, height], { inbox = '', tasks = '', trash = '', folderError = null, readError = null, inboxWriteError = null, bodyPx = null, before = '', openedView = null } = {}, { touch = false, bodyPx: textPx = bodyPx, writesLater = false } = {}) {
   const standIn = `${textPx == null ? '' : iosBodyTextIs(textPx)}
-    window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, inboxWriteError, gone: false, calls: [] })};
+    window.__disk = ${JSON.stringify({ inbox, tasks, trash, folderError, readError, inboxWriteError, openedView, gone: false, calls: [] })};
     ${touch ? KEEP_TOASTS : ''}
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
       const disk = window.__disk;
       ${writesLater ? "if (command.startsWith('write_')) await new Promise(resolve => setTimeout(resolve));" : ''}
+      if (command === 'opened_view') { const view = disk.openedView; disk.openedView = null; return view; }
       disk.calls.push(command);
       if (command === 'folder') { if (disk.folderError) throw disk.folderError; return '/private/var/mobile/Containers/Shared/AppGroup/0000/Tasks'; }
       if (disk.readError && (command === 'read_inbox' || command === 'read_tasks' || command === 'read_trash')) throw disk.readError;
@@ -72,6 +73,17 @@ test('a phone shows a tab bar in place of the sidebar, with a large title and th
   assert.equal(await page.evaluate(TEXT('.pt-view-h--large h2')), 'Inbox');
   assert.equal(await page.evaluate(SHOWS('.pt-fab')), true);
   assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the page should not scroll sideways');
+});
+
+test('a link from a widget opens its view at the start, and the next link while the app runs opens that one', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n', tasks: '- [ ] Paint the fence\n', openedView: 'today' });
+  assert.equal(await page.poll(TEXT('.pt-view-h--large h2'), title => title === 'Today'), 'Today');
+  assert.equal(await page.evaluate(CURRENT_TAB), 'today');
+  await page.evaluate('window.__disk.openedView = "inbox"; dispatchEvent(new Event("plaintask:view-opened"))');
+  assert.equal(await page.poll(TEXT('.pt-view-h--large h2'), title => title === 'Inbox'), 'Inbox');
+  await page.evaluate('window.__disk.openedView = "archive"; dispatchEvent(new Event("plaintask:view-opened"))');
+  await page.poll('window.__disk.openedView', view => view === null);
+  assert.equal(await page.evaluate(TEXT('.pt-view-h--large h2')), 'Inbox', 'a link to no view should leave the view on screen');
 });
 
 test('Browse opens Anytime and Trash, each with a back button to Browse', { timeout: 60000 }, async t => {

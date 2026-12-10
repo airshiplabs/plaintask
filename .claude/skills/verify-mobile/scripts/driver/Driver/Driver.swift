@@ -109,7 +109,10 @@ final class Driver: XCTestCase {
       return ["state": app.state.rawValue, "window": app.state == .runningForeground && window.exists ? frame(window.frame) : []]
     case "tap":
       if let at = step["at"] as? [Double], at.count == 2 {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at[0], dy: at[1])).tap()
+        let point = root(step).coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at[0], dy: at[1]))
+        if let to = step["dragTo"] as? [Double], to.count == 2 {
+          point.press(forDuration: step["hold"] as? Double ?? 0.1, thenDragTo: root(step).coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: to[0], dy: to[1])))
+        } else if let hold = step["hold"] as? Double { point.press(forDuration: hold) } else { point.tap() }
         return ["frame": [at[0], at[1], 0, 0]]
       }
       let element = try one(step)
@@ -135,7 +138,7 @@ final class Driver: XCTestCase {
         held = now
       }
       guard element.isHittable else { throw Refusal(message: "\(describe(step)) is not hittable: it is covered or off the screen, so a tap would not reach it") }
-      element.tap()
+      if let hold = step["hold"] as? Double { element.press(forDuration: hold) } else { element.tap() }
       return ["frame": frame(held)]
     case "wait":
       let limit = step["timeout"] as? Double ?? 10
@@ -151,7 +154,7 @@ final class Driver: XCTestCase {
         Thread.sleep(forTimeInterval: 0.1)
       }
     case "type":
-      app.typeText(step["text"] as? String ?? "")
+      root(step).typeText(step["text"] as? String ?? "")
       return [:]
     case "key":
       let name = step["key"] as? String ?? ""
@@ -187,8 +190,7 @@ final class Driver: XCTestCase {
       Thread.sleep(forTimeInterval: 1)
       return ["window": frame(app.windows.firstMatch.frame)]
     case "tree":
-      let root = step["springboard"] as? Bool ?? false ? springboard : app
-      return ["tree": tree(try root.snapshot()), "window": frame(app.windows.firstMatch.frame)]
+      return ["tree": tree(try root(step).snapshot()), "window": frame(app.windows.firstMatch.frame)]
     case "audit":
       var found: [[String: Any]] = []
       try app.performAccessibilityAudit(for: .all) { issue in
@@ -219,6 +221,11 @@ final class Driver: XCTestCase {
     }
   }
 
+  private func root(_ step: [String: Any]) -> XCUIApplication {
+    if let other = step["in"] as? String { return XCUIApplication(bundleIdentifier: other) }
+    return step["springboard"] as? Bool ?? false ? springboard : app
+  }
+
   private func describe(_ step: [String: Any]) -> String {
     let role = step["role"] as? String ?? "any"
     if let name = step["name"] as? String { return "\(role) \"\(name)\"" }
@@ -232,8 +239,7 @@ final class Driver: XCTestCase {
     guard let raw = Driver.typeNames.firstIndex(of: role), let type = XCUIElement.ElementType(rawValue: UInt(raw)) else {
       throw Refusal(message: "unknown role \"\(role)\". Use a role that `snapshot` prints, such as button, switch, textField or staticText, or any.")
     }
-    let root = step["springboard"] as? Bool ?? false ? springboard : app
-    var found = root.descendants(matching: type)
+    var found = root(step).descendants(matching: type)
     if let name = step["name"] as? String { found = found.matching(NSPredicate(format: "label == %@", name)) }
     if let part = step["contains"] as? String { found = found.matching(NSPredicate(format: "label CONTAINS %@", part)) }
     if let id = step["id"] as? String { found = found.matching(NSPredicate(format: "identifier == %@", id)) }

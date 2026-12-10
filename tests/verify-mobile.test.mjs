@@ -189,6 +189,34 @@ test('a stale simulator lock is taken and released, including when the critical 
   assert.equal(ran, 2);
 });
 
+test('--in sends a tap, a held drag, a wait and typed text to another app on the screen', async () => {
+  const widget = await controlWithDriverAnswer(['tap', '--in', 'com.apple.springboard', '--at', '105,170'], {});
+  assert.equal(widget.code, 0, widget.stderr);
+  assert.deepEqual(widget.steps, [{ do: 'tap', at: [105, 170], in: 'com.apple.springboard' }]);
+  const scroll = await controlWithDriverAnswer(['tap', '--in', 'com.apple.springboard', '--at', '200,780', '--hold', '0.1', '--drag-to', '200,480'], {});
+  assert.equal(scroll.code, 0, scroll.stderr);
+  assert.deepEqual(scroll.steps, [{ do: 'tap', at: [200, 780], hold: 0.1, dragTo: [200, 480], in: 'com.apple.springboard' }]);
+  const alert = await controlWithDriverAnswer(['tap', '--in', 'com.apple.springboard', '--role', 'button', '--name', 'Open', '--hold', '2'], { frame: [200, 400, 80, 44] });
+  assert.equal(alert.code, 0, alert.stderr);
+  assert.deepEqual(alert.steps, [{ do: 'tap', role: 'button', name: 'Open', in: 'com.apple.springboard', hold: 2 }]);
+  const typed = await controlWithDriverAnswer(['type', 'Tiles', '--in', 'com.apple.mobilesafari'], {});
+  assert.equal(typed.code, 0, typed.stderr);
+  assert.deepEqual(typed.steps, [{ do: 'type', text: 'Tiles', in: 'com.apple.mobilesafari' }]);
+});
+
+test('a hold that is no time and a drag with no start are refused before the driver is asked', async () => {
+  for (const [args, said] of [
+    [['--at', '10,10', '--hold', '0'], '--hold is a number of seconds to keep the touch down'],
+    [['--role', 'button', '--name', 'Open', '--drag-to', '10,10'], '--drag-to is <x>,<y> in points, with --at for where the drag starts'],
+    [['--at', '10,10', '--drag-to', '10'], '--drag-to is <x>,<y> in points, with --at for where the drag starts'],
+  ]) {
+    const { code, stderr, steps } = await controlWithDriverAnswer(['tap', ...args], {});
+    assert.notEqual(code, 0, args.join(' '));
+    assert.equal(stderr.trim(), said);
+    assert.deepEqual(steps, [], args.join(' ') + ' should not reach the driver');
+  }
+});
+
 test('window --drag asks the driver for one drag and prints the frame before and after', async () => {
   const { code, stdout, steps } = await controlWithDriverAnswer(['window', '--drag', '122,0'], { before: [329, 0, 375, 1376], window: [207, 0, 619, 1376] });
   assert.equal(code, 0);

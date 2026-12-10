@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["src", "../../packages/design-system/components/index.d.ts"]
+  "include": ["src", "native/rules.ts", "../../packages/design-system/components/index.d.ts"]
 }

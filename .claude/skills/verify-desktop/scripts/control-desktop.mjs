@@ -22,7 +22,7 @@ const WAIT = 15000;                // the bound on every wait for Chrome or the 
 const IDLE_STOP_MS = Number(process.env.VERIFY_IDLE_MS) || 30 * 60 * 1000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
-const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash'];
+const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'opened_view'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
   desktop: { folder: 'apps/desktop', commands: COMMANDS, sources: ['apps/desktop/src', ...DESIGN_SYSTEM], tracked: ['apps/desktop/src', 'apps/desktop/build.mjs', 'packages/design-system'] },
@@ -326,6 +326,7 @@ async function daemon(launchFile) {
     if (command === 'plugin:event|listen') { state.listeners[args.event] = args.handler; return args.handler; }   // only task-menu is ever sent
     if (command === 'task_menu') { state.menu = args.choices; return null; }
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
+    if (command === 'opened_view') return null;
     if (!state.chosen) throw 'No task folder is chosen yet.';
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
     if (command.startsWith('remove_')) { await fsp.rm(file, { force: true }); return null; }

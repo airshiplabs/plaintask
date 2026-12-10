@@ -91,7 +91,6 @@ The app keeps `Inbox.md`, `Tasks.md` and `Trash.md` in the folder `Tasks` of its
 - The return is taken from iOS (the window's focus), not from the page's `visibilitychange`: on the iPad the first return after a start, 1.6 to 3.1 s after Home, gave the page no `visibilitychange` event.
 - `foreground` exits 1 when the app is not running: `relaunch`. `background` exits 1 when the iPad's window is not full width: `control-mobile window --min 900 --max 1100`.
 - With the simulator tool's keys, call `set_keyboard` with `hide` again after a `control-mobile snapshot` too: the first `t` sent after a snapshot changed nothing on both classes, and the same key after `set_keyboard` acted.
-- In the phone layout at 402 points the Repeat form's `OK` is past the right edge of the screen, so `files-to-desktop` makes a task repeat on the iPad only.
 - A message about a failed save is a toast at the bottom: the open new-task sheet covers it in the phone layout, and the on-screen keyboard in both. The file is still left as it is.
 - The copy made with `cp -R` is a copy: to send files to the app, write them into `$FOLDER` while the app is in the background.
 - A device needs a development team and a provisioning profile that lists the App Group; no device build has been made.

@@ -134,6 +134,14 @@ await mount({
 }, { narrow });
 narrow.addEventListener('change', showFocusedField);
 
+const VIEW_KEYS: Record<string, string> = { inbox: '1', today: '2', upcoming: '3', anytime: '4', trash: '5' };
+const showOpenedView = async () => {
+  const key = VIEW_KEYS[await call<string | null>('opened_view') ?? ''];
+  if (key) document.dispatchEvent(new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true }));
+};
+addEventListener('plaintask:view-opened', () => { void showOpenedView(); });
+await showOpenedView();
+
 const hinted = [...document.querySelectorAll<HTMLInputElement>('.pt-field > .pt-input[placeholder]')].map(input => {
   const under = input.parentElement!.appendChild(Object.assign(document.createElement('span'), { className: 'pt-field__hint', textContent: input.placeholder }));
   under.setAttribute('aria-hidden', 'true');

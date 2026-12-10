@@ -17,7 +17,7 @@ A tap on a task row opens the task's card in place of the row, in both layouts, 
   control-mobile file | cmp - .verify/mobile/Inbox.md
   ```
 
-  The first `page` prints `"BODY"`, the second `"Rename: Buy milk"`.
+  The first `page` prints `BODY`, the second `Rename: Buy milk`.
 
 - `card-open-after-rename` — a tap on another task after the title was changed saves the title and opens the tapped task's card with nothing focused. Covered by: mobile-app.test.mjs "by touch, a tap on another task after a title was changed saves the title and opens that task's card"
 - `card-scroll` — a drag on the list scrolls it and leaves the open card open. Covered by: mobile-app.test.mjs "by touch, a drag on the list with a card open scrolls it and keeps the card open"
@@ -61,11 +61,128 @@ A tap on a task row opens the task's card in place of the row, in both layouts, 
   control-mobile tap --role button --contains "Today"
   control-mobile tap --role staticText --name "Pay rent"
   control-mobile tap --role button --name "Remove plan"
-  control-mobile wait --role switch --name "Complete: Pay rent" --gone
+  control-mobile tap --role button --name "Confirm"
+  control-mobile wait --role staticText --name "Moved to Anytime: Pay rent"
   control-mobile file --tasks | head -1 | cmp - <(printf -- '- [ ] Pay rent\n')
   ```
 
-- `card-repeat` — the Repeat icon or chip opens the Repeat dialog headed with the task's title; `OK` writes the rule, its ends and `Stop repeating` write the repeat field. Covered by: mobile-app.test.mjs "on an iPad by touch, the card's Repeat opens the Repeat dialog headed with the task". On an iPhone the dialog is a full-height sheet with `OK` on screen: mobile-windows.test.mjs "under 600 wide or 500 tall, Repeat opens as a full-height sheet: the heading and the buttons stay put and every line of the form can be scrolled whole between them, in every mode with days added". A tap on that `OK` on the iPhone simulator is not driven. On an iPad:
+- `card-chips` — a task with a plan, a due day and a repeat shows a chip for each: `When: <words>`, `Due <words>`, `Repeat: <words>`. No test: with `$DAYNAME` as `date -v+5d '+%A %-d %B %Y'`,
+
+  ```sh
+  control-mobile tap --role button --contains "Today"
+  control-mobile tap --role staticText --name "Pay rent"
+  control-mobile tap --role button --name "Due day"
+  control-mobile tap --role switch --name "$DAYNAME"
+  control-mobile tap --role staticText --name "Pay rent"
+  control-mobile tap --role button --name "Repeat"
+  control-mobile tap --role button --name "OK"
+  control-mobile wait --role button --name "OK" --gone
+  control-mobile tap --role staticText --name "Pay rent"
+  control-mobile wait --role button --name "Repeat: Weekly"
+  control-mobile snapshot | grep -F 'button "When: '
+  control-mobile snapshot | grep -F 'button "Due '
+  control-mobile file --tasks | head -1 | grep -F "when:$D" | grep -F "due:$(date -v+5d +%F)" | grep -F "repeat:weekly"
+  ```
+
+- `card-when-day` — a day in the When picker plans the task for that day and moves it to Upcoming. Covered by: mobile-app.test.mjs "a tap on a task's When icon opens a day picker that fits the screen, and a tap on a day plans the task for it"
+
+  ```sh
+  control-mobile tap --role staticText --name "Buy milk"
+  control-mobile tap --role button --name "When"
+  control-mobile tap --role switch --name "$DAYNAME"
+  control-mobile wait --role switch --name "Complete: Buy milk" --gone
+  control-mobile file --tasks | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(cat .verify/mobile/Tasks.md; printf -- "- [ ] Buy milk when:$(date -v+5d +%F)\n")
+  ```
+
+- `card-when-day-clear` — `Remove plan` on a task planned for a later day asks first, then moves it to Anytime. No test:
+
+  ```sh
+  control-mobile tap --role button --name "Upcoming"
+  control-mobile tap --role staticText --name "Book flights"
+  control-mobile tap --role button --name "Remove plan"
+  control-mobile tap --role button --name "Confirm"
+  control-mobile wait --role staticText --name "Moved to Anytime: Book flights"
+  control-mobile file --tasks | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(printf -- "- [ ] Pay rent when:$D\n- [ ] Book flights\n- [ ] Paint the fence\n")
+  ```
+
+- `card-due` — a day in the Due picker writes `due:<day>`; `Remove due day` asks `Change Due day from <day> to none?`, then removes it and toasts `Due date removed: <title>`. No test:
+
+  ```sh
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role button --name "Due day"
+  control-mobile tap --role switch --name "$DAYNAME"
+  control-mobile wait --role textField --name "Rename: Call mum" --gone
+  control-mobile file | cmp - <(sed "s/^- \[ \] Call mum$/- [ ] Call mum due:$(date -v+5d +%F)/" .verify/mobile/Inbox.md)
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role button --name "Remove due day"
+  control-mobile tap --role button --name "Confirm"
+  control-mobile wait --role staticText --name "Due date removed: Call mum"
+  control-mobile file | cmp - .verify/mobile/Inbox.md
+  ```
+
+- `card-tag-remove` — deleting a tag in the title field removes it from the line. No test:
+
+  ```sh
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role textField --name "Rename: Call mum"
+  control-mobile page "document.activeElement.select()"
+  control-mobile type "Call mum #phone"
+  control-mobile press Enter
+  control-mobile file | cmp - <(sed "s/^- \[ \] Call mum$/- [ ] Call mum #phone/" .verify/mobile/Inbox.md)
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role textField --contains "Rename: Call mum"
+  control-mobile page "document.activeElement.select()"
+  control-mobile type "Call mum"
+  control-mobile press Enter
+  control-mobile file | cmp - .verify/mobile/Inbox.md
+  ```
+
+- `card-repeat-ends` — in the Repeat dialog `Ends` takes `after` with a number of times, `on date` with a last day, or `never`; each change of a repeat asks `Change Repeat from … to …?` first. The row shows the rule's words under the title (`Weekly`), and `Stop repeating` on the chip removes the field and toasts `Stopped repeating: <title>`. No test: after `card-repeat` on `Call mum`, with `$L` the Inbox line and `$UNTILNAME` as `date -v+21d '+%A, %B %-d'`,
+
+  ```sh
+  control-mobile snapshot | grep -F 'staticText "Weekly"'
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role button --name "Repeat: Weekly"
+  control-mobile tap --role other --name "Ends" --nth 2
+  control-mobile tap --role button --name "after"
+  control-mobile tap --role textField --name "Times"
+  control-mobile type "5"
+  control-mobile tap --role button --name "OK"
+  control-mobile tap --role button --name "Confirm"
+  control-mobile file | grep -F -- "- [ ] Call mum repeat:weekly/5x"
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role button --contains "Repeat: "
+  control-mobile tap --role other --name "Ends" --nth 2
+  control-mobile tap --role button --name "on date"
+  control-mobile tap --role other --name "Last day"
+  control-mobile tap --role button --name "$UNTILNAME"
+  control-mobile tap --role button --name "Done"
+  control-mobile tap --role button --name "OK"
+  control-mobile tap --role button --name "Confirm"
+  control-mobile file | grep -F -- "- [ ] Call mum repeat:weekly/until-$(date -v+21d +%F)"
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role button --contains "Repeat: "
+  control-mobile tap --role other --name "Ends" --nth 2
+  control-mobile tap --role button --name "never"
+  control-mobile tap --role button --name "OK"
+  control-mobile tap --role button --name "Confirm"
+  control-mobile file | grep -Fx -- "- [ ] Call mum repeat:weekly"
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role button --name "Stop repeating"
+  control-mobile tap --role button --name "Confirm"
+  control-mobile wait --role staticText --name "Stopped repeating: Call mum"
+  control-mobile file | cmp - .verify/mobile/Inbox.md
+  ```
+
+- `card-repeat-next-copy` — a tick on a repeating task closes its line and writes the next copy under it, with its checklist items. Covered by: mobile-app.test.mjs "by touch, ticking a repeating task writes its next copy". After `card-repeat` on `Call mum`, with `$W` as `date -v+7d +%F`,
+
+  ```sh
+  control-mobile tap --role switch --name "Complete: Call mum"
+  control-mobile wait --role staticText --name "Completed: Call mum"
+  control-mobile file | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(printf -- "# Inbox\n\n- [ ] Buy milk\n- [x] Call mum done:$D\n  - [ ] a checklist item the app leaves alone\n- [ ] Call mum repeat:weekly when:$W\n  - [ ] a checklist item the app leaves alone\n- [x] Done already\n- [ ] Water plants\n")
+  ```
+
+- `card-repeat` — the Repeat icon or chip opens the Repeat dialog headed with the task's title; `OK` writes the rule, its ends and `Stop repeating` write the repeat field. Covered by: mobile-app.test.mjs "on an iPad by touch, the card's Repeat opens the Repeat dialog headed with the task". On an iPhone the dialog is a full-height sheet with `OK` on screen: mobile-windows.test.mjs "under 600 wide or 500 tall, Repeat opens as a full-height sheet: the heading and the buttons stay put and every line of the form can be scrolled whole between them, in every mode with days added". The recipe passes on both classes, with one tap on `OK`:
 
   ```sh
   control-mobile tap --role staticText --name "Call mum"
@@ -83,6 +200,5 @@ A tap on a task row opens the task's card in place of the row, in both layouts, 
 
 - `Today` in the When picker is a `switch`, not a button.
 - A tap on the title field puts the caret where the tap lands, at the start of a short title, and `press a --mod meta` does not select it: select it with `page "document.activeElement.select()"` before `type`. On a fresh launch `page` can time out: run it again until it answers, or `type` puts the text before the title.
-- The Repeat dialog opens with its menu open: the first tap on `OK` closes the menu; tap `OK` again.
 - A tap on the list heading closes the card and does nothing else, so the recipes use it as the tap outside.
 - With a card open and nothing focused, Escape on a hardware keyboard closes it as from the title field.
