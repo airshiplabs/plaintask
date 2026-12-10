@@ -10,6 +10,7 @@
     "test": "node --experimental-strip-types --test .claude/skills/conventional-commits/*.test.mjs .claude/skills/keep-a-changelog/*.test.mjs .claude/skills/pr-session-footer/*.test.mjs .claude/skills/release/scripts/*.test.mjs .claude/skills/inspect-ui-pixels/scripts/*.test.mjs .claude/skills/checking-desktop-app/scripts/*.test.mjs .claude/skills/exploratory-qa/scripts/*.test.mjs \"tests/*.test.mjs\" \"tests/*.test.ts\""
   },
   "devDependencies": {
+    "@design-intelligence/ghost": "^0.37.0",
     "esbuild": "^0.28.2",
     "markdown-it": "^15.0.3"
   }
