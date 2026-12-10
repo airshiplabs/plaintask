@@ -9,3 +9,13 @@ A pull request that changes what a person sees shows it under `## Screenshots`: 
 # Domain language
 
 Plaintask follows domain-driven design's ubiquitous language: [GLOSSARY.md](GLOSSARY.md). Use its terms in all code and documentation: identifiers, public API names (MCP tools, CLI commands, endpoints, SDK methods), UI copy, docs, issues and commits. Don't use a word in its Avoid column, and don't name a public API with a generic word like list, add, update, change or get. Before you use a new domain word, add it to `GLOSSARY.md` in the same pull request.
+
+# Brand guidance
+
+Brand guidance for UI and user-facing copy lives in `.ghost/`. Read it through the ghost CLI (`pnpm exec ghost`, after installing dependencies), not by opening the files.
+
+- Before building UI or writing user-facing copy, run `pnpm exec ghost gather "<task>"`, then `pnpm exec ghost pull <ids>` with every id that applies.
+- Before opening a PR that changes UI or user-facing copy, run `pnpm exec ghost review --base origin/main` and fix what breaks the guidance.
+- After editing `.ghost/`, run `pnpm exec ghost validate`.
+
+The ghost skill has the details. Install it with `pnpm exec ghost skill install --agent claude` (or `--agent codex`); it installs outside the repository.
