@@ -77,9 +77,6 @@ alternative — a crossfade or instant state change.
 Flag ad-hoc z-index values (`999`, `9999`, or any value outside a
 declared scale). Layering wants a semantic scale, not an arms race.
 
-Flag `cubic-bezier` easings whose control points overshoot the 0–1 range,
-and keyframe names matching bounce, elastic, wobble, or jiggle.
-
 Frequency tells — the crime is repetition, not the move (advisory):
 
 Flag three or more uppercase, tracked eyebrow kickers above section headings
