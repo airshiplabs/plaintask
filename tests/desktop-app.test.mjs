@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
-import { movedDay, shortDate } from '../packages/core/src/dates.ts';
+import { movedDay, shortDate, upcomingGroup } from '../packages/core/src/dates.ts';
 import { movedToast } from '../packages/core/src/folder.ts';
 import { openSite } from './browser.mjs';
 import { clockAnchor, dayFromToday, freezeNow } from './clock.mjs';
@@ -1531,6 +1531,21 @@ test('the page keeps the frozen day, so a task for tomorrow is not in Today', { 
   if (rolled !== TODAY) assert.notEqual(pageDay, rolled, 'thirty seconds later is the next day, and the page is still on the frozen one');
 });
 
+test('Upcoming shows one heading per day for a week, then per month, then per year, and a row under a day heading shows no day', { timeout: 60000 }, async t => {
+  const days = [1, 1, 3, 10, 200, 800].map(n => dayFromToday(n));
+  const titles = ['First tomorrow', 'Second tomorrow', 'At nine', 'In ten days', 'In two hundred days', 'In eight hundred days'];
+  const whens = [days[0], days[1], days[2] + 'T09:00', ...days.slice(3)];
+  const page = await openApp(t, { tasks: '# Tasks\n\n' + titles.map((title, at) => `- [ ] ${title} when:${whens[at]}\n`).join('') });
+  await open(page, 'upcoming', titles);
+  const rows = await page.evaluate('[...document.querySelectorAll("[data-list] li[data-row]")].map(li => [li.querySelector(".pt-group-h")?.textContent ?? null, li.querySelector(".pt-task__side").innerText])');
+  const heading = date => (g => g.label + (g.note ? ' ' + g.note : ''))(upcomingGroup(date, TODAY));
+  const expected = days.map((date, at) => at > 0 && upcomingGroup(date, TODAY).key === upcomingGroup(days[at - 1], TODAY).key ? null : heading(date));
+  assert.deepEqual(rows.map(([h]) => h), expected, 'a group has one heading, over its first row');
+  assert.deepEqual(rows.slice(0, 2).map(([, side]) => side), ['', ''], 'a row under a day heading does not repeat its day');
+  assert.match(rows[2][1], / 09:00$/, 'a row with a time keeps its day and time');
+  assert.equal(rows[3][1], shortDate(days[3], TODAY), 'a row under a month heading shows its day');
+});
+
 /** Opens the app on the two files above and waits for the Inbox. */
 async function openLists(t, options = {}) {
   const page = await openApp(t, { inbox: INBOX, tasks: TASKS, ...options });
@@ -1564,7 +1579,7 @@ test('the Inbox is Inbox.md line for line, and Today, Upcoming and Anytime are t
   const todayListTop = await page.evaluate(LIST_TOP);
 
   await open(page, 'upcoming', UPCOMING_TITLES);
-  assert.equal((await page.evaluate(SIDES))[0][2], 'Tomorrow', 'Upcoming is in order of day, not of line');
+  assert.equal(await page.evaluate('document.querySelector("[data-list] li[data-row] .pt-group-h").textContent'), 'Tomorrow ' + upcomingGroup(TOMORROW, TODAY).note, 'Upcoming is in order of day, not of line');
   assert.deepEqual(await page.evaluate(HEADER), ['Upcoming', null]);
   assert.equal(await page.evaluate(LIST_TOP), todayListTop, 'the list starts at the same height in Today as in Upcoming');
 

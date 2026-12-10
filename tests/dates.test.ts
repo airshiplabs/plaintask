@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addInterval, dateOfWhenWord, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, nextRule, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, whenLabel } from '../packages/core/src/dates.ts';
+import { addInterval, dateOfWhenWord, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, nextRule, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, upcomingGroup, whenLabel } from '../packages/core/src/dates.ts';
 
 const TODAY = '2026-11-30';   // a Monday
 
@@ -58,6 +58,19 @@ test('a when reads as a day relative to today within a week, then as a short dat
   ];
   for (const [when, label] of cases) assert.equal(whenLabel(when, TODAY), label, when);
   assert.equal(shortDate('2026-03-01', '2026-02-28'), 'Sun 1 Mar', 'a short date does not depend on the day it is read');
+});
+
+test('an Upcoming day sits under its day for a week, then its month for twelve months, then its year', () => {
+  const cases: [string, string, string, string | undefined][] = [
+    ['2026-12-01', '2026-12-01', 'Tomorrow', '1 Dec'], ['2026-12-02', '2026-12-02', 'Wednesday', '2 Dec'],
+    ['2026-12-07', '2026-12-07', 'Monday', '7 Dec'], ['2026-12-08', '2026-12', 'December', undefined],
+    ['2026-12-31', '2026-12', 'December', undefined], ['2027-01-01', '2027-01', 'January 2027', undefined],
+    ['2027-10-31', '2027-10', 'October 2027', undefined], ['2027-11-01', '2027', 'Later in 2027', undefined],
+    ['2028-02-29', '2028', '2028', undefined],
+  ];
+  for (const [date, key, label, note] of cases) assert.deepEqual(upcomingGroup(date, TODAY), { key, label, ...(note && { note }) }, date);
+  assert.deepEqual(upcomingGroup('2027-01-02', '2026-12-28'), { key: '2027-01-02', label: 'Saturday', note: '2 Jan 2027' }, 'a day in next year names its year');
+  assert.deepEqual(upcomingGroup('2027-03-01', '2026-01-15'), { key: '2027', label: '2027' }, 'a year with no month headings reads as its number');
 });
 
 test('a due date warns at two days or less and once it is past', () => {

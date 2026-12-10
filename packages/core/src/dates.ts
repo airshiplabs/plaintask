@@ -99,6 +99,28 @@ export function whenLabel(when: string, today: string): string {
   return dayLabel(when.slice(0, 10), today) + (time ? ' ' + time : '');
 }
 
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const UPCOMING_DAYS = 7;
+const UPCOMING_MONTHS = 12;
+
+/** The heading an Upcoming task's day sits under: one per day for a week ("Tomorrow", "Saturday" with "12 Dec"),
+    then one per month for twelve months ("December", "January 2027"), then one per year ("2028", or "Later in 2027"
+    for the rest of a year whose first months have headings of their own). A new `key` starts a new heading. */
+export function upcomingGroup(date: string, today: string): { key: string; label: string; note?: string } {
+  const at = new Date(utc(date)), year = date.slice(0, 4), sameYear = year === today.slice(0, 4);
+  if (daysFrom(today, date) <= UPCOMING_DAYS) {
+    const label = daysFrom(today, date) === 1 ? 'Tomorrow' : WEEKDAY_NAMES[at.getUTCDay()]!;
+    return { key: date, label, note: at.getUTCDate() + ' ' + MONTHS[at.getUTCMonth()] + (sameYear ? '' : ' ' + year) };
+  }
+  const monthOf = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
+  if (monthOf(date) - monthOf(today) < UPCOMING_MONTHS) {
+    return { key: date.slice(0, 7), label: MONTH_NAMES[at.getUTCMonth()]! + (sameYear ? '' : ' ' + year) };
+  }
+  const lastMonthYear = String(Math.floor((monthOf(today) + UPCOMING_MONTHS - 1) / 12));
+  return { key: year, label: year === lastMonthYear ? 'Later in ' + year : year };
+}
+
 /** Whether a due date is close enough to warn about: past, or two days away or less. */
 export function dueSoon(due: string, today: string): boolean {
   return daysFrom(today, due) <= DUE_SOON_DAYS;
