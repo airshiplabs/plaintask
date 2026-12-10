@@ -24,6 +24,8 @@ export const GROUPS: readonly ShortcutGroup[] = [
     { keys: ['Space'], does: 'Complete the task', click: '[data-list] .pt-check' },
     { keys: ['Return'], does: 'Open the task to rename, plan or repeat it', click: '[data-list] .pt-task__title' },
     { keys: ['T'], does: 'Plan for Today, or take that plan away', click: '.app__card [data-card-open="when"]' },
+    { keys: ['W'], does: 'Pick the day to do the task', click: '.app__card [data-card-open="when"]' },
+    { keys: ['D'], does: 'Pick the day the task is due', click: '.app__card [data-card-open="due"]' },
     { keys: ['R'], does: 'Set how the task repeats', click: '.app__card [data-card-open="repeat"]' },
     { keys: ['Delete'], does: 'Move the task to Trash', click: '.app__card [data-card-trash]' },
   ] },

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- W and D on a hardware keyboard open the focused task's When and Due day pickers ([#241])
 - A test build of the iPhone and iPad app that opens a task folder from the Files app ([#97])
 - An iPhone layout: a tab bar, Browse for Anytime and Trash, and a sheet for new tasks ([#97])
 - Text follows the iOS text size setting ([#97])
@@ -98,3 +99,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#235]: https://github.com/airshiplabs/plaintask/pull/235
 [#236]: https://github.com/airshiplabs/plaintask/pull/236
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
+[#241]: https://github.com/airshiplabs/plaintask/pull/241

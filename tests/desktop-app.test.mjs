@@ -2274,7 +2274,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
   assert.equal(await page.evaluate(press('?')), false, '? should be taken by the app');
   assert.equal(await page.evaluate(KEYS_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 14, 'every shortcut should show before a search');
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 16, 'every shortcut should show before a search');
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
 
   await page.evaluate(search('today'));
@@ -2290,7 +2290,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
 
   await page.evaluate(press('?'));
   assert.equal(await page.evaluate('document.querySelector("[data-keys] input").value'), '', 'the search should be empty when the shortcuts open again');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 14);
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 16);
 });
 
 test('while the keyboard shortcuts are open no other shortcut acts, and ? in the Task field is text', { timeout: 60000 }, async t => {
@@ -2444,6 +2444,29 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   await page.evaluate(press('Escape'));
   assert.equal(await page.poll(`document.querySelector(${js(CARD)}) === null`), true, 'a second Escape closes the card');
   assert.equal(await page.evaluate('window.__disk.inbox'), inbox, 'and nothing is written');
+});
+
+test('W and D on a row open its card with the When or Due day picker, and a day picked there is written to that task', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  assert.equal(await page.evaluate(press('w')), false, 'W on a row should be taken by the app');
+  assert.equal(await page.poll(PICKER_OPEN), true, 'W opens the day picker');
+  assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})?.closest("li").querySelector(".app__rename").value`), 'Call the tiler #call', 'on the focused task\'s card');
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TODAY, 'the When picker starts on the task\'s day');
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.equal(await page.poll('window.__disk.tasks', text => text.includes(`Call the tiler when:${IN_A_WEEK}`)), TASKS.replace(`Call the tiler when:${TODAY}`, `Call the tiler when:${IN_A_WEEK}`));
+  await page.poll(`document.querySelector(${js(CARD)}) === null`);
+
+  await open(page, 'today', ['Pay the invoice', 'Renew passport']);
+  await page.evaluate(press('k'));
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Pay the invoice');
+  assert.equal(await page.evaluate(press('d')), false, 'D on a row should be taken by the app');
+  assert.equal(await page.poll(PICKER_OPEN), true, 'D opens the day picker');
+  assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})?.closest("li").querySelector(".app__rename").value`), 'Pay the invoice', 'on the focused task\'s card');
+  assert.equal(await page.evaluate('document.activeElement.dataset.pick'), YESTERDAY, 'the Due picker starts on the task\'s due day');
+  await page.evaluate(pickDay(IN_A_WEEK));
+  assert.match(await page.poll('window.__disk.tasks', text => text.includes(`Pay the invoice due:${IN_A_WEEK}`)), new RegExp(`Pay the invoice due:${IN_A_WEEK}\\n`), 'the due day is written to the focused task');
 });
 
 const TRASH_READS = 'window.__disk.calls.filter(command => command === "read_trash").length';

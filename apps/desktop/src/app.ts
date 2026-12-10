@@ -1620,6 +1620,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const focused = rowOf(e.target, '.pt-check');
     if (e.key === 'Enter' && focused) { e.preventDefault(); startRename(focused); return; }
     if ((e.key === 't' || e.key === 'T') && focused) { e.preventDefault(); void planForToday(focused); return; }
+    if ((e.key === 'w' || e.key === 'W') && focused) { e.preventDefault(); openDayPicker(focused, 'when'); return; }
+    if ((e.key === 'd' || e.key === 'D') && focused) { e.preventDefault(); openDayPicker(focused, 'due'); return; }
     if ((e.key === 'r' || e.key === 'R') && focused) { e.preventDefault(); openRepeat(focused); return; }
     if ((e.key === 'Backspace' || e.key === 'Delete') && focused) { e.preventDefault(); moveToTrash(focused); return; }
     const down = e.key === 'j' || e.key === 'ArrowDown', up = e.key === 'k' || e.key === 'ArrowUp';
