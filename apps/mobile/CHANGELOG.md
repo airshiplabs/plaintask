@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inbox and Today widgets for the home screen and the lock screen; a tap opens that view ([#233])
 - Plaintask in the share sheet captures shared text or a link to the Inbox ([#233])
 - An Apple Watch app: see the Inbox and Today, complete or capture a task, and a Today complication ([#233])
+- A typed due:today, due:tomorrow, or weekday is that date and leaves the title ([#244])
 
 ### Changed
 
@@ -96,3 +97,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#233]: https://github.com/airshiplabs/plaintask/pull/233
 [#235]: https://github.com/airshiplabs/plaintask/pull/235
 [#236]: https://github.com/airshiplabs/plaintask/pull/236
+[#244]: https://github.com/airshiplabs/plaintask/pull/244

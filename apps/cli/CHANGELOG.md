@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- capture takes due:today, due:tomorrow, or a weekday as that date, in the CLI and MCP ([#244])
+
 ## [0.5.0] - 2026-12-10
 
 ### Added
@@ -103,3 +107,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#172]: https://github.com/airshiplabs/plaintask/pull/172
 [#209]: https://github.com/airshiplabs/plaintask/pull/209
 [#212]: https://github.com/airshiplabs/plaintask/pull/212
+[#244]: https://github.com/airshiplabs/plaintask/pull/244

@@ -42,7 +42,7 @@ const TOOLS = [
   {
     name: 'capture',
     title: 'Capture a task',
-    description: 'Use to capture a new task. It goes to the Inbox unless view names inbox, today, upcoming or anytime. when:today, when:tomorrow and when:monday (or when:mon) are that day and leave the title.',
+    description: 'Use to capture a new task. It goes to the Inbox unless view names inbox, today, upcoming or anytime. when:today, when:tomorrow and when:monday (or when:mon) are that day and leave the title; due: takes the same words.',
     inputSchema: {
       type: 'object',
       properties: { title: { type: 'string' }, view: { type: 'string', enum: OPEN_LISTS, default: 'inbox' } },
