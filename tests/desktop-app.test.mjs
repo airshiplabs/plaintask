@@ -828,16 +828,12 @@ test('the card grows out of its row and closes back into it', { timeout: 60000 }
   assert.match(middle.rows[2], /^translateY\(-/, 'the row below should start up where it was, then slide down');
   assert.deepEqual(motionMs(middle.delays), [24, 48, 72, 96], 'the title, When, Due day and Repeat should follow 24ms apart');
   const growing = await page.evaluate(`new Promise(r => requestAnimationFrame(() => {
-    const shell = document.querySelector('.app__card-shell');
-    const [anim] = shell.getAnimations();
-    if (!anim) return r('no animation');
-    anim.pause();
-    anim.currentTime = 40;
-    const transform = getComputedStyle(shell).transform;
-    anim.play();
-    r(transform);
+    const [anim] = document.querySelector('.app__card-shell').getAnimations();
+    r(anim ? { from: anim.effect.getKeyframes()[0].transform, ms: anim.effect.getTiming().duration } : null);
   }))`);
-  assert.match(growing, /^matrix\(1, 0, 0, 0\.\d+, /, 'the shell should be growing, not jumping to full size');
+  assert.ok(growing, 'the shell should be growing, not jumping to full size');
+  assert.match(growing.from, /^scaleY\(0\.\d+\)$/, 'the shell should grow from the row\'s height');
+  assert.ok(growing.ms > 0, 'the shell should take time to grow');
 
   await page.poll('document.querySelector(".app__card-shell")?.style.transform ?? ""', value => value === '');
   assert.equal(await page.evaluate(EDITING), true, 'the card should stay open once the motion ends');
