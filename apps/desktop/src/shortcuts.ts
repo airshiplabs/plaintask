@@ -4,6 +4,8 @@ export interface Shortcut {
   /** The control that does the same with a pointer, as a selector the app test finds in a list or an open task card, so
       nothing is keyboard-only. null only for a key that moves the keyboard itself (KEYBOARD_ONLY in tests/desktop-app.test.mjs). */
   readonly click: string | null;
+  /** The word in `does` that the key's letter stands for. The shortcuts list underlines its first letter. */
+  readonly hint?: string;
 }
 
 export interface ShortcutGroup {
@@ -13,7 +15,7 @@ export interface ShortcutGroup {
 
 export const GROUPS: readonly ShortcutGroup[] = [
   { title: 'General', shortcuts: [
-    { keys: ['N'], does: 'New task', click: '[data-head] .pt-btn' },
+    { keys: ['N'], does: 'New task', hint: 'New', click: '[data-head] .pt-btn' },
     { keys: ['?'], does: 'Show keyboard shortcuts', click: null },
   ] },
   { title: 'Moving between tasks', shortcuts: [
@@ -23,10 +25,10 @@ export const GROUPS: readonly ShortcutGroup[] = [
   { title: 'On the focused task', shortcuts: [
     { keys: ['Space'], does: 'Complete the task', click: '[data-list] .pt-check' },
     { keys: ['Return'], does: 'Open the task to rename, plan or repeat it', click: '[data-list] .pt-task__title' },
-    { keys: ['T'], does: 'Plan for Today, or take that plan away', click: '.app__card [data-card-open="when"]' },
-    { keys: ['W'], does: 'Pick the day to do the task', click: '.app__card [data-card-open="when"]' },
-    { keys: ['D'], does: 'Pick the day the task is due', click: '.app__card [data-card-open="due"]' },
-    { keys: ['R'], does: 'Set how the task repeats', click: '.app__card [data-card-open="repeat"]' },
+    { keys: ['T'], does: 'Plan for Today, or take that plan away', hint: 'Today', click: '.app__card [data-card-open="when"]' },
+    { keys: ['P'], does: 'Plan the task for a day (When)', hint: 'Plan', click: '.app__card [data-card-open="when"]' },
+    { keys: ['D'], does: 'Pick the day the task is due', hint: 'due', click: '.app__card [data-card-open="due"]' },
+    { keys: ['R'], does: 'Set how the task repeats', hint: 'repeats', click: '.app__card [data-card-open="repeat"]' },
     { keys: ['Delete'], does: 'Move the task to Trash', click: '.app__card [data-card-trash]' },
   ] },
   { title: 'Lists', shortcuts: [

@@ -2275,6 +2275,8 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
   assert.equal(await page.evaluate(KEYS_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
   assert.equal((await page.evaluate(KEYS_SHOWN)).length, 16, 'every shortcut should show before a search');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-keys] .app__keys-hint")].map(e => e.textContent)'), ['New', 'Today', 'Plan', 'due', 'repeats'],
+    'the word each letter stands for is marked');
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
 
   await page.evaluate(search('today'));
@@ -2446,12 +2448,12 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   assert.equal(await page.evaluate('window.__disk.inbox'), inbox, 'and nothing is written');
 });
 
-test('W and D on a row open its card with the When or Due day picker, and a day picked there is written to that task', { timeout: 60000 }, async t => {
+test('P and D on a row open its card with the When or Due day picker, and a day picked there is written to that task', { timeout: 60000 }, async t => {
   const page = await openLists(t);
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(press('j'));
-  assert.equal(await page.evaluate(press('w')), false, 'W on a row should be taken by the app');
-  assert.equal(await page.poll(PICKER_OPEN), true, 'W opens the day picker');
+  assert.equal(await page.evaluate(press('p')), false, 'P on a row should be taken by the app');
+  assert.equal(await page.poll(PICKER_OPEN), true, 'P opens the day picker');
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})?.closest("li").querySelector(".app__rename").value`), 'Call the tiler #call', 'on the focused task\'s card');
   assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TODAY, 'the When picker starts on the task\'s day');
   await page.evaluate(pickDay(IN_A_WEEK));

@@ -55,7 +55,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | Term | Meaning | Where it lives | Avoid |
 | --- | --- | --- | --- |
 | **field** | A `key:value` token on a task line. The keys are `when`, `due`, `repeat`, `done`, `cancelled`, `claimed`, and, in the Trash only, `from` and `deleted`. | The task line (`docs/file-format.md` §5.4) | attribute, property, metadata |
-| **`when`** | The day the person plans to do the task, or `someday`. In the app it is the **When** chip. | `when:2026-12-10`, `when:someday`; `W`; `plaintask when`; the card's When chip and When picker | start date, scheduled date |
+| **`when`** | The day the person plans to do the task, or `someday`. In the app it is the **When** chip. | `when:2026-12-10`, `when:someday`; `P`; `plaintask when`; the card's When chip and When picker | start date, scheduled date |
 | **`due`** | The day the task must be done by. In the app it is the **Due** chip. | `due:2026-12-12`; `D`; `plaintask due`; the card's Due chip and Due picker | deadline (for a task) |
 | **repeat** | How often a task comes back. Completing a repeating task writes its **next copy**, an open task with the same title. | `repeat:<rule>` on the task line; `plaintask repeat`; the `R` dialog; the card's Repeat chip (§5.8–5.10) | recurrence, recurring |
 | **repeat rule** | The value of `repeat`: a fixed schedule (`weekly`, `2w`, `weekly@mon,thu`), a rule counted from completion (`after-10d`), and an optional end (`/until-2027-06-30`, `/5x`). | The value after `repeat:` (§5.4, §5.9, §5.10) | cron, interval |
@@ -66,7 +66,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | Term | Meaning | Where it lives | Avoid |
 | --- | --- | --- | --- |
 | **capture** | Write a new task. It goes to the Inbox unless a project or `when` is given. | `N` in a view, the new-task form; `plaintask capture`; the `capture` tool; `Inbox.md` "holds tasks the person has captured" (§6) | add, create, insert |
-| **plan** | Set a task's `when`. Today, `plaintask plan` plans a task for today and `plaintask unplan` removes that plan. | `T`, or `Today` in the card's When picker; `plaintask plan`, `unplan`, `when` | schedule (as a command) |
+| **plan** | Set a task's `when`. Today, `plaintask plan` plans a task for today and `plaintask unplan` removes that plan. | `T`, or `Today` in the card's When picker; `P` for any day; `plaintask plan`, `unplan`, `when` | schedule (as a command) |
 | **done** | Tick a task off. A repeating task writes its next copy. The toast reads `Completed`. | Tick the checkbox; `plaintask done`; `done:<date>` on the task line | complete (as a command or field name), finish, check off |
 | **reopen** | Make a done task open again, removing `done` and `cancelled`. | Undo after a tick; `plaintask reopen` | uncomplete |
 | **cancel** (a task) | Close a task without doing it. | `x` and `cancelled:<date>` on the task line (§5.8) | |
