@@ -213,7 +213,10 @@ const READS = 'window.__disk.calls.filter(c => c === "read_inbox").length';
 const READ_ONLY = 'Inbox.md is read-only or locked, so Plaintask will not change it.';
 const STAYING = '[...document.querySelectorAll("[data-list] li:not([data-leaving]) .pt-task__title")].map(e => e.textContent)';
 const TOAST_TEXT_CUT_OFF = '[...document.querySelectorAll("[data-toasts] .pt-toast > span")].filter(s => s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight).map(s => s.textContent)';
-const EDITS = [['tick', '.pt-check', 'Completed: Buy milk'], ['delete', '[aria-label="Move to Trash: Buy milk"]', 'Moved to Trash: Buy milk']];
+const EDITS = [
+  ['tick', `document.querySelector('[data-list] li .pt-check').click()`, 'Completed: Buy milk'],
+  ['delete', `(c => { c.focus(); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })); })(document.querySelector('[data-list] li .pt-check'))`, 'Moved to Trash: Buy milk'],
+];
 
 for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
   test(`a first launch on ${device} opens the Inbox with its empty state and asks for no folder`, { timeout: 60000 }, async t => {
@@ -233,12 +236,12 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
     assert.deepEqual(await page.evaluate(ROWS), []);
   });
 
-  for (const [edit, control, success] of EDITS) {
+  for (const [edit, act, success] of EDITS) {
     test(`a ${edit} on ${device} after its task folder is deleted shows that the folder cannot be found, with no toast that says it worked, and writes nothing`, { timeout: 60000 }, async t => {
       const page = await openApp(t, size, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
       assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
       await page.evaluate('window.__disk.gone = true');
-      await page.evaluate(`document.querySelector('[data-list] li ${control}').click()`);
+      await page.evaluate(act);
       assert.deepEqual(await page.poll(NOTICE, lines => lines.length > 0), [FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.']);
       assert.deepEqual(await page.poll(TOASTS, toasts => !toasts.includes(success)), [FOLDER_GONE + '.']);
       assert.equal(await page.evaluate(NOTICE_BUTTONS), 0, 'the app has no folder to choose');
@@ -253,13 +256,13 @@ for (const [device, size] of [['a phone', PHONE], ['an iPad', TABLET]]) {
     });
   }
 
-  for (const [edit, control, success] of EDITS) {
+  for (const [edit, act, success] of EDITS) {
     test(`a ${edit} on ${device} that a read-only file refuses says why in a toast whose text is whole, with no toast that says it worked, and puts the row back`, { timeout: 60000 }, async t => {
       const inbox = '- [ ] Buy milk\n- [ ] Call the tiler\n';
       const page = await openApp(t, size, { inbox, inboxWriteError: READ_ONLY, bodyPx: IOS_DEFAULT_BODY_PX });
       assert.equal(await page.poll('getComputedStyle(document.documentElement).fontSize', root => root === '16px'), '16px', 'precondition: the page is not at the text size iOS starts with');
       assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk', 'Call the tiler']);
-      await page.evaluate(`document.querySelector('[data-list] li ${control}').click()`);
+      await page.evaluate(act);
       assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length === 1 && toasts[0] !== success), [READ_ONLY], 'the toast that said it worked should go when the save fails');
       assert.deepEqual(await page.evaluate(TOAST_TEXT_CUT_OFF), [], 'the reason should show whole');
       assert.deepEqual(await page.poll(STAYING, rows => rows.length === 2), ['Buy milk', 'Call the tiler']);
@@ -884,10 +887,18 @@ test('by touch, ticking a repeating task writes its next copy', { timeout: 60000
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Call the tiler'], 'the next copy shows in Upcoming');
 });
 
-test('by touch, a row\'s Move to Trash button moves the task to Trash.md, and Undo brings it back', { timeout: 60000 }, async t => {
+async function swipeLeft(page, selector, share) {
+  const [x, y, width] = await page.evaluate(`(r => [r.right - 20, r.y + r.height / 2, r.width])(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`);
+  await page.touch.start(x, y);
+  for (let step = 1; step <= 6; step++) await page.touch.move(x - width * share * step / 6, y);
+  await page.touch.end();
+}
+
+test('by touch, a row shows no trash button, and a swipe left moves the task to Trash.md, and Undo brings it back', { timeout: 60000 }, async t => {
   const page = await openTouch(t);
   await page.poll(ROWS, rows => rows.length === 3);
-  await touch(page, '[data-list] li:nth-child(2) .pt-trash-btn');
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-trash-btn").length'), 0, 'a row shows no trash button');
+  await swipeLeft(page, '[data-list] li:nth-child(2) .pt-task', 0.6);
   assert.deepEqual(await page.evaluate(ALL_TOASTS), ['Moved to Trash: Call Sam']);
   const trash = await page.poll(DISK('trash'), Boolean);
   const ref = trash.match(/ \^([a-z0-9]{6})\n$/)?.[1];
@@ -897,6 +908,26 @@ test('by touch, a row\'s Move to Trash button moves the task to Trash.md, and Un
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), ['Buy milk', 'Call Sam', 'Book flights']);
   assert.equal(await page.evaluate(DISK('inbox')), INBOX.replace('- [ ] Call Sam\n', `- [ ] Call Sam ^${ref}\n`));
   assert.equal(await page.evaluate(DISK('trash')), '');
+});
+
+test('by touch, a short swipe left puts the row back and deletes nothing', { timeout: 60000 }, async t => {
+  const page = await openTouch(t);
+  await page.poll(ROWS, rows => rows.length === 3);
+  await swipeLeft(page, '[data-list] li:nth-child(2) .pt-task', 0.15);
+  assert.equal(await page.poll('document.querySelector("[data-list] li[data-swipe]") === null'), true, 'the row should slide back');
+  assert.equal(await page.evaluate('document.querySelector("[data-list] li:nth-child(2) .pt-task").style.transform'), '');
+  assert.deepEqual(await page.evaluate(ROWS), ['Buy milk', 'Call Sam', 'Book flights']);
+  assert.equal(await page.evaluate(CARD_OPEN), false, 'a swipe opens no card');
+  assert.equal(await page.evaluate(DISK('trash')), '');
+});
+
+test('by touch, the card\'s Move to Trash button moves the task to Trash.md', { timeout: 60000 }, async t => {
+  const page = await openTouch(t);
+  await page.poll(ROWS, rows => rows.length === 3);
+  await openCard(page, 'Call Sam');
+  await touch(page, '.app__card [data-card-trash]');
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Book flights']);
+  assert.equal(await page.poll(DISK('trash'), Boolean).then(text => text.replace(/ \^[a-z0-9]{6}\n$/, '\n')), `- [ ] Call Sam from:Inbox.md deleted:${TODAY}\n`);
 });
 
 test('by touch, a Trash row opens no card and keeps Restore', { timeout: 60000 }, async t => {
@@ -917,10 +948,10 @@ for (const [device, size] of [['an iPhone', PHONE], ['an iPad', TABLET]]) {
     await openCard(page, 'Call Sam');
     const target = await page.evaluate('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--size-target"))');
     const sizes = await page.evaluate('[...document.querySelectorAll("[data-list] .app__card button")].map(b => [b.getAttribute("aria-label") ?? b.textContent, b.getBoundingClientRect().width, b.getBoundingClientRect().height])');
-    assert.equal(sizes.length, 5, 'two chips with an × each, and the Due day icon: ' + JSON.stringify(sizes));
+    assert.equal(sizes.length, 6, 'two chips with an × each, the Due day icon and Move to Trash: ' + JSON.stringify(sizes));
     for (const [name, width, height] of sizes) assert.ok(width >= target && height >= target, name + ' is ' + width + ' x ' + height + ', under ' + target + ' px');
     const offCentre = await page.evaluate('[...document.querySelectorAll("[data-list] .app__card button")].map(b => { const box = b.getBoundingClientRect(), icon = b.querySelector(".pt-icon").getBoundingClientRect(); return [b.getAttribute("aria-label"), box.left + box.right - icon.left - icon.right]; })');
-    for (const [name, off] of offCentre.filter(([name]) => ['Due day', 'Remove plan', 'Stop repeating'].includes(name))) assert.ok(Math.abs(off) <= 1, name + '\'s icon is ' + off / 2 + ' px off the centre of its box');
+    for (const [name, off] of offCentre.filter(([name]) => ['Due day', 'Move to Trash', 'Remove plan', 'Stop repeating'].includes(name))) assert.ok(Math.abs(off) <= 1, name + '\'s icon is ' + off / 2 + ' px off the centre of its box');
     assert.deepEqual(await page.evaluate('(probe => { probe.style.background = "var(--surface-2)"; document.body.append(probe); const fill = getComputedStyle(probe).backgroundColor; probe.remove(); return [...document.querySelectorAll("[data-list] .pt-chip")].map(c => getComputedStyle(c).backgroundColor === fill || getComputedStyle(c).backgroundColor); })(document.createElement("div"))'), [true, true], 'with no hover, a chip shows its fill, so its × reads as part of it');
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the card should not make the page scroll sideways');
   });

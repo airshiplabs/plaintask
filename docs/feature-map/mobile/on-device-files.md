@@ -59,7 +59,8 @@ The app keeps `Inbox.md`, `Tasks.md` and `Trash.md` in the folder `Tasks` of its
   control-mobile snapshot | grep -c -e 'Completed:' -e 'button "Undo"'   # prints 0
   cmp "$FOLDER/Inbox.md" .verify/mobile/Inbox.md
   rm -f "$FOLDER/Trash.md"
-  control-mobile tap --role button --name "Move to Trash: Call mum"
+  control-mobile tap --role staticText --name "Call mum"
+  control-mobile tap --role button --name "Move to Trash"
   control-mobile wait --role staticText --name "Inbox.md is read-only or locked, so Plaintask will not change it."
   ls "$FOLDER"   # Inbox.md and Tasks.md only
   chmod 644 "$FOLDER/Inbox.md"

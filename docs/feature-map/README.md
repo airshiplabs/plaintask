@@ -18,7 +18,7 @@ The app shows one of five views read from a folder the person picks: Inbox is th
 - [Set a task's dates](./set-dates.md): the day picker for `when` and `due`, from the task menu or the card.
 - [Task menu](./task-menu.md): the right-click menu on a row, its choices in the lists and in Trash.
 - [Repeat a task](./repeat-task.md): the `R` dialog, schedules, named days, ends, after completion, the next copy a tick writes.
-- [Delete a task and Undo](./delete-task.md): Delete, Backspace and the row's button, `Trash.md`, Undo.
+- [Delete a task and Undo](./delete-task.md): Delete, Backspace, the row's menu and the card's button, `Trash.md`, Undo.
 - [View Trash and restore](./view-trash.md): day headings, Restore, Empty Trash.
 - [Keyboard navigation](./keyboard-navigation.md): `j`, `k`, the arrows, Command-1 to Command-5, and the full key table.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md): the `?` dialog and its search.

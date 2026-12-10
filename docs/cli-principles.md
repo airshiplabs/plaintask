@@ -178,7 +178,7 @@ Three more ways in on iOS use the same rules as the rows below. The Inbox and To
 | Stop a task repeating | `R`, then `Don't repeat` | Tap the task, then the × on its card's Repeat chip; `R`, then `Don't repeat` | `plaintask repeat <text> never` | `plan`, action `repeat`, `rule` `never` |
 | See how a task repeats | The label under its title | The label under its title, and its card's Repeat chip | `repeat:<rule>` in `plaintask view <view>` | `repeat:<rule>` in `view` |
 | Write a repeating task's next copy | Tick its checkbox | Tick its checkbox | `plaintask done <text>` | `done` |
-| Delete a task | `Delete`, the row's Move to Trash button, or `Move to Trash` in its row's menu | The row's Move to Trash button; `Delete` on a selected row | `plaintask delete <text>` | `plan`, action `delete` |
+| Delete a task | `Delete`, `Move to Trash` in its row's menu, or the Move to Trash button on its card | A swipe left on its row, or the Move to Trash button on its card; `Delete` on a selected row | `plaintask delete <text>` | `plan`, action `delete` |
 | Restore a deleted task | `Restore` on its row in Trash or in its row's menu, or Undo after a delete | `Restore` on its row in Trash, or Undo after a delete | `plaintask restore <text>` | `plan`, action `restore` |
 | Claim a task | None: a person does not claim; the app shows Saving… while a save waits, and a save keeps a claim | None: a person does not claim; the app shows Saving… while a save waits, and a save keeps a claim | `plaintask claim <text>` | `plan`, action `claim` |
 | Give up a claim | None: a person does not hold a claim | None: a person does not hold a claim | `plaintask release <text>` | `plan`, action `release` |

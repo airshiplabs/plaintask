@@ -148,3 +148,7 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 @media (prefers-reduced-motion: reduce) {
   .app__overwrite, .app__overwrite::backdrop { animation: none; transition: none; }
 }
+@media (pointer: coarse) { [data-list] .pt-task { touch-action: pan-y; } }
+[data-list] li[data-swipe] > div { position: relative; border-radius: var(--radius-md); background: var(--danger); }
+[data-list] li[data-swipe] .pt-task { position: relative; background: var(--surface); }
+.app__swipe-trash { position: absolute; inset-block: 0; inset-inline-end: var(--space-4); display: grid; place-items: center; color: var(--on-danger); }
