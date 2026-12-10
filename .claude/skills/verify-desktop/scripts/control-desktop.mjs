@@ -19,6 +19,7 @@ const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/M
 const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the plants\n';
 const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs uses
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
+const IDLE_STOP_MS = Number(process.env.VERIFY_IDLE_MS) || 30 * 60 * 1000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder'];
 const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash'];
@@ -401,6 +402,7 @@ async function daemon(launchFile) {
       }
       if (path === '/__control' && req.method === 'POST') {
         if (req.headers['x-verify-token'] !== token) { json(res, 403, { out: 'wrong token', code: 1 }); return; }
+        idle.refresh();
         const { command, flags = {}, args = [] } = JSON.parse(await body(req));
         const logged = !['info', 'snapshot', 'file', 'wait'].includes(command) || flags.save;
         try {
@@ -783,6 +785,7 @@ async function daemon(launchFile) {
   await send('Accessibility.enable');
   record('launch ' + url + ' build ' + opts.build.sha + ' folder ' + p.tasks + (opts.chosen ? '' : ' (not chosen)'));
   if (!(await load(['Page.navigate', { url }]))) giveUp('the page loaded but did not ' + (mobile ? 'draw its list' : 'call `ready`') + ' within ' + WAIT + ' ms. Console: ' + (state.consoleErrors.join(' | ') || 'no errors'));
+  const idle = setTimeout(() => { record('stopped: no command for ' + Math.round(IDLE_STOP_MS / 1000) + ' s'); stop(0); }, IDLE_STOP_MS);
   fs.writeFileSync(p.runFile, JSON.stringify({ run: opts.run, url, port, debugPort, token, daemonPid: process.pid, chromePid: chrome.pid, build: opts.build, ...(mobile && { page: mobile }) }, null, 2));
 }
 

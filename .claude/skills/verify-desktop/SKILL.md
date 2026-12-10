@@ -31,6 +31,7 @@ Use the page tier for every check it covers, and state which tier each proof cam
 1. `launch --run <id>` (one id per agent; the seed `Inbox.md` shows two rows; recipes pass `--inbox .verify/baseline.md`). Do not launch while `pnpm test` runs in the same checkout: both rebuild `apps/desktop/dist`.
 2. `doctor --run <id>` whenever a command fails in a way you did not expect. If it says the page source changed after the build, `cleanup` and `launch` again: the run serves the old page.
 3. Drive, capture, then `cleanup --run <id>`, a failed run included. Evidence in `.verify/<id>/evidence/` is kept; `transcript.log` there records every command and every Rust command the page called.
+4. A run that gets no command for 30 minutes stops its Chrome and its background process, and `transcript.log` says so. Then `cleanup` and `launch` again. `VERIFY_IDLE_MS` at `launch` sets another time, in ms.
 
 A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock badges, focus, `commands since load`, failures, console errors), then the accessibility tree. Read roles and names from it when the feature map does not list them.
 
