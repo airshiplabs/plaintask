@@ -29,10 +29,14 @@ for (const nested of ['XPCServices/Installer.xpc', 'XPCServices/Downloader.xpc',
 sign(framework);
 
 // Sparkle's mach-lookup names carry the bundle identifier: a build under a test identifier needs its own. So does the
-// `plaintask` command's config folder, named as src-tauri/src/link.rs names it.
+// `plaintask` command's config folder, named as src-tauri/src/link.rs names it. The write locks stay in
+// ~/.config/plaintask/locks for every build (src-tauri/src/write_lock.rs), so a test build keeps that folder too.
 const id = execFileSync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(APP, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
+const configFolders = id === RELEASE_ID
+  ? '<string>/.config/plaintask/</string>'
+  : `<string>/.config/${id.replace('com.airshiplabs.', '')}/</string>\n    <string>/.config/plaintask/locks/</string>`;
 const entitlements = (await readFile(ENTITLEMENTS, 'utf8')).replaceAll(`<string>${RELEASE_ID}-sp`, `<string>${id}-sp`)
-  .replace('<string>/.config/plaintask/</string>', `<string>/.config/${id.replace('com.airshiplabs.', '')}/</string>`);
+  .replace('<string>/.config/plaintask/</string>', configFolders);
 const work = await mkdtemp(join(tmpdir(), 'plaintask-sign-'));
 try {
   await writeFile(join(work, 'Entitlements.plist'), entitlements);
