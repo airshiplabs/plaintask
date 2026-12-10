@@ -19,6 +19,8 @@ export const RUN_ALL = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
 /** Files and folders (ending in /) a module runs, spawns or bundles. Their imports count too. */
 export const RUNS = {
   'tests/browser.mjs': ['scripts/serve.mjs'],
+  'tests/browser-teardown.test.mjs': ['tests/fixtures/open-chrome.mjs'],
+  'tests/serve.test.mjs': ['scripts/serve.mjs'],
   'tests/commit-msg-hook.test.mjs': ['.githooks/', '.claude/skills/conventional-commits/'],
   'tests/pre-commit-hook.test.mjs': ['.githooks/', '.claude/skills/conventional-commits/', '.claude/skills/keep-a-changelog/'],
   'tests/require-git-hooks.test.mjs': ['.claude/hooks/require-git-hooks.mjs'],
