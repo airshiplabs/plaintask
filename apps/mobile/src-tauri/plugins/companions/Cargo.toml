@@ -1,0 +1,14 @@
+[package]
+name = "tauri-plugin-companions"
+version = "0.1.0"
+
+description = "Answers the Apple Watch app from the task folder and tells the widgets and the watch when tasks change"
+edition = "2021"
+rust-version = "1.90"
+links = "tauri-plugin-companions"
+
+[dependencies]
+tauri = { version = "2.12.7" }
+
+[build-dependencies]
+tauri-plugin = { version = "2.7.4", features = ["build"] }

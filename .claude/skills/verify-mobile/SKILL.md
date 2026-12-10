@@ -64,6 +64,16 @@ Send them with the simulator tool (`ToolSearch` with `select:mcp__Claude_Code_iO
 
 The tool answers `Typed` or `Pressed` whether or not the page got the key. Send one key per call and check each. A key that changes nothing means a step is missing: call `set_keyboard` and send it again. A key sent as the next call after the Return that closes the new-task form can be lost: run a `snapshot` or `wait` between them.
 
+## Other apps on the screen
+
+A widget, the share sheet and a system alert are not in the app, so a plain `tap` or `snapshot` does not see them.
+
+- `--in <bundle id>` on `tap`, `wait`, `type` and `snapshot` looks in that app: `com.apple.springboard` for the home screen, a widget and an alert such as `Open in "Plaintask"?`; the app whose share sheet is open, such as `com.apple.mobilesafari`, for the share sheet and Plaintask's form in it.
+- `tap --at <x>,<y> --hold <seconds>` keeps the touch down, as for the home screen's edit mode. With `--drag-to <x>,<y>` it then drags there and lifts: a scroll or a swipe.
+- `snapshot --in` does not answer while the home screen is in edit mode, a share sheet is open or Safari's menu is open. Take a `screenshot`, or `xcrun simctl io <udid> screenshot` when the app is not in front, and tap by point.
+- `doctor` fails `the app is running in front` while another app is: that one failure is expected there.
+- The recipes are in `docs/feature-map/mobile/widgets.md` and `share-sheet.md`. The watch app's is an XCUITest run with `xcodebuild` (`watch.md`), and Vision Pro's is `simctl` alone (`vision-pro.md`): `control-mobile` drives neither.
+
 ## The on-screen keyboard
 
 - On a simulator set to hide the on-screen keyboard, the first typed key takes it down and the phone layout's sheet moves to the bottom of the screen. In `snapshot`, a `keyboard` line inside the screen is the keyboard up; a `y` at or past the screen's height is it down.

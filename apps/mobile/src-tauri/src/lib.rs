@@ -3,13 +3,16 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 
 const INBOX: &str = "Inbox.md";
 const TASKS: &str = "Tasks.md";
 const TRASH: &str = "Trash.md";
 const TASK_FOLDER: &str = "Tasks";
 const CAME_TO_FRONT: &str = "window.dispatchEvent(new Event('focus'))";
+const VIEW_LINK: &str = "plaintask://view/";
+const VIEWS: [&str; 5] = ["inbox", "today", "upcoming", "anytime", "trash"];
+const VIEW_OPENED: &str = "window.dispatchEvent(new Event('plaintask:view-opened'))";
 
 #[derive(Default)]
 struct TaskFolder(Mutex<Option<PathBuf>>);
@@ -35,6 +38,23 @@ impl Away {
             false
         }
     }
+}
+
+#[derive(Default)]
+struct OpenedView(Mutex<Option<String>>);
+
+impl OpenedView {
+    fn open(&self, view: String) {
+        *self.0.lock().expect("the opened view lock was poisoned") = Some(view);
+    }
+    fn take(&self) -> Option<String> {
+        self.0.lock().expect("the opened view lock was poisoned").take()
+    }
+}
+
+fn view_of(link: &str) -> Option<String> {
+    let view = link.strip_prefix(VIEW_LINK)?;
+    VIEWS.contains(&view).then(|| view.to_string())
 }
 
 fn app_group(identifier: &str) -> String {
@@ -158,12 +178,19 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     remove_file(&state.get()?, TRASH)
 }
 
+#[tauri::command]
+async fn opened_view(state: State<'_, OpenedView>) -> Result<Option<String>, String> {
+    Ok(state.take())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let away = Away::default();
     tauri::Builder::default()
         .plugin(tauri_plugin_screen::init())
+        .plugin(tauri_plugin_companions::init())
         .manage(TaskFolder::default())
+        .manage(OpenedView::default())
         .on_window_event(move |window, event| {
             if let WindowEvent::Focused(focused) = event {
                 if away.came_back(*focused) {
@@ -173,9 +200,19 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash])
-        .run(tauri::generate_context!())
-        .expect("Plaintask could not start");
+        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, opened_view])
+        .build(tauri::generate_context!())
+        .expect("Plaintask could not start")
+        .run(|app, event| {
+            if let RunEvent::Opened { urls } = event {
+                if let Some(view) = urls.iter().find_map(|url| view_of(url.as_str())) {
+                    app.state::<OpenedView>().open(view);
+                    for page in app.webview_windows().values() {
+                        let _ = page.eval(VIEW_OPENED);
+                    }
+                }
+            }
+        });
 }
 
 #[cfg(test)]
@@ -223,6 +260,24 @@ mod tests {
         assert_eq!(rereads(&[true, false, true, true]), 1);
         assert_eq!(rereads(&[true, false, false, true]), 1);
         assert_eq!(rereads(&[true, false, true, false, true]), 2);
+    }
+
+    #[test]
+    fn a_view_link_names_one_of_the_five_views() {
+        assert_eq!(view_of("plaintask://view/today"), Some("today".to_string()));
+        assert_eq!(view_of("plaintask://view/trash"), Some("trash".to_string()));
+        assert_eq!(view_of("plaintask://view/settings"), None);
+        assert_eq!(view_of("plaintask://view/today/extra"), None);
+        assert_eq!(view_of("notes://view/today"), None);
+    }
+
+    #[test]
+    fn an_opened_view_is_given_to_the_page_once() {
+        let opened = OpenedView::default();
+        assert_eq!(opened.take(), None);
+        opened.open("inbox".to_string());
+        assert_eq!(opened.take(), Some("inbox".to_string()));
+        assert_eq!(opened.take(), None);
     }
 
     #[test]

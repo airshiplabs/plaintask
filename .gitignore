@@ -22,3 +22,4 @@ apps/desktop/src-tauri/sparkle-bin/
 # mobile app (Tauri): Rust build output and generated schemas
 apps/mobile/src-tauri/target/
 apps/mobile/src-tauri/gen/schemas/
+apps/mobile/native/build/

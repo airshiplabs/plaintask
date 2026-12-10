@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A phone can set a task's when and due days: tap the task, then its When or Due icon. ([#128])
 - The app shows changes to its files when it comes back to the front ([#114])
 - The Inbox and Today tabs show how many tasks each holds ([#115])
+- Inbox and Today widgets for the home screen and the lock screen; a tap opens that view ([#233])
+- Plaintask in the share sheet captures shared text or a link to the Inbox ([#233])
+- An Apple Watch app: see the Inbox and Today, complete or capture a task, and a Today complication ([#233])
 
 ### Changed
 
@@ -88,3 +91,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#172]: https://github.com/airshiplabs/plaintask/pull/172
 [#209]: https://github.com/airshiplabs/plaintask/pull/209
 [#216]: https://github.com/airshiplabs/plaintask/pull/216
+[#233]: https://github.com/airshiplabs/plaintask/pull/233

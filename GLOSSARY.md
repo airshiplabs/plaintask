@@ -97,6 +97,10 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **new-task form** | The form `N` opens to capture a task. | The app | composer |
 | **toast** | A short message after a change, often with `Undo`. | The bottom of the app window | notification, snackbar |
 | **task menu** | The right-click menu on a task's row. | A row in a view or in Trash | context menu |
+| **widget** | A view's count on the iPhone or iPad home screen or lock screen. A tap opens that view. | The Inbox and Today widgets of the mobile app | tile, card |
+| **complication** | The Today count on an Apple Watch face. | The watch app | watch widget |
+| **share sheet** | The iOS sheet that sends text or a link from another app to Plaintask, which captures it to the Inbox. | `Plaintask` in the iOS share sheet | share extension (that is the code), import |
+| **watch app** | Plaintask on Apple Watch: the Inbox and Today, a tick, and a capture, each applied by the iPhone. | `apps/mobile/native/Watch` | companion app |
 
 ## Public API names
 

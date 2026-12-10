@@ -20,6 +20,10 @@ Files follow "Shape of a feature file" in [the desktop index](../README.md). No 
 - [Text size](./text-size.md): the iOS text size setting from `extra-small` to `accessibility-extra-extra-extra-large`, a change while the app is in front, what wraps.
 - [Accessibility tree](./accessibility.md): each control's role and name, the selected tab, Apple's accessibility audit, VoiceOver.
 - [iPad window sizes](./ipad-windows.md): every window from 375 x 486 to the whole screen, the Repeat sheet in a short or narrow window, toasts and dialogs inside the safe area.
+- [Widgets](./widgets.md): the Inbox and Today counts on the home screen and the lock screen, a tap that opens the view.
+- [Share sheet](./share-sheet.md): shared text or a link becomes an Inbox task.
+- [Apple Watch](./watch.md): the Inbox and Today on the watch, a tick, a new task, the Today complication.
+- [Apple Vision Pro](./vision-pro.md): the iPad app as a compatible app.
 
 ## Driving conventions
 

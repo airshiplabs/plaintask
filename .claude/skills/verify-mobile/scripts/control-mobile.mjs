@@ -26,7 +26,7 @@ const TEXT_SIZES = ['extra-small', 'small', 'medium', 'large', 'extra-large', 'e
 const ORIENTATIONS = ['portrait', 'landscapeLeft', 'landscapeRight', 'portraitUpsideDown'];
 const APP_SOURCES = ['apps/mobile/src', 'apps/mobile/build.mjs', 'apps/mobile/src-tauri/src', 'apps/mobile/src-tauri/tauri.conf.json',
   'apps/mobile/src-tauri/Cargo.toml', 'apps/mobile/src-tauri/Cargo.lock', 'apps/mobile/src-tauri/gen/apple/project.yml',
-  'apps/mobile/src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements', 'apps/desktop/src', 'packages/core/src', 'packages/design-system/tokens.css',
+  'apps/mobile/src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements', 'apps/mobile/native', 'apps/mobile/src-tauri/plugins', 'apps/desktop/src', 'packages/core/src', 'packages/design-system/tokens.css',
   'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const LAUNCH_WAIT = Number(process.env.VERIFY_LAUNCH_WAIT) || 240000;
 const STEP_WAIT = Number(process.env.VERIFY_STEP_WAIT) || 90000;
@@ -59,7 +59,7 @@ evidence goes to .verify/<id>/evidence/ with transcript.log, one line per drive 
   delete-simulators              delete every simulator named plaintask-verify-iphone, -duo and -ipad, including duplicates;
                                  a simulator a live run is using is left
 
-  tap    <target> [--quick] | --at <x>,<y>
+  tap    <target> [--quick] [--hold <seconds>] | --at <x>,<y> [--hold <seconds>] [--drag-to <x>,<y>]
                                  a real touch at the centre of the element, or at a point of the screen in points;
                                  --quick taps as soon as the element is there, for a control that goes by itself and writes a file, such as Undo on a toast;
                                  it exits 1 unless the element then goes and a file of the task folder is written; "did not land" gives the touch's start and end
@@ -88,6 +88,8 @@ evidence goes to .verify/<id>/evidence/ with transcript.log, one line per drive 
   page <expression>              evaluate JavaScript in the app's web view and print the value as JSON (debug builds)
 
   <target> is:  --role <role> [--name <exact name> | --contains <part of the name>]  |  --id <identifier>
+  --in <bundle id> on tap, wait, type and snapshot looks in another app on the screen, such as com.apple.springboard for
+                                 the home screen, a widget or a system alert, or the app whose share sheet is open
   <role> is a role \`snapshot\` prints (button, switch, textField, staticText, ...) or any; add --nth <n> (from 1) when several match
   <size> is one of: ${TEXT_SIZES.join(' ')}`;
 
@@ -112,19 +114,19 @@ function taskFolder(udid, bundle) {
 }
 const taskFiles = folder => ({ inbox: join(folder, 'Inbox.md'), tasks: join(folder, 'Tasks.md'), trash: join(folder, 'Trash.md') });
 
-const TARGET = { role: 'value', name: 'value', contains: 'value', id: 'value', nth: 'value' };
+const TARGET = { role: 'value', name: 'value', contains: 'value', id: 'value', nth: 'value', in: 'value' };
 const SPEC = {
   simulator: { args: 1 }, build: {}, doctor: {}, cleanup: { flags: { 'keep-simulator': 'bool' } }, 'delete-simulators': {},
   launch: { flags: { device: 'value', inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'text-size': 'value', theme: 'value' } },
   relaunch: {}, background: {}, foreground: {},
-  tap: { flags: { ...TARGET, at: 'value', quick: 'bool' } },
+  tap: { flags: { ...TARGET, at: 'value', quick: 'bool', hold: 'value', 'drag-to': 'value' } },
   wait: { flags: { ...TARGET, gone: 'bool', timeout: 'value' } },
-  type: { args: 1 },
+  type: { args: 1, flags: { in: 'value' } },
   press: { args: 1, flags: { mod: 'value' } },
   rotate: { args: 1 },
   window: { flags: { min: 'value', max: 'value', drag: 'value', place: 'value', mode: 'value' } },
   setting: { args: 2 },
-  snapshot: { flags: { save: 'value', springboard: 'bool' } },
+  snapshot: { flags: { save: 'value', springboard: 'bool', in: 'value' } },
   audit: { flags: { save: 'value' } },
   screenshot: { args: 1, flags: { screen: 'value' } },
   file: { flags: { save: 'value', path: 'bool', tasks: 'bool', trash: 'bool' } },
@@ -435,7 +437,7 @@ function target(flags) {
   const nth = flags.nth === undefined ? undefined : Number(flags.nth);
   if (nth !== undefined && (!Number.isInteger(nth) || nth < 1)) die('--nth is a whole number from 1');
   return { ...(flags.role && { role: flags.role }), ...(flags.name !== undefined && { name: flags.name }), ...(flags.contains !== undefined && { contains: flags.contains }),
-    ...(flags.id !== undefined && { id: flags.id }), ...(nth && { nth }) };
+    ...(flags.id !== undefined && { id: flags.id }), ...(nth && { nth }), ...(flags.in !== undefined && { in: flags.in }) };
 }
 function evidence(run, name, suffix) {
   if (!/^[A-Za-z0-9._-]+$/.test(name ?? '')) die('an evidence name is letters, digits, ".", "-" and "_"; got "' + name + '"');
@@ -654,9 +656,14 @@ const commands = {
   },
   async tap(run, flags) {
     const at = flags.at?.split(',').map(Number);
-    if (at && (at.length !== 2 || at.some(n => !Number.isFinite(n) || n < 0) || Object.keys(flags).length > 1)) die('--at is <x>,<y> in points from the top left of the screen, with no other target');
+    if (at && (at.length !== 2 || at.some(n => !Number.isFinite(n) || n < 0) || Object.keys(flags).some(flag => !['at', 'in', 'hold', 'drag-to'].includes(flag)))) die('--at is <x>,<y> in points from the top left of the screen, with no other target');
     if (flags.quick) return quickTap(run, flags);
-    const { out } = await drive(run, 'tap ' + JSON.stringify(flags), at ? { do: 'tap', at } : { do: 'tap', ...target(flags) },
+    const hold = flags.hold === undefined ? undefined : Number(flags.hold);
+    if (hold !== undefined && !(hold > 0)) die('--hold is a number of seconds to keep the touch down');
+    const dragTo = flags['drag-to']?.split(',').map(Number);
+    if (dragTo && (!at || dragTo.length !== 2 || !dragTo.every(Number.isFinite))) die('--drag-to is <x>,<y> in points, with --at for where the drag starts');
+    const held = { ...(hold !== undefined && { hold }), ...(dragTo && { dragTo }) };
+    const { out } = await drive(run, 'tap ' + JSON.stringify(flags), at ? { do: 'tap', at, ...held, ...(flags.in !== undefined && { in: flags.in }) } : { do: 'tap', ...target(flags), ...held },
       answer => at ? 'tapped the point ' + at.join(',') : 'tapped ' + describe(flags) + ' at ' + box(answer.frame));
     console.log(out);
   },
@@ -668,7 +675,7 @@ const commands = {
     console.log(out);
   },
   async type(run, flags, [text]) {
-    const { out } = await drive(run, 'type ' + JSON.stringify(text), { do: 'type', text }, () => 'typed ' + JSON.stringify(text) + ' on the hardware keyboard');
+    const { out } = await drive(run, 'type ' + JSON.stringify(text), { do: 'type', text, ...(flags.in !== undefined && { in: flags.in }) }, () => 'typed ' + JSON.stringify(text) + ' on the hardware keyboard');
     console.log(out);
   },
   async press(run, flags, [key]) {
@@ -724,7 +731,7 @@ const commands = {
   },
   async snapshot(run, flags) {
     const file = flags.save === undefined ? null : evidence(run, flags.save, '.snapshot.txt');
-    const answer = await step(run, { do: 'tree', springboard: Boolean(flags.springboard) });
+    const answer = await step(run, { do: 'tree', springboard: Boolean(flags.springboard), ...(flags.in !== undefined && { in: flags.in }) });
     const problem = answer.refused ?? answer.failed;
     if (problem !== undefined) {
       record(run, 'agent  snapshot ' + JSON.stringify(flags) + ' -> FAILED: ' + problem.split('\n')[0]);

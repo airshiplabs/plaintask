@@ -20,7 +20,8 @@ Every text in the app follows the iOS text size setting (Dynamic Type), from `ex
 - `text-size-pinned-widths` — after a change the iPad header's button (`New task`, `Empty Trash`) and the chips of an open card stay as wide as their words, in whole pixels. Covered by: mobile-text-size.test.mjs "on an iPad the header button stays as wide"; mobile-text-size.test.mjs "on an iPhone with a task's card open, each chip stays as wide"
 
   ```sh
-  control-mobile tap --role staticText --name "Book the plumber"
+  control-mobile tap --role button --contains "Today"
+  control-mobile tap --role staticText --name "Pay rent"
   control-mobile setting text-size accessibility-extra-extra-extra-large
   control-mobile page '[...document.querySelectorAll(".app__card .pt-chip")].map(c => [c.style.width, c.getBoundingClientRect().width])'
   ```

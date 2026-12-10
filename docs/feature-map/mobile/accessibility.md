@@ -17,7 +17,7 @@ Every control of the app has the role and the name it has in the desktop app, so
   control-mobile snapshot | grep -F 'button "Browse" [selected]'
   ```
 
-- `a11y-audit` — at the largest text size Apple's accessibility audit finds nothing on Inbox, Today, Upcoming, Browse and Trash; on a task's card it reports `Hit area is too small` on the chips' `Remove plan` and `Remove due day`. No test: on each screen run `control-mobile audit --save <name>`; it prints `<n> issue(s) from Apple's accessibility audit` and one line per issue, and exits 1 on any.
+- `a11y-audit` — at the largest text size Apple's accessibility audit finds nothing on Inbox, Today, Upcoming, Browse and Trash and a task's card; on the Repeat dialog it reports one `Potentially inaccessible text` that names no element. No test: on each screen run `control-mobile audit --save <name>`; it prints `<n> issue(s) from Apple's accessibility audit` and one line per issue, and exits 1 on any.
 - `a11y-voiceover` — VoiceOver speaks each control's desktop name first. No test: what VoiceOver speaks cannot be read by a script; its caption panel shows it.
 
   ```sh

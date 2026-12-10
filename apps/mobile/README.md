@@ -27,6 +27,12 @@ A test build, not a product yet. #94 holds the findings from the Tauri test buil
 - With Reduce Motion on, a text size change gives every text its new size in one step: `src/main.ts` turns transitions off for that one style update. Without that, each level of the page would get the size one frame after the level above it.
 - The tab bar is a tab list: a screen reader hears each tab as a tab, with the shown list's tab as selected. Every other control has the role and name it has in the desktop app.
 - A tap on a task opens its card, as a double-click does on the desktop, with nothing focused: a tap on its title field brings the keyboard. The card holds the title in a field, and its plan, due day and repeat as chips with an ×, and icons for what it has not. When and Due open a day picker: this is how a phone sets a task's when and due days, as a right-click does on the desktop. A tap outside the card closes it and saves a changed title. On a touch screen the card's chips, their × and its icons are `size-target` (48 points) tall, the × and the icons as wide with the icon in the middle, and a chip has a `surface-2` fill.
+- Two widgets, Inbox and Today, show that view's count on the home screen and the lock screen; a tap opens the view through the link `plaintask://view/<view>`.
+- `Plaintask` in the iOS share sheet captures shared text, or a page's title and link, to the Inbox.
+- An Apple Watch app shows the Inbox and Today, completes a task on a tap and captures a task by dictation, scribble or the watch's keyboard; its complication shows the Today count. The watch keeps no files: the iPhone app applies each change (WatchConnectivity) and the watch shows `Your iPhone is out of reach.` when it cannot ask.
+- The widgets, the share sheet and the iPhone's side of the watch app run the task rules of `packages/core` themselves: `build.mjs` bundles `native/rules.ts` into `native/build/rules.js`, and Swift (`TaskRules`) runs it in JavaScriptCore on the files in the shared container. No rule is written twice.
+- The app, the share sheet and the watch's asks each read a file, change it and write it with no lock between them. Two of them saving the same file in the same instant keep only the later save.
+- The iPad app runs on Apple Vision Pro as a compatible app.
 - Everything the desktop page does, through the same `Backend`, except the Dock badge, updates, and the task folder's rows: choosing it, seeing it and sharing it with the `plaintask` command.
 
 ## Where the files are
@@ -72,4 +78,9 @@ The `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md`) drives the p
 | `build.mjs` | Bundles `src/main.ts` and copies the CSS and the design system into `dist/` |
 | `src-tauri/src/lib.rs` | The Rust commands: opening the folder in the shared container, and reading and writing the three files |
 | `src-tauri/plugins/screen` | A Tauri plugin: Swift that makes the window follow a turn of the device, so its safe area does too, and tells the page how much of it the keyboard or its bar covers (the event `plaintask:keyboard`) |
-| `src-tauri/gen/apple` | The Xcode project Tauri generated (`tauri ios init`) |
+| `src-tauri/plugins/companions` | A Tauri plugin: Swift that answers the watch app over WatchConnectivity, runs the task rules for it, and tells the widgets and the page when the files changed. Its `Shared` folder (`TaskFolder`, `TaskRules`) is compiled into the widgets and the share sheet too |
+| `native/rules.ts` | The task rules the native code runs: a view's tasks, a capture, a tick |
+| `native/Widgets`, `native/Share`, `native/Watch`, `native/WatchWidgets`, `native/Shared` | SwiftUI for the widgets, the share sheet, the watch app and its complication. Every size and colour comes from `packages/design-system/PlaintaskTokens.swift` |
+| `native/WatchUITests` | The watch recipe of `docs/feature-map/mobile/watch.md` |
+| `native/embed-watch.sh` | Builds the watch app and copies it into the iPhone app, since the Tauri CLI builds with the iPhone SDK only |
+| `src-tauri/gen/apple` | The Xcode project: `xcodegen generate` writes it from `project.yml`, which names the app, the widgets, the share sheet, the watch app and its complication |

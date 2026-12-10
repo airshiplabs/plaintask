@@ -149,6 +149,8 @@ Each feature, and where it is in the desktop app, the iPhone and iPad app, the C
 
 The `iPhone and iPad` column gives the touch way first, then the key on a hardware keyboard. A tap on a task opens its card in its row: the title field, a chip for each of its plan, due day and repeat, and an icon for each it has not. A tap opens it with nothing focused; a tap on the title field brings the keyboard. The four folder rows do not apply there. The app has no row menu: a secondary click on a row, with a pointer on an iPad, selects the row and opens nothing.
 
+Three more ways in on iOS use the same rules as the rows below. The Inbox and Today widgets and the watch's `Today` complication show a view's count. `Plaintask` in the share sheet, and `New task` on Apple Watch, add a task to the Inbox as `plaintask capture` does. A tap on a task on Apple Watch completes it as `plaintask done` does. An agent does each with the CLI or MCP column of the row.
+
 | Feature | Desktop app | iPhone and iPad | CLI | MCP server |
 | --- | --- | --- | --- | --- |
 | Choose the task folder | Folder panel, from `Choose folder` on a notice or `Change…` in Settings (`⌘,`) | None: the app keeps its files on the device and iOS has no command line | `plaintask folder <path>` | None: set it in the app or with `plaintask folder` before the agent connects |
