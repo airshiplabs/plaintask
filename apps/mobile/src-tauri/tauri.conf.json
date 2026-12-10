@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Plaintask",
-  "version": "0.0.0",
-  "identifier": "com.airshiplabs.plaintask.spike",
+  "version": "0.1.0",
+  "identifier": "com.airshiplabs.plaintask",
   "build": {
     "frontendDist": "../dist",
     "beforeBuildCommand": "node build.mjs",
@@ -17,6 +17,6 @@
   "bundle": {
     "active": true,
     "icon": ["icons/icon.png"],
-    "iOS": { "minimumSystemVersion": "17.0" }
+    "iOS": { "minimumSystemVersion": "17.0", "developmentTeam": "S83BW9J7XW", "bundleVersion": "3" }
   }
 }
