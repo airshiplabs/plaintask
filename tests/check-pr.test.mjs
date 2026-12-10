@@ -2,7 +2,7 @@
 //   node --test tests/check-pr.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isAgent, isMotionChange, problems } from '../scripts/check-pr.mjs';
+import { addedLines, isAgent, isMotionChange, problems } from '../scripts/check-pr.mjs';
 
 const FOOTER = 'Claude Code session: abc123';
 const ok = { body: `## Summary\n\nFixes a thing.\n\n${FOOTER}\n`, number: '130', changed: ['packages/core/src/inbox.ts'] };
@@ -105,6 +105,52 @@ test('animation or motion needs a screencast in Screenshots', () => {
   const named = ['apps/desktop/src/card-animation.css'];
   assert.match(problems({ ...ok, changed: named, body: shots(pair) }).join('\n'), /demo screencast/);
   assert.deepEqual(problems({ ...ok, changed: named, body: `No UI evidence: the animation is not something a person sees\n\n${FOOTER}` }), []);
+});
+
+test('a none value turns motion off, so it is not added motion', () => {
+  const css = 'apps/desktop/src/app.css';
+  assert.equal(isMotionChange(css, 'transition: none;'), false);
+  assert.equal(isMotionChange(css, '  transition-property: none;'), false);
+  assert.equal(isMotionChange(css, 'animation: none;'), false);
+  assert.equal(isMotionChange(css, 'animation-name: none'), false);
+  assert.equal(isMotionChange(css, 'transition: none !important;'), false);
+  assert.equal(isMotionChange(css, "{ transition: 'none' }"), false);
+  assert.equal(isMotionChange(css, 'transition: none; animation: rise 160ms;'), true, 'a real animation beside it still counts');
+  assert.equal(isMotionChange(css, 'transition: none-of-this 1s;'), true);
+});
+
+test('a declaration its hunk only re-indents or reorders is not added', () => {
+  const diff = [
+    'diff --git a/apps/desktop/src/app.css b/apps/desktop/src/app.css',
+    '--- a/apps/desktop/src/app.css',
+    '+++ b/apps/desktop/src/app.css',
+    '@@ -10,2 +10,3 @@',
+    '-.row {',
+    '-  transition: opacity 160ms;',
+    '+.list .row {',
+    '+    transition: opacity 160ms;',
+    '+  color: red;',
+  ].join('\n');
+  assert.deepEqual(addedLines(diff), ['.list .row {', '  color: red;']);
+  assert.equal(isMotionChange('apps/desktop/src/app.css', addedLines(diff).join('\n')), false);
+  const twice = `${diff}\n+  transition: opacity 160ms;`;
+  assert.deepEqual(addedLines(twice), ['.list .row {', '  color: red;', '  transition: opacity 160ms;'], 'one removed line cancels one added line');
+  const changed = diff.replace('+    transition: opacity 160ms;', '+  transition: opacity 240ms;');
+  assert.equal(isMotionChange('apps/desktop/src/app.css', addedLines(changed).join('\n')), true, 'a changed transition still counts');
+});
+
+test('a declaration moved to another hunk, under another selector, is added', () => {
+  const diff = [
+    'diff --git a/apps/desktop/src/app.css b/apps/desktop/src/app.css',
+    '--- a/apps/desktop/src/app.css',
+    '+++ b/apps/desktop/src/app.css',
+    '@@ -11 +10,0 @@ .row {',
+    '-  transition: opacity 160ms;',
+    '@@ -41,0 +41 @@ .card {',
+    '+  transition: opacity 160ms;',
+  ].join('\n');
+  assert.deepEqual(addedLines(diff), ['  transition: opacity 160ms;']);
+  assert.equal(isMotionChange('apps/desktop/src/app.css', addedLines(diff).join('\n')), true);
 });
 
 test('a Before or After sub-heading stays inside Screenshots', () => {
