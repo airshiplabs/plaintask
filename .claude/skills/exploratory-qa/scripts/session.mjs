@@ -201,8 +201,8 @@ const STRIP_CSS = `.app{height:${HEIGHT}px!important}.app__toasts{bottom:${STRIP
 #qa{position:fixed;inset:auto 0 0 0;height:${STRIP}px;display:grid;grid-template-columns:1fr auto 300px;z-index:99;background:#111;color:#fff;border-top:2px solid #f5c400}
 #qa-say{padding:12px 16px;align-self:center;font:600 17px/1.35 -apple-system,sans-serif;max-width:42ch}
 #qa-keys{align-self:center;margin-right:12px;padding:6px 12px;border:1px solid #555;border-radius:8px;background:#222;white-space:pre;font:600 22px/1.2 -apple-system,sans-serif}
-#qa-keys:empty{visibility:hidden}
-#qa-file{padding:8px 12px;overflow:hidden;white-space:pre;background:#000;color:#9f9;font:12px/1.4 ui-monospace,Menlo,monospace}
+#qa-keys:empty{display:none}
+#qa-file{grid-column:3;padding:8px 12px;overflow:hidden;white-space:pre;background:#000;color:#9f9;font:12px/1.4 ui-monospace,Menlo,monospace}
 #qa-file b{color:#f5c400;font-weight:400}
 #qa-cursor{position:fixed;z-index:100;width:20px;height:20px;pointer-events:none;background:#111;filter:drop-shadow(0 0 1px #fff);
 clip-path:polygon(0 0, 0 16px, 4px 12px, 8px 20px, 11px 18px, 7px 11px, 14px 11px);left:28px;top:28px}
@@ -401,7 +401,8 @@ export async function openApp({ folder, inbox, evidence, chosen = true, width = 
       let hide = 0;
       window.qaShowKeys = (label, typed, ms) => {
         const before = typed && keys.dataset.typed ? keys.textContent : '';
-        keys.textContent = [...(before + label)].slice(-maxChars).join('');
+        const secret = typed && document.activeElement?.type === 'password';
+        keys.textContent = [...(before + (secret ? '•' : label))].slice(-maxChars).join('');
         keys.dataset.typed = typed ? '1' : '';
         clearTimeout(hide);
         hide = setTimeout(() => { keys.textContent = ''; }, ms);
