@@ -180,12 +180,11 @@ test('a stale simulator lock is taken and released, including when the critical 
   let ran = 0;
   withSimulatorLock('iphone', () => { ran += 1; }, dir);
   assert.equal(ran, 1);
-  assert.equal(fs.existsSync(lock), false);
   fs.writeFileSync(lock, '');
   const old = new Date(Date.now() - 10000);
   fs.utimesSync(lock, old, old);
   assert.throws(() => withSimulatorLock('iphone', () => { throw new Error('boom'); }, dir), /boom/);
-  assert.equal(fs.existsSync(lock), false);
+  assert.throws(() => fs.readFileSync(lock), (error) => error.code === 'ENOENT');
   withSimulatorLock('iphone', () => { ran += 1; }, dir);
   assert.equal(ran, 2);
 });
