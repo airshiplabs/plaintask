@@ -93,6 +93,27 @@ test('Browse opens Anytime and Trash, each with a back button to Browse', { time
   assert.equal(await page.evaluate(SHOWS('.pt-back')), false, 'a tab\'s own list has no back button');
 });
 
+test('a phone\'s large title sits at one height in every view, with or without a date or a back button', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE, { trash: '- [ ] Rake the leaves from:Inbox.md deleted:2026-11-30 ^k3x9ab\n' });
+  await page.poll(TEXT('.pt-view-h h2'));
+  const TITLE_TOP = 'document.querySelector(".pt-view-h--large h2").getBoundingClientRect().top';
+  const tops = {};
+  for (const [tap1, tap2, title] of [
+    ['.pt-tab[data-view="inbox"]', null, 'Inbox'],
+    ['.pt-tab[data-view="today"]', null, 'Today'],
+    ['.pt-tab[data-view="upcoming"]', null, 'Upcoming'],
+    ['.pt-tab[data-view="browse"]', null, 'Browse'],
+    ['.pt-tab[data-view="browse"]', '[data-browse] [data-view="anytime"]', 'Anytime'],
+    ['.pt-tab[data-view="browse"]', '[data-browse] [data-view="trash"]', 'Trash'],
+  ]) {
+    await tap(page, tap1);
+    if (tap2) { await page.poll(TEXT('.pt-view-h--large h2'), shown => shown === 'Browse'); await tap(page, tap2); }
+    await page.poll(TEXT('.pt-view-h--large h2'), shown => shown === title);
+    tops[title] = await page.evaluate(TITLE_TOP);
+  }
+  assert.deepEqual(new Set(Object.values(tops)).size, 1, `the titles' tops differ: ${JSON.stringify(tops)}`);
+});
+
 test('a phone\'s Trash shows Empty Trash under its title, and it asks first', { timeout: 60000 }, async t => {
   const page = await openApp(t, PHONE, { trash: '- [ ] Rake the leaves from:Inbox.md deleted:2026-11-30 ^k3x9ab\n' });
   await page.poll(TEXT('.pt-view-h h2'));

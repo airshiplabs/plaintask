@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new task with a when leaves the Inbox for the list that day belongs to ([#161])
 - A title made only of when: tokens is refused, the same as one when: token ([#172])
 - Renaming a task with when:tomorrow sets its day and moves it to Upcoming ([#209])
+- A view's large title stays at one height when you switch views, with a date or back button or not ([#216])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
@@ -43,3 +44,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#161]: https://github.com/airshiplabs/plaintask/pull/161
 [#172]: https://github.com/airshiplabs/plaintask/pull/172
 [#209]: https://github.com/airshiplabs/plaintask/pull/209
+[#216]: https://github.com/airshiplabs/plaintask/pull/216
