@@ -119,15 +119,14 @@ test('a none value turns motion off, so it is not added motion', () => {
   assert.equal(isMotionChange(css, 'transition: none-of-this 1s;'), true);
 });
 
-test('a declaration the diff only moves or re-indents is not added', () => {
+test('a declaration its hunk only re-indents or reorders is not added', () => {
   const diff = [
     'diff --git a/apps/desktop/src/app.css b/apps/desktop/src/app.css',
     '--- a/apps/desktop/src/app.css',
     '+++ b/apps/desktop/src/app.css',
-    '@@ -10,2 +10,0 @@',
+    '@@ -10,2 +10,3 @@',
     '-.row {',
     '-  transition: opacity 160ms;',
-    '@@ -40,0 +38,3 @@',
     '+.list .row {',
     '+    transition: opacity 160ms;',
     '+  color: red;',
@@ -138,6 +137,20 @@ test('a declaration the diff only moves or re-indents is not added', () => {
   assert.deepEqual(addedLines(twice), ['.list .row {', '  color: red;', '  transition: opacity 160ms;'], 'one removed line cancels one added line');
   const changed = diff.replace('+    transition: opacity 160ms;', '+  transition: opacity 240ms;');
   assert.equal(isMotionChange('apps/desktop/src/app.css', addedLines(changed).join('\n')), true, 'a changed transition still counts');
+});
+
+test('a declaration moved to another hunk, under another selector, is added', () => {
+  const diff = [
+    'diff --git a/apps/desktop/src/app.css b/apps/desktop/src/app.css',
+    '--- a/apps/desktop/src/app.css',
+    '+++ b/apps/desktop/src/app.css',
+    '@@ -11 +10,0 @@ .row {',
+    '-  transition: opacity 160ms;',
+    '@@ -41,0 +41 @@ .card {',
+    '+  transition: opacity 160ms;',
+  ].join('\n');
+  assert.deepEqual(addedLines(diff), ['  transition: opacity 160ms;']);
+  assert.equal(isMotionChange('apps/desktop/src/app.css', addedLines(diff).join('\n')), true);
 });
 
 test('a Before or After sub-heading stays inside Screenshots', () => {

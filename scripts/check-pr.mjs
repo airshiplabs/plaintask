@@ -42,16 +42,20 @@ export function isMotionChange(path, added = '') {
   return MOTION_NAME.test(name) || MOTION_ADDED.test(added.replace(MOTION_OFF, ''));
 }
 
-/** The lines a file's unified diff adds, less each one that only moves or re-indents a line the same diff removes. */
+/** The lines a file's unified diff adds, less each one that only moves or re-indents a line its own hunk removes. */
 export function addedLines(diff) {
-  const lines = diff.split('\n');
+  return diff.split(/^(?=@@ )/m).filter(hunk => hunk.startsWith('@@ ')).flatMap(hunkAddedLines);
+}
+
+function hunkAddedLines(hunk) {
+  const lines = hunk.split('\n').slice(1);
   const removed = new Map();
-  for (const line of lines.filter(l => l.startsWith('-') && !l.startsWith('---'))) {
+  for (const line of lines.filter(l => l.startsWith('-'))) {
     const key = line.slice(1).trim();
     removed.set(key, (removed.get(key) ?? 0) + 1);
   }
   const added = [];
-  for (const line of lines.filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1))) {
+  for (const line of lines.filter(l => l.startsWith('+')).map(l => l.slice(1))) {
     const left = removed.get(line.trim()) ?? 0;
     if (left > 0) removed.set(line.trim(), left - 1);
     else added.push(line);
