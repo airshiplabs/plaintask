@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A typed due:today, due:tomorrow, or weekday is that date and leaves the title ([#244])
+
 ## [0.8.1] - 2026-12-10
 
 ### Changed
@@ -215,6 +219,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#215]: https://github.com/airshiplabs/plaintask/pull/215
 [#235]: https://github.com/airshiplabs/plaintask/pull/235
 [#236]: https://github.com/airshiplabs/plaintask/pull/236
+[#244]: https://github.com/airshiplabs/plaintask/pull/244
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
