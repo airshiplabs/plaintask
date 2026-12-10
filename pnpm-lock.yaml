@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@design-intelligence/ghost':
+        specifier: ^0.37.0
+        version: 0.37.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -99,6 +102,11 @@ packages:
   '@deepseek-ai/node-addon-system@0.1.2':
     resolution: {integrity: sha512-EFn8K+mXIXiw6s3rxX+cgp2hZTEAQdVIsURhrXnBxycSXvtQ1EQpsSVzoNKtKAQI0I0VqkEcVEjHzS/PeaGsvw==}
     engines: {node: '>=20'}
+
+  '@design-intelligence/ghost@0.37.0':
+    resolution: {integrity: sha512-PZnX2FRDSzMUeXjVhVVBCZY30Tl2eZ7fqN6UvBjeJxOR4gmqTA9O6nWbN4TWyITYHl7wRft2wj4F3ZndmTyY0w==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -461,6 +469,10 @@ packages:
   argparse@3.0.4:
     resolution: {integrity: sha512-fwWK3Zq22l4XJJjx5mcBHGikIk+hJqO+32dPm0Jur7+rtG5x1scOjSfdT9ZKeWHPpsya/l0HHK4tDImBkTrtvA==}
 
+  cac@6.7.14:
+    resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
+    engines: {node: '>=8'}
+
   entities@8.1.0:
     resolution: {integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==}
     engines: {node: '>=20.19.0'}
@@ -495,6 +507,14 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
 snapshots:
 
   '@deepseek-ai/node-addon-system-darwin-arm64@0.1.2':
@@ -515,6 +535,12 @@ snapshots:
       '@deepseek-ai/node-addon-system-darwin-x64': 0.1.2
       '@deepseek-ai/node-addon-system-linux-arm64': 0.1.2
       '@deepseek-ai/node-addon-system-linux-x64': 0.1.2
+
+  '@design-intelligence/ghost@0.37.0':
+    dependencies:
+      cac: 6.7.14
+      yaml: 2.9.1
+      zod: 4.6.7
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
@@ -709,6 +735,8 @@ snapshots:
 
   argparse@3.0.4: {}
 
+  cac@6.7.14: {}
+
   entities@8.1.0: {}
 
   esbuild@0.28.2:
@@ -783,3 +811,7 @@ snapshots:
   uc.micro@3.0.0: {}
 
   undici-types@8.9.0: {}
+
+  yaml@2.9.1: {}
+
+  zod@4.6.7: {}
