@@ -2275,12 +2275,12 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
   assert.equal(await page.evaluate(KEYS_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
   assert.equal((await page.evaluate(KEYS_SHOWN)).length, 16, 'every shortcut should show before a search');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-keys] .app__keys-hint")].map(e => e.textContent)'), ['New', 'Today', 'Plan', 'due', 'repeats'],
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-keys] .app__keys-hint")].map(e => e.textContent)'), ['New', 'Today', 'Plan', 'due', 'Repeat'],
     'the word each letter stands for is marked');
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
 
   await page.evaluate(search('today'));
-  assert.deepEqual(await page.evaluate(KEYS_SHOWN), ['Plan for Today, or take that plan away', 'Show Today']);
+  assert.deepEqual(await page.evaluate(KEYS_SHOWN), ['Plan for Today', 'Show Today']);
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['On the focused task', 'Lists'], 'a group with no match should not show');
   await page.evaluate(search('zzzz'));
   assert.equal(await page.evaluate(TEXT('[data-keys] [role="status"]')), 'No shortcuts match "zzzz"');
