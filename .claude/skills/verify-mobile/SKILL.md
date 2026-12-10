@@ -82,7 +82,7 @@ No shell command moves it; the simulator tool does, between two steps.
 
 ## What each tier does not prove
 
-Page tier: Chrome stands in for the safe-area insets and the iOS text size. Of the text sizes only `extra-small` (root 13.18px), `large` (16px), `accessibility-medium` (26.35px), `accessibility-extra-large` (37.65px) and `accessibility-extra-extra-extra-large` (49.88px) were measured in the simulator; the rest use iOS's published body sizes. It has no on-screen keyboard, so the sheet sits at the bottom.
+Page tier: Chrome stands in for the safe-area insets and the iOS text size. Of the text sizes only `extra-small` (root 13.18px), `large` (16px), `accessibility-medium` (26.35px), `accessibility-extra-large` (37.65px) and `accessibility-extra-extra-extra-large` (49.88px) were measured in the simulator; the rest use iOS's published body sizes. It has no on-screen keyboard, so the sheet sits at the bottom. CI runs the page tier on Linux, whose fallback font is wider than the Mac's: a test that needs text to fit, or to wrap, leaves room in both, and setting the page's font to Verdana on the Mac shows what Linux will draw.
 
 Simulator tier:
 

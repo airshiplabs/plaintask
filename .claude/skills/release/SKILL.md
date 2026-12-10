@@ -1,6 +1,6 @@
 ---
 name: release
-description: Release the Plaintask desktop app (notarized DMG) or CLI (npm) end to end, after finding which has changes. Use when asked to release, ship, cut, tag or publish a version or the CLI to npm, build the DMG for distribution, see if a release is needed, or resume or recover one. Not for dev builds.
+description: Release the Plaintask desktop app (notarized DMG) or CLI (npm) end to end, after finding which has changes. Use when asked to release, ship, cut, tag or publish a version or the CLI to npm, build the DMG for distribution, see if a release is needed, or resume or recover one, or upload an iOS build to TestFlight. Not for dev builds.
 ---
 
 # Release
@@ -10,6 +10,16 @@ You orchestrate the release of one component at a time, `desktop` or `cli`. You 
 After each subagent, run `status` yourself and go on only when the phase advanced: its reply is not proof.
 
 A CLI GitHub release is never marked latest: installed apps read `appcast.xml` from the latest release, so a CLI release there breaks every app's update check.
+
+## iOS TestFlight build
+
+Not a version release: no tag and no changelog section. Work from a clean `origin/main` checkout.
+
+1. Raise the build number by one in `apps/mobile/src-tauri/tauri.conf.json` (`bundle.iOS.bundleVersion`) and in `CFBundleVersion` of `apps/mobile/src-tauri/gen/apple/plaintask-mobile_iOS/Info.plist`. App Store Connect refuses a number it already has.
+2. Put rustup's toolchain first on `PATH` (`apps/mobile/README.md`; Homebrew's `rustc` has no iOS target), then run `pnpm tauri ios build --export-method app-store-connect --ci` in `apps/mobile`.
+3. Unzip the IPA and check its `Info.plist` and signature: bundle id `com.airshiplabs.plaintask`, the new build number, `Apple Distribution`, team `S83BW9J7XW`.
+4. Upload with `xcodebuild -exportArchive -archivePath <xcarchive> -exportOptionsPlist <plist> -exportPath <dir> -allowProvisioningUpdates`; the plist sets `method` `app-store-connect`, `destination` `upload`, `teamID` `S83BW9J7XW` and `signingStyle` `automatic`. Success prints `Upload succeeded`.
+5. Commit the build number as its own `chore(mobile)` commit and open a pull request.
 
 ## Do not
 
