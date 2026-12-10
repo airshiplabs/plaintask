@@ -11,7 +11,7 @@
 .app__repeat[open] { display: flex; flex-direction: column; }
 .app__repeat-body { flex: 0 1 auto; min-height: 0; grid-template-rows: auto auto minmax(0, 1fr); }
 .app__repeat-panel { overflow-y: auto; grid-auto-rows: max-content; }
-.app__picker { scroll-margin: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); }
+.app__picker, .pt-menu { scroll-margin: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); }
 .app__confirm { margin-left: 0; }
 .app__confirm > .pt-btn { flex: none; }
 .app__repeat-days > .app__repeat-line { flex-wrap: wrap; }

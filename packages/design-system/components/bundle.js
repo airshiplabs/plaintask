@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"SheetDialog"},{"name":"Toast"},{"name":"Chip"},{"name":"DayPicker"}]} */
+/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"SheetDialog"},{"name":"Toast"},{"name":"Chip"},{"name":"DayPicker"},{"name":"Menu"}]} */
 // Plaintask components: plain functions that return HTML strings, plus the behaviours that animate them.
 // No framework. Wrap a screen in class="pt-root". Every component reads tokens.css and bundle.css.
 (function () {
@@ -128,6 +128,16 @@
       '<button type="button" class="pt-daypicker__step" data-month-step="1" aria-label="Next month">' + icon('chevron') + '</button></div>' +
       '<div class="pt-daypicker__grid">' + ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(function (n) { return '<span aria-hidden="true">' + n + '</span>'; }).join('') + cells.join('') + '</div></div>';
   }
+  function Menu(p) {
+    var chosen = p.options.filter(function (o) { return o[0] === p.value; })[0] || p.options[0];
+    return '<button type="button" class="pt-select pt-menu-button' + (p.className ? ' ' + esc(p.className) : '') + '"' + (p.id ? ' id="' + esc(p.id) + '"' : '') +
+      (p.name ? ' name="' + esc(p.name) + '"' : '') + (p.data ? ' data-' + esc(p.data) : '') + ' value="' + esc(chosen[0]) + '" aria-haspopup="listbox" aria-expanded="false"' +
+      ' aria-label="' + esc(p.label + ': ' + chosen[1]) + '">' + esc(chosen[1]) + '</button>' +
+      '<div class="pt-menu" role="listbox" aria-label="' + esc(p.label) + '" hidden>' + p.options.map(function (o) {
+        var on = o === chosen;
+        return '<button type="button" class="pt-menu__item" role="option" data-value="' + esc(o[0]) + '" aria-selected="' + on + '" tabindex="-1"><span>' + esc(o[1]) + '</span>' + (on ? icon('tick') : '') + '</button>';
+      }).join('') + '</div>';
+  }
   function Toast(p) { return '<div class="pt-toast"><span>' + esc(p.message) + '</span>' + (p.action ? '<button type="button">' + esc(p.action) + '</button>' : '') + '</div>'; }
 
   // ---- behaviour ----
@@ -195,7 +205,7 @@
   window.Plaintask = {
     icon: icon, esc: esc,
     Button: Button, Fab: Fab, Checkbox: Checkbox, TaskRow: TaskRow, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
-    Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, SheetDialog: SheetDialog, Toast: Toast, Chip: Chip, DayPicker: DayPicker,
+    Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, SheetDialog: SheetDialog, Toast: Toast, Chip: Chip, DayPicker: DayPicker, Menu: Menu,
     complete: complete, trash: trash, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
     platform: platform, shortcut: shortcut
   };

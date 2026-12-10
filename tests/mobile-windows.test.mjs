@@ -774,70 +774,128 @@ async function openRepeatByKeys(t, size, title) {
 const LINE_OF = title => `window.__disk.inbox.split('\\n').find(line => line.startsWith('- [ ] ' + ${JSON.stringify(title)}))`;
 const KEYS_ONLY_WINDOWS = [[375, SMALLEST_IPAD_WINDOW], [1032, 1376]];
 
-test('with a hardware keyboard and no menu, Tab reaches every control of the Repeat form, Space sets a weekday, the arrow keys set a menu, and Return applies', { timeout: 180000 }, async t => {
-  for (const size of KEYS_ONLY_WINDOWS) {
-    const at = size.join(' x ') + ': ';
+const OPEN_LISTS = '[...document.querySelectorAll("[data-repeat] .pt-menu:not([hidden])")].length';
+const NAME_OF = selector => `document.querySelector(${JSON.stringify(selector)}).getAttribute("aria-label")`;
+const HOME_KEY = keyOf('Home', 'Home', 36), END_KEY = keyOf('End', 'End', 35);
+async function tabPastClosedMenus(page, control, backwards = false) {
+  const passed = [];
+  for (let i = 0; i < 40; i++) {
+    await strikeAndSettle(page, backwards ? SHIFT_TAB_KEY : TAB_KEY);
+    passed.push(await page.evaluate(FOCUSED_CONTROL));
+    assert.equal(await page.evaluate(OPEN_LISTS), 0, 'Tab should open no menu: ' + passed.join(', '));
+    if (passed.at(-1) === control) return passed;
+  }
+  assert.fail('Tab never reached ' + control + ': ' + passed.join(', '));
+}
+async function pickByKeys(page, menu, opener, moves, picker, name) {
+  await tabPastClosedMenus(page, menu, !menu.startsWith('#'));
+  await strikeAndSettle(page, opener);
+  assert.equal(await page.evaluate(OPEN_LISTS), 1, opener.key + ' on ' + menu + ' should open its menu');
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("role")'), 'option', opener.key + ' should put the keyboard on the chosen item');
+  for (const move of moves) await strikeAndSettle(page, move);
+  await strikeAndSettle(page, picker);
+  assert.equal(await page.evaluate(OPEN_LISTS), 0, picker.key + ' should close the menu');
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), name, picker.key + ' should pick, name the button by its field and value, and give it the keyboard back');
+}
+const TOMORROW = `(d => (d.setDate(d.getDate() + 1), [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')))(new Date())`;
+
+test('with a hardware keyboard, Tab passes the Repeat form\'s menus closed, and Return, Space or Down opens one, the arrow keys move, and Return or Space picks, in each mode', { timeout: 180000 }, async t => {
+  for (const size of KEYS_ONLY_WINDOWS) await t.test(size.join(' x '), async t => {
     const page = await openRepeatByKeys(t, size, 'Buy milk');
-    const visited = await tabTo(page, 'OK');
-    for (const control of ['#repeat-mode', '#repeat-count', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', '#repeat-ends', 'Cancel', 'OK']) {
-      assert.ok(visited.includes(control), at + 'Tab should reach ' + control + ': ' + visited.join(', '));
-    }
-    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], at + 'Tab should open no menu that takes the keyboard');
-    await tabTo(page, '#repeat-count');
+    const visited = await tabPastClosedMenus(page, 'OK');
+    for (const control of ['#repeat-mode', '#repeat-count', 'Monday', 'Sunday', '#repeat-ends', 'Cancel', 'OK']) assert.ok(visited.includes(control), 'Tab should reach ' + control + ': ' + visited.join(', '));
+    assert.deepEqual(await page.evaluate(`['#repeat-mode', '#repeat-ends'].map(m => document.querySelector(m).getAttribute('aria-label'))`), ['Repeat: weekly', 'Ends: never']);
+    await tabPastClosedMenus(page, '#repeat-count');
     await strike(page, numberKey('2'));
-    await tabTo(page, 'Tuesday');
+    await tabPastClosedMenus(page, 'Tuesday');
     await strike(page, SPACE_KEY);
-    await tabTo(page, '#repeat-ends');
-    await strikeAndSettle(page, DOWN_KEY);
-    await strikeAndSettle(page, DOWN_KEY);
-    await tabTo(page, '#repeat-left');
+    await pickByKeys(page, '#repeat-ends', DOWN_KEY, [DOWN_KEY, DOWN_KEY], ENTER_KEY, 'Ends: after');
+    await tabPastClosedMenus(page, '#repeat-left');
     await strike(page, numberKey('3'));
     await strike(page, ENTER_KEY);
-    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, at + 'Return in Times should apply the form');
-    assert.equal(await page.poll(LINE_OF('Buy milk'), line => line?.includes('repeat:')), '- [ ] Buy milk repeat:2w@tue/3x', at + 'the keys should write the rule');
-    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], at + 'no key should open a menu that takes the keyboard');
-  }
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, 'Return in Times should apply the form');
+    assert.equal(await page.poll(LINE_OF('Buy milk'), line => line?.includes('repeat:')), '- [ ] Buy milk repeat:2w@tue/3x');
+
+    await page.evaluate(focusRow('Order floor tiles'));
+    await strike(page, R_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    await pickByKeys(page, '#repeat-mode', ENTER_KEY, [UP_KEY], SPACE_KEY, 'Repeat: daily');
+    await tabPastClosedMenus(page, '#repeat-count');
+    await strike(page, numberKey('3'));
+    await tabPastClosedMenus(page, '#repeat-ends');
+    await strikeAndSettle(page, SPACE_KEY);
+    await strikeAndSettle(page, DOWN_KEY);
+    await strikeAndSettle(page, SPACE_KEY);
+    assert.equal(await page.evaluate(NAME_OF('#repeat-ends')), 'Ends: on date', 'Space should open the menu and pick');
+    await tabPastClosedMenus(page, '#repeat-until');
+    await strikeAndSettle(page, UP_KEY);
+    await strikeAndSettle(page, UP_KEY);
+    await tabPastClosedMenus(page, 'OK');
+    await strike(page, ENTER_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, 'Return on OK should apply the form');
+    assert.equal(await page.poll(LINE_OF('Order floor tiles'), line => line?.includes('repeat:')), '- [ ] Order floor tiles #home #home/bathroom repeat:3d/until-' + await page.evaluate(TOMORROW));
+
+    await page.evaluate(focusRow('Book the plumber'));
+    await strike(page, R_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    await pickByKeys(page, '#repeat-mode', DOWN_KEY, [HOME_KEY], ENTER_KEY, 'Repeat: after completion');
+    await tabPastClosedMenus(page, '#repeat-count');
+    await strike(page, numberKey('9'));
+    await pickByKeys(page, '#repeat-unit', DOWN_KEY, [END_KEY, UP_KEY], ENTER_KEY, 'Unit: months');
+    await tabPastClosedMenus(page, 'OK');
+    await strike(page, ENTER_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, 'Return on OK should apply the form');
+    assert.equal(await page.poll(LINE_OF('Book the plumber'), line => line?.includes('repeat:')), '- [ ] Book the plumber when:2031-03-10 due:2031-03-14 repeat:after-9m');
+
+    await page.evaluate(focusRow('Buy milk'));
+    await strike(page, R_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: R did not open the dialog');
+    await pickByKeys(page, '#repeat-mode', DOWN_KEY, [END_KEY, UP_KEY], ENTER_KEY, 'Repeat: monthly');
+    await tabPastClosedMenus(page, 'Add a day');
+    await strike(page, ENTER_KEY);
+    await pickByKeys(page, 'Day: day', DOWN_KEY, [DOWN_KEY], ENTER_KEY, 'Day: Monday');
+    await pickByKeys(page, 'Which day: 1st', DOWN_KEY, [DOWN_KEY], SPACE_KEY, 'Which day: 2nd');
+    await pickByKeys(page, '#repeat-ends', DOWN_KEY, [HOME_KEY], ENTER_KEY, 'Ends: never');
+    await tabPastClosedMenus(page, 'OK');
+    await strike(page, ENTER_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, 'Return on OK should apply the form');
+    assert.equal(await page.poll(LINE_OF('Buy milk'), line => line?.includes('@2mon')), '- [ ] Buy milk repeat:2m@2mon', 'the count of the rule before stays');
+    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], 'no key should open a menu of iOS\'s own');
+  });
 });
 
-test('with a hardware keyboard and no menu, the arrow keys set the day rule and the last day, and Return on a menu applies the form', { timeout: 180000 }, async t => {
-  for (const size of KEYS_ONLY_WINDOWS) {
-    const at = size.join(' x ') + ': ';
+test('with a hardware keyboard, Tab from the count of a daily or after-completion rule reaches the next menu without opening a menu of iOS\'s own', { timeout: 180000 }, async t => {
+  for (const size of KEYS_ONLY_WINDOWS) await t.test(size.join(' x '), async t => {
     const page = await openRepeatByKeys(t, size, 'Buy milk');
-    await tabTo(page, '#repeat-mode');
-    await strikeAndSettle(page, DOWN_KEY);
-    assert.equal(await page.evaluate('document.querySelector("#repeat-mode").value'), 'monthly', 'precondition: ' + at + 'Down did not choose monthly');
-    await tabTo(page, 'Add a day');
-    await strike(page, ENTER_KEY);
-    await tabTo(page, 'Day', true);
-    await strikeAndSettle(page, DOWN_KEY);
-    await tabTo(page, 'Which day', true);
-    await strikeAndSettle(page, DOWN_KEY);
-    await tabTo(page, '#repeat-ends');
-    await strikeAndSettle(page, DOWN_KEY);
-    await tabTo(page, '#repeat-until');
-    await strikeAndSettle(page, UP_KEY);
-    await strikeAndSettle(page, UP_KEY);
-    await tabTo(page, '#repeat-ends', true);
-    const tomorrow = await page.evaluate(`(d => (d.setDate(d.getDate() + 1), [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')))(new Date())`);
-    await strike(page, ENTER_KEY);
-    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, at + 'Return on the Ends menu should apply the form');
-    assert.equal(await page.poll(LINE_OF('Buy milk'), line => line?.includes('repeat:')), '- [ ] Buy milk repeat:monthly@2mon/until-' + tomorrow, at + 'the keys should write the rule');
-    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], at + 'no key should open a menu that takes the keyboard');
-  }
+    for (const [mode, next] of [['daily', '#repeat-ends'], ['after', '#repeat-unit']]) {
+      await page.evaluate(chooseMode(mode));
+      await page.evaluate('document.querySelector("#repeat-count").focus()');
+      await strike(page, numberKey('4'));
+      await strikeAndSettle(page, TAB_KEY);
+      assert.equal(await page.evaluate(FOCUSED_CONTROL), next, mode + ': Tab from the count should reach ' + next);
+      assert.equal(await page.evaluate(OPEN_LISTS), 0, mode + ': Tab should leave the menu closed');
+    }
+    assert.deepEqual(await page.evaluate('window.__menusOpened'), [], 'no key should open a menu of iOS\'s own');
+  });
 });
 
-test('with a hardware keyboard, Escape from a menu of the Repeat form closes it and writes nothing', { timeout: 180000 }, async t => {
-  for (const size of KEYS_ONLY_WINDOWS) {
-    const at = size.join(' x ') + ': ';
+test('with a hardware keyboard, Escape closes an open menu of the Repeat form and keeps its value, and a second Escape closes the form and writes nothing', { timeout: 180000 }, async t => {
+  for (const size of KEYS_ONLY_WINDOWS) await t.test(size.join(' x '), async t => {
     const page = await openRepeatByKeys(t, size, 'Buy milk');
     const before = await page.evaluate('window.__disk.inbox');
-    await tabTo(page, '#repeat-mode');
+    await tabPastClosedMenus(page, '#repeat-mode');
+    await strikeAndSettle(page, DOWN_KEY);
     await strikeAndSettle(page, DOWN_KEY);
     await strike(page, ESCAPE_KEY);
-    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, at + 'Escape should close the form');
-    assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', at + 'the keyboard should go back to the task\'s row');
-    assert.equal(await page.evaluate('window.__disk.inbox'), before, at + 'Escape should write nothing');
-  }
+    assert.equal(await page.evaluate(OPEN_LISTS), 0, 'Escape should close the menu');
+    assert.equal(await page.evaluate(REPEAT_OPEN), true, 'the first Escape should leave the form open');
+    assert.equal(await page.evaluate(FOCUSED_CONTROL), '#repeat-mode', 'the keyboard should go back to the menu\'s button');
+    assert.equal(await page.evaluate(NAME_OF('#repeat-mode')), 'Repeat: weekly', 'Escape should pick nothing');
+    await strike(page, ESCAPE_KEY);
+    assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, 'the second Escape should close the form');
+    assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'the keyboard should go back to the task\'s row');
+    assert.equal(await page.evaluate('window.__disk.inbox'), before, 'Escape should write nothing');
+  });
 });
 
 test('from 375 to 1366 wide and 320 to 1024 tall, the Inbox under a long toast has nothing cut off or scrolling sideways, and no text over other text of its own layer', { timeout: 300000 }, async t => {

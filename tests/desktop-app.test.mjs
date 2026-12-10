@@ -1792,7 +1792,7 @@ test('? opens the keyboard shortcuts while no folder is chosen', { timeout: 6000
 });
 
 const REPEAT_OPEN = 'document.querySelector("[data-repeat]").open';
-const REPEAT_PANEL = '[...document.querySelectorAll("[data-repeat] .app__repeat-panel > .app__repeat-line > :not([hidden])")].map(e => e.matches("input, select") ? "[" + e.value + "]" : e.textContent).join(" ")';
+const REPEAT_PANEL = '[...document.querySelectorAll("[data-repeat] .app__repeat-panel > .app__repeat-line > :not([hidden])")].map(e => e.matches("input, .pt-menu-button") ? "[" + e.value + "]" : e.textContent).join(" ")';
 const setRepeat = (mode, count, unit) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.mode.value = ${js(mode)}; f.mode.dispatchEvent(new Event("change", { bubbles: true })); f.count.value = ${js(count)}; ${unit ? `f.unit.value = ${js(unit)};` : ''} f.count.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 const REPEAT_OK = 'document.querySelector("[data-repeat-form]").requestSubmit()';
 const IN_A_WEEK = dayFromToday(7);
@@ -1803,7 +1803,7 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
   await page.evaluate(press('j'));
   assert.equal(await page.evaluate(press('r')), false, 'R on a row should be taken by the app');
   assert.equal(await page.evaluate(REPEAT_OPEN), true);
-  assert.equal(await page.evaluate(FOCUS), 'SELECT[mode]', 'the keyboard starts on the mode menu');
+  assert.equal(await page.evaluate(FOCUS), 'BUTTON[mode]', 'the keyboard starts on the mode menu');
   assert.equal(await page.evaluate(TEXT('[data-repeat] h2')), 'Call the tiler', 'the task\'s title is the heading');
   assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[never\] Next: .+, …$/, 'a task that does not repeat starts on every week with no end, with its next dates');
   assert.equal(await page.evaluate('document.querySelector("[data-repeat-stop]").hidden'), true, 'a task that does not repeat has no "Don\'t repeat"');
@@ -1895,14 +1895,55 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
   assert.equal(await page.evaluate('window.__disk.inbox'), inbox, 'and nothing is written');
 });
 
-const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
+const MENU_STATE = selector => `(b => [b.getAttribute("aria-expanded"), b.nextElementSibling.hidden, b.getAttribute("aria-label"), document.activeElement === b ? "button" : document.activeElement.getAttribute("role") + " " + document.activeElement.textContent])(document.querySelector(${js(selector)}))`;
+const AFTER_THE_PAGE_MOVES_THE_KEYBOARD = 'new Promise(done => setTimeout(done))';
+
+test('the repeat dialog\'s menus open on a click or a key, pick with a click, Return or Space, close on Escape with the dialog left open, and Tab passes them closed', { timeout: 60000 }, async t => {
+  const page = await openLists(t);
+  await open(page, 'today', TODAY_TITLES);
+  await page.evaluate(press('j'));
+  await page.evaluate(press('r'));
+  assert.deepEqual(await page.evaluate(MENU_STATE('#repeat-mode')), ['false', true, 'Repeat: weekly', 'button']);
+  await page.evaluate(click('#repeat-ends'));
+  assert.deepEqual(await page.evaluate(MENU_STATE('#repeat-ends')), ['true', false, 'Ends: never', 'option never'], 'a click opens the list on the chosen item');
+  assert.equal(await page.evaluate('document.querySelector("#repeat-ends + .pt-menu").getAttribute("role")'), 'listbox');
+  await page.evaluate(click('#repeat-ends + .pt-menu [data-value="left"]'));
+  assert.deepEqual(await page.evaluate(MENU_STATE('#repeat-ends')), ['false', true, 'Ends: after', 'button'], 'a click on an item picks it and closes the list');
+  assert.match(await page.evaluate(REPEAT_PANEL), /Ends \[left\] \[\] times/, 'the pick shows the field it asks for');
+  await page.evaluate(press('ArrowDown'));
+  assert.deepEqual(await page.evaluate(MENU_STATE('#repeat-ends')), ['true', false, 'Ends: after', 'option after'], 'Down opens the list');
+  await page.evaluate(press('ArrowUp'));
+  await page.evaluate(press('Enter'));
+  assert.deepEqual(await page.evaluate(MENU_STATE('#repeat-ends')), ['false', true, 'Ends: on date', 'button'], 'Up moves and Return picks');
+  await page.evaluate(press(' '));
+  await page.evaluate(press('Home'));
+  await page.evaluate(press(' '));
+  assert.deepEqual(await page.evaluate(MENU_STATE('#repeat-ends')), ['false', true, 'Ends: never', 'button'], 'Space opens and picks');
+  await page.evaluate('document.querySelector("#repeat-mode").focus()');
+  await page.evaluate(press('Enter'));
+  await page.evaluate(press('ArrowDown'));
+  await page.evaluate(press('Escape'));
+  assert.deepEqual(await page.evaluate(MENU_STATE('#repeat-mode')), ['false', true, 'Repeat: weekly', 'button'], 'Escape closes the list and picks nothing');
+  assert.equal(await page.evaluate(REPEAT_OPEN), true, 'and leaves the dialog open');
+  await page.evaluate(press('Tab'));
+  await page.evaluate(AFTER_THE_PAGE_MOVES_THE_KEYBOARD);
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[count]', 'Tab moves on from a closed menu');
+  await page.evaluate(press('Tab'));
+  await page.evaluate(AFTER_THE_PAGE_MOVES_THE_KEYBOARD);
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Monday', 'Tab reaches the buttons too');
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-repeat] .pt-menu:not([hidden])").length'), 0, 'Tab opens no menu');
+  await page.evaluate(click('[data-repeat-cancel] button'));
+  assert.equal(await page.evaluate('window.__disk.tasks'), TASKS, 'nothing is written');
+});
+
+const setEnds = (ends, value) =>`(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
 
 test('the repeat dialog ends a rule on a date or after a number of times, and opens on the end a task has', { timeout: 60000 }, async t => {
   const page = await openLists(t);
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(press('j'));
   await page.evaluate(press('r'));
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#repeat-ends option")].map(o => o.textContent)'), ['never', 'on date', 'after']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#repeat-ends + .pt-menu [role=option]")].map(o => o.textContent)'), ['never', 'on date', 'after']);
   await page.evaluate(setEnds('left', '0'));
   assert.match(await page.evaluate(REPEAT_PANEL), /^Every \[1\] week Ends \[left\] \[0\] times Next: $/, 'no dates while the times are not a number');
   await page.evaluate(REPEAT_OK);

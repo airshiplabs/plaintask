@@ -62,6 +62,11 @@ const CASES = [
   { name: 'Day picker day, focused', focus: true, html: '<div class="pt-daypicker"><button class="pt-daypicker__day">5</button></div>', target: 'button', want: { 'border-radius': 'var(--radius-pill)' } },
   { name: 'Day picker today', html: '<div class="pt-daypicker"><button class="pt-daypicker__day is-today">5</button></div>', target: 'button', want: { color: 'var(--accent)' } },
   { name: 'Day picker day, chosen', html: '<div class="pt-daypicker"><button class="pt-daypicker__day" aria-pressed="true">5</button></div>', target: 'button', want: { color: 'var(--on-accent)', 'background-color': 'var(--accent)' } },
+  { name: 'Menu button', html: '<button class="pt-select pt-menu-button">never</button>', want: { color: 'var(--ink)', 'background-color': 'var(--surface)', 'border-radius': 'var(--radius-md)', 'font-size': 'var(--text-body)' } },
+  { name: 'Menu', html: '<div class="pt-menu" role="listbox"></div>', want: { 'background-color': 'var(--surface)', 'border-radius': 'var(--radius-lg)', 'box-shadow': 'var(--shadow-2)', 'font-size': 'var(--text-callout)' } },
+  { name: 'Menu item', html: '<div class="pt-menu"><button class="pt-menu__item" role="option" aria-selected="false">never</button></div>', target: 'button', want: { color: 'var(--ink)', height: 'var(--size-day)', 'border-radius': 'var(--radius-sm)' } },
+  { name: 'Menu item, focused', focus: true, html: '<div class="pt-menu"><button class="pt-menu__item" role="option" aria-selected="false">never</button></div>', target: 'button', want: { 'border-radius': 'var(--radius-sm)' } },
+  { name: 'Menu item, chosen', html: '<div class="pt-menu"><button class="pt-menu__item" role="option" aria-selected="true">never</button></div>', target: 'button', want: { color: 'var(--on-accent)', 'background-color': 'var(--accent)' } },
 ];
 
 // Runs in the page: renders each case in .pt-root and reads each property from the component and from a bare probe
@@ -238,6 +243,17 @@ test('DayPicker draws a month Monday first, marks today and the chosen day, and 
   const leap = window.Plaintask.DayPicker({ label: 'When', month: '2028-02', today: '2026-12-05' });
   assert.equal([...leap.matchAll(/pt-daypicker__day/g)].length, 29, 'a leap year');
   assert.match(leap, /data-pick="2028-02-01"[^>]*tabindex="0"/, 'with no chosen day or today in the month, the 1st takes Tab');
+});
+
+test('Menu names its button by its field and value, and lists each choice with the chosen one marked', () => {
+  const window = {};
+  runInNewContext(readDesignSystem('components/bundle.js'), { window, navigator: { userAgent: '', platform: '' } });
+  const html = window.Plaintask.Menu({ id: 'ends', name: 'ends', className: 'wide', data: 'end', label: 'Ends', options: [['never', 'never'], ['until', 'on "date"']], value: 'until' });
+  assert.match(html, /^<button type="button" class="pt-select pt-menu-button wide" id="ends" name="ends" data-end value="until" aria-haspopup="listbox" aria-expanded="false" aria-label="Ends: on &quot;date&quot;">on &quot;date&quot;<\/button>/);
+  assert.match(html, /<div class="pt-menu" role="listbox" aria-label="Ends" hidden>/);
+  assert.match(html, /<button type="button" class="pt-menu__item" role="option" data-value="never" aria-selected="false" tabindex="-1"><span>never<\/span><\/button>/);
+  assert.match(html, /data-value="until" aria-selected="true" tabindex="-1"><span>on &quot;date&quot;<\/span><svg/, 'the chosen item has a tick');
+  assert.match(window.Plaintask.Menu({ label: 'Ends', options: [['never', 'never']], value: 'gone' }), /value="never"/, 'a value it does not list becomes its first');
 });
 
 test('Chip names its words and its ×, and marks a due day that is soon', () => {

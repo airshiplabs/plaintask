@@ -5,6 +5,7 @@ import {
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, whenLabel,
   type Change, type Dates, type Docs, type FileId, type ListId, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
+import { drawMenu, listenToMenus } from './menu.ts';
 import { addDays, addMonths } from './picker.ts';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
@@ -95,15 +96,15 @@ const REPEAT =
   '<form class="app__repeat-body pt-sheet-dialog__body" data-repeat-form novalidate>' +
   '<h2 class="app__repeat-task pt-sheet-dialog__head" data-repeat-task></h2>' +
   '<div class="app__repeat-head"><label class="app__repeat-label" for="repeat-mode">Repeat</label>' +
-  '<select class="pt-select" id="repeat-mode" name="mode">' + MODES.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select></div>' +
+  P.Menu({ id: 'repeat-mode', name: 'mode', label: 'Repeat', options: MODES, value: 'weekly' }) + '</div>' +
   '<div class="app__repeat-panel"><div class="app__repeat-line">' +
   '<span class="app__repeat-label" data-repeat-every>Every</span><span class="app__repeat-label" data-repeat-wait>Wait</span><input class="pt-input app__repeat-count" id="repeat-count" name="count" inputmode="numeric" autocomplete="off" aria-label="Count">' +
   '<span data-repeat-unit-word></span>' +
-  '<select class="pt-select app__repeat-unit" id="repeat-unit" name="unit" aria-label="Unit"></select>' +
+  P.Menu({ id: 'repeat-unit', name: 'unit', className: 'app__repeat-unit', label: 'Unit', options: UNITS, value: 'w' }) +
   '<span data-repeat-after>after completion</span></div>' +
   '<div class="app__repeat-days" data-repeat-days></div>' +
   '<div class="app__repeat-line"><label class="app__repeat-label" for="repeat-ends">Ends</label>' +
-  '<select class="pt-select app__repeat-ends" id="repeat-ends" name="ends">' + ENDS.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select>' +
+  P.Menu({ id: 'repeat-ends', name: 'ends', className: 'app__repeat-ends', label: 'Ends', options: ENDS, value: 'never' }) +
   '<input class="pt-input app__repeat-until" id="repeat-until" name="until" type="date" max="9999-12-31" aria-label="Last day">' +
   '<input class="pt-input app__repeat-count" id="repeat-left" name="left" inputmode="numeric" autocomplete="off" aria-label="Times">' +
   '<span data-repeat-times></span></div>' +
@@ -119,18 +120,18 @@ const WEEKDAY_NAMES: [string, string, string][] = [['mon', 'Mon', 'Monday'], ['t
   ['thu', 'Thu', 'Thursday'], ['fri', 'Fri', 'Friday'], ['sat', 'Sat', 'Saturday'], ['sun', 'Sun', 'Sunday']];
 const MONTH_NAMES: [string, string][] = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
   .map(name => [name.slice(0, 3).toLowerCase(), name]);
-const option = (value: string, label: string, selected: boolean) => '<option value="' + value + '"' + (selected ? ' selected' : '') + '>' + label + '</option>';
 /** A named month day split for the two menus "on the [2nd] [Tuesday]": `15` is 15 + day, `lastfri` is last + fri. */
 const dayParts = (name: string) => { const match = /^(\d+|last)([a-z]*)$/.exec(name)!; return { which: match[1]!, kind: match[2] || 'day' }; };
 const dayName = (which: string, kind: string) => (kind === 'day' ? which : which + kind);
-const whichOptions = (which: string, kind: string) =>
-  [...Array.from({ length: kind === 'day' ? 31 : 4 }, (_, i) => String(i + 1)), 'last'].map(n => option(n, n === 'last' ? 'last' : ordinal(Number(n)), n === which)).join('');
+const whichOptions = (kind: string): [string, string][] =>
+  [...Array.from({ length: kind === 'day' ? 31 : 4 }, (_, i) => String(i + 1)), 'last'].map(n => [n, n === 'last' ? 'last' : ordinal(Number(n))]);
+const KINDS: [string, string][] = [['day', 'day'], ...WEEKDAY_NAMES.map(([v, , long]): [string, string] => [v, long])];
 const dayRowHTML = (name: string, month?: string) => {
   const { which, kind } = dayParts(name);
   return '<div class="app__repeat-line" data-day-row><span class="app__repeat-label">on the</span>' +
-    '<select class="pt-select app__repeat-which" data-which aria-label="Which day">' + whichOptions(which, kind) + '</select>' +
-    '<select class="pt-select app__repeat-kind" data-kind aria-label="Day">' + option('day', 'day', kind === 'day') + WEEKDAY_NAMES.map(([v, , long]) => option(v, long, v === kind)).join('') + '</select>' +
-    (month === undefined ? '' : '<span class="app__repeat-of">of</span><select class="pt-select app__repeat-month" data-month aria-label="Month">' + MONTH_NAMES.map(([v, long]) => option(v, long, v === month)).join('') + '</select>') +
+    P.Menu({ data: 'which', className: 'app__repeat-which', label: 'Which day', options: whichOptions(kind), value: which }) +
+    P.Menu({ data: 'kind', className: 'app__repeat-kind', label: 'Day', options: KINDS, value: kind }) +
+    (month === undefined ? '' : '<span class="app__repeat-of">of</span>' + P.Menu({ data: 'month', className: 'app__repeat-month', label: 'Month', options: MONTH_NAMES, value: month })) +
     '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon" data-day-remove aria-label="Remove this day">' + P.icon('close') + '</button></div>';
 };
 const ADD_DAY = '<button type="button" class="pt-btn pt-btn--ghost app__repeat-add" data-day-add>' + P.icon('plus') + ' Add a day</button>';
@@ -253,9 +254,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const repeatDialog = $<HTMLDialogElement>('[data-repeat]');
   repeatDialog.innerHTML = REPEAT;
   const repeatForm = $<HTMLFormElement>('[data-repeat-form]', repeatDialog), repeatError = $('.pt-error', repeatForm);
-  const repeatMode = $<HTMLSelectElement>('#repeat-mode', repeatForm), repeatCount = $<HTMLInputElement>('#repeat-count', repeatForm);
-  const repeatUnit = $<HTMLSelectElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
-  const repeatEnds = $<HTMLSelectElement>('#repeat-ends', repeatForm), repeatUntil = $<HTMLInputElement>('#repeat-until', repeatForm);
+  const repeatMode = $<HTMLButtonElement>('#repeat-mode', repeatForm), repeatCount = $<HTMLInputElement>('#repeat-count', repeatForm);
+  const repeatUnit = $<HTMLButtonElement>('#repeat-unit', repeatForm), repeatDays = $('[data-repeat-days]', repeatForm);
+  const repeatEnds = $<HTMLButtonElement>('#repeat-ends', repeatForm), repeatUntil = $<HTMLInputElement>('#repeat-until', repeatForm);
   const repeatLeft = $<HTMLInputElement>('#repeat-left', repeatForm), repeatPanel = $('.app__repeat-panel', repeatForm);
   const repeatHead = $('[data-repeat-task]', repeatForm), repeatActions = $('.app__repeat-actions', repeatForm);
   const keepFocusClearOfThePinnedParts = new ResizeObserver(() => {
@@ -265,36 +266,39 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   for (const pinned of [repeatHead, repeatActions]) keepFocusClearOfThePinnedParts.observe(pinned, { box: 'border-box' });
   const keyboardStartsOnRepeatDialog = phone !== undefined;
   if (keyboardStartsOnRepeatDialog) repeatDialog.tabIndex = -1;
-  const opensAMenuOnIOS = (control: Element) => control.matches('select, input[type="date"]');
-  function keysWithNoMenuOnIOS(e: KeyboardEvent) {
-    const at = e.target instanceof HTMLElement ? e.target : null;
+  const opensAMenuOnIOS = (control: Element) => control.matches('input[type="date"]');
+  listenToMenus(repeatDialog);
+  function keysOfTheRepeatForm(e: KeyboardEvent) {
+    const item = e.target instanceof Element ? e.target.closest('.pt-menu') : null;
+    const at = item ? item.previousElementSibling as HTMLElement : e.target instanceof HTMLElement ? e.target : null;
     if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
-      const controls = [...repeatForm.querySelectorAll<HTMLElement>('select, input, button')].filter(control => control.getClientRects().length > 0);
+      const controls = [...repeatForm.querySelectorAll<HTMLElement>('input, button:not(.pt-menu__item)')].filter(control => control.getClientRects().length > 0);
       const from = at ? controls.indexOf(at) : -1, step = e.shiftKey ? -1 : 1;
       const next = controls[from < 0 ? (step < 0 ? controls.length - 1 : 0) : (from + step + controls.length) % controls.length];
       setTimeout(() => {
         next?.focus();
         if (next instanceof HTMLInputElement && !opensAMenuOnIOS(next)) next.select();
       });
+    } else if (!keyboardStartsOnRepeatDialog) {
+      return;
     } else if (e.key === 'Enter' && !(at instanceof HTMLButtonElement)) {
       e.preventDefault();
       repeatForm.requestSubmit();
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && at && opensAMenuOnIOS(at)) {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      if (at instanceof HTMLSelectElement) at.selectedIndex = Math.min(Math.max(at.selectedIndex + step, 0), at.options.length - 1);
-      else if (at instanceof HTMLInputElement && !at.value) at.value = localDate(new Date());
+      if (at instanceof HTMLInputElement && !at.value) at.value = localDate(new Date());
       else if (at instanceof HTMLInputElement) at.stepUp(-step);
-      at.dispatchEvent(new Event(at instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+      at.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }
-  if (keyboardStartsOnRepeatDialog) repeatDialog.addEventListener('keydown', keysWithNoMenuOnIOS);
+  repeatDialog.addEventListener('keydown', keysOfTheRepeatForm);
   /** The named days the panel holds now, and a yearly rule's month. */
   function daysOfDialog(): { days: string[]; month: string } {
     const toggles = [...repeatDays.querySelectorAll<HTMLElement>('[data-weekday][aria-pressed="true"]')].map(b => b.dataset.weekday!);
-    const lines = [...repeatDays.querySelectorAll('[data-day-row]')].map(row => dayName($<HTMLSelectElement>('[data-which]', row).value, $<HTMLSelectElement>('[data-kind]', row).value));
-    return { days: [...toggles, ...lines], month: repeatDays.querySelector<HTMLSelectElement>('[data-month]')?.value ?? 'jan' };
+    const lines = [...repeatDays.querySelectorAll('[data-day-row]')].map(row => dayName($<HTMLButtonElement>('[data-which]', row).value, $<HTMLButtonElement>('[data-kind]', row).value));
+    return { days: [...toggles, ...lines], month: repeatDays.querySelector<HTMLButtonElement>('[data-month]')?.value ?? 'jan' };
   }
   let repeating: { li: HTMLElement; when?: string } | null = null;   // the row the open repeat dialog is for
   /** The rule the dialog holds now, or the field that stops it: a count or a number of times that is not a whole number
@@ -316,8 +320,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const after = repeatMode.value === 'after', count = Number(repeatCount.value) || 1;
     const fixedUnit = UNIT_OF_MODE[repeatMode.value as RepeatMode];
     if (fixedUnit) repeatUnit.value = fixedUnit;
-    const selected = repeatUnit.value;
-    repeatUnit.innerHTML = UNITS.map(([u]) => '<option value="' + u + '"' + (u === selected ? ' selected' : '') + '>' + unitWord(u, count) + '</option>').join('');
+    drawMenu(repeatUnit, UNITS.map(([u]) => [u, unitWord(u, count)]));
+    for (const menu of repeatForm.querySelectorAll<HTMLButtonElement>('.pt-menu-button')) if (menu !== repeatUnit) drawMenu(menu);
     $('[data-repeat-every]', repeatForm).hidden = after;
     $('[data-repeat-wait]', repeatForm).hidden = !after;
     $('[data-repeat-unit-word]', repeatForm).hidden = after;
@@ -343,7 +347,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     repeatMode.value = choice.mode;
     repeatCount.value = String(choice.count);
     repeatCount.removeAttribute('aria-invalid');
-    repeatUnit.innerHTML = '<option value="' + choice.unit + '" selected></option>';
+    repeatUnit.value = choice.unit;
     repeatDays.innerHTML = daysHTML(choice.mode, choice.days ?? [], choice.month ?? 'jan');
     repeatEnds.value = choice.until !== undefined ? 'until' : choice.left !== undefined ? 'left' : 'never';
     repeatUntil.value = choice.until ?? '';
@@ -371,8 +375,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   repeatForm.addEventListener('input', showRepeat);
   repeatForm.addEventListener('change', e => {
     if (e.target === repeatMode) repeatDays.innerHTML = daysHTML(repeatMode.value as RepeatMode, [], MONTH_NAMES[new Date().getMonth()]![0]);
-    const kind = e.target instanceof HTMLSelectElement && e.target.matches('[data-kind]') ? e.target : null;
-    if (kind) { const which = $<HTMLSelectElement>('[data-which]', kind.closest('[data-day-row]')!); const keep = which.value; which.innerHTML = whichOptions(keep, kind.value); if (!which.value) which.value = 'last'; }
+    const kind = e.target instanceof HTMLButtonElement && e.target.matches('[data-kind]') ? e.target : null;
+    if (kind) {
+      const which = $<HTMLButtonElement>('[data-which]', kind.closest('[data-day-row]')!), options = whichOptions(kind.value);
+      if (!options.some(([n]) => n === which.value)) which.value = 'last';
+      drawMenu(which, options);
+    }
     showRepeat();
   });
   repeatDialog.addEventListener('click', e => {

@@ -42,6 +42,9 @@ export declare function Chip(props: ChipProps): string;
 /** A month of days, Monday first, with Today above it. `month` is `YYYY-MM`; `today` and `chosen` are `YYYY-MM-DD`. */
 export interface DayPickerProps { label: string; month: string; today: string; chosen?: string }
 export declare function DayPicker(props: DayPickerProps): string;
+/** A button that shows its field's value and opens a list to pick another from. `value` is the button's `value`; `label` names the field. */
+export interface MenuProps { label: string; options: readonly (readonly [string, string])[]; value: string; id?: string; name?: string; className?: string; data?: string }
+export declare function Menu(props: MenuProps): string;
 
 export declare function icon(name: IconName, className?: string): string;
 export declare function complete(row: HTMLElement, onCommit?: () => void): void;

@@ -1,0 +1,17 @@
+<!-- @dsCard group="Input" height=200 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Menu</title>
+<style>body { margin: 0; background: var(--surface); } .stage { padding: 16px; display: flex; gap: 16px; align-items: flex-start; } .stage .pt-menu-button { width: 128px; } .stage .pt-menu { position: static; margin-top: 4px; }</style>
+</head>
+<body class="pt-root">
+<div class="stage" id="s"></div>
+<script>
+var P = window.Plaintask;
+var ENDS = [['never', 'never'], ['until', 'on date'], ['left', 'after']];
+document.getElementById('s').innerHTML =
+  '<div>' + P.Menu({ label: 'Ends', options: ENDS, value: 'never' }) + '</div>' +
+  '<div>' + P.Menu({ label: 'Ends', options: ENDS, value: 'until' }).replace('aria-expanded="false"', 'aria-expanded="true"').replace(' hidden>', '>') + '</div>';
+</script>
+</body>
+</html>
