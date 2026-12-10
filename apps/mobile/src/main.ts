@@ -92,7 +92,7 @@ const keepPinnedWidthsWholePixelsWide = () => {
   const pinned = [...document.querySelectorAll<HTMLElement>('[data-head] .pt-view-h > .pt-btn, [data-list] .app__card .pt-chip')].filter(e => e.style.width);
   for (const e of pinned) e.style.width = '';
   const widths = pinned.map(e => Math.ceil(e.getBoundingClientRect().width) + 'px');
-  pinned.forEach((e, i) => { e.style.width = widths[i]; });
+  pinned.forEach((e, i) => { e.style.width = widths[i]!; });
 };
 let showEachHintUnderItsFieldWhenWiderThanIt = () => {};
 const followSystemTextSize = () => {
