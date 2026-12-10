@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Toasts name the action without the task's title, such as Moved to Trash ([#236])
 - Clearing a When that moves the task to Anytime says so when it asks first ([#215])
 - Task rows no longer show a trash bin; the open task has a Move to Trash button ([#235])
 
@@ -210,6 +211,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#209]: https://github.com/airshiplabs/plaintask/pull/209
 [#215]: https://github.com/airshiplabs/plaintask/pull/215
 [#235]: https://github.com/airshiplabs/plaintask/pull/235
+[#236]: https://github.com/airshiplabs/plaintask/pull/236
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

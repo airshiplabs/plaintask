@@ -1,6 +1,6 @@
 # Delete a task and Undo
 
-Delete or Backspace on a focused row, `Move to Trash` in the row's right-click menu, or the `Move to Trash` button on the task's open card moves the task's line and the indented lines that belong to it to the end of `Trash.md` with ` from:<file> deleted:<today>` and an id if it had none. `Trash.md` is saved first, then the file the task left. The row folds away in about 0.4 s with no tick, and the toast `Moved to Trash: <title>` offers `Undo` for 5 s; Undo puts the lines back in place without `from` and `deleted`, keeping the id. A deleted task shows in [Trash](./view-trash.md) only. A completed task has no row, so it cannot be deleted. Undo has no key.
+Delete or Backspace on a focused row, `Move to Trash` in the row's right-click menu, or the `Move to Trash` button on the task's open card moves the task's line and the indented lines that belong to it to the end of `Trash.md` with ` from:<file> deleted:<today>` and an id if it had none. `Trash.md` is saved first, then the file the task left. The row folds away in about 0.4 s with no tick, and the toast `Moved to Trash` offers `Undo` for 5 s; Undo puts the lines back in place without `from` and `deleted`, keeping the id. A deleted task shows in [Trash](./view-trash.md) only. A completed task has no row, so it cannot be deleted. Undo has no key.
 
 ## Sub-features
 

@@ -45,7 +45,7 @@ A tap on a task row opens the task's card in place of the row, in both layouts, 
   control-mobile file | cmp - <(sed 's/^- \[ \] Call mum$/- [ ] Call mum #phone/' .verify/mobile/Inbox.md)
   ```
 
-- `card-pick-day` — the When icon opens a day picker; `Today` moves an Inbox task to Today with the toast `Moved to Today: <title>` and `Undo`; the title field does not take the keyboard, nor when a swipe closes the picker, even if the field had it before; when the field had the keyboard, the picker stays open under its button as the keyboard leaves. Covered by: mobile-app.test.mjs "by touch, Today in the card's When picker plans an Inbox task and Undo puts it back"; mobile-app.test.mjs "by touch, a swipe that closes the card's day picker gives the title field no keyboard"; mobile-app.test.mjs "by touch, the card's day picker stays open under its button when the page scrolls back as the keyboard leaves"
+- `card-pick-day` — the When icon opens a day picker; `Today` moves an Inbox task to Today with the toast `Moved to Today` and `Undo`; the title field does not take the keyboard, nor when a swipe closes the picker, even if the field had it before; when the field had the keyboard, the picker stays open under its button as the keyboard leaves. Covered by: mobile-app.test.mjs "by touch, Today in the card's When picker plans an Inbox task and Undo puts it back"; mobile-app.test.mjs "by touch, a swipe that closes the card's day picker gives the title field no keyboard"; mobile-app.test.mjs "by touch, the card's day picker stays open under its button when the page scrolls back as the keyboard leaves"
 
   ```sh
   control-mobile tap --role staticText --name "Water plants"
@@ -55,7 +55,7 @@ A tap on a task row opens the task's card in place of the row, in both layouts, 
   control-mobile file --tasks | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(cat .verify/mobile/Tasks.md; printf -- "- [ ] Water plants when:$D\n")
   ```
 
-- `card-clear` — the × on a chip removes its field: `Remove plan` on a task planned for today or a later day asks `Change When from <day> to none and move to Anytime?`, then moves it to Anytime and toasts `Moved to Anytime: <title>`. Covered by: mobile-app.test.mjs "by touch, Today in the card's When picker plans an Inbox task and Undo puts it back, and the × on a When chip removes a plan"; mobile-app.test.mjs "on a phone, the × on an Upcoming task's When chip asks to move it to Anytime, moves it there and the toast says so"
+- `card-clear` — the × on a chip removes its field: `Remove plan` on a task planned for today or a later day asks `Change When from <day> to none and move to Anytime?`, then moves it to Anytime and toasts `Moved to Anytime`. Covered by: mobile-app.test.mjs "by touch, Today in the card's When picker plans an Inbox task and Undo puts it back, and the × on a When chip removes a plan"; mobile-app.test.mjs "on a phone, the × on an Upcoming task's When chip asks to move it to Anytime, moves it there and the toast says so"
 
   ```sh
   control-mobile tap --role button --contains "Today"
@@ -105,7 +105,7 @@ A tap on a task row opens the task's card in place of the row, in both layouts, 
   control-mobile file --tasks | sed -E 's/ \^[a-z0-9]{6}$//' | cmp - <(printf -- "- [ ] Pay rent when:$D\n- [ ] Book flights\n- [ ] Paint the fence\n")
   ```
 
-- `card-due` — a day in the Due picker writes `due:<day>`; `Remove due day` asks `Change Due day from <day> to none?`, then removes it and toasts `Due date removed: <title>`. No test:
+- `card-due` — a day in the Due picker writes `due:<day>`; `Remove due day` asks `Change Due day from <day> to none?`, then removes it and toasts `Due date removed`. No test:
 
   ```sh
   control-mobile tap --role staticText --name "Call mum"
@@ -137,7 +137,7 @@ A tap on a task row opens the task's card in place of the row, in both layouts, 
   control-mobile file | cmp - .verify/mobile/Inbox.md
   ```
 
-- `card-repeat-ends` — in the Repeat dialog `Ends` takes `after` with a number of times, `on date` with a last day, or `never`; each change of a repeat asks `Change Repeat from … to …?` first. The row shows the rule's words under the title (`Weekly`), and `Stop repeating` on the chip removes the field and toasts `Stopped repeating: <title>`. No test: after `card-repeat` on `Call mum`, with `$L` the Inbox line and `$UNTILNAME` as `date -v+21d '+%A, %B %-d'`,
+- `card-repeat-ends` — in the Repeat dialog `Ends` takes `after` with a number of times, `on date` with a last day, or `never`; each change of a repeat asks `Change Repeat from … to …?` first. The row shows the rule's words under the title (`Weekly`), and `Stop repeating` on the chip removes the field and toasts `Stopped repeating`. No test: after `card-repeat` on `Call mum`, with `$L` the Inbox line and `$UNTILNAME` as `date -v+21d '+%A, %B %-d'`,
 
   ```sh
   control-mobile snapshot | grep -F 'staticText "Weekly"'

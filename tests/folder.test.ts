@@ -111,7 +111,7 @@ test('a new Inbox task with a when leaves the Inbox for the list that day belong
 
   const todayTask = await save(store, add('inbox', titled('Call the tiler', today), today));
   assert.equal(added(parseAll(todayTask), 'inbox', titled('Call the tiler', today), today)?.list, 'today');
-  assert.equal(movedToast('inbox', 'tasks', { when: today }, today), 'Moved to Today: ');
+  assert.equal(movedToast('inbox', 'tasks', { when: today }, today), 'Moved to Today');
   const pastTask = await save(store, add('inbox', titled('File the papers', past), today));
   assert.equal(added(parseAll(pastTask), 'inbox', titled('File the papers', past), today)?.list, 'today', 'a past when is Today');
   const timed = await save(store, add('inbox', titled('Meet the tiler', later + 'T09:30'), today));
@@ -120,7 +120,7 @@ test('a new Inbox task with a when leaves the Inbox for the list that day belong
   assert.equal(added(parseAll(someday), 'inbox', 'Learn to sail when:someday', today)?.list, 'anytime');
   const dueWins = await save(store, add('inbox', 'Return the book when:' + later + ' due:' + today, today));
   assert.equal(added(parseAll(dueWins), 'inbox', 'Return the book when:' + later + ' due:' + today, today)?.list, 'today', 'a due day of today wins over a later when');
-  assert.equal(movedToast('inbox', 'tasks', { when: later, due: today }, today), 'Moved to Today: ');
+  assert.equal(movedToast('inbox', 'tasks', { when: later, due: today }, today), 'Moved to Today');
 
   const dueOnly = await save(store, add('inbox', 'Pay rent due:' + today, today));
   assert.match(dueOnly.inbox, new RegExp('^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:' + today + '\\n$'), 'a due alone stays in the Inbox');
@@ -542,19 +542,19 @@ test('a when typed into a title replaces the one the task has, and the move toas
   assert.equal(later.tasks[0]!.text, '- [ ] Renew passport when:2026-12-15 #trip');
   assert.equal(moved.title, 'Renew passport');
   assert.equal(moved.when, '2026-12-15');
-  assert.equal(movedToast('today', 'tasks', moved, today), 'Moved to Upcoming · Tue, Dec 15: ');
+  assert.equal(movedToast('today', 'tasks', moved, today), 'Moved to Upcoming · Tue, Dec 15');
 
   const added = apply('- [ ] Sort the shed\n', 'Sort the shed when:2026-12-15');
   assert.equal(added.tasks[0]!.text, '- [ ] Sort the shed when:2026-12-15');
-  assert.equal(movedToast('anytime', 'tasks', listsOf(added, today).upcoming[0]!, today), 'Moved to Upcoming · Tue, Dec 15: ');
+  assert.equal(movedToast('anytime', 'tasks', listsOf(added, today).upcoming[0]!, today), 'Moved to Upcoming · Tue, Dec 15');
 
   const someday = apply(`- [ ] Renew passport when:${today}\n`, 'Renew passport when:someday');
   assert.equal(someday.tasks[0]!.text, '- [ ] Renew passport when:someday');
-  assert.equal(movedToast('today', 'tasks', listsOf(someday, today).anytime[0]!, today), 'Moved to Anytime: ');
+  assert.equal(movedToast('today', 'tasks', listsOf(someday, today).anytime[0]!, today), 'Moved to Anytime');
 
   const back = apply('- [ ] Renew passport when:2026-12-15\n', `Renew passport when:${today}`);
   assert.equal(back.tasks[0]!.text, `- [ ] Renew passport when:${today}`);
-  assert.equal(movedToast('upcoming', 'tasks', listsOf(back, today).today[0]!, today), 'Moved to Today: ');
+  assert.equal(movedToast('upcoming', 'tasks', listsOf(back, today).today[0]!, today), 'Moved to Today');
 
   const same = apply(`- [ ] Renew passport when:${today}\n`, `Renew passport when:${today}`);
   assert.equal(same.tasks[0]!.text, `- [ ] Renew passport when:${today}`);
@@ -562,7 +562,7 @@ test('a when typed into a title replaces the one the task has, and the move toas
 
   const due = apply('- [ ] Pay rent\n', `Pay rent due:${today}`);
   assert.equal(due.tasks[0]!.text, `- [ ] Pay rent due:${today}`);
-  assert.equal(movedToast('anytime', 'tasks', listsOf(due, today).today[0]!, today), 'Moved to Today: ', 'a typed due that puts the task in Today fires the same toast');
+  assert.equal(movedToast('anytime', 'tasks', listsOf(due, today).today[0]!, today), 'Moved to Today', 'a typed due that puts the task in Today fires the same toast');
 });
 
 test('a day word typed into a title is written as its date, and an Inbox task with a when moves to Tasks.md', () => {
@@ -584,17 +584,17 @@ test('a day word typed into a title is written as its date, and an Inbox task wi
 
 test('a move toast names the list the task lands in, and a later day, and says nothing when it stays', () => {
   const today = '2026-12-08';
-  assert.equal(movedToast('today', 'tasks', { when: '2026-12-11' }, today), 'Moved to Upcoming · Fri, Dec 11: ');
-  assert.equal(movedToast('today', 'tasks', { when: '2025-12-12' }, '2025-12-08'), 'Moved to Upcoming · Fri, Dec 12: ');
-  assert.equal(movedToast('anytime', 'tasks', { when: '2026-12-11T09:30' }, today), 'Moved to Upcoming · Fri, Dec 11: ', 'a time is not part of the day');
-  assert.equal(movedToast('today', 'tasks', { when: '2027-01-15' }, today), 'Moved to Upcoming · Fri, Jan 15, 2027: ', 'a day in another year names the year');
-  assert.equal(movedToast('upcoming', 'tasks', { when: '2026-12-08' }, today), 'Moved to Today: ');
-  assert.equal(movedToast('upcoming', 'tasks', { when: '2026-11-01' }, today), 'Moved to Today: ', 'a past day is Today');
-  assert.equal(movedToast('today', 'tasks', {}, today), 'Moved to Anytime: ');
-  assert.equal(movedToast('today', 'tasks', { when: 'someday' }, today), 'Moved to Anytime: ', 'someday is Anytime, the list the app shows it in');
-  assert.equal(movedToast('inbox', 'tasks', { when: today }, today), 'Moved to Today: ', 'an Inbox task given a when is then in Tasks.md');
-  assert.equal(movedToast('anytime', 'tasks', { due: today }, today), 'Moved to Today: ', 'a due day of today puts the task in Today');
-  assert.equal(movedToast('upcoming', 'tasks', { when: '2026-12-20', due: today }, today), 'Moved to Today: ', 'a due day by today wins over a later when');
+  assert.equal(movedToast('today', 'tasks', { when: '2026-12-11' }, today), 'Moved to Upcoming · Fri, Dec 11');
+  assert.equal(movedToast('today', 'tasks', { when: '2025-12-12' }, '2025-12-08'), 'Moved to Upcoming · Fri, Dec 12');
+  assert.equal(movedToast('anytime', 'tasks', { when: '2026-12-11T09:30' }, today), 'Moved to Upcoming · Fri, Dec 11', 'a time is not part of the day');
+  assert.equal(movedToast('today', 'tasks', { when: '2027-01-15' }, today), 'Moved to Upcoming · Fri, Jan 15, 2027', 'a day in another year names the year');
+  assert.equal(movedToast('upcoming', 'tasks', { when: '2026-12-08' }, today), 'Moved to Today');
+  assert.equal(movedToast('upcoming', 'tasks', { when: '2026-11-01' }, today), 'Moved to Today', 'a past day is Today');
+  assert.equal(movedToast('today', 'tasks', {}, today), 'Moved to Anytime');
+  assert.equal(movedToast('today', 'tasks', { when: 'someday' }, today), 'Moved to Anytime', 'someday is Anytime, the list the app shows it in');
+  assert.equal(movedToast('inbox', 'tasks', { when: today }, today), 'Moved to Today', 'an Inbox task given a when is then in Tasks.md');
+  assert.equal(movedToast('anytime', 'tasks', { due: today }, today), 'Moved to Today', 'a due day of today puts the task in Today');
+  assert.equal(movedToast('upcoming', 'tasks', { when: '2026-12-20', due: today }, today), 'Moved to Today', 'a due day by today wins over a later when');
 
   assert.equal(movedToast('today', 'tasks', { when: today }, today), null, 'a when of today leaves a Today task where it is');
   assert.equal(movedToast('today', 'tasks', { when: '2026-12-01' }, today), null, 'a past when stays in Today');

@@ -9,6 +9,9 @@ before(() => { execFileSync(process.execPath, [fileURLToPath(new URL('../apps/mo
 
 const INBOX = readFileSync(new URL('../.claude/skills/inspect-ui-pixels/seeds/Inbox.md', import.meta.url), 'utf8');
 const LONG_TITLE = INBOX.split('\n').find(line => line.includes('Call the tiler')).slice('- [ ] '.length);
+const SAVE_REFUSED = 'The disk refused the save: ' + LONG_TITLE;
+const INBOX_SAVE_FAILS = `{ const invoke = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = (command, args) => command === 'write_inbox' ? Promise.reject(${JSON.stringify(SAVE_REFUSED)}) : invoke(command, args); }`;
 const TRASH = ['Rake the leaves', 'Sweep the path', 'Oil the gate'].map((title, i) => '- [ ] ' + title + ' from:Inbox.md deleted:2026-11-30 ^k3x9a' + i + '\n').join('');
 const DISK = { inbox: INBOX, tasks: '- [ ] Paint the fence\n', trash: TRASH };
 
@@ -239,9 +242,10 @@ test('a long toast leaves the add button free on a phone', { timeout: 180000 }, 
   for (const size of [[375, 667], [402, 874], [599, 375]]) {
     const page = await openApp(t, size, DISK);
     await page.poll(ROWS, rows => rows.length > 0);
+    await page.evaluate(INBOX_SAVE_FAILS);
     await page.evaluate(focusRow(LONG_TITLE));
     await page.evaluate('document.activeElement.click()');
-    assert.equal(await page.poll(TEXT('.pt-toast > span')), 'Completed: ' + LONG_TITLE);
+    assert.match(await page.poll(TEXT('.pt-toast > span'), text => text.includes(SAVE_REFUSED)), /The disk refused the save/);
     const toast = await toastAtRest(page), fab = await page.evaluate(BOX('.pt-fab')), tabs = await page.evaluate(BOX('.pt-tabbar'));
     assert.equal(overlap(toast, fab), false, size.join(' x ') + ': the toast ' + JSON.stringify(toast) + ' should not cover the add button ' + JSON.stringify(fab));
     assert.equal(overlap(toast, tabs), false, size.join(' x ') + ': the toast should not cover the tab bar');
@@ -848,9 +852,10 @@ test('from 375 to 1366 wide and 320 to 1024 tall, the Inbox under a long toast h
   const page = await openApp(t, SIZES[0], DISK);
   await page.poll(ROWS, rows => rows.length > 0);
   assert.deepEqual(await page.evaluate(FAULTS), [], 'before the toast');
+  await page.evaluate(INBOX_SAVE_FAILS);
   await page.evaluate(focusRow(LONG_TITLE));
   await page.evaluate('document.activeElement.click()');
-  assert.equal(await page.poll(TEXT('.pt-toast > span')), 'Completed: ' + LONG_TITLE);
+  assert.match(await page.poll(TEXT('.pt-toast > span'), text => text.includes(SAVE_REFUSED)), /The disk refused the save/);
   assert.deepEqual(await faultsAtEachSize(page), []);
 });
 

@@ -81,14 +81,14 @@ export function listOf(file: LiveFile, task: Dated, today: string): OpenList {
 }
 
 /** What to say when a task leaves the list on screen, or null when it stays there, so a change that leaves the task
-    in view shows no toast. A later day is named: "Moved to Upcoming · Fri, Dec 12: ". Today, Anytime and the Inbox
+    in view shows no toast. A later day is named: "Moved to Upcoming · Fri, Dec 12". Today, Anytime and the Inbox
     are named alone. `when:someday` is Anytime, the list the app shows it in. `file` is the file the task is in after
     the change: an Inbox task given a `when` is then in Tasks.md. */
 export function movedToast(viewing: ListId, file: LiveFile, task: Dated, today: string): string | null {
   const list = listOf(file, task, today);
   if (list === viewing) return null;
   const day = list === 'upcoming' && task.when !== undefined && task.when !== 'someday' ? task.when.slice(0, 10) : '';
-  return 'Moved to ' + TITLE[list] + (day ? ' · ' + movedDay(day, today) : '') + ': ';
+  return 'Moved to ' + TITLE[list] + (day ? ' · ' + movedDay(day, today) : '');
 }
 
 /** The open tasks by view, in file order; Upcoming is in order of day. Every open task of Inbox.md is in the Inbox,

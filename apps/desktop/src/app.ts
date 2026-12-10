@@ -517,8 +517,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       const home = fileOf(from) === 'inbox' ? 'inbox' : 'tasks';
       const next = placed(saved, home, other => (other.ref !== undefined && other.ref === task.ref) || rowKey(other) === rowKey(task));
       const where = next ? movedToast(from, home, next.task, day) : null;
-      const said = where ?? (rule === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ');
-      P.toast(toasts, said + task.title, 'Undo', () => { run(change.undo).catch(failed); });
+      const said = where ?? (rule === null ? 'Stopped repeating' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()));
+      P.toast(toasts, said, 'Undo', () => { run(change.undo).catch(failed); });
     } catch (e) { await failed(e); }
   }
   keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
@@ -551,8 +551,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         if (next) check(next).focus({ preventScroll: true });
       }
       const where = movedToast(from, fileAfter(from, dates), dated(task, dates), day);
-      const said = where ?? (dates.when !== undefined ? null : scheduledLine('due', dates.due ?? null, today));
-      if (said) P.toast(toasts, said + task.title, 'Undo', () => { run(change.undo).catch(failed); });
+      const said = where ?? (dates.when !== undefined ? null : scheduledLine('due', dates.due ?? null, today).replace(/: $/, ''));
+      if (said) P.toast(toasts, said, 'Undo', () => { run(change.undo).catch(failed); });
     } catch (e) { await failed(e); }
   }
 
@@ -833,7 +833,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     // The same toast as a when that moves a task already on screen. Typed into the new task, so Show opens that list,
     // as a when typed into a title does. A when that leaves the task in the list on screen says nothing.
     const where = movedToast(to, saved.list === 'inbox' ? 'inbox' : 'tasks', saved.task, day);
-    if (where) P.toast(toasts, where + saved.task.title, 'Show', () => { showMoved(saved.list, saved.task); });
+    if (where) P.toast(toasts, where, 'Show', () => { showMoved(saved.list, saved.task); });
     performance.measure('plaintask:add', { start: started });
   }
 
@@ -859,7 +859,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const started = performance.now();
     P.complete($('.pt-task', li), leave(li, from));
     const done = completion(file, task, localDate(new Date()));
-    const said = P.toast(toasts, 'Completed: ' + id.title, 'Undo', () => { void undo(li, id, file, done.undo); });
+    const said = P.toast(toasts, 'Completed', 'Undo', () => { void undo(li, id, file, done.undo); });
     // Draws the list from the saved file, which holds what another editor changed since the last read. With no such
     // change the file's open tasks are the rows on screen less the ticked one, and rows.show() then changes nothing.
     edit(done.apply).then(saved => { if (saved) showTasks(saved); }).catch(failedAfter(said));
@@ -874,7 +874,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const file = fileOf(from);
     P.trash($('.pt-task', li), leave(li, from));
     const deleted = trashTask(file, task, localDate(new Date()));
-    const said = P.toast(toasts, 'Moved to Trash: ' + task.title, 'Undo', () => { void undo(li, task.id, file, deleted.undo); });
+    const said = P.toast(toasts, 'Moved to Trash', 'Undo', () => { void undo(li, task.id, file, deleted.undo); });
     edit(deleted.apply).then(saved => { if (saved) showTasks(saved); }).catch(failedAfter(said));
   }
 
@@ -888,7 +888,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       const listed = showTasks(saved);
       const next = shown === 'trash' ? rows.reveal(Math.min(at, listed.length - 1)) : undefined;
       if (next) check(next).focus({ preventScroll: true });
-      toast('Restored: ' + task.title);
+      toast('Restored');
     } catch (e) { await failed(e); }
   }
 
@@ -923,8 +923,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         if (next) check(next).focus({ preventScroll: true });
       }
       const where = movedToast(from, 'tasks', { when: plan.removes ? undefined : today, due: task.due }, day);
-      const said = where ?? (plan.removes ? 'Plan removed: ' : 'Planned for today: ');
-      P.toast(toasts, said + task.title, 'Undo', () => { run(plan.undo).catch(failed); });
+      const said = where ?? (plan.removes ? 'Plan removed' : 'Planned for today');
+      P.toast(toasts, said, 'Undo', () => { run(plan.undo).catch(failed); });
     } catch (e) { await failed(e); }
   }
 
@@ -1279,7 +1279,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
-        if (where && found) P.toast(toasts, where + found.task.title, 'Show', () => { showMoved(found.list, found.task); });
+        if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.list, found.task); });
         const renamed = byKey ? rows.reveal(at) : rows.row(at);
         if (renamed && byKey) check(renamed).focus({ preventScroll: true });
         return renamed;

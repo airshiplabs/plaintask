@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Toasts name the action without the task's title, such as Moved to Trash ([#236])
 - The app keeps its task files on the device and no longer asks for a folder ([#114])
 - Changing a When, Due day, Repeat, Done or Cancelled that already has a value asks first ([#155])
 - A task card's chips, their × and its icons are a finger's size on a touch screen ([#115])
@@ -94,3 +95,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#216]: https://github.com/airshiplabs/plaintask/pull/216
 [#233]: https://github.com/airshiplabs/plaintask/pull/233
 [#235]: https://github.com/airshiplabs/plaintask/pull/235
+[#236]: https://github.com/airshiplabs/plaintask/pull/236

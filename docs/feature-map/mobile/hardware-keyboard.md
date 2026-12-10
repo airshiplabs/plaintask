@@ -44,9 +44,9 @@ With a keyboard attached to an iPad the page takes the desktop app's keys: `N` o
   - `text` `j` with nothing focused: `switch "Complete: Buy milk" [value="0", focused]`. `j` again or `press_key` `down` moves `focused` to `Call mum`; `k` or `up` moves it back.
   - `press_key` `return`: `textField "Rename: <title>" [value="<title>", focused]`. `text` with a new title and `press_key` `return` write it to the task's line.
   - `text` `r`: the Repeat form opens with no menu open: `snapshot` has no `[selected]` button. `control-mobile tap --role button --name "Cancel"`; the files are unchanged.
-  - `text` `t`: the toast `Moved to Today: <title>`; the lines leave `Inbox.md`, and `Tasks.md` gains `- [ ] <title> when:<today> ^<id>` with the task's indented lines. The keyboard moves to the next row.
-  - `text` with a space: `[value="1"]`, the toast `Completed: <title>`, and the line is `- [x] <title> done:<today>`.
-  - `press_key` `delete` (the page gets Backspace) or `forward_delete`: the toast `Moved to Trash: <title>`, and `Trash.md` gains `- [ ] <title> from:Inbox.md deleted:<today> ^<id>`.
+  - `text` `t`: the toast `Moved to Today`; the lines leave `Inbox.md`, and `Tasks.md` gains `- [ ] <title> when:<today> ^<id>` with the task's indented lines. The keyboard moves to the next row.
+  - `text` with a space: `[value="1"]`, the toast `Completed`, and the line is `- [x] <title> done:<today>`.
+  - `press_key` `delete` (the page gets Backspace) or `forward_delete`: the toast `Moved to Trash`, and `Trash.md` gains `- [ ] <title> from:Inbox.md deleted:<today> ^<id>`.
 
 - `keys-narrow-window` — in a window under 600 points wide the keys act on the phone layout: `N` opens the sheet, and Command-`4` and Command-`5` show Anytime and Trash with `‹ Browse` over the title; from Browse, where the + button is hidden, `N` opens nothing. Covered by: mobile-windows.test.mjs "in a narrow window the hardware keys act on the phone layout"; mobile-windows.test.mjs "in a narrow window N adds nothing from Browse". Simulator tool, in `window-stage-smallest` of [iPad window sizes](./ipad-windows.md): `text` `n`, then `control-mobile wait --role textField --name "Task"`.
 - `keys-row-narrow-window` — the row keys write the same bytes in the narrowest window as in a full-screen one. Covered by: mobile-windows.test.mjs "the row keys write the same bytes in the narrowest window and in a full-screen one". Simulator tool: the `keys-row` recipe in the 375 point window of `window-narrowest`.
