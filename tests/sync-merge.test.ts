@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { LEASE_MS } from '../packages/core/src/claim.ts';
 import { mergeFile as mergeFileNow } from '../packages/core/src/merge.ts';
-import { mergeSyncFile } from '../packages/core/src/sync-merge.ts';
+import { conflictCopyName, mergeSyncFile } from '../packages/core/src/sync-merge.ts';
 import { DAY, fakeClock, memoryServer, offlineEdits } from './sync-memory.ts';
 
 process.env.TZ = 'UTC';
@@ -466,5 +466,18 @@ describe('settleMoves leaves each task moved on two devices in one place, in bot
     };
     assert.deepEqual(end.a, expected);
     assert.deepEqual(end.b, expected);
+  });
+});
+
+describe('the conflict copy name', () => {
+  test('drops the spaces and dots that end the device name', () => {
+    assert.equal(conflictCopyName('Inbox.md', 'Ada’s Mac. . ', '2026-12-11', new Set()), 'Inbox (Ada’s Mac conflicted copy 2026-12-11).md');
+  });
+
+  test('a device name of many spaces before a letter takes linear time', () => {
+    const started = performance.now();
+    const copy = conflictCopyName('Inbox.md', ' '.repeat(100_000) + 'x', '2026-12-11', new Set());
+    assert.ok(copy.endsWith('x conflicted copy 2026-12-11).md'));
+    assert.ok(performance.now() - started < 1000);
   });
 });

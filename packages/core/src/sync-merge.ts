@@ -39,12 +39,18 @@ export function mergeSyncFile(path: string, base: string | null, mine: string, s
 export function conflictCopyName(path: string, device: string | null, day: string, taken: ReadonlySet<string>): string {
   const slash = path.lastIndexOf('/');
   const folder = path.slice(0, slash + 1), stem = path.slice(slash + 1).replace(/\.md$/i, '');
-  const name = (device ?? '').replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '-').replace(/[ .]+$/, '') || UNNAMED;
+  const name = withoutTrailingSpacesAndDots((device ?? '').replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '-')) || UNNAMED;
   const used = new Set([...taken].map(other => other.toLowerCase()));
   for (let n = 1; ; n++) {
     const copy = folder + stem + ' (' + name + ' conflicted copy ' + day + (n > 1 ? ' ' + n : '') + ').md';
     if (!used.has(copy.toLowerCase())) return copy;
   }
+}
+
+function withoutTrailingSpacesAndDots(text: string): string {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '.')) end--;
+  return text.slice(0, end);
 }
 
 /** One task file in a round: its base, this device's and the server's text, each null when there is no file. */
