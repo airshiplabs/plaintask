@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-11
+
 ### Added
 
 - A typed due:today, due:tomorrow, or weekday is that date and leaves the title ([#244])
@@ -171,7 +173,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Light and dark themes that follow the macOS appearance ([a7f6353])
 - The About window shows the build's git commit as its build number ([6c9119d])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.8.1...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.9.0...HEAD
+[0.9.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.8.1...desktop-v0.9.0
 [0.8.1]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.8.0...desktop-v0.8.1
 [0.8.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.7.0...desktop-v0.8.0
 [0.7.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.6.0...desktop-v0.7.0
