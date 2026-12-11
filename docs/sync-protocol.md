@@ -95,8 +95,9 @@ A path is refused when it starts with `/`, holds `.` or `..` as a part, holds an
 
 1. Pull every page.
 2. Open each box. Leave out a box that does not open, a refused path, and a version lower than the base. A version this device uploaded becomes the base, and nothing is written.
-3. Decide each file with the table below. Write the server's text, remove the file, or merge it.
-4. When the upload window has closed, send every file that the table uploads in one upload. Seal each box for version `base + 1`.
+3. Settle the tasks both sides moved (below). Under the folder lock, write each conflict copy, then this device's changed files. A write that fails ends the round with no upload, and the next round settles again.
+4. Decide each file with the table below. Write the server's text, remove the file, or merge it.
+5. When the upload window has closed, send every file that the table uploads in one upload. Seal each box for version `base + 1`.
 
 The engine saves `seq` only when it took every pulled version.
 
@@ -161,7 +162,7 @@ The server's version becomes the base, and the merged text uploads on top of it 
 - Another `.plaintask/` file keeps this device's lines, drops the lines the server removed, and adds the lines it added.
 - A task file merges task by task (`packages/core/src/merge.ts`). The server's text is the copy being updated: its lines outside tasks and its task order stay.
 
-Each side's tasks match the base's tasks: by id, then by title in file order, then the leftovers between the same matched tasks, in file order, when both have the same number (a rename). The last step never pairs two different ids. Tasks new on both sides match each other by id, then by title. With no base, the two sides match each other only by id and title.
+Each side's tasks match the base's tasks: by id, then by title in file order, then across files by move (below), then the leftovers between the same matched tasks, in file order, when both have the same number (a rename). A task with no id never takes a base task that has one by its title. The rename step skips moved tasks, and never pairs two different ids. Tasks new on both sides match each other by id, then by title. With no base, the two sides match each other only by id and title.
 
 A task has two parts: its line without the claim and the id, and the lines under it.
 
@@ -177,6 +178,15 @@ A task has two parts: its line without the claim and the id, and the lines under
 
 - A task in the result takes the winning claim of its two copies (`docs/task-claims.md`), and the id either copy has; the server's wins when both differ. A claim never makes a conflict copy.
 - When this device changed the lines outside tasks, its text goes to a conflict copy.
+
+### Moves
+
+A move runs over every task file that changed on either side: a synced `.md` file that is not a conflict copy.
+
+- On one side, a task that matched nothing in its file's base by id or title has arrived. A base task the side no longer has in its file has left.
+- A left task and an arrival in another file on the same side are one moved task, when they have the same id, or the same title and the base task has no id. Each left task pairs with one arrival at most, in path order, then file order.
+- A base task both sides moved into one file is one task there: the merge matches the two arrivals by title.
+- A base task both sides moved into two files stays where the server put it. It leaves this device's file, with the lines under it, and that file's text from before goes to a conflict copy named after this device. The device that uploads first keeps its move, because the other device's upload of the file the task left gets `409 stale`.
 
 ### Conflict copies
 

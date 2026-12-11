@@ -157,6 +157,14 @@ function sorted<T extends { readonly key: string; readonly name: string }>(items
 
 interface Classified { readonly lines: readonly string[]; readonly projects: readonly ProjectRef[] }
 
+/** True when `path` is a conflict copy (docs/file-format.md 4.4) of a file `paths` holds. */
+export function isConflictCopy(path: string, paths: ReadonlySet<string>): boolean {
+  const original = conflictOriginal(base(path));
+  if (!original) return false;
+  const dir = dirOf(path);
+  return paths.has(dir ? dir + '/' + original : original);
+}
+
 /** The areas and projects a folder walk holds, in sidebar order, and the line `projects` prints for each. */
 export function classify(entries: readonly TreeEntry[]): Classified {
   const { skip, keep, order } = rulesOf(entries);

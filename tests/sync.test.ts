@@ -563,3 +563,33 @@ describe('two devices that both changed one file end equal, with each lost chang
     assert.ok(server.uploadCalls.at(-1)!.at > server.uploadCalls.at(-2)!.at, 'the fourth try went in the same round');
   });
 });
+
+test('a settle write that fails ends the round with no upload, and the next round settles again', async t => {
+  const clock = fakeClock(t), server = memoryServer();
+  const base = { 'Inbox.md': '- [ ] Call mom\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': '- [ ] Old shoes from:Tasks.md deleted:2026-12-01 ^old111\n' };
+  const end = await offlineEdits(clock, server, { base, a: {}, b: {}, first: 'b' });
+  const { a, b } = end.macs;
+  await a.stop();
+  await b.stop();
+  const aTrash = base['Trash.md'] + '- [ ] Call mom from:Inbox.md deleted:' + DAY + ' ^aaa111\n';
+  a.folder.set('Inbox.md', '- [ ] Buy milk\n');
+  a.folder.set('Trash.md', aTrash);
+  b.folder.set('Inbox.md', '- [ ] Buy milk\n');
+  b.folder.set('Tasks.md', '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n');
+  await b.start();
+  await clock.advance(15000);
+  a.folder.failNextWrite('Trash.md');
+  await a.start();
+  assert.equal(a.folder.text('Trash (mac-a conflicted copy ' + DAY + ').md'), aTrash, 'precondition: the copy was not written before the list file');
+  assert.equal(a.folder.text('Trash.md'), aTrash, 'precondition: the list file write did not fail');
+  await clock.advance(30000);
+  const expected = {
+    'Inbox.md': '- [ ] Buy milk\n',
+    'Tasks.md': '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n',
+    ['Trash (mac-a conflicted copy ' + DAY + ' 2).md']: aTrash,
+    ['Trash (mac-a conflicted copy ' + DAY + ').md']: aTrash,
+    'Trash.md': base['Trash.md'],
+  };
+  assert.deepEqual(a.folder.files(), expected);
+  assert.deepEqual(b.folder.files(), expected);
+});

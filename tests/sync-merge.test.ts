@@ -151,3 +151,302 @@ describe('merging one file both devices changed gives the table\'s result and co
     assert.equal(merged.text, 'Work/\nGarden.md\nErrands.md\n');
   });
 });
+
+const OLD_TRASH = '- [ ] Old shoes from:Tasks.md deleted:2026-12-01 ^old111\n';
+const BASE = { 'Inbox.md': '- [ ] Call mom\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+const BASE_WITH_ID = { 'Inbox.md': '- [ ] Call mom ^x1y2z3\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+const BASE_WITH_PROJECT = { ...BASE, 'Home.md': '- [ ] Fix the gate\n' };
+
+const X_DELETED_BY_A = { 'Inbox.md': '- [ ] Buy milk\n', 'Trash.md': OLD_TRASH + '- [ ] Call mom from:Inbox.md deleted:' + DAY + ' ^aaa111\n' };
+const X_DELETED_BY_B = { 'Inbox.md': '- [ ] Buy milk\n', 'Trash.md': OLD_TRASH + '- [ ] Call mom from:Inbox.md deleted:' + DAY + ' ^bbb222\n' };
+const X_DELETED_BY_A_A_DAY_EARLIER = { 'Inbox.md': '- [ ] Buy milk\n', 'Trash.md': OLD_TRASH + '- [ ] Call mom from:Inbox.md deleted:2026-12-09 ^aaa111\n' };
+const X_PLANNED_BY_A = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^aaa111\n' };
+const X_PLANNED_BY_B = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n' };
+const X_WITH_ID_DELETED = { 'Inbox.md': '- [ ] Buy milk\n', 'Trash.md': OLD_TRASH + '- [ ] Call mom from:Inbox.md deleted:' + DAY + ' ^x1y2z3\n' };
+const X_WITH_ID_PLANNED = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^x1y2z3\n' };
+const X_MOVED_HOME_BY_A = { 'Inbox.md': '- [ ] Buy milk\n', 'Home.md': '- [ ] Fix the gate\n- [ ] Call mom ^aaa111\n' };
+const X_MOVED_HOME_BY_B = { 'Inbox.md': '- [ ] Buy milk\n', 'Home.md': '- [ ] Fix the gate\n- [ ] Call mom ^bbb222\n' };
+const X_PLANNED_AND_W_CAPTURED_BY_A = { 'Inbox.md': '- [ ] Buy milk\n- [ ] Water plants\n', 'Tasks.md': '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^aaa111\n' };
+const Y_EDITED = { 'Inbox.md': '- [ ] Call mom\n- [ ] Buy oat milk\n' };
+const X_EDITED = { 'Inbox.md': '- [ ] Call mom at 6\n- [ ] Buy milk\n' };
+const X_PLANNED_THEN_UNDONE = { 'Inbox.md': '- [ ] Call mom ^aaa111\n- [ ] Buy milk\n' };
+
+describe('settleMoves leaves each task moved on two devices in one place, in both upload orders', () => {
+  test('a delete of X against an edit of Y, mac-a uploading first', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: Y_EDITED, first: 'a' });
+    const expected = { 'Inbox.md': '- [ ] Buy oat milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A['Trash.md'] };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a delete of X against an edit of Y, mac-b uploading first', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: Y_EDITED, first: 'b' });
+    const expected = { 'Inbox.md': '- [ ] Buy oat milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A['Trash.md'] };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a plan of X against an edit of Y, mac-a uploading first', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_BY_A, b: Y_EDITED, first: 'a' });
+    const expected = { 'Inbox.md': '- [ ] Buy oat milk\n', 'Tasks.md': X_PLANNED_BY_A['Tasks.md'], 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a plan of X against an edit of Y, mac-b uploading first', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_BY_A, b: Y_EDITED, first: 'b' });
+    const expected = { 'Inbox.md': '- [ ] Buy oat milk\n', 'Tasks.md': X_PLANNED_BY_A['Tasks.md'], 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a delete of X against an edit of X, mac-a uploading first: X is only in Trash.md, and the copy is named after the editing Mac', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: X_EDITED, first: 'a' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: X_EDITED['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a delete of X against an edit of X, mac-b uploading first: X is only in Trash.md, and the copy is named after the editing Mac', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: X_EDITED, first: 'b' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: X_EDITED['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a move of X against an edit of X, mac-a uploading first: X is only in Tasks.md, and the copy is named after the editing Mac', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_BY_A, b: X_EDITED, first: 'a' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: X_EDITED['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_PLANNED_BY_A['Tasks.md'], 'Trash.md': OLD_TRASH,
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a move of X against an edit of X, mac-b uploading first: X is only in Tasks.md, and the copy is named after the editing Mac', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_BY_A, b: X_EDITED, first: 'b' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: X_EDITED['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_PLANNED_BY_A['Tasks.md'], 'Trash.md': OLD_TRASH,
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a plan of X and a capture of W against an edit of X, mac-a uploading first: each task shows once', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_AND_W_CAPTURED_BY_A, b: X_EDITED, first: 'a' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: X_EDITED['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n- [ ] Water plants\n', 'Tasks.md': X_PLANNED_AND_W_CAPTURED_BY_A['Tasks.md'], 'Trash.md': OLD_TRASH,
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a plan of X and a capture of W against an edit of X, mac-b uploading first: each task shows once', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_AND_W_CAPTURED_BY_A, b: X_EDITED, first: 'b' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: X_EDITED['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n- [ ] Water plants\n', 'Tasks.md': X_PLANNED_AND_W_CAPTURED_BY_A['Tasks.md'], 'Trash.md': OLD_TRASH,
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both plan X, which has no id, mac-a uploading first: X is once in Tasks.md with the first id, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_BY_A, b: X_PLANNED_BY_B, first: 'a' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_PLANNED_BY_A['Tasks.md'], 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both plan X, which has no id, mac-b uploading first: X is once in Tasks.md with the first id, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_BY_A, b: X_PLANNED_BY_B, first: 'b' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_PLANNED_BY_B['Tasks.md'], 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both delete X on one day, mac-a uploading first: X is once in Trash.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: X_DELETED_BY_B, first: 'a' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A['Trash.md'] };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both delete X on one day, mac-b uploading first: X is once in Trash.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: X_DELETED_BY_B, first: 'b' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_B['Trash.md'] };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both delete X on two days, mac-a uploading first: the first deleted date stays, and mac-b\'s Trash.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A_A_DAY_EARLIER, b: X_DELETED_BY_B, first: 'a' });
+    const expected = {
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A_A_DAY_EARLIER['Trash.md'],
+      ['Trash (mac-b conflicted copy ' + DAY + ').md']: X_DELETED_BY_B['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both delete X on two days, mac-b uploading first: the first deleted date stays, and mac-a\'s Trash.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A_A_DAY_EARLIER, b: X_DELETED_BY_B, first: 'b' });
+    const expected = {
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_B['Trash.md'],
+      ['Trash (mac-a conflicted copy ' + DAY + ').md']: X_DELETED_BY_A_A_DAY_EARLIER['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('one deletes X and the other plans it, mac-a uploading first: X stays in Trash.md, and mac-b\'s Tasks.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: X_PLANNED_BY_B, first: 'a' });
+    const expected = {
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A['Trash.md'],
+      ['Tasks (mac-b conflicted copy ' + DAY + ').md']: X_PLANNED_BY_B['Tasks.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('one deletes X and the other plans it, mac-b uploading first: X stays in Tasks.md, and mac-a\'s Trash.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_DELETED_BY_A, b: X_PLANNED_BY_B, first: 'b' });
+    const expected = {
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_PLANNED_BY_B['Tasks.md'], 'Trash.md': OLD_TRASH,
+      ['Trash (mac-a conflicted copy ' + DAY + ').md']: X_DELETED_BY_A['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both plan X, which has an id in the base, mac-a uploading first: X is once in Tasks.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_ID, a: X_WITH_ID_PLANNED, b: X_WITH_ID_PLANNED, first: 'a' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_WITH_ID_PLANNED['Tasks.md'], 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both plan X, which has an id in the base, mac-b uploading first: X is once in Tasks.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_ID, a: X_WITH_ID_PLANNED, b: X_WITH_ID_PLANNED, first: 'b' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_WITH_ID_PLANNED['Tasks.md'], 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both delete X, which has an id in the base, on one day, mac-a uploading first: X is once in Trash.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_ID, a: X_WITH_ID_DELETED, b: X_WITH_ID_DELETED, first: 'a' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_WITH_ID_DELETED['Trash.md'] };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both delete X, which has an id in the base, on one day, mac-b uploading first: X is once in Trash.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_ID, a: X_WITH_ID_DELETED, b: X_WITH_ID_DELETED, first: 'b' });
+    const expected = { 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_WITH_ID_DELETED['Trash.md'] };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('one deletes X, which has an id in the base, and the other plans it, mac-a uploading first: X stays in Trash.md, and mac-b\'s Tasks.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_ID, a: X_WITH_ID_DELETED, b: X_WITH_ID_PLANNED, first: 'a' });
+    const expected = {
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_WITH_ID_DELETED['Trash.md'],
+      ['Tasks (mac-b conflicted copy ' + DAY + ').md']: X_WITH_ID_PLANNED['Tasks.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('one deletes X, which has an id in the base, and the other plans it, mac-b uploading first: X stays in Tasks.md, and mac-a\'s Trash.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_ID, a: X_WITH_ID_DELETED, b: X_WITH_ID_PLANNED, first: 'b' });
+    const expected = {
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': X_WITH_ID_PLANNED['Tasks.md'], 'Trash.md': OLD_TRASH,
+      ['Trash (mac-a conflicted copy ' + DAY + ').md']: X_WITH_ID_DELETED['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both move X into a project file, mac-a uploading first: X is once in Home.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_PROJECT, a: X_MOVED_HOME_BY_A, b: X_MOVED_HOME_BY_B, first: 'a' });
+    const expected = { 'Home.md': X_MOVED_HOME_BY_A['Home.md'], 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('both move X into a project file, mac-b uploading first: X is once in Home.md, and no copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_PROJECT, a: X_MOVED_HOME_BY_A, b: X_MOVED_HOME_BY_B, first: 'b' });
+    const expected = { 'Home.md': X_MOVED_HOME_BY_B['Home.md'], 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('one deletes X and the other moves it into a project file, mac-a uploading first: X stays in Trash.md, and mac-b\'s Home.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_PROJECT, a: X_DELETED_BY_A, b: X_MOVED_HOME_BY_B, first: 'a' });
+    const expected = {
+      'Home.md': '- [ ] Fix the gate\n', ['Home (mac-b conflicted copy ' + DAY + ').md']: X_MOVED_HOME_BY_B['Home.md'],
+      'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': X_DELETED_BY_A['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('one deletes X and the other moves it into a project file, mac-b uploading first: X stays in Home.md, and mac-a\'s Trash.md goes to a copy', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE_WITH_PROJECT, a: X_DELETED_BY_A, b: X_MOVED_HOME_BY_B, first: 'b' });
+    const expected = {
+      'Home.md': X_MOVED_HOME_BY_B['Home.md'], 'Inbox.md': '- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH,
+      ['Trash (mac-a conflicted copy ' + DAY + ').md']: X_DELETED_BY_A['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('an undone plan, back at its old place in Inbox.md, against an edit of another task, mac-a uploading first', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_THEN_UNDONE, b: Y_EDITED, first: 'a' });
+    const expected = { 'Inbox.md': '- [ ] Call mom ^aaa111\n- [ ] Buy oat milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('an undone plan, back at its old place in Inbox.md, against an edit of another task, mac-b uploading first', async t => {
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base: BASE, a: X_PLANNED_THEN_UNDONE, b: Y_EDITED, first: 'b' });
+    const expected = { 'Inbox.md': '- [ ] Call mom ^aaa111\n- [ ] Buy oat milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a task with an id deleted here while a new one with its title is captured, against an edit of the old one there, mac-b uploading first: the id is only in Trash.md, the capture keeps no id, and the edit goes to a copy', async t => {
+    const base = { 'Inbox.md': '- [ ] Call mom ^a1b2c3\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+    const deletedAndCaptured = { 'Inbox.md': '- [ ] Buy milk\n- [ ] Call mom\n', 'Trash.md': OLD_TRASH + '- [ ] Call mom from:Inbox.md deleted:' + DAY + ' ^a1b2c3\n' };
+    const edited = { 'Inbox.md': '- [ ] Call mom at 6 ^a1b2c3\n- [ ] Buy milk\n' };
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base, a: deletedAndCaptured, b: edited, first: 'b' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: edited['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n- [ ] Call mom\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': deletedAndCaptured['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+
+  test('a task with an id deleted here while a new one with its title is captured, against an edit of the old one there, mac-a uploading first: the id is only in Trash.md, the capture keeps no id, and the edit goes to a copy', async t => {
+    const base = { 'Inbox.md': '- [ ] Call mom ^a1b2c3\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
+    const deletedAndCaptured = { 'Inbox.md': '- [ ] Buy milk\n- [ ] Call mom\n', 'Trash.md': OLD_TRASH + '- [ ] Call mom from:Inbox.md deleted:' + DAY + ' ^a1b2c3\n' };
+    const edited = { 'Inbox.md': '- [ ] Call mom at 6 ^a1b2c3\n- [ ] Buy milk\n' };
+    const end = await offlineEdits(fakeClock(t), memoryServer(), { base, a: deletedAndCaptured, b: edited, first: 'a' });
+    const expected = {
+      ['Inbox (mac-b conflicted copy ' + DAY + ').md']: edited['Inbox.md'],
+      'Inbox.md': '- [ ] Buy milk\n- [ ] Call mom\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': deletedAndCaptured['Trash.md'],
+    };
+    assert.deepEqual(end.a, expected);
+    assert.deepEqual(end.b, expected);
+  });
+});
