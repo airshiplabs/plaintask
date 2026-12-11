@@ -17,7 +17,9 @@ export { mergeTexts } from './merge.ts';
 export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';
 export { findLines, findTasks, openProjectTasks, projectLines, projectMatch, tagsOf, type Found, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
 export { accept, suggestions, type Suggestion, type Suggestions } from './suggest.ts';
-export { isSyncedPath, proSync, type ProSync, type SyncDeps, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore, type SyncTimers } from './sync.ts';
+export {
+  deviceRecord, deviceRecordText, isSyncedPath, proSync, type ProSync, type SyncDeps, type SyncDevice, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore, type SyncTimers,
+} from './sync.ts';
 export { SyncOffline, SyncRefused, syncServer, type Fetch, type SocketMaker, type SyncServer } from './sync-server.ts';
 export {
   BoxRefused, fileIdOf, newAccountKey, openAccountKey, openFile, recoveryBits, recoveryWords, RecoveryWordsRefused, sealAccountKey, sealFile, syncKeys,

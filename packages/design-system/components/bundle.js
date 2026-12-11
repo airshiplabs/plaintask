@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"SheetDialog"},{"name":"Toast"},{"name":"Chip"},{"name":"DayPicker"}]} */
+/* @ds-bundle: {"format":4,"namespace":"Plaintask","components":[{"name":"Button"},{"name":"Fab"},{"name":"Checkbox"},{"name":"Confirm"},{"name":"TaskRow"},{"name":"Tag"},{"name":"Badge"},{"name":"GroupHeader"},{"name":"EmptyState"},{"name":"Sidebar"},{"name":"TabBar"},{"name":"ViewHeader"},{"name":"Field"},{"name":"Composer"},{"name":"Sheet"},{"name":"SheetDialog"},{"name":"Toast"},{"name":"Chip"},{"name":"DayPicker"}]} */
 // Plaintask components: plain functions that return HTML strings, plus the behaviours that animate them.
 // No framework. Wrap a screen in class="pt-root". Every component reads tokens.css and bundle.css.
 (function () {
@@ -38,6 +38,9 @@
   function Checkbox(p) {
     return '<button type="button" class="pt-check" role="checkbox" aria-checked="' + !!p.checked + '" aria-label="' + (p.checked ? 'Mark not done' : 'Complete') + ': ' + esc(p.label) + '">' + TICK +
       '<span class="pt-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></button>';
+  }
+  function Confirm(p) {
+    return '<label class="pt-confirm"><input class="pt-confirm__box" type="checkbox"' + (p.checked ? ' checked' : '') + '><span>' + esc(p.label) + '</span></label>';
   }
   function Tag(text) { return '<span class="pt-tag">#' + esc(text) + '</span>'; }
   function Badge(n, key) { return '<span class="pt-badge"' + (key ? ' data-badge="' + esc(key) + '"' : '') + '>' + (n || '') + '</span>'; }
@@ -194,7 +197,7 @@
 
   window.Plaintask = {
     icon: icon, esc: esc,
-    Button: Button, Fab: Fab, Checkbox: Checkbox, TaskRow: TaskRow, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
+    Button: Button, Fab: Fab, Checkbox: Checkbox, Confirm: Confirm, TaskRow: TaskRow, Tag: Tag, Badge: Badge, GroupHeader: GroupHeader, EmptyState: EmptyState,
     Sidebar: Sidebar, TabBar: TabBar, ViewHeader: ViewHeader, Field: Field, Composer: Composer, Sheet: Sheet, SheetDialog: SheetDialog, Toast: Toast, Chip: Chip, DayPicker: DayPicker,
     complete: complete, trash: trash, enter: enter, bump: bump, moveIndicator: moveIndicator, openSheet: openSheet, closeSheet: closeSheet, toast: toast, shake: shake,
     platform: platform, shortcut: shortcut

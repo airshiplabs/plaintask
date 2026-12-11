@@ -1,6 +1,9 @@
-// The Settings window: the task folder with a button that changes it, and the folder the `plaintask` command uses
-// with a button that links the command to the task folder. Like app.ts it knows nothing of Tauri: everything outside
-// the page comes through the SettingsBackend it is mounted with.
+// The Settings window: the task folder with a button that changes it, the folder the `plaintask` command uses
+// with a button that links the command to the task folder, and Pro sync with its sign-in. Like app.ts it knows nothing
+// of Tauri: everything outside the page comes through the SettingsBackend it is mounted with.
+import {
+  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, recoveryWords, sealAccountKey, type SyncCrypto, type SyncDevice, type SyncServer, type SyncStore,
+} from '@plaintask/core';
 
 export interface SettingsBackend {
   /** The app's task folder, or null when the person has not chosen one. */
@@ -13,6 +16,16 @@ export interface SettingsBackend {
   linkCli(): Promise<string>;
   /** Starts listening for a task folder changed from outside this window, such as a folder opened with the app. */
   onFolderChanged(listener: () => void): Promise<void>;
+  readonly sync: SettingsSync;
+}
+
+/** What the Pro sync row needs: this Mac's records, the server, WebCrypto, and a way to tell the main window. */
+export interface SettingsSync {
+  readonly store: SyncStore;
+  readonly server: SyncServer;
+  readonly crypto: SyncCrypto;
+  /** Tells the main window that this Mac signed in to Pro sync or out of it, so it starts or stops syncing. */
+  announceAccount(): Promise<void>;
 }
 
 const P = window.Plaintask;
@@ -23,9 +36,21 @@ const row = (key: string, name: string, button: string, note: string) =>
   '<div data-button>' + P.Button({ label: button }) + '</div>' + (note ? '<p class="settings__note">' + note + '</p>' : '') +
   '<p class="settings__status" role="status" aria-live="polite" data-status></p></section>';
 
+const SIGNED_IN = 'On';
+const RECOVERY_WARNING = 'Write these 24 words down and keep them safe. You need them to set up Pro sync on another Mac. ' +
+  'If you lose these words and every Mac signed in to Pro sync, nobody can open the copies on our server, not even us. The tasks on your Macs stay.';
+
+const field = (id: string, label: string, control: string) => '<label class="pt-field" for="' + id + '"><span>' + label + '</span>' + control + '</label>';
+const stepForm = (fields: string, button: string, note = '') =>
+  '<form class="settings__step" novalidate>' + (note ? '<p class="settings__note">' + note + '</p>' : '') + fields +
+  '<div class="settings__actions">' + P.Button({ label: button, type: 'submit' }) + '</div></form>';
+const escape = (s: string) => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
 export async function mount(backend: SettingsBackend, root: HTMLElement): Promise<void> {
   root.innerHTML = row('folder', 'Task folder', 'Change…', '') +
-    row('cli', 'Command line', 'Link', 'Link makes the plaintask command use the task folder.');
+    row('cli', 'Command line', 'Link', 'Link makes the plaintask command use the task folder.') +
+    row('sync', 'Pro sync', 'Sign in…', '');
+  root.querySelector('[data-row="sync"] [data-status]')!.insertAdjacentHTML('beforebegin', '<div class="settings__steps" data-step></div>');
   const part = (key: string, name: string) => root.querySelector<HTMLElement>('[data-row="' + key + '"] [data-' + name + ']')!;
   const value = (key: string, path: string | null, unset: string) => {
     const el = part(key, 'value');
@@ -44,6 +69,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
       backend.cliFolder().then(path => { value('cli', path, 'The plaintask command has no folder yet.'); return path; }, (e: unknown) => { say('cli', reason(e)); return null; }),
     ]);
     if (part('cli', 'status').textContent === LINKED && (folder === null || folder !== cli)) say('cli', '');
+    taskFolder = folder;
   };
 
   part('folder', 'button').querySelector('.pt-btn')!.addEventListener('click', () => {
@@ -54,7 +80,114 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     say('cli', '');
     backend.linkCli().then(async () => { await show(); say('cli', LINKED); }, (e: unknown) => { say('cli', reason(e)); });
   });
+  const { sync } = backend;
+  const step = part('sync', 'step');
+  const syncButton = part('sync', 'button');
+  let taskFolder: string | null = null;
+  const showStep = (html: string) => { step.innerHTML = html; step.querySelector<HTMLElement>('input, textarea')?.focus(); };
+  const onSubmit = (submit: (form: HTMLFormElement) => Promise<void>) => {
+    const form = step.querySelector('form')!;
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      say('sync', '');
+      submit(form).catch((error: unknown) => { say('sync', reason(error)); });
+    });
+  };
+  const inputOf = (form: HTMLFormElement, selector: string) => form.querySelector<HTMLInputElement & HTMLTextAreaElement>(selector)!.value.trim();
+
+  const showSignedIn = () => {
+    value('sync', SIGNED_IN, '');
+    syncButton.hidden = true;
+    showStep('');
+  };
+  const showOff = () => {
+    value('sync', 'Off', '');
+    syncButton.hidden = false;
+    showStep('');
+  };
+
+  const showWords = (device: SyncDevice) => {
+    value('sync', SIGNED_IN, '');
+    syncButton.hidden = true;
+    showStep('<p class="settings__note">' + RECOVERY_WARNING + '</p><ol class="settings__words" data-words>' +
+      device.words!.map(word => '<li>' + escape(word) + '</li>').join('') + '</ol>' +
+      P.Confirm({ label: 'I wrote these words down' }));
+    step.querySelector('input[type="checkbox"]')!.addEventListener('change', () => {
+      const written: SyncDevice = { token: device.token, device: device.device, accountKey: device.accountKey, folder: device.folder };
+      sync.store.write('device.json', deviceRecordText(written))
+        .then(() => sync.announceAccount())
+        .then(showSignedIn, (error: unknown) => { say('sync', reason(error)); });
+    }, { once: true });
+  };
+
+  const signedIn = async (device: SyncDevice) => {
+    await sync.store.write('device.json', deviceRecordText(device));
+    if (device.words) { showWords(device); return; }
+    await sync.announceAccount();
+    showSignedIn();
+  };
+
+  const askWords = (token: string, device: string, sealed: string) => {
+    showStep(stepForm(field('sync-words', 'Recovery key', '<textarea class="pt-input settings__words-field" id="sync-words" name="words" rows="3" spellcheck="false" autocapitalize="none" autocomplete="off"></textarea>'),
+      'Open', 'Type the 24 words this account\'s first Mac showed.'));
+    onSubmit(async form => {
+      const words = inputOf(form, 'textarea').split(/\s+/).filter(Boolean);
+      const accountKey = await openAccountKey(sync.crypto, sealed, words);
+      await signedIn({ token, device, accountKey, folder: taskFolder! });
+    });
+  };
+
+  const openAccount = async (token: string, device: string) => {
+    let sealed = await sync.server.accountKey(token);
+    if (sealed === null) {
+      const accountKey = newAccountKey(sync.crypto);
+      const words = await recoveryWords(sync.crypto, sync.crypto.getRandomValues(new Uint8Array(32)));
+      if (await sync.server.storeAccountKey(token, await sealAccountKey(sync.crypto, accountKey, words)) === 'stored') {
+        await signedIn({ token, device, accountKey, folder: taskFolder!, words });
+        return;
+      }
+      sealed = await sync.server.accountKey(token);
+      if (sealed === null) throw new Error('The Pro sync server lost this account\'s key. Try again.');
+    }
+    askWords(token, device, sealed);
+  };
+
+  const askCode = (email: string) => {
+    showStep(stepForm(field('sync-code', 'Sign-in code', '<input class="pt-input" id="sync-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">'),
+      'Sign in', 'We sent a 6-digit code to ' + escape(email) + '.'));
+    onSubmit(async form => {
+      const { token, device } = await sync.server.signIn(email, inputOf(form, 'input'));
+      await openAccount(token, device);
+    });
+  };
+
+  const askEmail = () => {
+    showStep(stepForm(field('sync-email', 'Email', '<input class="pt-input" id="sync-email" name="email" type="email" autocomplete="email">'),
+      'Send code', 'Use the email you paid for Plaintask Pro with.'));
+    onSubmit(async form => {
+      const email = inputOf(form, 'input');
+      await sync.server.requestCode(email);
+      askCode(email);
+    });
+  };
+
+  syncButton.querySelector('.pt-btn')!.addEventListener('click', () => {
+    say('sync', '');
+    if (taskFolder === null) { say('sync', 'Choose a task folder first.'); return; }
+    syncButton.hidden = true;
+    askEmail();
+  });
+
+  const showSync = async () => {
+    const text = await sync.store.read('device.json');
+    if (text === null) { showOff(); return; }
+    const device = deviceRecord(text);
+    if (device.words) showWords(device);
+    else showSignedIn();
+  };
+
   window.addEventListener('focus', () => { void show(); });   // `plaintask folder <path>` in a terminal changes the command's folder
   await backend.onFolderChanged(() => { void show(); });
   await show();
+  await showSync().catch((error: unknown) => { say('sync', reason(error)); });
 }

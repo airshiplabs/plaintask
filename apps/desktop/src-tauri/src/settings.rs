@@ -14,8 +14,8 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
     }
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("settings.html".into()))
         .title("Settings")
-        // macOS counts the 32-point title bar in this height: the page gets 520 by 280.
-        .inner_size(520.0, 312.0)
+        // macOS counts the 32-point title bar in this height: the page gets 520 by 440.
+        .inner_size(520.0, 472.0)
         .resizable(false)
         .minimizable(false)
         .maximizable(false)

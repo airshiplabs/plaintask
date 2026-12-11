@@ -4,7 +4,7 @@ The app and the `plaintask` command each remember a task folder; linking makes b
 
 ## Sub-features
 
-- `settings-open` — `Settings…` or `⌘,` opens a window titled `Settings` (520 by 312 points with its title bar) with the rows `Task folder` and `Command line` and the buttons `Change…` and `Link`; a second pick brings it to the front; opening it changes nothing. Covered by: desktop-app.test.mjs "Settings shows the task folder and the folder the plaintask command uses"; desktop-app.test.mjs "Settings fits its window" (the page; the menu item and `⌘,` are real window only)
+- `settings-open` — `Settings…` or `⌘,` opens a window titled `Settings` (520 by 472 points with its title bar) with the rows `Task folder`, `Command line` and `Pro sync` and the buttons `Change…`, `Link` and `Sign in…`; a second pick brings it to the front; opening it changes nothing. Covered by: desktop-app.test.mjs "Settings shows the task folder and the folder the plaintask command uses"; desktop-app.test.mjs "Settings fits its window" (the page; the menu item and `⌘,` are real window only)
 - `cli-folder-shown` — the row shows the path in `~/.config/plaintask/folder`, or `The plaintask command has no folder yet.`; it is read again on window focus, and an unreadable file shows why. Covered by: desktop-app.test.mjs "Settings shows a folder changed from outside it"; desktop-app.test.mjs "Settings says why the command"
 - `link-button` — `Link` writes the task folder's path on one line to `~/.config/plaintask/folder`, shows it, and says `Linked. The plaintask command uses the task folder.`; the main list stays; a second click does the same. Covered by: desktop-app.test.mjs "Link in Settings makes the task folder the plaintask command"
 - `link-no-folder` — with no folder chosen, `Link` says `No task folder is chosen yet.` Covered by: desktop-app.test.mjs "a link from Settings that fails, or is asked for before a folder is chosen"
@@ -20,6 +20,6 @@ The app and the `plaintask` command each remember a task folder; linking makes b
 - A test folder inside the app's container proves nothing about `folder-opened`: the app reads its container with no grant. Use a folder in the home folder, and delete it afterwards.
 - The `Linked…` line goes when the task folder or the command's folder changes; a refusal stays until the next click. The file `folder` is the proof of the link.
 - The app does not read `XDG_CONFIG_HOME`; it writes under `~/.config` only.
-- The Settings window cannot be resized; long paths and refusals wrap and the window scrolls. `inner_size` counts the title bar: asked for at 312 points, the page gets 280.
+- The Settings window cannot be resized; long paths and refusals wrap and the window scrolls. `inner_size` counts the title bar: asked for at 472 points, the page gets 440.
 - A capture of a Settings window that has never been frontmost can show a blank page until its first click (WebKit paints it late): read the accessibility tree, or bring the app to the front.
 - A screen recording shows every window on the screen: crop to the app's windows, and cut the folder panel, which lists the person's own folders.

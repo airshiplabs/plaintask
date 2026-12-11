@@ -9,7 +9,7 @@ import { skipWithoutJava } from '../specs/tlc.mjs';
 /** Each spec action, as the session events app.ts sends for it, in order. [] for a step of the queue alone. */
 const ACTIONS = {
   FolderFound: ['folderFound'], FolderNone: ['folderNone'], FolderFailed: ['folderFailed'],
-  FolderPicked: ['folderPicked'], Focus: ['focus'],
+  FolderPicked: ['folderPicked'], Reread: ['reread'],
   OpenComposer: ['openComposer'], CloseComposer: ['closeComposer'], StartAdd: ['startAdd'],
   StartRename: ['startRename'], KeepRename: ['keepRename'], SaveRename: ['saveRename'], EditRow: [],
   Shown: ['shown'], LoadGone: ['gone'], LoadUnreadable: ['unreadable'],
@@ -25,7 +25,7 @@ test('session.ts makes every transition of specs/DesktopSession.tla, and refuses
     variables: ['view', 'chosen', 'composer', 'adding', 'rename'],
     actions: ACTIONS,
     // An action the person takes is refused by can() alone, wherever the queue has room for what it asks.
-    guarded: ['FolderPicked', 'Focus', 'OpenComposer', 'CloseComposer', 'StartAdd', 'StartRename', 'KeepRename', 'SaveRename'],
+    guarded: ['FolderPicked', 'Reread', 'OpenComposer', 'CloseComposer', 'StartAdd', 'StartRename', 'KeepRename', 'SaveRename'],
     room: state => state.queue.length < 3,
   });
   assert.ok(states > 1000 && checked > 1000, `the spec should explore over a thousand states: ${states} states, ${checked} transitions`);

@@ -35,6 +35,8 @@ function openDesktop(t) {
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
       if (command === 'set_badge' || command === 'task_menu' || command === 'ready' || command === 'first_frame') return null;
       if (command === 'check_for_updates' || command === 'restart_for_update') return null;
+      if (command === 'read_sync_record') return null;
+      if (command === 'write_sync_record' || command === 'sync_scan' || command === 'sync_read' || command === 'sync_write' || command === 'sync_remove') throw 'This page is not signed in to Pro sync.';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
   return openSite(t, desktop, ...DESKTOP, { before: standIn, motion: 'reduce' });

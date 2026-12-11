@@ -50,7 +50,8 @@ pub fn write_named(folder: &Path, name: &str, text: &str) -> Result<bool, String
     let named = folder.join(name);
     let target = fs::canonicalize(&named).unwrap_or(named);
     let dir = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
-    let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    let file_name = target.file_name().ok_or_else(|| format!("{} has no file name", target.display()))?.to_string_lossy();
+    let temp = dir.join(format!(".{file_name}.{}.tmp", std::process::id()));
     let existing = fs::metadata(&target).ok();
     if let Some(existing) = &existing {
         refuse_unless_replaceable(&target, existing)?;
