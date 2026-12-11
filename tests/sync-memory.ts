@@ -247,6 +247,13 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
       if (!device) throw new SyncRefused(404, 'no_device', 'No such Mac.');
       device.name = box;
     })()),
+    signOutDevice: (token, id) => track((async () => {
+      deviceOf(token);
+      const device = devices.get(id);
+      if (!device) throw new SyncRefused(404, 'no_device', 'No such Mac.');
+      device.signedIn = false;
+      closeAll(id, 4401);
+    })()),
   };
 
   const textOf = async (path: string): Promise<string | null | undefined> => {
@@ -325,6 +332,7 @@ export async function memoryMac(server: MemoryServer, options: { name: string; f
     onStatus: status => { statuses.push(status as (typeof statuses)[number]); },
     deviceName: options.name,
     taskFolder: async () => options.taskFolder ?? synced,
+    signOut: async reason => { signOuts.push(reason); },
   });
   return {
     name: options.name, device, folder, store, statuses, signOuts,

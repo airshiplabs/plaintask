@@ -31,25 +31,30 @@ await mount({
   showMenu: choices => call<void>('task_menu', { choices }),
   onMenu: async chosen => { await listen<string>('task-menu', e => chosen(e.payload), { target: 'main' }); },
   sync: {
-    folder: {
-      scan: () => call('sync_scan'),
-      read: path => call<string | null>('sync_read', { path }),
-      write: (path, text) => call<void>('sync_write', { path, text }),
-      remove: path => call<void>('sync_remove', { path }),
-      lock: async body => {
-        await call('acquire_write_lock', { agent: 'app' });
-        try { return await body(); }
-        finally { await call('release_write_lock'); }
+    readRecord: name => call<string | null>('read_sync_record', { name }),
+    generation: () => call<number>('sync_generation'),
+    session: generation => ({
+      folder: {
+        scan: () => call('sync_scan'),
+        read: path => call<string | null>('sync_read', { path }),
+        write: (path, text) => call<void>('sync_write', { generation, path, text }),
+        remove: path => call<void>('sync_remove', { generation, path }),
+        lock: async body => {
+          await call('acquire_write_lock', { agent: 'app' });
+          try { return await body(); }
+          finally { await call('release_write_lock'); }
+        },
       },
-    },
-    store: {
-      read: name => call<string | null>('read_sync_record', { name }),
-      write: (name, text) => call<void>('write_sync_record', { name, text }),
-    },
+      store: {
+        read: name => call<string | null>('read_sync_record', { name }),
+        write: (name, text) => call<void>('write_sync_record', { generation, name, text }),
+      },
+      publish: status => call<void>('publish_sync_status', { generation, text: JSON.stringify(status) }),
+    }),
+    signOut: reason => call<void>('sign_out_sync', { reason }),
     server: appSyncServer(),
     crypto: window.crypto,
     onAccount: async changed => { await listen('sync-account', () => changed(), { target: 'main' }); },
-    publish: status => call<void>('publish_sync_status', { text: JSON.stringify(status) }),
     deviceName: () => call<string>('device_name'),
     onStatus: async heard => { await listen<SyncStatus>('sync-status', e => heard(e.payload), { target: 'main' }); },
   },

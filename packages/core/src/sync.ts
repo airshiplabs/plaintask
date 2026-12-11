@@ -54,6 +54,8 @@ export interface SyncDeps {
   readonly taskFolder: () => Promise<string | null>;
   /** This Mac's name, which names its conflict copies on every device. */
   readonly deviceName: string;
+  /** Signs this Mac out of Pro sync after the server says another Mac signed it out. The engine has stopped by then. */
+  readonly signOut: (reason: 'revoked') => Promise<void>;
 }
 
 export interface ProSync {
@@ -68,6 +70,7 @@ export const WINDOW_MS = 5000;
 const RETRY_MS = [1000, 2000, 4000];
 const UPLOADING = Symbol('uploading');
 const MAX_RETRY_MS = 60000;
+const SIGNED_OUT = 'signed_out';
 export const STATUS_EVERY_MS = 60000;
 const SERVER_ERRORS_BEFORE_ERROR = 3;
 const SERVER_STATUS = 500;
@@ -279,6 +282,11 @@ export function proSync(deps: SyncDeps): ProSync {
     } catch (failure) {
       if (upload) uploadDue = true;
       if (!alive || halted) return;
+      if (failure instanceof SyncRefused && failure.code === SIGNED_OUT) {
+        shutDown();
+        deps.signOut('revoked').catch((error: unknown) => { show('error', reason(error)); });
+        return;
+      }
       if (failure instanceof SyncRefused && failure.status >= SERVER_STATUS) {
         serverErrors += 1;
         if (serverErrors >= SERVER_ERRORS_BEFORE_ERROR) { show('error', SERVER_PROBLEM); retry(MAX_RETRY_MS); return; }
@@ -562,20 +570,22 @@ export function proSync(deps: SyncDeps): ProSync {
     kick();
   };
 
+  const shutDown = () => {
+    alive = false;
+    for (const timer of [windowTimer, retryTimer]) if (timer !== null && timer !== UPLOADING) timers.clearTimeout(timer);
+    for (const timer of [scanTimer, statusTimer]) if (timer !== null) timers.clearInterval(timer);
+    windowTimer = retryTimer = scanTimer = statusTimer = null;
+    socket?.close();
+    socket = null;
+  };
+
   return {
     start() {
       if (alive) return;
       alive = true;
       void boot();
     },
-    stop() {
-      alive = false;
-      for (const timer of [windowTimer, retryTimer]) if (timer !== null && timer !== UPLOADING) timers.clearTimeout(timer);
-      for (const timer of [scanTimer, statusTimer]) if (timer !== null) timers.clearInterval(timer);
-      windowTimer = retryTimer = scanTimer = statusTimer = null;
-      socket?.close();
-      socket = null;
-    },
+    stop: shutDown,
     changed() {
       void scanNow();
     },

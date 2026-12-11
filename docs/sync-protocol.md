@@ -30,6 +30,15 @@ Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
 | `GET /v1/upload-notices` | in `Sec-WebSocket-Protocol` | WebSocket | a message `{seq}` after each upload from another device |
 | `GET /v1/devices` | yes | none | `200 {devices:[{id, name, signedIn, lastSeen, current}]}` |
 | `PUT /v1/devices/{id}/name` | yes | `{name}`, a box | `204`, or `404 no_device` |
+| `DELETE /v1/devices/{id}` | yes | none | `204`, or `404 no_device` for an id that is not a device of this account |
+
+### Sign out
+
+`DELETE /v1/devices/{id}` signs one of the account's devices out, this one or another. Its token then gets `401 signed_out` on every route, its notice socket closes with code 4401, and a new socket is refused with `401`. The device stays in `GET /v1/devices` with `signedIn: false`.
+
+- Settings lists each device by name, with `Sign out` beside each one signed in. Signing this Mac out sends the `DELETE`, then signs out on this Mac, then tells the main window. With no network the sign out on this Mac goes on, and the device stays in the list until another Mac signs it out.
+- Signing out on this Mac moves the sync generation on, deletes `device.json` and `state.json`, and writes the status `off`. Every sync write (a task file, a record or the status) names the generation its engine started with. The app refuses a write with an older generation, so a round that ends after a sign out writes nothing back.
+- When a request gets `401 signed_out`, the engine stops and signs this Mac out with the reason `revoked`. The status is then the error "This Mac was signed out of Pro sync. Sign in again in Settings." The task files stay.
 
 ### Sign-in
 

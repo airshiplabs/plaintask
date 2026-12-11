@@ -19,9 +19,9 @@ export { findLines, openProjectTasks, projectLines, projectMatch, type ProjectMa
 export {
   deviceRecord, deviceRecordText, isSyncedPath, proSync, type ProSync, type SyncDeps, type SyncDevice, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore, type SyncTimers,
 } from './sync.ts';
-export { SyncOffline, SyncRefused, syncServer, type Fetch, type SocketMaker, type SyncServer } from './sync-server.ts';
+export { SyncOffline, SyncRefused, syncServer, type DeviceInfo, type Fetch, type SocketMaker, type SyncServer } from './sync-server.ts';
 export {
-  BoxRefused, fileIdOf, newAccountKey, openAccountKey, openFile, recoveryBits, recoveryWords, RecoveryWordsRefused, sealAccountKey, sealFile, syncKeys,
+  BoxRefused, fileIdOf, newAccountKey, openAccountKey, openDeviceName, openFile, recoveryBits, recoveryWords, RecoveryWordsRefused, sealAccountKey, sealFile, syncKeys,
   type SyncCrypto, type SyncKeys,
 } from './sync-crypto.ts';
 export { CURRENT_FOR_MS, parseSyncStatus, syncStatusLine, SyncStatusUnreadable, type SyncState, type SyncStatus } from './sync-status.ts';

@@ -186,6 +186,7 @@ Three more ways in on iOS use the same rules as the rows below. The Inbox and To
 | Find tasks by words | None: the app has no Find box yet (#186) | None: the app has no Find box yet (#186) | `plaintask find <words>` | `find` |
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
 | Sign in to Pro sync | Settings (`⌘,`), `Pro sync`, `Sign in…`: email, the 6-digit code, then the recovery key | None: Pro sync on iPhone and iPad is #257 | None: only the app syncs, and the CLI works on the files it syncs | None: only the app syncs, and the server works on the files it syncs |
+| Sign a Mac out of Pro sync | Settings (`⌘,`), `Pro sync`: `Sign out` beside each Mac in the list | None: Pro sync on iPhone and iPad is #257 | None: only the app signs in, and `plaintask sync-status` says when this Mac is signed out | None: only the app signs in, and `sync_status` says when this Mac is signed out |
 | See the Pro sync status | The line at the foot of the sidebar, and Settings (`⌘,`), `Pro sync` | None: Pro sync on iPhone and iPad is #257 | `plaintask sync-status` | `sync_status` |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates. The iPhone and iPad app has Undo by touch, and the first two with a hardware keyboard. It has no Dock count, and the App Store updates it.

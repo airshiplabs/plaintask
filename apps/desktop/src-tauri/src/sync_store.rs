@@ -1,16 +1,23 @@
 //! The two records Pro sync keeps outside the task folder, in the app's data folder: `device.json` (the token, the
 //! device id and the account key) and `state.json` (each file's base and the last upload seen). Only this Mac's
 //! user can read them. Also the status file, `sync-status` in the command's config folder, which the CLI and MCP read.
+//! Every sync write goes through the `SyncGate`, which refuses a write from before this Mac last signed out.
 
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::sync_files;
 
 const RECORDS: [&str; 2] = ["device.json", "state.json"];
 const STATUS_FILE: &str = "sync-status";
 const PRIVATE_FILE: u32 = 0o600;
 const PRIVATE_DIR: u32 = 0o700;
+const REVOKED: &str = "This Mac was signed out of Pro sync. Sign in again in Settings.";
+const OLD_ROUND: &str = "This Mac signed out of Pro sync after this sync round began, so Plaintask did not save its write.";
 
 fn record_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if RECORDS.contains(&name) {
@@ -66,4 +73,166 @@ pub fn read_status(config_dir: &Path) -> Result<Option<String>, String> {
 pub fn publish_status(config_dir: &Path, text: &str) -> Result<(), String> {
     fs::create_dir_all(config_dir).map_err(|e| format!("Could not make {}: {e}", config_dir.display()))?;
     write_private(&config_dir.join(STATUS_FILE), text)
+}
+
+/// The sync generation: one number that `sign_out` moves on. Each write names the generation its sync engine started
+/// with, and runs only while that is still the generation, holding the lock so a sign out cannot come between.
+#[derive(Default)]
+pub struct SyncGate(Mutex<u64>);
+
+impl SyncGate {
+    fn lock(&self) -> MutexGuard<'_, u64> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn current(&self, generation: u64) -> Result<MutexGuard<'_, u64>, String> {
+        let held = self.lock();
+        if *held == generation {
+            Ok(held)
+        } else {
+            Err(OLD_ROUND.to_string())
+        }
+    }
+
+    pub fn generation(&self) -> u64 {
+        *self.lock()
+    }
+
+    pub fn write_file(&self, generation: u64, folder: &Path, rel: &str, text: &str) -> Result<(), String> {
+        let _held = self.current(generation)?;
+        sync_files::write(folder, rel, text)
+    }
+
+    pub fn remove_file(&self, generation: u64, folder: &Path, rel: &str) -> Result<(), String> {
+        let _held = self.current(generation)?;
+        sync_files::remove(folder, rel)
+    }
+
+    pub fn write_record(&self, generation: u64, dir: &Path, name: &str, text: &str) -> Result<(), String> {
+        let _held = self.current(generation)?;
+        write_record(dir, name, text)
+    }
+
+    pub fn publish_status(&self, generation: u64, config_dir: &Path, text: &str) -> Result<(), String> {
+        let _held = self.current(generation)?;
+        publish_status(config_dir, text)
+    }
+
+    /// Moves the generation on, deletes both records and writes the status: off, or with `revoked` the signed-out error.
+    pub fn sign_out(&self, dir: &Path, config_dir: &Path, reason: Option<&str>) -> Result<(), String> {
+        let (state, message) = match reason {
+            None => ("off", ""),
+            Some("revoked") => ("error", REVOKED),
+            Some(other) => return Err(format!("{other:?} is not a reason to sign out of Pro sync.")),
+        };
+        let mut held = self.lock();
+        *held += 1;
+        let folder = read_record(dir, "device.json")
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|device| device["folder"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        for name in RECORDS {
+            match fs::remove_file(dir.join(name)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(format!("Could not delete {}: {e}", dir.join(name).display())),
+                _ => {}
+            }
+        }
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default();
+        let status = serde_json::json!({ "v": 1, "state": state, "message": message, "folder": folder, "since": now, "synced": 0, "updated": now });
+        publish_status(config_dir, &status.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Folder(PathBuf);
+    impl Folder {
+        fn new() -> Self {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let path = std::env::temp_dir().join(format!("plaintask-sync-store-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            fs::create_dir_all(&path).unwrap();
+            Folder(path)
+        }
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(&self.0).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            names.sort();
+            names
+        }
+        fn text(&self, name: &str) -> Option<String> {
+            fs::read_to_string(self.0.join(name)).ok()
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const DEVICE: &str = r#"{"token":"pt1.cus_test.secret","device":"dev-a","accountKey":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA","folder":"/Users/test/Tasks"}"#;
+    const SYNCED: &str = r#"{"v":1,"state":"synced","message":"","folder":"/Users/test/Tasks","since":1765375320000,"synced":1765375320000,"updated":1765375380000}"#;
+
+    fn status_of(config: &Folder) -> (String, String) {
+        let text = read_status(&config.0).ok().flatten().unwrap_or_default();
+        let status: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        assert_eq!(status["v"], 1, "the status file is not version 1: {text}");
+        (status["state"].as_str().unwrap_or_default().to_string(), status["message"].as_str().unwrap_or_default().to_string())
+    }
+
+    #[test]
+    fn a_sync_write_with_an_old_generation_is_refused_after_sign_out_sync() {
+        let (tasks, data, config) = (Folder::new(), Folder::new(), Folder::new());
+        let gate = SyncGate::default();
+        let old = gate.generation();
+
+        assert_eq!(gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] One\n"), Ok(()));
+        assert_eq!(gate.write_record(old, &data.0, "device.json", DEVICE), Ok(()));
+        assert_eq!(gate.write_record(old, &data.0, "state.json", r#"{"seq":3}"#), Ok(()));
+        assert_eq!(gate.publish_status(old, &config.0, SYNCED), Ok(()));
+        assert_eq!(read_record(&data.0, "device.json"), Ok(Some(DEVICE.to_string())));
+        assert_eq!(read_status(&config.0), Ok(Some(SYNCED.to_string())));
+        for name in ["device.json", "state.json"] {
+            let mode = fs::metadata(data.0.join(name)).map(|m| m.permissions().mode() & 0o777).ok();
+            assert_eq!(mode, Some(0o600), "{name} is readable by others");
+        }
+
+        for name in ["status.json", "../device.json", "sync/device.json", "sync-status", ""] {
+            assert!(read_record(&data.0, name).is_err(), "read_sync_record accepted {name:?}");
+            assert!(write_record(&data.0, name, "{}").is_err(), "write_sync_record accepted {name:?}");
+            assert!(gate.write_record(old, &data.0, name, "{}").is_err(), "write_sync_record accepted {name:?}");
+        }
+        assert_eq!(data.names(), ["device.json", "state.json"], "a refused record name left a file");
+
+        assert_eq!(gate.sign_out(&data.0, &config.0, None), Ok(()));
+        assert!(gate.generation() > old, "sign_out_sync did not move the generation on");
+        assert_eq!(read_record(&data.0, "device.json"), Ok(None));
+        assert_eq!(read_record(&data.0, "state.json"), Ok(None));
+        assert_eq!(status_of(&config).0, "off");
+
+        let late = [
+            ("sync_write", gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] Old round\n")),
+            ("sync_remove", gate.remove_file(old, &tasks.0, "Inbox.md")),
+            ("write_sync_record", gate.write_record(old, &data.0, "state.json", r#"{"seq":9}"#)),
+            ("publish_sync_status", gate.publish_status(old, &config.0, SYNCED)),
+        ];
+        for (command, result) in late {
+            assert!(result.is_err(), "{command} with the generation from before sign out was not refused");
+        }
+        assert_eq!(tasks.text("Inbox.md").as_deref(), Some("- [ ] One\n"), "a late round changed the task folder");
+        assert!(data.names().is_empty(), "a late round wrote a record back: {:?}", data.names());
+        assert_eq!(status_of(&config).0, "off", "a late round wrote its status over off");
+
+        let now = gate.generation();
+        assert_eq!(gate.write_record(now, &data.0, "state.json", "{}"), Ok(()), "a write with the new generation was refused");
+        assert_eq!(gate.sign_out(&data.0, &config.0, Some("revoked")), Ok(()));
+        assert_eq!(status_of(&config), ("error".to_string(), "This Mac was signed out of Pro sync. Sign in again in Settings.".to_string()));
+        assert!(data.names().is_empty());
+    }
 }

@@ -18,5 +18,9 @@ body { background: var(--surface); overflow: hidden; cursor: default; user-selec
 .settings__steps:empty { display: none; }
 .settings__step { display: grid; gap: var(--space-2); }
 .settings__actions { display: flex; justify-content: flex-end; }
+.settings__macs { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.settings__mac { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; }
+.settings__mac-name { flex: 1; color: var(--ink); overflow-wrap: anywhere; }
+.settings__mac-note { color: var(--muted); }
 .settings__words-field { resize: none; font-family: var(--font-mono); }
 .settings__words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1) var(--space-4); margin: 0; padding-left: var(--space-5); font-family: var(--font-mono); color: var(--ink); user-select: text; -webkit-user-select: text; cursor: text; }

@@ -2497,6 +2497,35 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
   assert.deepEqual(await noAt.evaluate(SYNC_ROUTES), [], 'an email with no @ was sent');
 });
 
+const MAC_LIST = `[...document.querySelectorAll('${SYNC} [data-macs] li')].map(li => [li.textContent, li.querySelector('.pt-btn')?.textContent ?? null])`;
+const signOutMac = index => `document.querySelectorAll('${SYNC} [data-macs] li')[${index}].querySelector('.pt-btn').click()`;
+const SIGN_OUT_STEPS = 'window.__sync.order.filter(step => step.startsWith("DELETE") || step === "sign_out_sync" || step === "emit sync-account")';
+
+test('Settings lists each Mac and signs one out', { timeout: 120000 }, async t => {
+  const answers = { 'GET /v1/devices': MACS, 'DELETE /v1/devices/dev-a': { status: 204 }, 'DELETE /v1/devices/dev-b': { status: 204 } };
+  const page = await openSettings(t, { sync: { records: { 'device.json': DEVICE }, answers } });
+  const macs = await page.poll(MAC_LIST, list => list.length === 3);
+  assert.equal(macs.length, 3, 'Settings did not list the three Macs');
+  assert.deepEqual(macs.map(([text, button]) => [['Ada\'s MacBook Air', 'Studio iMac', 'Old Mac mini'].find(name => text.includes(name)) ?? text, button]),
+    [['Ada\'s MacBook Air', 'Sign out'], ['Studio iMac', 'Sign out'], ['Old Mac mini', null]]);
+
+  await page.evaluate(signOutMac(1));
+  assert.deepEqual(await page.poll(SIGN_OUT_STEPS, steps => steps.length > 0), ['DELETE /v1/devices/dev-b']);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(await page.evaluate(SIGN_OUT_STEPS), ['DELETE /v1/devices/dev-b'], 'signing out another Mac touched this Mac\'s records');
+  assert.notEqual(await page.evaluate(RECORD('device.json')), null);
+
+  await page.evaluate(signOutMac(0));
+  assert.deepEqual(await page.poll(SIGN_OUT_STEPS, steps => steps.length === 4), ['DELETE /v1/devices/dev-b', 'DELETE /v1/devices/dev-a', 'sign_out_sync', 'emit sync-account']);
+  assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off');
+
+  const offline = await openSettings(t, { sync: { records: { 'device.json': DEVICE }, answers: { ...answers, 'DELETE /v1/devices/dev-a': 'offline' } } });
+  assert.equal((await offline.poll(MAC_LIST, list => list.length === 3)).length, 3, 'precondition: the Macs did not show');
+  await offline.evaluate(signOutMac(0));
+  assert.deepEqual(await offline.poll(SIGN_OUT_STEPS, steps => steps.length === 3), ['DELETE /v1/devices/dev-a', 'sign_out_sync', 'emit sync-account'], 'with no network, this Mac did not sign out');
+  assert.equal(await offline.poll(SYNC_SAID, text => text !== ''), 'This Mac stays in the Mac list until another Mac signs it out.');
+});
+
 const KEYS_OPEN = 'document.querySelector("[data-keys]").open';
 const KEYS_SHOWN = '[...document.querySelectorAll("[data-keys] li")].map(li => li.querySelector("span + span").textContent)';
 const KEY_GROUPS = '[...document.querySelectorAll("[data-keys] h3")].map(h => h.textContent)';

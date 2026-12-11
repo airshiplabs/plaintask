@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The foot of the sidebar and Settings show the Pro sync status ([#255])
 - Pro sync merges offline edits from two Macs, and keeps what it cannot merge in a conflict copy ([#255])
 - Settings says why a Pro sync sign-in was refused, and what to do next ([#255])
+- Settings lists each Mac on Pro sync and signs any of them out, this one too ([#255])
 
 ## [0.9.0] - 2026-12-11
 

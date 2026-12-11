@@ -38,16 +38,27 @@ export interface Backend extends Storage {
   readonly sync?: SyncBackend;
 }
 
+/** The task folder, the records and the status file as one sync engine uses them. Each write names the sync
+    generation the engine started with, and is refused once this Mac has signed out since. */
+export interface SyncSession {
+  readonly folder: SyncFolder;
+  readonly store: SyncStore;
+  /** Writes the status file and tells every window, which hears it through `onStatus`. */
+  publish(status: SyncStatus): Promise<void>;
+}
+
 /** What the Pro sync engine needs from the app. The window runs one engine while `device.json` reads, and makes a
     new one each time `onAccount` says this Mac signed in or out. */
 export interface SyncBackend {
-  readonly folder: SyncFolder;
-  readonly store: SyncStore;
+  readRecord(name: 'device.json'): Promise<string | null>;
+  /** The sync generation now, which moves on each time this Mac signs out. */
+  generation(): Promise<number>;
+  session(generation: number): SyncSession;
+  /** Signs this Mac out after another Mac signed it out: no older write lands, the records go, and the status says so. */
+  signOut(reason: 'revoked'): Promise<void>;
   readonly server: SyncServer;
   readonly crypto: SyncCrypto;
   onAccount(changed: () => void): Promise<void>;
-  /** Writes the status file and tells every window, which hears it through `onStatus`. */
-  publish(status: SyncStatus): Promise<void>;
   /** This Mac's name, for the conflict copies of its text. */
   deviceName(): Promise<string>;
   onStatus(listener: (status: SyncStatus) => void): Promise<void>;
@@ -770,11 +781,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     syncing?.stop();
     syncing = null;
     const sync = backend.sync;
-    if (!sync || (await sync.store.read('device.json').catch(() => null)) === null) return;
+    if (!sync || (await sync.readRecord('device.json').catch(() => null)) === null) return;
+    const generation = await sync.generation().catch((e: unknown) => { console.error(reason(e)); return null; });
+    if (generation === null) return;
+    const session = sync.session(generation);
     const deviceName = await sync.deviceName().catch(() => '');
     syncing = proSync({
-      ...sync, deviceName, run: inTurn, now: Date.now, timers: window, onWritten: reread, taskFolder: async () => taskFolder,
-      onStatus: status => { sync.publish(status).catch((e: unknown) => { console.error(reason(e)); }); },
+      folder: session.folder, store: session.store, server: sync.server, crypto: sync.crypto, deviceName, run: inTurn, now: Date.now, timers: window,
+      onWritten: reread, taskFolder: async () => taskFolder, signOut: why => sync.signOut(why),
+      onStatus: status => { session.publish(status).catch((e: unknown) => { console.error(reason(e)); }); },
     });
     syncing.start();
   }
