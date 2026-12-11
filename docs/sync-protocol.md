@@ -38,7 +38,8 @@ Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
 
 - Settings lists each device by name, with `Sign out` beside each one signed in. Signing this Mac out sends the `DELETE`, then signs out on this Mac, then tells the main window. With no network the sign out on this Mac goes on, and the device stays in the list until another Mac signs it out.
 - Signing out on this Mac moves the sync generation on, deletes `device.json` and `state.json`, and writes the status `off`. Every sync write (a task file, a record or the status) names the generation its engine started with. The app refuses a write with an older generation, so a round that ends after a sign out writes nothing back.
-- When a request gets `401 signed_out`, the engine stops and signs this Mac out with the reason `revoked`. The status is then the error "This Mac was signed out of Pro sync. Sign in again in Settings." The task files stay.
+- When a request gets `401 signed_out`, or the notice socket closes with 4401, the engine stops and signs this Mac out with the reason `revoked`. The status is then the error "This Mac was signed out of Pro sync. Sign in again in Settings." The task files stay.
+- A WebSocket cannot read the `401` that refuses a new socket: it only fails to open. So when the socket does not open, the engine still runs the round, and the round's pull gets the `401 signed_out`. A Mac signed out while it was not running signs itself out when it starts.
 
 ### Sign-in
 

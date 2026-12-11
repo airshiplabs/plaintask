@@ -163,6 +163,14 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
     if (!found || !found[1].signedIn) throw new SyncRefused(401, 'signed_out', 'This Mac was signed out of Pro sync. Sign in again in Settings.');
     return found[0];
   };
+  const handshake = (token: string): string => {
+    try {
+      return deviceOf(token);
+    } catch (refused) {
+      if (!(refused instanceof SyncRefused)) throw refused;
+      throw new SyncOffline('The Pro sync server cannot be reached.', { cause: refused });
+    }
+  };
   const reach = (device: string) => {
     if (everyoneOffline || unreachable.has(device)) {
       attempts.push(Date.now());
@@ -230,7 +238,7 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
       return { seq: commit(device, list.map(file => ({ id: file.id, version: file.base + 1, box: file.box }))) };
     })()),
     notices: (token, onSeq, onClose) => track((async (): Promise<Notices> => {
-      const device = deviceOf(token);
+      const device = handshake(token);
       reach(device);
       const socket = { onSeq, onClose };
       if (!sockets.has(device)) sockets.set(device, new Set());
