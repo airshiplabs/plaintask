@@ -48,6 +48,8 @@ export interface SyncBackend {
   onAccount(changed: () => void): Promise<void>;
   /** Writes the status file and tells every window, which hears it through `onStatus`. */
   publish(status: SyncStatus): Promise<void>;
+  /** This Mac's name, for the conflict copies of its text. */
+  deviceName(): Promise<string>;
   onStatus(listener: (status: SyncStatus) => void): Promise<void>;
 }
 
@@ -769,8 +771,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     syncing = null;
     const sync = backend.sync;
     if (!sync || (await sync.store.read('device.json').catch(() => null)) === null) return;
+    const deviceName = await sync.deviceName().catch(() => '');
     syncing = proSync({
-      ...sync, run: inTurn, now: Date.now, timers: window, onWritten: reread, taskFolder: async () => taskFolder,
+      ...sync, deviceName, run: inTurn, now: Date.now, timers: window, onWritten: reread, taskFolder: async () => taskFolder,
       onStatus: status => { sync.publish(status).catch((e: unknown) => { console.error(reason(e)); }); },
     });
     syncing.start();

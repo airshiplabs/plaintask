@@ -1,6 +1,8 @@
 // sync.ts - the Pro sync engine: keeps one task folder the same as the server copies, through the folder, server,
 // record store, crypto and clock its caller gives. docs/sync-protocol.md holds the decision table it follows.
-import { BoxRefused, fileIdOf, fromBase64url, openFile, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+import { localDate } from './dates.ts';
+import { BoxRefused, fileIdOf, fromBase64url, openDeviceName, openFile, sealDeviceName, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+import { conflictCopyName, mergeSyncFile } from './sync-merge.ts';
 import { SyncOffline, SyncRefused, type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
 import type { SyncState as Shown, SyncStatus } from './sync-status.ts';
 
@@ -49,6 +51,8 @@ export interface SyncDeps {
   readonly onStatus: (status: SyncStatus) => void;
   /** The app's task folder now, or null when none is chosen. */
   readonly taskFolder: () => Promise<string | null>;
+  /** This Mac's name, which names its conflict copies on every device. */
+  readonly deviceName: string;
 }
 
 export interface ProSync {
@@ -67,6 +71,8 @@ export const STATUS_EVERY_MS = 60000;
 const SERVER_ERRORS_BEFORE_ERROR = 3;
 const SERVER_STATUS = 500;
 const FORMAT = 1;
+const MAX_STALE_RETRIES = 3;
+const STALE = 409;
 
 const GONE = 'Your task folder cannot be found.';
 const NEWER_FORMAT = 'This task folder uses a newer format. Update Plaintask to sync it.';
@@ -100,8 +106,8 @@ export function isSyncedPath(path: string): boolean {
 
 export type MineChange = 'unchanged' | 'new' | 'changed' | 'removed';
 export type ServerChange = 'unchanged' | 'text' | 'removed';
-/** What one row of the decision table does. `wait` leaves the file and its base, and uploads nothing. */
-export type Decision = 'nothing' | 'write' | 'remove' | 'record' | 'upload' | 'wait';
+/** What one row of the decision table does. `merge` merges this device's text with the server's (sync-merge.ts). */
+export type Decision = 'nothing' | 'write' | 'remove' | 'record' | 'upload' | 'merge';
 
 /** The decision table: what to do with one file, given this device's text and the server's against the base. */
 export function decide(mine: { readonly change: MineChange; readonly text: string | null }, server: { readonly change: ServerChange; readonly text: string | null }): Decision {
@@ -111,7 +117,7 @@ export function decide(mine: { readonly change: MineChange; readonly text: strin
     case 'unchanged': return server.change === 'text' ? 'write' : 'remove';
     case 'removed': return 'write';
     case 'new':
-    case 'changed': return server.change === 'removed' ? 'upload' : 'wait';
+    case 'changed': return server.change === 'removed' ? 'upload' : 'merge';
   }
 }
 
@@ -162,7 +168,7 @@ export function proSync(deps: SyncDeps): ProSync {
   let socket: Notices | null = null;
   let scanTimer: unknown = null, windowTimer: unknown = null, retryTimer: unknown = null;
   let busy = false, again = false, uploadDue = false, failures = 0, serverErrors = 0, halted = false, gone = false;
-  let statusTimer: unknown = null, socketCount = 0;
+  let statusTimer: unknown = null, socketCount = 0, named = false;
   let shown: { state: Shown; message: string; since: number } = { state: 'syncing', message: '', since: deps.now() };
   let syncedAt = 0;
 
@@ -238,6 +244,7 @@ export function proSync(deps: SyncDeps): ProSync {
         });
         if (!alive || halted) socket.close();
       }
+      if (!named) sendName();
       await round(upload);
       failures = 0;
       serverErrors = 0;
@@ -294,6 +301,25 @@ export function proSync(deps: SyncDeps): ProSync {
     return { opened, refused };
   };
 
+  /** Sends this Mac's name once, so other Macs can name the conflict copies of its text. A failure tries again next round. */
+  const sendName = () => {
+    named = true;
+    const { token, device } = account!.device;
+    void sealDeviceName(account!.keys, device, deps.deviceName)
+      .then(box => server.nameDevice(token, device, box))
+      .catch(() => { named = false; });
+  };
+
+  /** The name the device with this id sent, or null when it sent none that opens. */
+  const nameOf = async (device: string): Promise<string | null> => {
+    try {
+      const found = (await server.devices(account!.device.token)).find(other => other.id === device);
+      return found?.name ? await openDeviceName(account!.keys, device, found.name) : null;
+    } catch {
+      return null;
+    }
+  };
+
   const write = (path: string, text: string | null) =>
     deps.run(() => folder.lock(() => (text === null ? folder.remove(path) : folder.write(path, text))));
 
@@ -306,9 +332,21 @@ export function proSync(deps: SyncDeps): ProSync {
     return null;
   };
 
+  /** One round, pulled again after each `409 stale`. After three in one round, the next round tries again. */
   const round = async (upload: boolean) => {
     const refusal = await folderRefusal();
     if (refusal !== null) { halt(refusal); return; }
+    for (let stale = 1; ; stale++) {
+      try {
+        await roundOnce(upload);
+        return;
+      } catch (failure) {
+        if (!(failure instanceof SyncRefused && failure.status === STALE) || stale >= MAX_STALE_RETRIES) throw failure;
+      }
+    }
+  };
+
+  const roundOnce = async (upload: boolean) => {
     const pulled = await pullAll();
     const { opened: serverFiles, refused } = await openPulled(pulled.files);
     let applied = true;
@@ -326,6 +364,8 @@ export function proSync(deps: SyncDeps): ProSync {
     const skipped = entries.filter(entry => entry.skipped && isSyncedPath(entry.path));
 
     const every = new Set([...local.keys(), ...state.files.keys(), ...serverFiles.keys()]);
+    const taken = new Set([...entries.map(entry => entry.path), ...[...state.files.values()].map(file => file.path), ...[...serverFiles.values()].map(file => file.path)]);
+    const day = localDate(new Date(deps.now()));
     const uploads: { readonly id: string; readonly path: string; readonly base: number; readonly text: string | null; readonly entry?: SyncEntry }[] = [];
     let wrote = false;
     for (const id of every) {
@@ -362,9 +402,28 @@ export function proSync(deps: SyncDeps): ProSync {
           if (remote) state.files.set(id, { path, version: remote.version, text: remote.text });
           uploads.push({ id, path, base: remote?.version ?? base?.version ?? 0, text: mineText, ...(entry && { entry }) });
           break;
-        case 'wait':
-          applied = false;
+        case 'merge': {
+          const merged = mergeSyncFile(path, baseText, mineText!, remote!.text!, deps.now());
+          const copies: { readonly path: string; readonly text: string }[] = [];
+          for (const [lost, text, name] of [[merged.lost.mine, mineText!, deps.deviceName], [merged.lost.server, remote!.text!, null]] as const) {
+            if (!lost) continue;
+            const copy = conflictCopyName(path, name ?? await nameOf(remote!.device), day, taken);
+            taken.add(copy);
+            copies.push({ path: copy, text });
+          }
+          try {
+            for (const copy of copies) await write(copy.path, copy.text);
+            if (merged.text !== mineText) await write(path, merged.text);
+          } catch {
+            applied = false;
+            break;
+          }
+          wrote ||= copies.length > 0 || merged.text !== mineText;
+          state.files.set(id, { path, version: remote!.version, text: remote!.text });
+          if (merged.text !== remote!.text) uploads.push({ id, path, base: remote!.version, text: merged.text });
+          for (const copy of copies) uploads.push({ id: await idOf(copy.path), path: copy.path, base: 0, text: copy.text });
           break;
+        }
       }
     }
     if (wrote) deps.onWritten();

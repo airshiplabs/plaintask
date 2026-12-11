@@ -1,99 +1,182 @@
-// merge.ts - merge two copies of a task file. The claim field merges by itself. The rest of a task line merges
-// against their common ancestor when one is given, so a claim never replaces a title and a title edit never drops a claim.
+// merge.ts - merge two copies of a task file, task by task. The claim field merges by itself. The rest of a task, its line
+// and the lines under it, merges against their common ancestor when one is given, so a claim never replaces a title and a
+// title edit never drops a claim.
 import { claimLive, formatClaim, parseClaim, winningClaim, type HybridClock } from './claim.ts';
 import type { Texts } from './folder.ts';
-import { parse, serialize, taskSlots, type Task } from './inbox.ts';
+import { notesUnder, parse, serialize, taskSlots, withoutTasks, type Doc, type Line, type Task } from './inbox.ts';
 
 /** A claim token a writer added with a leading space. Only a value isClaim accepts, so a word that merely looks like one stays. */
 const CLAIM_TOKEN = / claimed:[A-Za-z0-9][A-Za-z0-9._-]{0,63}@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/(?:0|[1-9][0-9]*)/g;
 
-interface Slot { readonly task: Task; readonly index: number; readonly line: string }
+const BOM = '\uFEFF';
+const ID = / \^[a-z0-9-]+$/;
 
-function bodyOf(line: string): string {
-  return line.replace(CLAIM_TOKEN, '');
+/** One task with the lines under it. `bare` is its line without the claim and the id, the part a merge compares. */
+interface Block {
+  readonly task: Task;
+  readonly at: number;
+  readonly end: number;
+  readonly bare: string;
+  readonly notes: string;
+  readonly under: readonly Line[];
 }
 
-/** `line` with its claim replaced by `value`, or removed when `value` is null. The other tokens stay where they are. */
-function withClaim(line: string, value: string | null): string {
-  const body = bodyOf(line);
-  if (value === null) return body;
-  const id = / \^[a-z0-9-]+$/.exec(body);
-  const token = ' claimed:' + value;
-  return id?.index === undefined ? body + token : body.slice(0, id.index) + token + body.slice(id.index);
+/** A task's line without its claim and its id. */
+function bareOf(line: string): string {
+  const text = line.startsWith(BOM) ? line.slice(1) : line;
+  return text.replace(CLAIM_TOKEN, '').replace(ID, '');
 }
 
-/** The line whose words and fields, apart from the claim, this merge keeps. */
-function chooseBody(localLine: string, remoteLine: string, baseLine: string | undefined): string {
-  const local = bodyOf(localLine), remote = bodyOf(remoteLine);
-  if (local === remote) return local;
-  if (baseLine === undefined) return local;
-  const base = bodyOf(baseLine);
-  if (local === base) return remote;
-  if (remote === base) return local;
-  return local;
+function lineOf(bare: string, claim: string | null, ref: string | undefined): string {
+  return bare + (claim === null ? '' : ' claimed:' + claim) + (ref === undefined ? '' : ' ^' + ref);
 }
 
-function sameTask(a: Task, b: Task): boolean {
-  return a.ref !== undefined && a.ref === b.ref || a.id.title === b.id.title && a.id.occurrence === b.id.occurrence;
-}
-
-/** The index of the unmatched slot that is the same task, or -1. A shared id wins over the same title. */
-function matchSlot(task: Task, slots: readonly Slot[], used: ReadonlySet<number>): number {
-  if (task.ref !== undefined) {
-    const byRef = slots.findIndex((slot, index) => !used.has(index) && slot.task.ref === task.ref);
-    if (byRef !== -1) return byRef;
-  }
-  return slots.findIndex((slot, index) => !used.has(index) && slot.task.ref === undefined && slot.task.id.title === task.id.title && slot.task.id.occurrence === task.id.occurrence);
-}
-
-function mergeFile(local: string, remote: string, nowMs: number, base: string | undefined, trashed: boolean): string {
-  const localSlots = taskSlots(local, trashed);
-  const remoteSlots = taskSlots(remote, trashed);
-  const baseSlots = base === undefined ? [] : taskSlots(base, trashed);
-  const used = new Set<number>();
-  const partner: number[] = localSlots.map(slot => {
-    const at = matchSlot(slot.task, remoteSlots, used);
-    if (at !== -1) used.add(at);
-    return at;
+function blocksOf(doc: Doc, text: string, trashed: boolean): Block[] {
+  return taskSlots(text, trashed).map(slot => {
+    const notes = notesUnder(doc, slot.index);
+    const end = slot.index + (notes === '' ? 0 : notes.split('\n').length);
+    return { task: slot.task, at: slot.index, end, bare: bareOf(slot.line), notes, under: doc.slice(slot.index + 1, end + 1) };
   });
-  const looseLocal = partner.flatMap((at, index) => at === -1 ? [index] : []);
-  const looseRemote = remoteSlots.flatMap((_slot, index) => used.has(index) ? [] : [index]);
-  // One rename drops the title match. The same number of tasks left on each side, in file order, are those tasks.
-  if (looseLocal.length > 0 && looseLocal.length === looseRemote.length) {
-    looseLocal.forEach((localAt, nth) => {
-      partner[localAt] = looseRemote[nth]!;
-      used.add(looseRemote[nth]!);
+}
+
+/** Pairs `side`'s tasks with `other`'s: by id (step 1), then by title in file order (step 2). Each index of `side`
+    gets the index of its partner in `other`, or -1. */
+function matchByName(side: readonly Block[], other: readonly Block[]): number[] {
+  const partner = side.map(() => -1);
+  const taken = new Set<number>();
+  const pair = (find: (block: Block, candidate: Block) => boolean) => side.forEach((block, i) => {
+    if (partner[i] !== -1) return;
+    const at = other.findIndex((candidate, j) => !taken.has(j) && find(block, candidate));
+    if (at === -1) return;
+    partner[i] = at;
+    taken.add(at);
+  });
+  pair((block, candidate) => block.task.ref !== undefined && block.task.ref === candidate.task.ref);
+  pair((block, candidate) => block.task.title === candidate.task.title);
+  return partner;
+}
+
+const push = (map: Map<number, number[]>, key: number, value: number) => { map.set(key, [...(map.get(key) ?? []), value]); };
+
+/** Pairs one side's tasks with the base's: steps 1 and 2, then the leftovers between the same paired tasks, in file
+    order, when both have the same number (step 4, a rename). Step 4 never pairs two different ids. */
+function matchBase(side: readonly Block[], base: readonly Block[]): number[] {
+  const partner = matchByName(side, base);
+  const taken = new Set(partner.filter(at => at !== -1));
+  const looseSide = new Map<number, number[]>(), looseBase = new Map<number, number[]>();
+  let anchor = -1;
+  side.forEach((_block, i) => { if (partner[i] !== -1) anchor = partner[i]!; else push(looseSide, anchor, i); });
+  anchor = -1;
+  base.forEach((_block, j) => { if (taken.has(j)) anchor = j; else push(looseBase, anchor, j); });
+  for (const [gap, loose] of looseSide) {
+    const left = looseBase.get(gap) ?? [];
+    if (left.length !== loose.length) continue;
+    loose.forEach((i, n) => {
+      const a = side[i]!.task.ref, b = base[left[n]!]!.task.ref;
+      if (a !== undefined && b !== undefined && a !== b) return;
+      partner[i] = left[n]!;
     });
   }
+  return partner;
+}
 
-  const doc = parse(local).slice();
-  localSlots.forEach((slot, index) => {
-    const remoteAt = partner[index]!;
-    const remoteSlot = remoteAt === -1 ? undefined : remoteSlots[remoteAt];
-    if (!remoteSlot) {
-      const claim = parseClaim(slot.task.claimed);
-      doc[slot.index] = { ...doc[slot.index]!, text: withClaim(slot.line, claim && claimLive(claim, nowMs) ? slot.task.claimed! : null) };
-      return;
-    }
-    const baseAt = matchSlot(slot.task, baseSlots, new Set());
-    const baseSlot = baseAt === -1 ? undefined : baseSlots[baseAt];
-    const winner = winningClaim([slot.task.claimed, remoteSlot.task.claimed], nowMs);
-    const body = chooseBody(slot.line, remoteSlot.line, baseSlot?.line);
-    doc[slot.index] = { ...doc[slot.index]!, text: withClaim(body, winner ? formatClaim(winner) : null) };
-  });
+/** One task across the three texts. */
+interface Unit { readonly base?: Block; readonly local?: Block; readonly remote?: Block }
 
-  let text = serialize(doc);
-  for (let index = 0; index < remoteSlots.length; index++) {
-    if (used.has(index)) continue;
-    const slot = remoteSlots[index]!;
-    if (base !== undefined && baseSlots.some(other => sameTask(other.task, slot.task))) continue;
-    const claim = parseClaim(slot.task.claimed);
-    const line = withClaim(slot.line, claim && claimLive(claim, nowMs) ? slot.task.claimed! : null);
-    const ending = text.includes('\r\n') ? '\r\n' : '\n';
-    if (text.length > 0 && !text.endsWith('\n')) text += ending;
-    text += line + ending;
+function unitsOf(local: readonly Block[], remote: readonly Block[], base: readonly Block[] | undefined): Unit[] {
+  const units: { base?: Block; local?: Block; remote?: Block }[] = [];
+  let newLocal = local.map((_block, i) => i), newRemote = remote.map((_block, j) => j);
+  if (base !== undefined) {
+    const byBase = base.map(block => ({ base: block } as { base: Block; local?: Block; remote?: Block }));
+    matchBase(local, base).forEach((at, i) => { if (at !== -1) byBase[at]!.local = local[i]!; });
+    matchBase(remote, base).forEach((at, j) => { if (at !== -1) byBase[at]!.remote = remote[j]!; });
+    units.push(...byBase);
+    const placed = new Set(byBase.flatMap(unit => [unit.local, unit.remote]));
+    newLocal = newLocal.filter(i => !placed.has(local[i]));
+    newRemote = newRemote.filter(j => !placed.has(remote[j]));
   }
-  return text;
+  const fresh = matchByName(newLocal.map(i => local[i]!), newRemote.map(j => remote[j]!));
+  const paired = new Set<number>();
+  fresh.forEach((at, n) => {
+    if (at !== -1) paired.add(newRemote[at]!);
+    units.push({ local: local[newLocal[n]!]!, ...(at !== -1 && { remote: remote[newRemote[at]!]! }) });
+  });
+  for (const j of newRemote) if (!paired.has(j)) units.push({ remote: remote[j]! });
+  return units;
+}
+
+/** The text both sides agree on for one part of a task. When both changed it differently, `local` wins and `lost` says so. */
+function partOf(base: string | undefined, local: string, remote: string): { readonly text: string; readonly lost: boolean } {
+  if (local === remote || remote === base) return { text: local, lost: false };
+  if (local === base) return { text: remote, lost: false };
+  return { text: local, lost: true };
+}
+
+const changed = (block: Block, base: Block) => block.bare !== base.bare || block.notes !== base.notes;
+const liveClaim = (block: Block, nowMs: number) => {
+  const claim = parseClaim(block.task.claimed);
+  return claim && claimLive(claim, nowMs) ? block.task.claimed! : null;
+};
+
+/** The two copies of one file merged against `base`, the text both were edited from, task by task (docs/sync-protocol.md).
+    `local` is the copy being updated: its lines outside tasks and its task order stay, and it wins a part both changed.
+    `lost` says which side lost a change, so its text goes to a conflict copy. */
+export function mergeFile(local: string, remote: string, nowMs: number, base: string | undefined, trashed: boolean): { readonly text: string; readonly lost: { readonly local: boolean; readonly remote: boolean } } {
+  const localDoc = parse(local), remoteDoc = parse(remote), baseDoc = base === undefined ? undefined : parse(base);
+  const units = unitsOf(blocksOf(localDoc, local, trashed), blocksOf(remoteDoc, remote, trashed), baseDoc && blocksOf(baseDoc, base!, trashed));
+  const eol = localDoc.find(line => line.ending)?.ending || remoteDoc.find(line => line.ending)?.ending || '\n';
+  const replaced = new Map<number, { readonly end: number; readonly lines: readonly Line[] }>();
+  const added: Line[] = [];
+  let lostLocal = false, lostRemote = false;
+
+  const keep = (block: Block, bare: string, claim: string | null, ref: string | undefined, under: readonly Line[]) => {
+    const first = localDoc[block.at]!;
+    const text = (block.at === 0 && first.text.startsWith(BOM) ? BOM : '') + lineOf(bare, claim, ref);
+    replaced.set(block.at, { end: block.end, lines: [{ text, ending: first.ending || (block.end > block.at ? eol : '') }, ...under] });
+  };
+
+  for (const unit of units) {
+    const { base: was, local: here, remote: there } = unit;
+    if (here && there) {
+      const line = partOf(was?.bare, here.bare, there.bare), notes = partOf(was?.notes, here.notes, there.notes);
+      if (was === undefined) lostRemote ||= here.bare !== there.bare || here.notes !== there.notes;
+      else lostRemote ||= line.lost || notes.lost;
+      const winner = winningClaim([here.task.claimed, there.task.claimed], nowMs);
+      keep(here, line.text, winner ? formatClaim(winner) : null, here.task.ref ?? there.task.ref, notes.text === here.notes ? here.under : there.under);
+    } else if (here) {
+      if (was !== undefined) {
+        lostLocal ||= changed(here, was);
+        replaced.set(here.at, { end: here.end, lines: [] });
+      } else {
+        keep(here, here.bare, liveClaim(here, nowMs), here.task.ref, here.under);
+      }
+    } else if (there) {
+      if (was !== undefined) {
+        lostRemote ||= changed(there, was);
+      } else {
+        const first = remoteDoc[there.at]!;
+        added.push({ text: lineOf(there.bare, liveClaim(there, nowMs), there.task.ref), ending: first.ending }, ...there.under);
+      }
+    }
+  }
+
+  const outside = (doc: Doc) => serialize(withoutTasks(doc, trashed));
+  const remoteOutside = outside(remoteDoc);
+  if (remoteOutside !== outside(localDoc) && (baseDoc === undefined || remoteOutside !== outside(baseDoc))) lostRemote = true;
+
+  const lines: Line[] = [];
+  for (let i = 0; i < localDoc.length; i++) {
+    const change = replaced.get(i);
+    if (!change) { lines.push(localDoc[i]!); continue; }
+    lines.push(...change.lines);
+    i = change.end;
+  }
+  if (added.length > 0) {
+    const last = lines.at(-1);
+    if (last && !last.ending) lines[lines.length - 1] = { text: last.text, ending: eol };
+    lines.push(...added.map(line => ({ text: line.text, ending: eol })));
+  }
+  return { text: serialize(lines), lost: { local: lostLocal, remote: lostRemote } };
 }
 
 /** Moves `clock` past every claim in `text`. A slow clock that has seen a later stamp does not stay behind it. */
@@ -117,8 +200,8 @@ export function mergeTexts(local: Texts, remote: Texts, nowMs: number, base?: Te
     absorb(clock, remote.trash, true);
   }
   return {
-    inbox: mergeFile(local.inbox, remote.inbox, nowMs, base?.inbox, false),
-    tasks: mergeFile(local.tasks, remote.tasks, nowMs, base?.tasks, false),
-    trash: mergeFile(local.trash, remote.trash, nowMs, base?.trash, true),
+    inbox: mergeFile(local.inbox, remote.inbox, nowMs, base?.inbox, false).text,
+    tasks: mergeFile(local.tasks, remote.tasks, nowMs, base?.tasks, false).text,
+    trash: mergeFile(local.trash, remote.trash, nowMs, base?.trash, true).text,
   };
 }

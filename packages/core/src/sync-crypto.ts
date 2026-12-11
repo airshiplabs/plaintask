@@ -172,6 +172,18 @@ export async function openFile(keys: SyncKeys, fileId: string, version: number, 
   return { path: p, text: t };
 }
 
+const deviceAad = (deviceId: string) => 'pt1|device|' + deviceId;
+
+/** A device's name, sealed so only that device id's entry opens it. */
+export async function sealDeviceName(keys: SyncKeys, deviceId: string, name: string): Promise<string> {
+  return seal(keys.crypto, keys.content, deviceAad(deviceId), utf8(name));
+}
+
+/** The device's name in a box. Throws BoxRefused when the box is not this device id's. */
+export async function openDeviceName(keys: SyncKeys, deviceId: string, box: string): Promise<string> {
+  return textOf(await unseal(keys.crypto, keys.content, deviceAad(deviceId), box));
+}
+
 const bitAt = (bytes: Uint8Array, i: number) => (bytes[i >> 3]! >> (7 - (i & 7))) & 1;
 
 async function checksum(crypto: SyncCrypto, bits: Uint8Array<ArrayBuffer>): Promise<number> {
