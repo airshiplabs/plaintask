@@ -6,6 +6,8 @@ export interface Pull { readonly seq: number; readonly files: readonly PulledFil
 /** A file to store as version `base + 1`, its box sealed for that version. */
 export interface UploadFile { readonly id: string; readonly base: number; readonly box: string }
 export interface Notices { close(): void }
+/** A device on the account. `name` is its sealed name, or null before it sends one. `current` is the asking device. */
+export interface DeviceInfo { readonly id: string; readonly name: string | null; readonly signedIn: boolean; readonly lastSeen: number; readonly current: boolean }
 
 export interface SyncServer {
   requestCode(email: string): Promise<void>;
@@ -18,6 +20,9 @@ export interface SyncServer {
   upload(token: string, files: readonly UploadFile[]): Promise<{ readonly seq: number }>;
   /** Resolves once the socket is open. `onSeq` hears each upload from another device; `onClose` hears the close code. */
   notices(token: string, onSeq: (seq: number) => void, onClose: (code: number) => void): Promise<Notices>;
+  devices(token: string): Promise<readonly DeviceInfo[]>;
+  /** Stores a device's sealed name. */
+  nameDevice(token: string, id: string, box: string): Promise<void>;
 }
 
 interface Answer {
@@ -114,6 +119,11 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
       const read = await call('POST', '/v1/uploads', token, { files });
       return { seq: Number(read?.['seq'] ?? 0) };
     },
+    devices: async token => {
+      const read = await call('GET', '/v1/devices', token);
+      return (Array.isArray(read?.['devices']) ? read['devices'] : []) as DeviceInfo[];
+    },
+    nameDevice: async (token, id, box) => { await call('PUT', '/v1/devices/' + encodeURIComponent(id) + '/name', token, { name: box }); },
     notices: (token, onSeq, onClose) => new Promise((resolve, reject) => {
       let socket: Socket;
       try {

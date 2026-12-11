@@ -26,14 +26,17 @@ Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
 | `GET /v1/account-key` | yes | none | `200 {sealed}`, or `404 none` when no device stored one |
 | `PUT /v1/account-key` | yes | `{sealed}` | `201 {}`, or `409 taken` when a sealed key is already stored |
 | `GET /v1/uploads?after=<seq>` | yes | none | `200 {seq, files:[{id, version, device, box}], more}` |
-| `POST /v1/uploads` | yes | `{files:[{id, base, box}]}` | `200 {seq}` |
+| `POST /v1/uploads` | yes | `{files:[{id, base, box}]}` | `200 {seq}`, or `409 stale` with `files`, the ids whose `base` is not the current version |
 | `GET /v1/upload-notices` | in `Sec-WebSocket-Protocol` | WebSocket | a message `{seq}` after each upload from another device |
+| `GET /v1/devices` | yes | none | `200 {devices:[{id, name, signedIn, lastSeen, current}]}` |
+| `PUT /v1/devices/{id}/name` | yes | `{name}`, a box | `204`, or `404 no_device` |
 
 ### Versions
 
 - Each file has a version number. A file the server never had is at version 0.
 - An upload names each file's `base`, the version the device last agreed on. The server stores each file as version `base + 1`.
-- The server stores the whole upload or none of it.
+- The server stores the whole upload or none of it. When any `base` is not that file's current version, it answers `409 stale` and stores nothing.
+- After a `409 stale`, the device pulls, decides each file again, seals new boxes for the new versions, and uploads again. After three in one round, it waits for the next round.
 - Each upload moves the account's sequence number `seq` up by one.
 
 ### Pulls
@@ -75,7 +78,9 @@ A box is base64url, with no padding, of these bytes:
 2. A random 12-byte nonce.
 3. The AES-256-GCM output, with its 16-byte tag at the end.
 
-The plaintext is the JSON `{"p":<path>,"t":<text>}`. `t` is null when the version removes the file. The additional authenticated data is `pt1|<fileId>|<version>`. So a box opens only as its own file at its own version, and the server cannot swap two boxes.
+A device's name is a box of its UTF-8 bytes with the additional authenticated data `pt1|device|<deviceId>`. Each device sends its own name once, with `PUT /v1/devices/{id}/name`, so the other devices can name the conflict copies of its text.
+
+A file's plaintext is the JSON `{"p":<path>,"t":<text>}`. `t` is null when the version removes the file. The additional authenticated data is `pt1|<fileId>|<version>`. So a box opens only as its own file at its own version, and the server cannot swap two boxes.
 
 ## The engine
 
@@ -90,7 +95,7 @@ A path is refused when it starts with `/`, holds `.` or `..` as a part, holds an
 
 1. Pull every page.
 2. Open each box. Leave out a box that does not open, a refused path, and a version lower than the base. A version this device uploaded becomes the base, and nothing is written.
-3. Decide each file with the table below. Write the server's text, or remove the file.
+3. Decide each file with the table below. Write the server's text, remove the file, or merge it.
 4. When the upload window has closed, send every file that the table uploads in one upload. Seal each box for version `base + 1`.
 
 The engine saves `seq` only when it took every pulled version.
@@ -137,13 +142,46 @@ One check comes first. When this device's file and the newer server version hold
 | unchanged | text | Write the server text. |
 | unchanged | removed | Remove the file. |
 | new | unchanged | Upload as version 1, or as `base + 1`. |
-| new | text | Wait. The file and its base stay, and nothing goes up. |
+| new | text | Merge with no base. The first sync on a second device takes this row. |
 | new | removed | Keep the file, and upload it on top of the removal. |
 | changed | unchanged | Upload on top of the base. |
-| changed | text | Wait. The file and its base stay, and nothing goes up. |
+| changed | text | Merge with the base. |
 | changed | removed | Keep the file, and upload it on top of the removal. |
 | removed | unchanged | Upload a removal. |
 | removed | text | Write the server text back. |
 | removed | removed | The first check covers this row. |
 
 After a write or a removal, the base becomes that server version.
+
+### Merging a file both devices changed
+
+The server's version becomes the base, and the merged text uploads on top of it when it differs from the server's.
+
+- `.plaintask/format` keeps the higher number.
+- Another `.plaintask/` file keeps this device's lines, drops the lines the server removed, and adds the lines it added.
+- A task file merges task by task (`packages/core/src/merge.ts`). The server's text is the copy being updated: its lines outside tasks and its task order stay.
+
+Each side's tasks match the base's tasks: by id, then by title in file order, then the leftovers between the same matched tasks, in file order, when both have the same number (a rename). The last step never pairs two different ids. Tasks new on both sides match each other by id, then by title. With no base, the two sides match each other only by id and title.
+
+A task has two parts: its line without the claim and the id, and the lines under it.
+
+| Base | This device | Server | Result | Conflict copy of |
+| --- | --- | --- | --- | --- |
+| no | yes | no | This device's task, with the lines under it, at the end of the file | none |
+| no | no | yes | The server's task, where the server has it | none |
+| no | yes | yes | The server's task | this device's text, when a part differs |
+| yes | yes | yes | Per part: the side that changed it. When both changed it differently, the server's | this device's text, when both changed one part differently |
+| yes | yes | no | Gone | this device's text, when this device changed it |
+| yes | no | yes | Gone | the server's text, when the server changed it |
+| yes | no | no | Gone | none |
+
+- A task in the result takes the winning claim of its two copies (`docs/task-claims.md`), and the id either copy has; the server's wins when both differ. A claim never makes a conflict copy.
+- When this device changed the lines outside tasks, its text goes to a conflict copy.
+
+### Conflict copies
+
+A conflict copy sits beside the file: `Inbox (<device> conflicted copy <YYYY-MM-DD>).md`, the Dropbox name of `docs/file-format.md` §4.4. A second copy of one file on one day takes ` 2`, then ` 3`, before the `)`. The characters of §4.3 in the device's name become `-`.
+
+- A copy of this device's text takes this device's name.
+- A copy of the server's text takes the name of the device that uploaded it, from `GET /v1/devices`, or `another Mac` when that name cannot be read.
+- The engine writes each copy, then the merged file, and uploads them as other files.

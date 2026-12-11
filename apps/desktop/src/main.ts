@@ -50,6 +50,7 @@ await mount({
     crypto: window.crypto,
     onAccount: async changed => { await listen('sync-account', () => changed(), { target: 'main' }); },
     publish: status => call<void>('publish_sync_status', { text: JSON.stringify(status) }),
+    deviceName: () => call<string>('device_name'),
     onStatus: async heard => { await listen<SyncStatus>('sync-status', e => heard(e.payload), { target: 'main' }); },
   },
 });

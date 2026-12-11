@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { fileIdOf, openFile, sealFile, syncKeys, type SyncKeys } from '../packages/core/src/sync-crypto.ts';
-import { SyncOffline, SyncRefused, type Notices, type Pull, type SyncServer, type UploadFile } from '../packages/core/src/sync-server.ts';
+import { SyncOffline, SyncRefused, type DeviceInfo, type Notices, type Pull, type SyncServer, type UploadFile } from '../packages/core/src/sync-server.ts';
 import { proSync, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore } from '../packages/core/src/sync.ts';
 
 export const ACCOUNT_KEY = Uint8Array.from({ length: 32 }, (_, i) => 100 + i);
@@ -237,6 +237,16 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
       sockets.get(device)!.add(socket);
       return { close: () => { sockets.get(device)?.delete(socket); } };
     })()),
+    devices: token => track((async (): Promise<readonly DeviceInfo[]> => {
+      const self = deviceOf(token);
+      return [...devices].map(([id, device]) => ({ id, name: device.name, signedIn: device.signedIn, lastSeen: T0, current: id === self }));
+    })()),
+    nameDevice: (token, id, box) => track((async () => {
+      deviceOf(token);
+      const device = devices.get(id);
+      if (!device) throw new SyncRefused(404, 'no_device', 'No such Mac.');
+      device.name = box;
+    })()),
   };
 
   const textOf = async (path: string): Promise<string | null | undefined> => {
@@ -313,6 +323,7 @@ export async function memoryMac(server: MemoryServer, options: { name: string; f
     folder, server: server.client, store, crypto: trackedCrypto, now: () => Date.now(), timers, run: work => work(),
     onWritten: () => { written += 1; },
     onStatus: status => { statuses.push(status as (typeof statuses)[number]); },
+    deviceName: options.name,
     taskFolder: async () => options.taskFolder ?? synced,
   });
   return {
