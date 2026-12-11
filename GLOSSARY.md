@@ -130,8 +130,9 @@ Matthew's rule (Dec 9, 2026): MCP tool names and every other public API name use
 | `done` | Tick a task off; a repeating task writes its next copy | done |
 | `projects` | Show the areas and projects, with their deadlines | project, area |
 | `find` | Find tasks by words in the task line or notes | find |
+| `sync_status` | Say where Pro sync stands on this Mac, as the app shows it | sync status |
 
-The MCP surface is exactly these six tools. Choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)). Someday and Completed are not views yet (#181). `capture` does not yet write into a project, and `plan` does not yet move a task into one (#180).
+The MCP surface is exactly these seven tools. Choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)). Someday and Completed are not views yet (#181). `capture` does not yet write into a project, and `plan` does not yet move a task into one (#180).
 
 ### CLI commands
 
@@ -141,5 +142,6 @@ The MCP surface is exactly these six tools. Choosing and linking the task folder
 | `plaintask capture <title>` | Write a new task |
 | `plaintask projects` | Show the areas and projects |
 | `plaintask find <words>` | Find tasks by words |
+| `plaintask sync-status` | Say where Pro sync stands on this Mac |
 
 `plaintask done` stays. The other commands (`when`, `due`, `plan`, `unplan`, `rename`, `repeat`, `delete`, `restore`, `reopen`, `claim`, `release`, `empty-trash`, `folder`, `link`) already use domain words or specific action names and stay.

@@ -57,6 +57,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Claim a task, then sync and re-read | `plaintask claim tiler` | `Claimed: Call the tiler` |
 | Give up a claim this command holds | `plaintask release tiler` | `Released: Call the tiler` |
 | Delete every task in the Trash forever | `plaintask empty-trash` | `Trash is empty` |
+| See where Pro sync stands | `plaintask sync-status` | `Synced at 2026-12-10 14:02.` |
 
 The views are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `view trash` prints the deleted tasks, the day deleted last first, each with `deleted:<day>`. A task cannot be captured to `trash`.
 
@@ -92,6 +93,7 @@ With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same 
 | `done` | Tick a task off. A repeating task writes its next copy | `done` |
 | `projects` | The areas and projects, with their deadlines. Read-only | `projects` |
 | `find` | Tasks whose line or notes contain the words. Read-only | `find` |
+| `sync_status` | Where Pro sync stands, as the app shows it. Check it before you act. Read-only | `sync-status` |
 
 There is no tool to empty the Trash. It deletes tasks for good, so only a person does it, in the app or with `plaintask empty-trash`. An agent can move a task to the Trash and restore it.
 

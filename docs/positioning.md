@@ -99,7 +99,7 @@ The best single proof is a diff: ask an agent to plan the week, then show `git d
 
 - Open repo, MIT: [airshiplabs/plaintask](https://github.com/airshiplabs/plaintask).
 - macOS app 0.8.0 with Inbox, Today, Upcoming, Anytime and Trash, dates, repeats and tags ([release](https://github.com/airshiplabs/plaintask/releases/tag/desktop-v0.8.0)).
-- `plaintask` CLI on npm, and `plaintask mcp` with six tools: `view`, `capture`, `plan`, `done`, `projects` and `find` ([apps/cli/src/mcp.ts](../apps/cli/src/mcp.ts)). The task folder is set in the app or with `plaintask folder`, not by a tool. The Agent log is not built yet ([#184](https://github.com/airshiplabs/plaintask/issues/184)).
+- `plaintask` CLI on npm, and `plaintask mcp` with seven tools: `view`, `capture`, `plan`, `done`, `projects`, `find` and `sync_status` ([apps/cli/src/mcp.ts](../apps/cli/src/mcp.ts)). The task folder is set in the app or with `plaintask folder`, not by a tool. The Agent log is not built yet ([#184](https://github.com/airshiplabs/plaintask/issues/184)).
 - A file format document, a parity table, and TLA+ models of the app's state machines ([specs](../specs)).
 
 **Need:** screenshots of the real 0.8.0 app, a 60 to 90 second demo of an agent working in a task folder, and the first customer quotes. None exists yet.
@@ -115,7 +115,7 @@ Public copy (posts, directory listings, the launch story) uses only the left col
 | Tasks are Markdown files in a folder you pick | |
 | Mac app: Inbox, Today, Upcoming, Anytime, Trash | Projects and areas ([#180](https://github.com/airshiplabs/plaintask/issues/180)); Someday and Completed ([#181](https://github.com/airshiplabs/plaintask/issues/181)) |
 | `plaintask` command on npm (needs Node 22) | Agent connection with no Node.js ([#91](https://github.com/airshiplabs/plaintask/issues/91)) |
-| MCP server with six tools: `view`, `capture`, `plan`, `done`, `projects`, `find` | The Agent log ([#184](https://github.com/airshiplabs/plaintask/issues/184)) |
+| MCP server with seven tools: `view`, `capture`, `plan`, `done`, `projects`, `find`, `sync_status` | The Agent log ([#184](https://github.com/airshiplabs/plaintask/issues/184)) |
 | Agents and the app share one folder | "Changes appear at once" ([#182](https://github.com/airshiplabs/plaintask/issues/182)) |
 | Free and open source under MIT | Task claims, after `plaintask@0.4.0` is on npm (merged Dec 9, not yet published) |
 | | The app's Find box and saved searches ([#186](https://github.com/airshiplabs/plaintask/issues/186)); quick capture ([#185](https://github.com/airshiplabs/plaintask/issues/185)); reminders ([#183](https://github.com/airshiplabs/plaintask/issues/183)); Things import ([#187](https://github.com/airshiplabs/plaintask/issues/187)) |
