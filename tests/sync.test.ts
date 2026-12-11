@@ -747,3 +747,50 @@ describe('the engine publishes the status each event leads to', () => {
     assert.notEqual(mac.status()?.state, 'offline', 'a signed-out Mac said it was offline');
   });
 });
+
+describe('a round and a scan act only while their engine runs, one at a time', () => {
+  test('an engine stopped during a round, as picking another task folder stops it, uploads, writes and says nothing more', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const files = { 'Inbox.md': A, 'Tasks.md': '- [ ] Sort the shed\n' };
+    const mac = await syncedMac(clock, server, files);
+    await mac.start();
+    await clock.advance(15000);
+    const uploads = server.uploads.length, statuses = mac.statuses.length;
+    const other = { 'Notes.md': '- [ ] In the other folder\n' };
+    let picked = false;
+    server.onPull(() => {
+      if (picked) return;
+      picked = true;
+      void mac.stop();
+      for (const path of Object.keys(mac.folder.files())) mac.folder.drop(path);
+      for (const [path, text] of Object.entries(other)) mac.folder.set(path, text);
+    });
+    await mac.edit('Inbox.md', B);
+    await clock.advance(15000);
+    assert.ok(picked, 'precondition: no round pulled after the edit');
+    assert.equal(server.uploads.length, uploads, 'the stopped round uploaded the other folder\'s files');
+    assert.deepEqual(await server.paths(), files);
+    assert.deepEqual(mac.folder.files(), other, 'the stopped round wrote to the other folder');
+    assert.equal(mac.statuses.length, statuses + 1, 'the stopped round published a status after the window opened');
+  });
+
+  test('a scan whose read answers after a round wrote that file keeps the round\'s version, so the next edit goes up', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await mac.start();
+    await clock.advance(15000);
+    const release = mac.folder.holdNextRead('Inbox.md');
+    await mac.edit('Inbox.md', A);
+    await server.storeAs('mac-b', 'Inbox.md', B);
+    await clock.advance(1000);
+    release();
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), B);
+    await mac.edit('Inbox.md', C);
+    await clock.advance(15000);
+    assert.equal(await server.textOf('Inbox.md'), C);
+    assert.equal(await server.versionOf('Inbox.md'), 3);
+    assert.equal(server.uploadCalls.length, server.uploads.length, 'an upload went up on an old base and was refused');
+    assert.equal(mac.status()?.state, 'synced');
+  });
+});

@@ -60,6 +60,7 @@ export interface SyncDeps {
 
 export interface ProSync {
   start(): void;
+  /** Stops the engine. A round or scan still running reads, writes, uploads and publishes nothing more. */
   stop(): void;
   /** Tells the engine the person changed a file, so it looks now instead of at its next scan. */
   changed(): void;
@@ -211,21 +212,47 @@ function readState(text: string | null): SyncState {
 
 const stateText = (state: SyncState) => JSON.stringify({ seq: state.seq, files: Object.fromEntries(state.files) });
 
+class EngineStopped extends Error {
+  constructor() { super('Pro sync stopped.'); }
+}
+
 export function proSync(deps: SyncDeps): ProSync {
-  const { folder, server, store, timers } = deps;
+  const { timers } = deps;
   let alive = false;
+  const ifRunning = <T>(work: () => Promise<T>): Promise<T> => alive ? work() : Promise.reject(new EngineStopped());
+  const answerIfRunning = <T>(work: () => Promise<T>): Promise<T> => ifRunning(work).then(answer => {
+    if (!alive) throw new EngineStopped();
+    return answer;
+  });
+  const folder: SyncFolder = {
+    scan: () => answerIfRunning(() => deps.folder.scan()),
+    read: path => answerIfRunning(() => deps.folder.read(path)),
+    write: (path, text) => ifRunning(() => deps.folder.write(path, text)),
+    remove: path => ifRunning(() => deps.folder.remove(path)),
+    lock: body => ifRunning(() => deps.folder.lock(body)),
+  };
+  const store: Pick<SyncStore, 'write'> = {
+    write: (name, text) => ifRunning(() => deps.store.write(name, text)),
+  };
+  const server: Pick<SyncServer, 'pull' | 'upload' | 'notices' | 'devices' | 'nameDevice'> = {
+    pull: (token, after) => answerIfRunning(() => deps.server.pull(token, after)),
+    upload: (token, files) => ifRunning(() => deps.server.upload(token, files)),
+    notices: (token, onSeq, onClose) => ifRunning(() => deps.server.notices(token, onSeq, onClose)),
+    devices: token => answerIfRunning(() => deps.server.devices(token)),
+    nameDevice: (token, id, box) => ifRunning(() => deps.server.nameDevice(token, id, box)),
+  };
   let account: { readonly device: SyncDevice; readonly keys: SyncKeys } | null = null;
   let state: SyncState = { seq: 0, files: new Map() };
   const ids = new Map<string, string>();
   let socket: Notices | null = null;
   let scanTimer: unknown = null, windowTimer: unknown = null, retryTimer: unknown = null;
-  let busy = false, again = false, uploadDue = false, failures = 0, serverErrors = 0, halted = false, gone = false;
+  let busy = false, again = false, scanDue = false, uploadDue = false, failures = 0, serverErrors = 0, halted = false, gone = false;
   let statusTimer: unknown = null, socketCount = 0, named = false;
   let shown: { state: Shown; message: string; since: number } = { state: 'syncing', message: '', since: deps.now() };
   let syncedAt = 0;
 
   const sendStatus = () => {
-    if (account === null) return;
+    if (!alive || account === null) return;
     deps.onStatus({ v: 1, state: shown.state, message: shown.message, folder: account.device.folder, since: shown.since, synced: syncedAt, updated: deps.now() });
   };
   const show = (state: Shown, message = '') => {
@@ -275,12 +302,29 @@ export function proSync(deps: SyncDeps): ProSync {
 
   const kick = () => {
     if (!alive || halted || account === null || retryTimer !== null) return;
-    if (busy) { again = true; return; }
+    again = true;
+    runNextJob();
+  };
+
+  const scanSoon = () => {
+    scanDue = true;
+    runNextJob();
+  };
+
+  const runNextJob = () => {
+    if (busy || !alive) return;
+    const roundDue = again && !halted && retryTimer === null;
+    again = false;
+    const job = roundDue ? cycle : scanDue ? scanNow : null;
+    if (job === null) return;
+    if (job === scanNow) scanDue = false;
     busy = true;
-    void cycle().finally(() => {
-      busy = false;
-      if (again) { again = false; kick(); }
-    });
+    void job()
+      .catch((failure: unknown) => { if (!(failure instanceof EngineStopped)) throw failure; })
+      .finally(() => {
+        busy = false;
+        runNextJob();
+      });
   };
 
   const signedOut = () => {
@@ -403,7 +447,7 @@ export function proSync(deps: SyncDeps): ProSync {
 
   /** Halts and says why when this folder cannot sync: another folder than the one signed in, or a newer format. */
   const folderRefusal = async (): Promise<string | null> => {
-    const now = await deps.taskFolder();
+    const now = await answerIfRunning(deps.taskFolder);
     if (now !== null && now !== account!.device.folder) return otherFolder(account!.device.folder);
     const format = await folder.read('.plaintask/format');
     if (format !== null && Number.parseInt(format.trim(), 10) > FORMAT) return NEWER_FORMAT;
@@ -576,7 +620,6 @@ export function proSync(deps: SyncDeps): ProSync {
   const scanNow = async () => {
     if (!alive || halted || account === null) return;
     const entries = await folder.scan();
-    if (!alive || halted) return;
     if (entries === null) { gone = true; show('error', GONE); return; }
     if (gone) { gone = false; kick(); return; }
     const seen = new Set<string>();
@@ -597,16 +640,16 @@ export function proSync(deps: SyncDeps): ProSync {
   };
 
   const boot = async () => {
-    const record = await store.read('device.json');
+    const record = await deps.store.read('device.json');
     if (record === null || !alive) return;
     const device = deviceRecord(record);
     const keys = await syncKeys(deps.crypto, device.accountKey);
-    state = readState(await store.read('state.json'));
+    state = readState(await deps.store.read('state.json'));
     if (!alive) return;
     account = { device, keys };
     sendStatus();
     statusTimer = timers.setInterval(sendStatus, STATUS_EVERY_MS);
-    scanTimer = timers.setInterval(() => { void scanNow(); }, SCAN_MS);
+    scanTimer = timers.setInterval(scanSoon, SCAN_MS);
     kick();
   };
 
@@ -626,8 +669,6 @@ export function proSync(deps: SyncDeps): ProSync {
       void boot();
     },
     stop: shutDown,
-    changed() {
-      void scanNow();
-    },
+    changed: scanSoon,
   };
 }
