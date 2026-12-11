@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-11
+
 ### Added
 
 - capture takes due:today, due:tomorrow, or a weekday as that date, in the CLI and MCP ([#244])
@@ -80,7 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
 - With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.5.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.6.0...HEAD
+[0.6.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.5.0...cli-v0.6.0
 [0.5.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.4.0...cli-v0.5.0
 [0.4.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.3.0...cli-v0.4.0
 [0.3.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.2.0...cli-v0.3.0
