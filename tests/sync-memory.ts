@@ -72,6 +72,8 @@ export interface MemoryFolder extends SyncFolder {
   readonly writes: string[];
   failNextWrite(path: string): void;
   beforeNextLock(hook: () => void): void;
+  /** Makes the next read of `path` take the file's text now and answer only once the returned function runs. */
+  holdNextRead(path: string): () => void;
 }
 
 export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder {
@@ -80,6 +82,7 @@ export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder
   const hooks: (() => void)[] = [];
   const failing = new Set<string>();
   const writes: string[] = [];
+  const holds = new Map<string, Promise<void>>();
   const put = (path: string, text: string) => { files.set(path, { text, modified: ++modifiedClock }); };
   for (const [path, text] of Object.entries(initial)) put(path, text);
   const folder: MemoryFolder = {
@@ -92,10 +95,20 @@ export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder
     skip: (path, reason) => { skipped.set(path, reason); },
     failNextWrite: path => { failing.add(path); },
     beforeNextLock: hook => { hooks.push(hook); },
+    holdNextRead: path => {
+      let release!: () => void;
+      holds.set(path, new Promise<void>(resolve => { release = resolve; }));
+      return () => release();
+    },
     scan: () => track(Promise.resolve(folder.gone ? null : [...files].map(([path, file]): SyncEntry => ({
       path, size: Buffer.byteLength(file.text), modified: file.modified, ...(skipped.has(path) && { skipped: skipped.get(path)! }),
     })))),
-    read: path => track(Promise.resolve(folder.gone ? null : files.get(path)?.text ?? null)),
+    read: path => {
+      const text = folder.gone ? null : files.get(path)?.text ?? null;
+      const hold = holds.get(path);
+      holds.delete(path);
+      return hold ? hold.then(() => text) : track(Promise.resolve(text));
+    },
     write: (path, text) => track((async () => {
       if (failing.delete(path)) throw new Error('Could not save ' + path + ': the disk is full');
       if (folder.gone) throw new Error('Your task folder cannot be found.');
