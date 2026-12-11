@@ -40,18 +40,25 @@ interface Socket {
 }
 export type SocketMaker = new (url: string, protocols: string[]) => Socket;
 
-/** The server answered with an error. `code` is its error code, `files` the file ids a `409 stale` names. */
+/** The server answered with an error. `code` is its error code, `files` the file ids a `409 stale` names, `left` the
+    tries a `wrong_code` leaves, and `retryAfter` the seconds a `too_many` asks to wait. */
 export class SyncRefused extends Error {
   readonly status: number;
   readonly code: string;
   readonly files: readonly string[];
-  constructor(status: number, code: string, message: string, files: readonly string[] = []) {
+  readonly left: number | undefined;
+  readonly retryAfter: number | undefined;
+  constructor(status: number, code: string, message: string, files: readonly string[] = [], more: { readonly left?: number; readonly retryAfter?: number } = {}) {
     super(message);
     this.status = status;
     this.code = code;
     this.files = files;
+    this.left = more.left;
+    this.retryAfter = more.retryAfter;
   }
 }
+
+const numberOf = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 /** The server could not be reached. */
 export class SyncOffline extends Error {}
@@ -84,7 +91,8 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
     const code = typeof read?.['error'] === 'string' ? read['error'] : 'server_error';
     const message = typeof read?.['message'] === 'string' ? read['message'] : SERVER_PROBLEM;
     const files = Array.isArray(read?.['files']) ? (read['files'] as unknown[]).filter((id): id is string => typeof id === 'string') : [];
-    throw new SyncRefused(answer.status, code, message, files);
+    const left = numberOf(read?.['left']), retryAfter = numberOf(read?.['retryAfter']);
+    throw new SyncRefused(answer.status, code, message, files, { ...(left !== undefined && { left }), ...(retryAfter !== undefined && { retryAfter }) });
   };
 
   return {

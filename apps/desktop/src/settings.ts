@@ -2,7 +2,7 @@
 // with a button that links the command to the task folder, and Pro sync with its sign-in. Like app.ts it knows nothing
 // of Tauri: everything outside the page comes through the SettingsBackend it is mounted with.
 import {
-  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, parseSyncStatus, recoveryWords, sealAccountKey, syncStatusLine,
+  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, parseSyncStatus, recoveryWords, sealAccountKey, SyncRefused, syncStatusLine,
   type SyncCrypto, type SyncDevice, type SyncServer, type SyncStatus, type SyncStore,
 } from '@plaintask/core';
 
@@ -35,6 +35,29 @@ export interface SettingsSync {
 
 const P = window.Plaintask;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const BAD_EMAIL = 'This is not an email address. Use the email you paid for Plaintask Pro with.';
+const minutes = (seconds: number) => { const n = Math.max(1, Math.ceil(seconds / 60)); return n + (n === 1 ? ' minute' : ' minutes'); };
+
+/** A sign-in refusal in plain words: what happened, and what to do next. */
+function refusalWords(error: unknown): string {
+  if (!(error instanceof SyncRefused)) return reason(error);
+  switch (error.code) {
+    case 'bad_email': return BAD_EMAIL;
+    case 'no_customer': return 'No Plaintask Pro subscription uses this email. Use the email you paid with. If you paid in the last few minutes, try again in a minute.';
+    case 'too_many': return 'Too many sign-in tries. Try again in ' + minutes(error.retryAfter ?? 3600) + '.';
+    case 'email_failed': return 'The sign-in code email did not send. Try again in a few minutes.';
+    case 'stripe_unavailable': return 'Pro sync cannot check your subscription right now. Try again in a few minutes.';
+    case 'wrong_code': return error.left ? 'This code is wrong. ' + error.left + (error.left === 1 ? ' try' : ' tries') + ' left.' : 'This code is wrong, and it no longer works. Ask for a new code.';
+    case 'code_expired': return 'This code has expired. Ask for a new code.';
+    case 'try_again': return 'Pro sync could not finish signing in. Ask for a new code.';
+    default: return error.message;
+  }
+}
+
+/** True when the code can no longer work, so the person asks for a new one. */
+const needsNewCode = (error: unknown) => error instanceof SyncRefused
+  && (error.code === 'code_expired' || error.code === 'try_again' || (error.code === 'wrong_code' && !error.left));
 
 const row = (key: string, name: string, button: string, note: string) =>
   '<section class="settings__row" data-row="' + key + '"><h2 class="settings__name">' + name + '</h2><p class="settings__value" data-value></p>' +
@@ -95,7 +118,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     form.addEventListener('submit', e => {
       e.preventDefault();
       say('sync', '');
-      submit(form).catch((error: unknown) => { say('sync', reason(error)); });
+      submit(form).catch((error: unknown) => { say('sync', refusalWords(error)); });
     });
   };
   const inputOf = (form: HTMLFormElement, selector: string) => form.querySelector<HTMLInputElement & HTMLTextAreaElement>(selector)!.value.trim();
@@ -166,8 +189,14 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     showStep(stepForm(field('sync-code', 'Sign-in code', '<input class="pt-input" id="sync-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">'),
       'Sign in', 'We sent a 6-digit code to ' + escape(email) + '.'));
     onSubmit(async form => {
-      const { token, device } = await sync.server.signIn(email, inputOf(form, 'input'));
-      await openAccount(token, device);
+      let answer;
+      try {
+        answer = await sync.server.signIn(email, inputOf(form, 'input'));
+      } catch (error) {
+        if (needsNewCode(error)) askEmail();
+        throw error;
+      }
+      await openAccount(answer.token, answer.device);
     });
   };
 
@@ -176,6 +205,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
       'Send code', 'Use the email you paid for Plaintask Pro with.'));
     onSubmit(async form => {
       const email = inputOf(form, 'input');
+      if (!email.includes('@')) throw new Error(BAD_EMAIL);
       await sync.server.requestCode(email);
       askCode(email);
     });
