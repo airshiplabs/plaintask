@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - capture takes due:today, due:tomorrow, or a weekday as that date, in the CLI and MCP ([#244])
-- `plaintask sync-status` and the MCP tool `sync_status` say where Pro sync stands, signed out too ([#255])
+- `plaintask sync-status` and the MCP tool `sync_status` say where Pro sync stands, signed out too ([#260])
 
 ## [0.5.0] - 2026-12-10
 
@@ -112,4 +112,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#209]: https://github.com/airshiplabs/plaintask/pull/209
 [#212]: https://github.com/airshiplabs/plaintask/pull/212
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
-[#255]: https://github.com/airshiplabs/plaintask/pull/255
+[#260]: https://github.com/airshiplabs/plaintask/pull/260

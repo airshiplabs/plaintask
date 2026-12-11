@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Sign in to Pro sync in Settings to keep your task folder the same on two Macs ([#255])
-- The foot of the sidebar and Settings show the Pro sync status ([#255])
-- Pro sync merges offline edits from two Macs, and keeps what it cannot merge in a conflict copy ([#255])
-- Settings says why a Pro sync sign-in was refused, and what to do next ([#255])
-- Settings lists each Mac on Pro sync and signs any out; a Mac signed out by another says so ([#255])
-- Pro sync sends a large folder in parts of at most 8 MiB, and syncs up to 10,000 files ([#255])
+- Sign in to Pro sync in Settings to keep your task folder the same on two Macs ([#260])
+- The foot of the sidebar and Settings show the Pro sync status ([#260])
+- Pro sync merges offline edits from two Macs, and keeps what it cannot merge in a conflict copy ([#260])
+- Settings says why a Pro sync sign-in was refused, and what to do next ([#260])
+- Settings lists each Mac on Pro sync and signs any out; a Mac signed out by another says so ([#260])
+- Pro sync sends a large folder in parts of at most 8 MiB, and syncs up to 10,000 files ([#260])
 
 ## [0.9.0] - 2026-12-11
 
@@ -237,7 +237,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#241]: https://github.com/airshiplabs/plaintask/pull/241
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
-[#255]: https://github.com/airshiplabs/plaintask/pull/255
+[#260]: https://github.com/airshiplabs/plaintask/pull/260
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
