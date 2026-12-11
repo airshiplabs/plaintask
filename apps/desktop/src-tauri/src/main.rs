@@ -180,13 +180,13 @@ async fn sync_read(state: State<'_, TaskFolder>, path: String) -> Result<Option<
 }
 
 #[tauri::command]
-async fn sync_write(state: State<'_, TaskFolder>, path: String, text: String) -> Result<(), String> {
-    sync_files::write(&state.get()?, &path, &text)
+async fn sync_write(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64, path: String, text: String) -> Result<(), String> {
+    gate.write_file(generation, &state.get()?, &path, &text)
 }
 
 #[tauri::command]
-async fn sync_remove(state: State<'_, TaskFolder>, path: String) -> Result<(), String> {
-    sync_files::remove(&state.get()?, &path)
+async fn sync_remove(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64, path: String) -> Result<(), String> {
+    gate.remove_file(generation, &state.get()?, &path)
 }
 
 fn sync_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -199,8 +199,25 @@ async fn read_sync_record(app: AppHandle, name: String) -> Result<Option<String>
 }
 
 #[tauri::command]
-async fn write_sync_record(app: AppHandle, name: String, text: String) -> Result<(), String> {
-    sync_store::write_record(&sync_dir(&app)?, &name, &text)
+async fn write_sync_record(app: AppHandle, gate: State<'_, sync_store::SyncGate>, generation: u64, name: String, text: String) -> Result<(), String> {
+    gate.write_record(generation, &sync_dir(&app)?, &name, &text)
+}
+
+/// The sync generation now. A sync engine starts with it and names it in every write.
+#[tauri::command]
+fn sync_generation(gate: State<'_, sync_store::SyncGate>) -> u64 {
+    gate.generation()
+}
+
+/// Signs this Mac out of Pro sync: no write from an older generation lands after this, both records go, and every
+/// window hears the new status. With the reason `revoked` the status says another Mac signed this one out.
+#[tauri::command]
+async fn sign_out_sync(app: AppHandle, gate: State<'_, sync_store::SyncGate>, reason: Option<String>) -> Result<(), String> {
+    let config = config_dir(&app)?;
+    gate.sign_out(&sync_dir(&app)?, &config, reason.as_deref())?;
+    let text = sync_store::read_status(&config)?.unwrap_or_default();
+    let status: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("The sync status is not JSON: {e}"))?;
+    app.emit("sync-status", status).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -223,9 +240,9 @@ fn device_name() -> String {
 
 /// Writes the status file, then tells every window the new status.
 #[tauri::command]
-async fn publish_sync_status(app: AppHandle, text: String) -> Result<(), String> {
+async fn publish_sync_status(app: AppHandle, gate: State<'_, sync_store::SyncGate>, generation: u64, text: String) -> Result<(), String> {
     let status: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("The sync status is not JSON: {e}"))?;
-    sync_store::publish_status(&config_dir(&app)?, &text)?;
+    gate.publish_status(generation, &config_dir(&app)?, &text)?;
     app.emit("sync-status", status).map_err(|e| e.to_string())
 }
 
@@ -310,6 +327,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(TaskFolder::default())
         .manage(WriteLock::default())
+        .manage(sync_store::SyncGate::default())
         // A page whose script failed never calls `ready`. Show its window anyway, so the failure is a visible
         // broken page and not an app with no window.
         .on_page_load(|webview, payload| {
@@ -339,7 +357,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, sync_scan, sync_read, sync_write, sync_remove, read_sync_record, write_sync_record, read_sync_status, publish_sync_status, device_name, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, sync_scan, sync_read, sync_write, sync_remove, read_sync_record, write_sync_record, sync_generation, sign_out_sync, read_sync_status, publish_sync_status, device_name, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

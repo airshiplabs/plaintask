@@ -11,10 +11,11 @@ Pro sync keeps the task folder the same on a person's Macs, end-to-end encrypted
 - `sync-merge` — a file both Macs changed merges task by task. A change the merge cannot keep goes to a conflict copy beside the file, `Inbox (<Mac> conflicted copy <day>).md`, named after the Mac whose text it holds. Covered by: sync-merge.test.ts "merging one file both devices changed gives the table's result and conflict copy"; sync.test.ts "two devices that both changed one file end equal, with each lost change in a conflict copy classify reads"
 - `sync-moves` — a task both Macs moved ends in one list: where the Mac that uploaded first put it. The other Mac's list file goes to a conflict copy. Covered by: sync-merge.test.ts "settleMoves leaves each task moved on two devices in one place, in both upload orders"; sync.test.ts "a settle write that fails ends the round with no upload, and the next round settles again"
 - `sync-local-writes` — a sync round reads each file again under the folder lock before it writes. A file the command line or an agent wrote since the round read it is left alone, and syncs next round. Covered by: sync.test.ts "a round keeps every local text when a write races, fails or crashes"
+- `sync-sign-out` — the `Pro sync` row lists each Mac by name, `This Mac` beside this one, and `Sign out` beside each Mac still signed in. Signing this Mac out works with no network. A Mac signed out from another stops syncing and says so. Covered by: desktop-app.test.mjs "Settings lists each Mac and signs one out", sync.test.ts "a 401 signed_out stops the engine", sync_store.rs `a_sync_write_with_an_old_generation_is_refused_after_sign_out_sync`
 - `sync-reread` — a file Pro sync writes shows in the window at once. During a rename the window waits, then re-reads when the rename ends. Covered by: desktop-app.test.mjs "a sync write re-reads the window"
 
 ## Gotchas
 
 - The build talks to `PLAINTASK_SYNC_ORIGIN`, by default `https://sync.plaintask.app`. A local or staging build sets it for `build.mjs`, and widens the CSP `connect-src` with `tauri build --config`.
-- `device.json` and `state.json` live in the app's data folder under `sync/`, mode 600. Delete both to sign this Mac out by hand.
+- `device.json` and `state.json` live in the app's data folder under `sync/`, mode 600. `Sign out` in Settings deletes both. Deleting them by hand leaves this Mac in the Mac list as signed in.
 - Real window: build under an identifier of your own, never `.dev`, which other sessions share.

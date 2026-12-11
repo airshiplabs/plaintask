@@ -2,8 +2,8 @@
 // with a button that links the command to the task folder, and Pro sync with its sign-in. Like app.ts it knows nothing
 // of Tauri: everything outside the page comes through the SettingsBackend it is mounted with.
 import {
-  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, parseSyncStatus, recoveryWords, sealAccountKey, SyncRefused, syncStatusLine,
-  type SyncCrypto, type SyncDevice, type SyncServer, type SyncStatus, type SyncStore,
+  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, openDeviceName, parseSyncStatus, recoveryWords, sealAccountKey, syncKeys, SyncRefused,
+  syncStatusLine, type DeviceInfo, type SyncCrypto, type SyncDevice, type SyncServer, type SyncStatus, type SyncStore,
 } from '@plaintask/core';
 
 export interface SettingsBackend {
@@ -27,6 +27,8 @@ export interface SettingsSync {
   readonly crypto: SyncCrypto;
   /** Tells the main window that this Mac signed in to Pro sync or out of it, so it starts or stops syncing. */
   announceAccount(): Promise<void>;
+  /** Signs this Mac out: no write from the sync round now running lands, both records go, and the status says off. */
+  signOut(): Promise<void>;
   /** The status file's text, or null when there is none. */
   status(): Promise<string | null>;
   /** Starts listening for each status the main window publishes. */
@@ -65,6 +67,8 @@ const row = (key: string, name: string, button: string, note: string) =>
   '<p class="settings__status" role="status" aria-live="polite" data-status></p></section>';
 
 const STARTING = 'Syncing…';
+const STAYS_LISTED = 'This Mac stays in the Mac list until another Mac signs it out.';
+const NO_NAME = 'A Mac with no name yet';
 const RECOVERY_WARNING = 'Write these 24 words down and keep them safe. You need them to set up Pro sync on another Mac. ' +
   'If you lose these words and every Mac signed in to Pro sync, nobody can open the copies on our server, not even us. The tasks on your Macs stay.';
 
@@ -125,11 +129,47 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
 
   let line = STARTING;
   let signedInShown = false;
-  const showSignedIn = () => {
+
+  const signOutThisMac = async (device: SyncDevice) => {
+    let kept = false;
+    try {
+      await sync.server.signOutDevice(device.token, device.device);
+    } catch (error) {
+      kept = !(error instanceof SyncRefused && (error.code === 'signed_out' || error.status === 404));
+    }
+    await sync.signOut();
+    await sync.announceAccount();
+    showOff();
+    if (kept) say('sync', STAYS_LISTED);
+  };
+
+  const showMacs = async (device: SyncDevice) => {
+    const [macs, keys] = await Promise.all([sync.server.devices(device.token), syncKeys(sync.crypto, device.accountKey)]);
+    const nameOf = (mac: DeviceInfo) => (mac.name ? openDeviceName(keys, mac.id, mac.name).catch(() => NO_NAME) : Promise.resolve(NO_NAME));
+    const names = await Promise.all(macs.map(nameOf));
+    const list = step.querySelector<HTMLElement>('[data-macs]');
+    if (!signedInShown || list === null) return;
+    list.innerHTML = macs.map((mac, i) => '<li class="settings__mac"><span class="settings__mac-name">' + escape(names[i]!) + '</span>' +
+      (mac.current ? '<span class="settings__mac-note">This Mac</span>' : '') +
+      (mac.signedIn ? P.Button({ label: 'Sign out', variant: 'ghost' }) : '<span class="settings__mac-note">Signed out</span>') + '</li>').join('');
+    list.querySelectorAll<HTMLLIElement>('li').forEach((li, i) => {
+      const mac = macs[i]!;
+      li.querySelector<HTMLButtonElement>('.pt-btn')?.addEventListener('click', event => {
+        const button = event.currentTarget as HTMLButtonElement;
+        button.disabled = true;
+        say('sync', '');
+        const done = mac.current ? signOutThisMac(device) : sync.server.signOutDevice(device.token, mac.id).then(() => showMacs(device));
+        done.catch((error: unknown) => { button.disabled = false; say('sync', reason(error)); });
+      });
+    });
+  };
+
+  const showSignedIn = (device: SyncDevice) => {
     signedInShown = true;
     value('sync', line, '');
     syncButton.hidden = true;
-    showStep('');
+    showStep('<ul class="settings__macs" aria-label="Macs signed in to Pro sync" data-macs></ul>');
+    showMacs(device).catch((error: unknown) => { say('sync', reason(error)); });
   };
   const showOff = () => {
     signedInShown = false;
@@ -149,7 +189,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
       const written: SyncDevice = { token: device.token, device: device.device, accountKey: device.accountKey, folder: device.folder };
       sync.store.write('device.json', deviceRecordText(written))
         .then(() => sync.announceAccount())
-        .then(showSignedIn, (error: unknown) => { say('sync', reason(error)); });
+        .then(() => { showSignedIn(written); }, (error: unknown) => { say('sync', reason(error)); });
     }, { once: true });
   };
 
@@ -157,7 +197,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     await sync.store.write('device.json', deviceRecordText(device));
     if (device.words) { showWords(device); return; }
     await sync.announceAccount();
-    showSignedIn();
+    showSignedIn(device);
   };
 
   const askWords = (token: string, device: string, sealed: string) => {
@@ -231,7 +271,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     if (text === null) { showOff(); return; }
     const device = deviceRecord(text);
     if (device.words) showWords(device);
-    else showSignedIn();
+    else showSignedIn(device);
   };
 
   window.addEventListener('focus', () => { void show(); });   // `plaintask folder <path>` in a terminal changes the command's folder

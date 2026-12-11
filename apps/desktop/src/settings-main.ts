@@ -17,8 +17,9 @@ await mount({
   sync: {
     store: {
       read: name => call<string | null>('read_sync_record', { name }),
-      write: (name, text) => call<void>('write_sync_record', { name, text }),
+      write: async (name, text) => call<void>('write_sync_record', { generation: await call<number>('sync_generation'), name, text }),
     },
+    signOut: () => call<void>('sign_out_sync'),
     server: appSyncServer(),
     crypto: window.crypto,
     announceAccount: () => emitTo('main', 'sync-account'),

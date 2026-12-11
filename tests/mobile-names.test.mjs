@@ -38,6 +38,8 @@ function openDesktop(t) {
       if (command === 'read_sync_record') return null;
       if (command === 'publish_sync_status') return null;
       if (command === 'device_name') return 'Test Mac';
+      if (command === 'sync_generation') return 1;
+      if (command === 'sign_out_sync') throw 'This page is not signed in to Pro sync.';
       if (command === 'write_sync_record' || command === 'sync_scan' || command === 'sync_read' || command === 'sync_write' || command === 'sync_remove') throw 'This page is not signed in to Pro sync.';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;

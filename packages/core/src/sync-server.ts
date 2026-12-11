@@ -23,6 +23,8 @@ export interface SyncServer {
   devices(token: string): Promise<readonly DeviceInfo[]>;
   /** Stores a device's sealed name. */
   nameDevice(token: string, id: string, box: string): Promise<void>;
+  /** Signs one of the account's devices out, this one too. Its token stops working and its notices close with 4401. */
+  signOutDevice(token: string, id: string): Promise<void>;
 }
 
 interface Answer {
@@ -132,6 +134,7 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
       return (Array.isArray(read?.['devices']) ? read['devices'] : []) as DeviceInfo[];
     },
     nameDevice: async (token, id, box) => { await call('PUT', '/v1/devices/' + encodeURIComponent(id) + '/name', token, { name: box }); },
+    signOutDevice: async (token, id) => { await call('DELETE', '/v1/devices/' + encodeURIComponent(id), token); },
     notices: (token, onSeq, onClose) => new Promise((resolve, reject) => {
       let socket: Socket;
       try {

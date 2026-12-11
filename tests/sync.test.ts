@@ -677,3 +677,20 @@ describe('a round keeps every local text when a write races, fails or crashes', 
     assert.equal(await server.versionOf('Inbox.md'), 3);
   });
 });
+
+describe('the engine publishes the status each event leads to', () => {
+  test('a 401 signed_out stops the engine and signs this Mac out with the reason revoked', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(10000);
+    server.revoke('mac-a');
+    await clock.advance(15000);
+    assert.deepEqual(mac.signOuts, ['revoked']);
+    const requests = server.requests.length;
+    await mac.edit('Inbox.md', A);
+    await clock.advance(120000);
+    assert.equal(server.requests.length, requests, 'the engine kept calling the server after its token was revoked');
+    assert.deepEqual(mac.signOuts, ['revoked']);
+  });
+});

@@ -21,7 +21,7 @@ const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs us
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const IDLE_STOP_MS = Number(process.env.VERIFY_IDLE_MS) || 30 * 60 * 1000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder', 'read_sync_record', 'write_sync_record', 'sync_scan', 'sync_read', 'sync_write', 'sync_remove', 'publish_sync_status', 'device_name'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder', 'read_sync_record', 'write_sync_record', 'sync_scan', 'sync_read', 'sync_write', 'sync_remove', 'publish_sync_status', 'device_name', 'sync_generation', 'sign_out_sync'];
 const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'opened_view'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
@@ -330,6 +330,8 @@ async function daemon(launchFile) {
     if (command === 'read_sync_record') return null;
     if (command === 'publish_sync_status') return null;
     if (command === 'device_name') return 'Test Mac';
+    if (command === 'sync_generation') return 1;
+    if (command === 'sign_out_sync') throw 'This check is not signed in to Pro sync.';
     if (command === 'write_sync_record' || command === 'sync_scan' || command === 'sync_read' || command === 'sync_write' || command === 'sync_remove') throw 'This check is not signed in to Pro sync.';
     if (!state.chosen) throw 'No task folder is chosen yet.';
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
