@@ -31,6 +31,23 @@ Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
 | `GET /v1/devices` | yes | none | `200 {devices:[{id, name, signedIn, lastSeen, current}]}` |
 | `PUT /v1/devices/{id}/name` | yes | `{name}`, a box | `204`, or `404 no_device` |
 
+### Sign-in
+
+The server checks the IP limits, then the `@`, then Stripe, then stores and emails the code. `POST /v1/sign-in` asks only the stored code, never Stripe.
+
+| Status and code | When |
+| --- | --- |
+| `400 bad_email` | The email has no `@`. |
+| `404 no_customer` | No Stripe customer with this email has a Plaintask Pro subscription. The oldest customer that has one opens the account. |
+| `429 too_many`, with `retryAfter` in seconds | More than 5 codes for one email, 20 codes from one IP address, or 30 code checks from one IP address, in an hour. |
+| `502 email_failed` | The email did not send. The code is dropped. |
+| `503 stripe_unavailable` | Stripe did not answer. |
+| `401 wrong_code`, with `left` | A wrong code. Each code takes 5 tries; the fifth wrong one drops it. |
+| `410 code_expired` | No code is waiting for this email, or it is 10 minutes old. A new code replaces an older one. |
+| `503 try_again` | The code was right, and the account could not add the device. Ask for a new code. |
+
+The app checks for the `@` before it sends anything, and says each refusal in plain words, never its code.
+
 ### Versions
 
 - Each file has a version number. A file the server never had is at version 0.

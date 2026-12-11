@@ -2458,6 +2458,45 @@ test('the sidebar foot and Settings show the sync status line', { timeout: 60000
   assert.equal(await settings.poll(SYNC_VALUE, value => value === 'Syncing…'), 'Syncing…', 'Settings missed the sync-status event');
 });
 
+test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, async t => {
+  const cases = [
+    ['no customer', { 'POST /v1/sign-in-code': refusal(404, 'no_customer') }, 'no_customer',
+      said => assert.equal(said, 'No Plaintask Pro subscription uses this email. Use the email you paid with. If you paid in the last few minutes, try again in a minute.')],
+    ['too many codes', { 'POST /v1/sign-in-code': refusal(429, 'too_many', { retryAfter: 1800 }) }, 'too_many', said => assert.match(said, /minute/)],
+    ['email failed', { 'POST /v1/sign-in-code': refusal(502, 'email_failed') }, 'email_failed', said => assert.match(said, /try again in a few minutes/i)],
+    ['Stripe unavailable', { 'POST /v1/sign-in-code': refusal(503, 'stripe_unavailable') }, 'stripe_unavailable', said => assert.match(said, /try again in a few minutes/i)],
+    ['a wrong code', { 'POST /v1/sign-in': refusal(401, 'wrong_code', { left: 3 }) }, 'wrong_code', said => assert.match(said, /\b3\b/)],
+    ['too many code checks', { 'POST /v1/sign-in': refusal(429, 'too_many', { retryAfter: 1800 }) }, 'too_many', said => assert.match(said, /minute/)],
+    ['try again', { 'POST /v1/sign-in': refusal(503, 'try_again') }, 'try_again', said => assert.match(said, /new code/i)],
+  ];
+  for (const [name, answers, code, check] of cases) {
+    const page = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none'), ...answers } } });
+    assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+    await page.evaluate(syncButton('Sign in…'));
+    assert.ok(await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), name + ': Sign in… did not ask for the email');
+    await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
+    if (answers['POST /v1/sign-in']) {
+      assert.ok(await page.poll(`document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`), name + ': Send code did not ask for the code');
+      await page.evaluate(fill('input[autocomplete="one-time-code"]', '123456'));
+    }
+    const said = await page.poll(SYNC_SAID, text => text !== '');
+    assert.notEqual(said, '', name + ': Settings said nothing');
+    check(said);
+    assert.equal(said.includes(code), false, name + ': Settings showed the code ' + code);
+    assert.equal(/[{}]|The server refused|123456/.test(said), false, name + ': Settings showed a raw answer: ' + said);
+  }
+
+  const noAt = await openSettings(t, { sync: { answers: SIGN_IN } });
+  assert.equal(await noAt.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await noAt.evaluate(syncButton('Sign in…'));
+  assert.ok(await noAt.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), 'Sign in… did not ask for the email');
+  await noAt.evaluate(`(() => { const field = document.querySelector('${SYNC} input[type="email"]'); field.type = 'text'; field.value = 'ada.example.com'; field.dispatchEvent(new Event('input', { bubbles: true })); field.form.requestSubmit(); })()`);
+  const said = await noAt.poll(SYNC_SAID, text => text !== '');
+  assert.notEqual(said, '', 'an email with no @ got no answer');
+  assert.equal(said.includes('bad_email'), false, said);
+  assert.deepEqual(await noAt.evaluate(SYNC_ROUTES), [], 'an email with no @ was sent');
+});
+
 const KEYS_OPEN = 'document.querySelector("[data-keys]").open';
 const KEYS_SHOWN = '[...document.querySelectorAll("[data-keys] li")].map(li => li.querySelector("span + span").textContent)';
 const KEY_GROUPS = '[...document.querySelectorAll("[data-keys] h3")].map(h => h.textContent)';
