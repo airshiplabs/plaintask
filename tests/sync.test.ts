@@ -678,6 +678,46 @@ describe('a round keeps every local text when a write races, fails or crashes', 
   });
 });
 
+describe('a large folder syncs in pages and parts', () => {
+  test('the engine reads every page of a pull before it writes any file', async t => {
+    const clock = fakeClock(t), server = memoryServer({ pageBytes: 1 });
+    await server.storeAs('mac-b', 'Inbox.md', A);
+    await server.storeAs('mac-b', 'Tasks.md', B);
+    await server.storeAs('mac-b', 'Home.md', C);
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    const writesAtEachPage: number[] = [];
+    server.onPull(() => { writesAtEachPage.push(mac.folder.writes.length); });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Home.md': C, 'Inbox.md': A, 'Tasks.md': B });
+    assert.deepEqual(writesAtEachPage.slice(0, 3), [0, 0, 0]);
+  });
+
+  test('a set over 8 MiB goes up as several uploads of at most 8 MiB each', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const big = (title: string) => '- [ ] ' + title + '\n  ' + 'x'.repeat(3 * 1024 * 1024) + '\n';
+    const mac = await memoryMac(server, { name: 'mac-a', files: { 'One.md': big('One'), 'Two.md': big('Two'), 'Three.md': big('Three') } });
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(server.fileCount(), 3);
+    assert.ok(server.uploads.length >= 2, 'one upload carried ' + server.uploads[0]?.bytes + ' bytes');
+    assert.ok(server.uploads.every(upload => upload.bytes <= 8 * 1024 * 1024), 'an upload was over 8 MiB: ' + server.uploads.map(upload => upload.bytes).join(', '));
+  });
+
+  test('10,000 files sync, and the 10,001st stops the engine with an error status', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const files = Object.fromEntries(Array.from({ length: 10000 }, (_, i) => ['Projects/P' + i + '.md', '- [ ] Task ' + i + '\n']));
+    const mac = await memoryMac(server, { name: 'mac-a', files });
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(server.fileCount(), 10000);
+    await mac.edit('Projects/P10000.md', '- [ ] One too many\n');
+    await clock.advance(15000);
+    assert.equal(mac.status()?.state, 'error');
+    assert.equal(server.fileCount(), 10000);
+  });
+});
+
 describe('the engine publishes the status each event leads to', () => {
   test('a 401 signed_out stops the engine and signs this Mac out with the reason revoked', async t => {
     const clock = fakeClock(t), server = memoryServer();

@@ -26,7 +26,7 @@ Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
 | `GET /v1/account-key` | yes | none | `200 {sealed}`, or `404 none` when no device stored one |
 | `PUT /v1/account-key` | yes | `{sealed}` | `201 {}`, or `409 taken` when a sealed key is already stored |
 | `GET /v1/uploads?after=<seq>` | yes | none | `200 {seq, files:[{id, version, device, box}], more}` |
-| `POST /v1/uploads` | yes | `{files:[{id, base, box}]}` | `200 {seq}`, or `409 stale` with `files`, the ids whose `base` is not the current version |
+| `POST /v1/uploads` | yes | `{files:[{id, base, box}]}` | `200 {seq}`, or `409 stale` with `files`, the ids whose `base` is not the current version, or `413 too_large` for a body over 8 MiB |
 | `GET /v1/upload-notices` | in `Sec-WebSocket-Protocol` | WebSocket | a message `{seq}` after each upload from another device |
 | `GET /v1/devices` | yes | none | `200 {devices:[{id, name, signedIn, lastSeen, current}]}` |
 | `PUT /v1/devices/{id}/name` | yes | `{name}`, a box | `204`, or `404 no_device` |
@@ -68,6 +68,18 @@ The app checks for the `@` before it sends anything, and says each refusal in pl
 ### Pulls
 
 `GET /v1/uploads?after=<seq>` gives the newest version of each file whose newest version came after `seq`. It never gives an older version. `device` is the device that uploaded that version. `seq` in the answer is where the next pull starts. When `more` is true, ask again with that `seq`.
+
+- A page holds at most 8 MiB of boxes, and never splits one upload across two pages. A page with `more: true` ends at the last upload it holds.
+- The engine reads every page before it decides any file.
+
+### Limits
+
+| Limit | Size | Past it |
+| --- | --- | --- |
+| One file | 4 MiB of text | The engine leaves the file out and says so in the status. |
+| One upload request | 8 MiB | The server answers `413 too_large`. The engine splits a larger set into several uploads of at most 8 MiB each. |
+| One task folder | 10,000 synced files | The engine stops with an error status that names the count. |
+| Versions kept | the newest 20 of each file | After each upload the server deletes the boxes of older versions. |
 
 ## Encryption
 
