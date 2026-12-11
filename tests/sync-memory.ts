@@ -68,6 +68,9 @@ export interface MemoryFolder extends SyncFolder {
   set(path: string, text: string): void;
   drop(path: string): void;
   skip(path: string, reason: NonNullable<SyncEntry['skipped']>): void;
+  /** Makes `dir` a symbolic link to a folder elsewhere, which holds the files it held, as the app's scan, read, write and remove see it. */
+  link(dir: string): void;
+  unlink(dir: string): void;
   gone: boolean;
   readonly writes: string[];
   failNextWrite(path: string): void;
@@ -83,6 +86,9 @@ export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder
   const failing = new Set<string>();
   const writes: string[] = [];
   const holds = new Map<string, Promise<void>>();
+  const links = new Set<string>();
+  const linked = (path: string) => [...links].some(dir => path.startsWith(dir + '/'));
+  const refusedLink = (path: string) => new Error(path + ' is a symbolic link or in one, so Pro sync leaves it out.');
   const put = (path: string, text: string) => { files.set(path, { text, modified: ++modifiedClock }); };
   for (const [path, text] of Object.entries(initial)) put(path, text);
   const folder: MemoryFolder = {
@@ -93,6 +99,8 @@ export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder
     set: put,
     drop: path => { files.delete(path); },
     skip: (path, reason) => { skipped.set(path, reason); },
+    link: dir => { links.add(dir); },
+    unlink: dir => { links.delete(dir); },
     failNextWrite: path => { failing.add(path); },
     beforeNextLock: hook => { hooks.push(hook); },
     holdNextRead: path => {
@@ -100,22 +108,25 @@ export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder
       holds.set(path, new Promise<void>(resolve => { release = resolve; }));
       return () => release();
     },
-    scan: () => track(Promise.resolve(folder.gone ? null : [...files].map(([path, file]): SyncEntry => ({
+    scan: () => track(Promise.resolve(folder.gone ? null : [...[...files].filter(([path]) => !linked(path)).map(([path, file]): SyncEntry => ({
       path, size: Buffer.byteLength(file.text), modified: file.modified, ...(skipped.has(path) && { skipped: skipped.get(path)! }),
-    })))),
+    })), ...[...links].map((dir): SyncEntry => ({ path: dir + '/', size: 0, modified: 0, skipped: 'symlink' }))])),
     read: path => {
+      if (linked(path)) return track(Promise.reject(refusedLink(path)));
       const text = folder.gone ? null : files.get(path)?.text ?? null;
       const hold = holds.get(path);
       holds.delete(path);
       return hold ? hold.then(() => text) : track(Promise.resolve(text));
     },
     write: (path, text) => track((async () => {
+      if (linked(path)) throw refusedLink(path);
       if (failing.delete(path)) throw new Error('Could not save ' + path + ': the disk is full');
       if (folder.gone) throw new Error('Your task folder cannot be found.');
       put(path, text);
       writes.push(path);
     })()),
     remove: path => track((async () => {
+      if (linked(path)) throw refusedLink(path);
       files.delete(path);
       writes.push(path);
     })()),

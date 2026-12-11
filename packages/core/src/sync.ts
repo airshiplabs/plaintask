@@ -1,13 +1,14 @@
 // sync.ts - the Pro sync engine: keeps one task folder the same as the server copies, through the folder, server,
 // record store, crypto and clock its caller gives. docs/sync-protocol.md holds the decision table it follows.
 import { localDate } from './dates.ts';
-import { BoxRefused, fileIdOf, fromBase64url, openDeviceName, openFile, sealDeviceName, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+import { BoxRefused, fileIdOf, fromBase64url, openDeviceName, openFile, pathKey, sealDeviceName, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
 import { isConflictCopy } from './catalog.ts';
 import { conflictCopyName, mergeSyncFile, settleMoves, type Settled } from './sync-merge.ts';
 import { SyncOffline, SyncRefused, type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
 import type { SyncState as Shown, SyncStatus } from './sync-status.ts';
 
-/** A file the folder holds. `skipped` says why Pro sync leaves it out. */
+/** A file the folder holds. `skipped` says why Pro sync leaves it out. A path ending in `/` is a folder that is a
+    symbolic link: Pro sync leaves out every file in it. */
 export interface SyncEntry { readonly path: string; readonly size: number; readonly modified: number; readonly skipped?: 'symlink' | 'not-utf8' | 'too-large' }
 
 /** The task folder, by paths relative to it. */
@@ -130,6 +131,10 @@ export function pathRefusal(path: string): string | null {
 export function isSyncedPath(path: string): boolean {
   return pathRefusal(path) === null;
 }
+
+const isLinkedFolder = (entry: SyncEntry) => entry.skipped === 'symlink' && entry.path.endsWith('/');
+
+const skippedIn = (entries: readonly SyncEntry[]) => entries.filter(entry => entry.skipped && (isSyncedPath(entry.path) || isLinkedFolder(entry)));
 
 export type MineChange = 'unchanged' | 'new' | 'changed' | 'removed';
 export type ServerChange = 'unchanged' | 'text' | 'removed';
@@ -277,6 +282,12 @@ export function proSync(deps: SyncDeps): ProSync {
     const id = await fileIdOf(account!.keys, path);
     ids.set(path, id);
     return id;
+  };
+
+  const leftOutBy = async (skipped: readonly SyncEntry[]) => {
+    const files = new Set(await Promise.all(skipped.filter(entry => !isLinkedFolder(entry)).map(entry => idOf(entry.path))));
+    const folders = skipped.filter(isLinkedFolder).map(entry => pathKey(entry.path));
+    return (id: string, path: string) => files.has(id) || folders.some(folder => pathKey(path).startsWith(folder));
   };
 
   const later = (ms: number, work: () => void) => timers.setTimeout(() => { if (alive && !halted) work(); }, ms);
@@ -514,7 +525,8 @@ export function proSync(deps: SyncDeps): ProSync {
     gone = false;
     const local = new Map<string, SyncEntry>();
     for (const entry of entries) if (!entry.skipped && isSyncedPath(entry.path)) local.set(await idOf(entry.path), entry);
-    const skipped = entries.filter(entry => entry.skipped && isSyncedPath(entry.path));
+    const skipped = skippedIn(entries);
+    const leftOut = await leftOutBy(skipped);
 
     const every = new Set([...local.keys(), ...state.files.keys(), ...serverFiles.keys()]);
     const kept = new Set([...local.keys(), ...[...serverFiles].filter(([, file]) => file.text !== null).map(([id]) => id)]).size;
@@ -528,9 +540,14 @@ export function proSync(deps: SyncDeps): ProSync {
       const base = state.files.get(id);
       const entry = local.get(id);
       const remote = serverFiles.get(id);
+      const path = entry?.path ?? base?.path ?? remote!.path;
+      if (leftOut(id, path)) {
+        if (remote) applied = false;
+        continue;
+      }
       const sameAsBase = entry && base && base.size === entry.size && base.modified === entry.modified;
       const mineText = entry === undefined ? null : sameAsBase ? base.text : await folder.read(entry.path);
-      rows.push({ id, base, entry, remote, path: entry?.path ?? base?.path ?? remote!.path, mineText });
+      rows.push({ id, base, entry, remote, path, mineText });
     }
     const settled = await settle(rows, taken, day);
     if (settled === null) return;
@@ -622,6 +639,7 @@ export function proSync(deps: SyncDeps): ProSync {
     const entries = await folder.scan();
     if (entries === null) { gone = true; show('error', GONE); return; }
     if (gone) { gone = false; kick(); return; }
+    const leftOut = await leftOutBy(skippedIn(entries));
     const seen = new Set<string>();
     let unsent = false;
     for (const entry of entries) {
@@ -635,7 +653,7 @@ export function proSync(deps: SyncDeps): ProSync {
       if (text === base.text) state.files.set(id, { ...base, size: entry.size, modified: entry.modified });
       else unsent = true;
     }
-    for (const [id, base] of state.files) if (base.text !== null && !seen.has(id)) unsent = true;
+    for (const [id, base] of state.files) if (base.text !== null && !seen.has(id) && !leftOut(id, base.path)) unsent = true;
     if (unsent) openWindow();
   };
 
