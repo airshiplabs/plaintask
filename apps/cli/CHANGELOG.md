@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `plaintask sync-status` and the MCP tool `sync_status` say where Pro sync stands, signed out too ([#260])
+
 ## [0.6.0] - 2026-12-11
 
 ### Added
 
 - capture takes due:today, due:tomorrow, or a weekday as that date, in the CLI and MCP ([#244])
-- `plaintask sync-status` and the MCP tool `sync_status` say where Pro sync stands, signed out too ([#260])
 
 ## [0.5.0] - 2026-12-10
 
