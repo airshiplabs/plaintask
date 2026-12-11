@@ -161,6 +161,7 @@ The app writes `sync-status` in the command's config folder (`~/.config/plaintas
 
 - `state` is `off`, `synced`, `syncing`, `offline` or `error`. `message` holds the plain reason of an error.
 - `since` is when the state began, `synced` the last full sync (0 for never), and `updated` the last write.
+- A status whose `updated` is more than 120 seconds old means the app is not running. `off` and the signed-out error are written once, when the engine stops, so their age means nothing.
 - `syncing`: an upload window is open, or a round runs. `synced`: the last round worked, nothing waits to upload, and the notice socket is open.
 - `offline`: the server cannot be reached. Retries wait 1, 2 and 4 seconds, then double up to 60 seconds.
 - `error`: three server errors (5xx) in a row, after which the engine tries each minute. Also a file Pro sync leaves out (a symbolic link, a file that is not UTF-8, or one larger than 4 MiB), a file from the server it refused, or a task folder that cannot be found.
