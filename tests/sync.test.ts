@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { classify, type TreeEntry } from '../packages/core/src/catalog.ts';
+import { syncServer, type SocketMaker } from '../packages/core/src/sync-server.ts';
 import { DAY, fakeClock, memoryMac, memoryServer, offlineEdits, twoMacs, type MemoryServer } from './sync-memory.ts';
 
 process.env.TZ = 'UTC';
@@ -746,6 +747,31 @@ describe('the engine publishes the status each event leads to', () => {
     assert.deepEqual(mac.signOuts, ['revoked']);
     assert.notEqual(mac.status()?.state, 'offline', 'a signed-out Mac said it was offline');
   });
+});
+
+test('a signed_out message on the notice socket closes it and reports 4401 at once, and once', async () => {
+  type Listener = (event: { readonly code?: number; readonly data?: unknown }) => void;
+  const sockets: { emit(type: string, event?: { readonly code?: number; readonly data?: unknown }): void; closes: number }[] = [];
+  class StubSocket {
+    readonly listeners = new Map<string, Listener[]>();
+    closes = 0;
+    constructor() { sockets.push(this); }
+    addEventListener(type: string, listener: Listener) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]); }
+    close() { this.closes += 1; }
+    emit(type: string, event = {}) { for (const listener of this.listeners.get(type) ?? []) listener(event); }
+  }
+  const server = syncServer('https://sync.test', { fetch: () => Promise.reject(new Error('no request expected')), WebSocket: StubSocket as unknown as SocketMaker });
+  const seqs: number[] = [], codes: number[] = [];
+  const opening = server.notices('pt1.cus_a.secret', seq => { seqs.push(seq); }, code => { codes.push(code); });
+  sockets[0]!.emit('open');
+  await opening;
+
+  sockets[0]!.emit('message', { data: JSON.stringify({ error: 'signed_out', message: 'This Mac is signed out of Pro sync.' }) });
+  assert.deepEqual(codes, [4401], 'the signed_out message did not report 4401 before the socket closed');
+  assert.equal(sockets[0]!.closes, 1, 'the signed_out message left the socket open');
+  sockets[0]!.emit('close', { code: 4401 });
+  assert.deepEqual(codes, [4401], 'the close after the signed_out message was reported again');
+  assert.deepEqual(seqs, []);
 });
 
 describe('a round and a scan act only while their engine runs, one at a time', () => {

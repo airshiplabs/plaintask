@@ -4,7 +4,7 @@ import { localDate } from './dates.ts';
 import { BoxRefused, fileIdOf, fromBase64url, openDeviceName, openFile, pathKey, sealDeviceName, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
 import { isConflictCopy } from './catalog.ts';
 import { conflictCopyName, mergeSyncFile, settleMoves, type Settled } from './sync-merge.ts';
-import { SyncOffline, SyncRefused, type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
+import { SIGNED_OUT_CLOSE, SyncOffline, SyncRefused, type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
 import type { SyncState as Shown, SyncStatus } from './sync-status.ts';
 
 /** A file the folder holds. `skipped` says why Pro sync leaves it out. A `symlink` entry is a symbolic link, whatever
@@ -73,7 +73,6 @@ const RETRY_MS = [1000, 2000, 4000];
 const UPLOADING = Symbol('uploading');
 const MAX_RETRY_MS = 60000;
 const SIGNED_OUT = 'signed_out';
-const SIGNED_OUT_CLOSE = 4401;
 const UPLOAD_BYTES = 8 * 1024 * 1024;
 const EMPTY_UPLOAD_BYTES = '{"files":[]}'.length;
 const MAX_FILES = 10000;
