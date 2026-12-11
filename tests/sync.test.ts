@@ -593,3 +593,87 @@ test('a settle write that fails ends the round with no upload, and the next roun
   assert.deepEqual(a.folder.files(), expected);
   assert.deepEqual(b.folder.files(), expected);
 });
+
+describe('a round keeps every local text when a write races, fails or crashes', () => {
+  test('a file the CLI writes after the decision is skipped this round and synced the next', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': '- [ ] Call mom\n- [ ] Buy milk\n' });
+    await server.storeAs('mac-b', 'Inbox.md', '- [ ] Call mom at 6\n- [ ] Buy milk\n');
+    mac.folder.beforeNextLock(() => mac.folder.set('Inbox.md', '- [ ] Call mom\n- [ ] Buy oat milk\n'));
+    await mac.start();
+    assert.equal(mac.folder.text('Inbox.md'), '- [ ] Call mom\n- [ ] Buy oat milk\n', 'the round wrote over the CLI\'s text');
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), '- [ ] Call mom at 6\n- [ ] Buy oat milk\n');
+    assert.equal(await server.textOf('Inbox.md'), '- [ ] Call mom at 6\n- [ ] Buy oat milk\n');
+  });
+
+  test('the server moved X between two unchanged files and the CLI wrote the file X left: X is in both lists after the round, and in one after the next', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': '- [ ] Call mom\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n' });
+    await server.storeAs('mac-b', 'Inbox.md', '- [ ] Buy milk\n');
+    await server.storeAs('mac-b', 'Tasks.md', '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n');
+    mac.folder.beforeNextLock(() => mac.folder.set('Inbox.md', '- [ ] Call mom\n- [ ] Buy milk\n- [ ] Pay rent\n'));
+    await mac.start();
+    assert.equal(mac.folder.text('Inbox.md'), '- [ ] Call mom\n- [ ] Buy milk\n- [ ] Pay rent\n');
+    assert.equal(mac.folder.text('Tasks.md'), '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n');
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), '- [ ] Buy milk\n- [ ] Pay rent\n');
+    assert.equal(mac.folder.text('Tasks.md'), '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n');
+  });
+
+  test('the server moved X and the CLI wrote the file X went to: after the next round X is in one list, and no text is lost', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': '- [ ] Call mom\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n' });
+    await server.storeAs('mac-b', 'Inbox.md', '- [ ] Buy milk\n');
+    await server.storeAs('mac-b', 'Tasks.md', '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n');
+    mac.folder.beforeNextLock(() => mac.folder.set('Tasks.md', '- [ ] Sort the shed\n- [ ] Pay rent\n'));
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), '- [ ] Buy milk\n');
+    assert.equal(mac.folder.text('Tasks.md'), '- [ ] Sort the shed\n- [ ] Call mom when:' + DAY + ' ^bbb222\n- [ ] Pay rent\n');
+  });
+
+  test('a write that fails keeps its base, and the next round tries again', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await server.storeAs('mac-b', 'Inbox.md', B);
+    mac.folder.failNextWrite('Inbox.md');
+    await mac.start();
+    assert.equal(mac.folder.text('Inbox.md'), A, 'precondition: the write did not fail');
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), B);
+    assert.equal(await server.versionOf('Inbox.md'), 2, 'the old text went up over the server\'s');
+  });
+
+  test('a crash during a pull writes nothing, and the next start pulls from the saved sequence number', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await server.storeAs('mac-b', 'Inbox.md', B);
+    server.failNextPull();
+    await mac.start();
+    await mac.stop();
+    assert.equal(mac.folder.text('Inbox.md'), A);
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), B);
+  });
+
+  test('a crash after the server stores an upload and before state.json is saved makes that version the base, so a later edit goes up with no copy', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await mac.start();
+    await clock.advance(15000);
+    mac.store.failWrites(true);
+    await mac.edit('Inbox.md', B);
+    await clock.advance(15000);
+    assert.equal(await server.versionOf('Inbox.md'), 2, 'precondition: the edit did not go up');
+    await mac.stop();
+    mac.store.failWrites(false);
+    mac.folder.set('Inbox.md', C);
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': C });
+    assert.equal(await server.textOf('Inbox.md'), C);
+    assert.equal(await server.versionOf('Inbox.md'), 3);
+  });
+});

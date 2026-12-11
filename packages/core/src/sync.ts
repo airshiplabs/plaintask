@@ -160,6 +160,22 @@ interface Row {
   mineText: string | null;
 }
 
+/** A file a round writes: `text`, or a removal for null, or only its copies for undefined. `was` is the text the
+    decision read, and `done` records the result once the write is on disk. */
+interface Pending {
+  readonly path: string;
+  readonly text: string | null | undefined;
+  readonly was: string | null;
+  readonly copies: readonly { readonly path: string; readonly text: string }[];
+  readonly done: () => void | Promise<void>;
+}
+
+/** How much a write grows its file, with its copies. A round writes the file that grows most first, as a save does, so
+    a task that moves between two files is never in neither. */
+const growth = (pending: Pending) =>
+  (pending.text === undefined ? pending.was?.length ?? 0 : pending.text?.length ?? 0) - (pending.was?.length ?? 0)
+  + pending.copies.reduce((sum, copy) => sum + copy.text.length, 0);
+
 interface ServerFile { readonly version: number; readonly path: string; readonly text: string | null; readonly device: string }
 
 function readState(text: string | null): SyncState {
@@ -331,8 +347,15 @@ export function proSync(deps: SyncDeps): ProSync {
     }
   };
 
-  const write = (path: string, text: string | null) =>
-    deps.run(() => folder.lock(() => (text === null ? folder.remove(path) : folder.write(path, text))));
+  /** Writes one decided file under the folder lock, its conflict copies first, when the file still holds the text the
+      decision read. False means the file changed since then: it is skipped this round. */
+  const writeUnchanged = (pending: Pending) => deps.run(() => folder.lock(async () => {
+    if (await folder.read(pending.path) !== pending.was) return false;
+    for (const copy of pending.copies) await folder.write(copy.path, copy.text);
+    if (pending.text === null) await folder.remove(pending.path);
+    else if (pending.text !== undefined) await folder.write(pending.path, pending.text);
+    return true;
+  }));
 
   /** Halts and says why when this folder cannot sync: another folder than the one signed in, or a newer format. */
   const folderRefusal = async (): Promise<string | null> => {
@@ -345,8 +368,9 @@ export function proSync(deps: SyncDeps): ProSync {
 
   /** Settles the tasks both sides moved (settleMoves), before any file is decided. Under the folder lock it writes each
       conflict copy, then this device's changed files, and adds the copies to `rows`. A write that fails ends the round
-      with no upload, and the next round settles again. */
-  const settle = async (rows: Row[], taken: Set<string>, day: string): Promise<Settled> => {
+      with no upload, and the next round settles again. Null means a file changed since the read: the round ends, and
+      the next one reads it again. */
+  const settle = async (rows: Row[], taken: Set<string>, day: string): Promise<Settled | null> => {
     const paths = new Set(rows.map(row => row.path));
     const settled = settleMoves(rows
       .filter(row => row.path.toLowerCase().endsWith('.md') && !isConflictCopy(row.path, paths) && (row.remote !== undefined || row.mineText !== (row.base?.text ?? null)))
@@ -357,10 +381,13 @@ export function proSync(deps: SyncDeps): ProSync {
       taken.add(copy);
       return { path: copy, text: rows.find(row => row.path === path)!.mineText! };
     });
-    await deps.run(() => folder.lock(async () => {
+    const same = await deps.run(() => folder.lock(async () => {
+      for (const path of settled.mine.keys()) if (await folder.read(path) !== rows.find(row => row.path === path)!.mineText) return false;
       for (const copy of copies) await folder.write(copy.path, copy.text);
       for (const [path, text] of settled.mine) await folder.write(path, text);
+      return true;
     }));
+    if (!same) return null;
     deps.onWritten();
     for (const row of rows) {
       const text = settled.mine.get(row.path);
@@ -416,6 +443,8 @@ export function proSync(deps: SyncDeps): ProSync {
       rows.push({ id, base, entry, remote, path: entry?.path ?? base?.path ?? remote!.path, mineText });
     }
     const settled = await settle(rows, taken, day);
+    if (settled === null) return;
+    const writes: Pending[] = [];
     for (const { id, base, entry, remote, path, mineText } of rows) {
       const baseText = base?.text ?? null;
       const mineChange: MineChange = baseText === null
@@ -432,13 +461,10 @@ export function proSync(deps: SyncDeps): ProSync {
           break;
         case 'write':
         case 'remove':
-          try {
-            await write(entry?.path ?? remote!.path, remote!.text);
-            wrote = true;
-            state.files.set(id, { path: entry?.path ?? remote!.path, version: remote!.version, text: remote!.text });
-          } catch {
-            applied = false;
-          }
+          writes.push({
+            path: entry?.path ?? remote!.path, text: remote!.text, was: mineText, copies: [],
+            done: () => { state.files.set(id, { path: entry?.path ?? remote!.path, version: remote!.version, text: remote!.text }); },
+          });
           break;
         case 'upload':
           if (remote) state.files.set(id, { path, version: remote.version, text: remote.text });
@@ -453,20 +479,29 @@ export function proSync(deps: SyncDeps): ProSync {
             taken.add(copy);
             copies.push({ path: copy, text });
           }
-          try {
-            for (const copy of copies) await write(copy.path, copy.text);
-            if (merged.text !== mineText) await write(path, merged.text);
-          } catch {
-            applied = false;
-            break;
-          }
-          wrote ||= copies.length > 0 || merged.text !== mineText;
-          state.files.set(id, { path, version: remote!.version, text: remote!.text });
-          if (merged.text !== remote!.text) uploads.push({ id, path, base: remote!.version, text: merged.text });
-          for (const copy of copies) uploads.push({ id: await idOf(copy.path), path: copy.path, base: 0, text: copy.text });
+          writes.push({
+            path, text: merged.text === mineText ? undefined : merged.text, was: mineText, copies,
+            done: async () => {
+              state.files.set(id, { path, version: remote!.version, text: remote!.text });
+              if (merged.text !== remote!.text) uploads.push({ id, path, base: remote!.version, text: merged.text });
+              for (const copy of copies) uploads.push({ id: await idOf(copy.path), path: copy.path, base: 0, text: copy.text });
+            },
+          });
           break;
         }
       }
+    }
+    let failure: unknown = null;
+    for (const pending of writes.sort((a, b) => growth(b) - growth(a))) {
+      try {
+        if (!(await writeUnchanged(pending))) { applied = false; continue; }
+      } catch (error) {
+        applied = false;
+        failure ??= error;
+        continue;
+      }
+      wrote ||= pending.text !== undefined || pending.copies.length > 0;
+      await pending.done();
     }
     if (wrote) deps.onWritten();
     if (applied) state.seq = pulled.seq;
@@ -483,6 +518,7 @@ export function proSync(deps: SyncDeps): ProSync {
       again = true;
     }
     await store.write('state.json', stateText(state));
+    if (failure !== null) throw failure;
     if (refused.length > 0) show('error', 'Pro sync refused a file from the server: ' + refused[0]);
     else if (skipped.length > 0) show('error', skippedMessage(skipped));
     else if (windowTimer !== null || again) show('syncing');
