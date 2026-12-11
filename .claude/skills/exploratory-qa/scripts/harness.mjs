@@ -64,6 +64,8 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
     if (name === 'ready' || name === 'first_frame') return null;
     if (name === 'plugin:event|listen') return args.handler;   // no update events are sent
     if (name === 'check_for_updates' || name === 'restart_for_update') return null;
+    if (name === 'read_sync_record') return null;
+    if (name === 'write_sync_record' || name === 'sync_scan' || name === 'sync_read' || name === 'sync_write' || name === 'sync_remove') throw 'This harness is not signed in to Pro sync.';
     throw 'the page asked for a command the app does not have: ' + name;
   }
 

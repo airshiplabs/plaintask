@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { mount } from './app.ts';
+import { appSyncServer } from './sync-net.ts';
 
 /** Runs a Rust command. Tauri rejects with the Rust error's text itself; the Backend rejects with an Error. */
 const call = <T>(command: string, args?: Record<string, unknown>) =>
@@ -28,6 +29,26 @@ await mount({
   onFolderChanged: async changed => { await listen('folder-changed', () => changed(), { target: 'main' }); },
   showMenu: choices => call<void>('task_menu', { choices }),
   onMenu: async chosen => { await listen<string>('task-menu', e => chosen(e.payload), { target: 'main' }); },
+  sync: {
+    folder: {
+      scan: () => call('sync_scan'),
+      read: path => call<string | null>('sync_read', { path }),
+      write: (path, text) => call<void>('sync_write', { path, text }),
+      remove: path => call<void>('sync_remove', { path }),
+      lock: async body => {
+        await call('acquire_write_lock', { agent: 'app' });
+        try { return await body(); }
+        finally { await call('release_write_lock'); }
+      },
+    },
+    store: {
+      read: name => call<string | null>('read_sync_record', { name }),
+      write: (name, text) => call<void>('write_sync_record', { name, text }),
+    },
+    server: appSyncServer(),
+    crypto: window.crypto,
+    onAccount: async changed => { await listen('sync-account', () => changed(), { target: 'main' }); },
+  },
 });
 
 // The window is hidden until the page is drawn. Frames only run once it is visible:

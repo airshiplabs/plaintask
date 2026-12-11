@@ -38,6 +38,8 @@
 
 /* Checkbox: circle fills with a spring, tick draws, six dots burst */
 .pt-check { position: relative; width: var(--size-check); height: var(--size-check); flex: none; border-radius: var(--radius-pill); border: 1.6px solid var(--muted); background: transparent; padding: 0; display: grid; place-items: center; cursor: pointer; transition: border-color var(--d-2), background var(--d-2) var(--ease-out), transform var(--d-2) var(--ease-spring); }
+.pt-confirm { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); cursor: pointer; }
+.pt-confirm__box { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; }
 .pt-check:hover { border-color: var(--accent); }
 .pt-check:active { transform: scale(.86); }
 .pt-check svg { width: 14px; height: 14px; fill: none; stroke: var(--on-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset var(--d-3) var(--ease-out) 60ms; }

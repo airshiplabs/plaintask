@@ -1,6 +1,6 @@
 // sync.ts - the Pro sync engine: keeps one task folder the same as the server copies, through the folder, server,
 // record store, crypto and clock its caller gives. docs/sync-protocol.md holds the decision table it follows.
-import { fileIdOf, fromBase64url, openFile, sealFile, syncKeys, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+import { fileIdOf, fromBase64url, openFile, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
 import { type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
 
 /** A file the folder holds. `skipped` says why Pro sync leaves it out. */
@@ -101,7 +101,24 @@ interface Base {
 }
 interface SyncState { seq: number; readonly files: Map<string, Base> }
 
-interface Device { readonly token: string; readonly device: string; readonly accountKey: string; readonly folder: string }
+/** This Mac's `device.json`: its token and device id, the account key, and the task folder it syncs. `words` holds the
+    recovery key until the person says they wrote it down. */
+export interface SyncDevice {
+  readonly token: string;
+  readonly device: string;
+  readonly accountKey: Uint8Array<ArrayBuffer>;
+  readonly folder: string;
+  readonly words?: readonly string[];
+}
+
+export function deviceRecord(text: string): SyncDevice {
+  const read = JSON.parse(text) as { token: string; device: string; accountKey: string; folder: string; words?: string[] };
+  return { token: read.token, device: read.device, accountKey: fromBase64url(read.accountKey), folder: read.folder, ...(read.words && { words: read.words }) };
+}
+
+export function deviceRecordText(device: SyncDevice): string {
+  return JSON.stringify({ token: device.token, device: device.device, accountKey: toBase64url(device.accountKey), folder: device.folder, ...(device.words && { words: device.words }) });
+}
 
 interface ServerFile { readonly version: number; readonly path: string; readonly text: string | null; readonly device: string }
 
@@ -116,7 +133,7 @@ const stateText = (state: SyncState) => JSON.stringify({ seq: state.seq, files: 
 export function proSync(deps: SyncDeps): ProSync {
   const { folder, server, store, timers } = deps;
   let alive = false;
-  let account: { readonly device: Device; readonly keys: SyncKeys } | null = null;
+  let account: { readonly device: SyncDevice; readonly keys: SyncKeys } | null = null;
   let state: SyncState = { seq: 0, files: new Map() };
   const ids = new Map<string, string>();
   let socket: Notices | null = null;
@@ -315,8 +332,8 @@ export function proSync(deps: SyncDeps): ProSync {
   const boot = async () => {
     const record = await store.read('device.json');
     if (record === null || !alive) return;
-    const device = JSON.parse(record) as Device;
-    const keys = await syncKeys(deps.crypto, fromBase64url(device.accountKey));
+    const device = deviceRecord(record);
+    const keys = await syncKeys(deps.crypto, device.accountKey);
     state = readState(await store.read('state.json'));
     if (!alive) return;
     account = { device, keys };

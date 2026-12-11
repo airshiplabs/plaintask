@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Sign in to Pro sync in Settings to keep your task folder the same on two Macs ([#255])
+
 ## [0.9.0] - 2026-12-11
 
 ### Added
@@ -228,6 +232,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#241]: https://github.com/airshiplabs/plaintask/pull/241
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
+[#255]: https://github.com/airshiplabs/plaintask/pull/255
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb

@@ -2,13 +2,13 @@
 
 The desktop app, built with Tauri 2: five views, Inbox, Today, Upcoming, Anytime and Trash, read from `Inbox.md`, `Tasks.md` and `Trash.md` in a folder the person picks. A Rust layer owns the folder, the file and updates; a page draws the list with the design system's own `tokens.css`, `bundle.css` and `bundle.js` (`packages/design-system`). macOS first: the sandbox entitlements, the folder bookmark, Sparkle's updates and the window's traffic lights are the macOS-specific parts.
 
-Open source under the MIT License. Plaintask Sync and the agent log are not started.
+Open source under the MIT License. The agent log is not started.
 
 ## What it does
 
 [`docs/feature-map/README.md`](../../docs/feature-map/README.md) lists each feature a person uses, with its entry points and a drive recipe; `tests/desktop-app.test.mjs` checks them on the built page. What a task file means, and which list a task shows in, is [`docs/file-format.md`](../../docs/file-format.md); `packages/core` implements it for the app and the CLI. Each file under `src/`, `src-tauri/src/` and `scripts/` says in its first lines what it holds.
 
-Not built yet: Someday, projects, areas, a control that moves a task back to the Inbox, filtering by tag, deleting a completed task, reordering, a view of completed tasks, a live file watcher, sync.
+Not built yet: Someday, projects, areas, a control that moves a task back to the Inbox, filtering by tag, deleting a completed task, reordering, a view of completed tasks, a live file watcher.
 
 ## Commands
 

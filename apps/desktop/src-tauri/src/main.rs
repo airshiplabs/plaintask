@@ -5,6 +5,8 @@ mod folder;
 mod inbox_file;
 mod link;
 mod settings;
+mod sync_files;
+mod sync_store;
 mod update;
 mod write_lock;
 
@@ -167,6 +169,40 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     inbox_file::remove_named(&state.get()?, inbox_file::TRASH_FILE_NAME)
 }
 
+#[tauri::command]
+async fn sync_scan(state: State<'_, TaskFolder>) -> Result<Option<Vec<sync_files::SyncEntry>>, String> {
+    sync_files::scan(&state.get()?)
+}
+
+#[tauri::command]
+async fn sync_read(state: State<'_, TaskFolder>, path: String) -> Result<Option<String>, String> {
+    sync_files::read(&state.get()?, &path)
+}
+
+#[tauri::command]
+async fn sync_write(state: State<'_, TaskFolder>, path: String, text: String) -> Result<(), String> {
+    sync_files::write(&state.get()?, &path, &text)
+}
+
+#[tauri::command]
+async fn sync_remove(state: State<'_, TaskFolder>, path: String) -> Result<(), String> {
+    sync_files::remove(&state.get()?, &path)
+}
+
+fn sync_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("sync"))
+}
+
+#[tauri::command]
+async fn read_sync_record(app: AppHandle, name: String) -> Result<Option<String>, String> {
+    sync_store::read_record(&sync_dir(&app)?, &name)
+}
+
+#[tauri::command]
+async fn write_sync_record(app: AppHandle, name: String, text: String) -> Result<(), String> {
+    sync_store::write_record(&sync_dir(&app)?, &name, &text)
+}
+
 /// Takes the folder's write lock and keeps it until `release_write_lock`. The wait runs off the UI thread: a holder
 /// can keep this command for up to 30 seconds, and a sync command would freeze the window for that long.
 #[tauri::command]
@@ -277,7 +313,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, sync_scan, sync_read, sync_write, sync_remove, read_sync_record, write_sync_record, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

@@ -40,14 +40,44 @@ after(() => {
 const ESCAPES = { '<': '\\u003C', '>': '\\u003E', '/': '\\u002F', '\u2028': '\\u2028', '\u2029': '\\u2029' };
 const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESCAPES[c]);
 
+const syncState = sync => js({ records: {}, answers: {}, status: null, generation: 1, ...sync, requests: [], order: [], recordWrites: [], published: [], signOuts: [], emitted: [], held: null });
+const SYNC_NET = `
+    window.fetch = async (url, init = {}) => {
+      const sync = window.__sync, at = new URL(url), method = (init.method ?? 'GET').toUpperCase(), route = method + ' ' + at.pathname + at.search;
+      sync.requests.push({ route, body: init.body ? JSON.parse(init.body) : null, auth: new Headers(init.headers).get('authorization') });
+      sync.order.push(route);
+      const queued = sync.answers[route];
+      const answer = Array.isArray(queued) ? (queued.length > 1 ? queued.shift() : queued[0]) : queued;
+      if (answer === undefined) return new Response(JSON.stringify({ error: 'not_stubbed', message: 'The test gave no answer for ' + route + '.' }), { status: 500 });
+      if (answer === 'offline') throw new TypeError('Load failed');
+      if (answer.hold) { sync.held = route; await new Promise(resolve => { sync.release = resolve; }); sync.held = null; }
+      return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } });
+    };
+    window.__sockets = [];
+    window.WebSocket = class extends EventTarget {
+      constructor(url, protocols) {
+        super();
+        Object.assign(this, { url, protocols, readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null });
+        window.__sockets.push(this);
+        setTimeout(() => { this.readyState = 1; this.tell(new Event('open')); });
+      }
+      tell(event) { this.dispatchEvent(event); this['on' + event.type]?.(event); }
+      send() {}
+      close(code = 1000) { if (this.readyState > 1) return; this.readyState = 3; this.tell(new CloseEvent('close', { code })); }
+    };
+    window.__notice = seq => { for (const socket of window.__sockets) if (socket.readyState === 1) socket.tell(new MessageEvent('message', { data: JSON.stringify({ seq }) })); };`;
+
 /** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file), `tasks` that of its Tasks.md and `trash` that of its Trash.md;
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
     `cliFolder` is the folder the `plaintask` command uses;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null;
-    `width` and `height` are the window's size. */
-function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null, menus: [] })};
+    `width` and `height` are the window's size;
+    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false, sync = {} } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], syncWrites: [], calls: [], dock: null, menus: [] })};
+    window.__sync = ${syncState(sync)};${SYNC_NET}
+    const SYNCED = { 'Inbox.md': 'inbox', 'Tasks.md': 'tasks', 'Trash.md': 'trash' };
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
     // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
     const TOAST_LIFETIME = 5000, setTimer = window.setTimeout;
@@ -76,6 +106,19 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
       if (command === 'ready' || command === 'first_frame') return null;
+      if (command === 'sync_scan') return disk.gone ? null : Object.entries(SYNCED).filter(([, key]) => disk[key] !== '').map(([path, key]) => ({ path, size: new TextEncoder().encode(disk[key]).length, modified: 0 }));
+      if (command === 'sync_read') return SYNCED[args.path] && disk[SYNCED[args.path]] !== '' ? disk[SYNCED[args.path]] : null;
+      if (command === 'sync_write') { if (!SYNCED[args.path]) throw 'The test folder holds only Inbox.md, Tasks.md and Trash.md: ' + args.path; disk[SYNCED[args.path]] = args.text; disk.syncWrites.push(args.path); return null; }
+      if (command === 'sync_remove') { if (SYNCED[args.path]) disk[SYNCED[args.path]] = ''; disk.syncWrites.push(args.path); return null; }
+      const sync = window.__sync;
+      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
+      if (command === 'read_sync_record') return sync.records[args.name] ?? null;
+      if (command === 'write_sync_record') { sync.records[args.name] = args.text; sync.recordWrites.push(args.name); sync.order.push('write ' + args.name); return null; }
+      if (command === 'read_sync_status') return sync.status;
+      if (command === 'publish_sync_status') { sync.published.push(args); return null; }
+      if (command === 'sync_generation') return sync.generation;
+      if (command === 'sign_out_sync') { sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
+      if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
   return openSite(t, 'apps/desktop/dist', width, height, { before: standIn });
@@ -2137,9 +2180,11 @@ test('About says why the update window could not open', { timeout: 60000 }, asyn
 });
 
 /** Opens the Settings window. `folder` is the app's task folder and `cliFolder` the `plaintask` command's, null for none;
-    `pick` is the folder the open panel will return; `linkError` and `cliError` make linking the command, or reading its folder, fail with that message. */
-function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick = null, linkError = null, cliError = null } = {}) {
+    `pick` is the folder the open panel will return; `linkError` and `cliError` make linking the command, or reading its folder, fail with that message;
+    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick = null, linkError = null, cliError = null, sync = {} } = {}) {
   const standIn = `window.__settings = ${js({ folder, cliFolder, pick, linkError, cliError, calls: [] })};
+    window.__sync = ${syncState(sync)};${SYNC_NET}
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
     window.__TAURI_INTERNALS__ = { transformCallback: cb => { const id = nextId++; callbacks.set(id, cb); return id; }, invoke: async (command, args) => {
@@ -2150,6 +2195,15 @@ function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick 
       if (command === 'cli_folder') { if (app.cliError) throw app.cliError; return app.cliFolder; }
       if (command === 'choose_folder') { if (app.pick) app.folder = app.pick; return app.pick; }
       if (command === 'link_cli') { if (app.linkError) throw app.linkError; if (!app.folder) throw 'No task folder is chosen yet.'; return (app.cliFolder = app.folder); }
+      const sync = window.__sync;
+      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
+      if (command === 'read_sync_record') return sync.records[args.name] ?? null;
+      if (command === 'write_sync_record') { sync.records[args.name] = args.text; sync.recordWrites.push(args.name); sync.order.push('write ' + args.name); return null; }
+      if (command === 'read_sync_status') return sync.status;
+      if (command === 'publish_sync_status') { sync.published.push(args); return null; }
+      if (command === 'sync_generation') return sync.generation;
+      if (command === 'sign_out_sync') { sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
+      if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
   return openSite(t, 'apps/desktop/dist', 520, 280, { before: standIn, page: 'settings.html' });
@@ -2162,8 +2216,8 @@ const SHOWN = values => values[0] !== '';
 test('Settings shows the task folder and the folder the plaintask command uses, each with one button', { timeout: 60000 }, async t => {
   const page = await openSettings(t, { cliFolder: '/Users/test/Other' });
   assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', '/Users/test/Other']);
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("h2")].map(h => h.textContent)'), ['Task folder', 'Command line']);
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-btn")].map(b => b.textContent)'), ['Change…', 'Link']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("h2")].map(h => h.textContent)'), ['Task folder', 'Command line', 'Pro sync']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-btn")].map(b => b.textContent)'), ['Change…', 'Link', 'Sign in…']);
   assert.deepEqual([await page.evaluate(SETTINGS_CALLS('choose_folder')), await page.evaluate(SETTINGS_CALLS('link_cli'))], [0, 0], 'opening Settings should change nothing');
 
   const none = await openSettings(t, { folder: null });
@@ -2252,6 +2306,137 @@ test('Settings wraps paths and a refusal too long for its window, and scrolls do
   assert.ok(await page.evaluate(LAST_LINE) > height, 'precondition: the refusal fits, so nothing needs to scroll');
   await page.evaluate('document.querySelector("[data-settings]").scrollTo(0, 100000)');
   assert.ok(await page.evaluate(LAST_LINE) <= height, 'the last line should be reachable by scrolling');
+});
+
+const ACCOUNT_KEY = 'AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA';
+const SEALED = 'AQcHBwcHBwcHBwcHB2AMLqZCRZlQS-HQhgctAf5WW0s5zg1UMN2lr81Y-XBIs3TKI6rx-zXb9uYYALDGGQ';
+const RECOVERY_WORDS = 'legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title';
+const INBOX_ID = 'MK3nG8dQm6ZikRFFxJgpOJgfcn6Wp9fdmqblxi7lQyI';
+const INBOX_BOX = 'AQcHBwcHBwcHBwcHBxlDUyChHFek1O76qB98fjPPpEgD-Bu_-iUVawrzksDyVxhZBkjQ6WrJdVYYWqNoQILp8RHWXwT-8RCo';
+const INBOX_BOX_2 = 'AQcHBwcHBwcHBwcHBxlDUyChHFek1O76qB98fjPPpEgD-Bu_-iUVawrzksDyVxhZBkjQ6WrJegv9GfkGMx3IKO9UnOwadcGGVfY6phD2KLdkExBmvCsEBQ';
+const MAC_NAMES = {
+  'dev-a': 'AQcHBwcHBwcHBwcHByMFQiXoHlOr1cPt6Rk4HXafHALNbOn9pmALN2VnZU-ixg',
+  'dev-b': 'AQcHBwcHBwcHBwcHBzEVVmbyUT6j--DhC0JLTH0Bt-nunxqkM9jXBg',
+  'dev-c': 'AQcHBwcHBwcHBwcHBy0NRyLWX33q2-js7xjfQlw2O5MBATmn59_JjEY',
+};
+const TOKEN = 'pt1.cus_test.secret';
+const DEVICE = JSON.stringify({ token: TOKEN, device: 'dev-a', accountKey: ACCOUNT_KEY, folder: '/Users/test/Tasks' });
+const MACS = { status: 200, body: { devices: [
+  { id: 'dev-a', name: MAC_NAMES['dev-a'], signedIn: true, lastSeen: 0, current: true },
+  { id: 'dev-b', name: MAC_NAMES['dev-b'], signedIn: true, lastSeen: 0, current: false },
+  { id: 'dev-c', name: MAC_NAMES['dev-c'], signedIn: false, lastSeen: 0, current: false },
+] } };
+const SIGN_IN = {
+  'POST /v1/sign-in-code': { status: 202, body: {} },
+  'POST /v1/sign-in': { status: 200, body: { token: TOKEN, device: 'dev-a' } },
+  'GET /v1/devices': MACS,
+  'PUT /v1/devices/dev-a/name': { status: 204 },
+};
+const refusal = (status, error, extra = {}) => ({ status, body: { error, message: 'The server refused with ' + error + '.', ...extra } });
+
+const SYNC = '[data-row="sync"]';
+const SYNC_VALUE = SETTING('sync', 'value');
+const SYNC_SAID = SETTING('sync', 'status');
+const SHOWN_WORDS = `(document.querySelector('${SYNC} [data-words]')?.innerText ?? '').match(/[a-z]+/g) ?? []`;
+const SYNC_ROUTES = 'window.__sync.requests.map(r => r.route)';
+const RECORD = name => `window.__sync.records[${js(name)}] ?? null`;
+const syncButton = label => `[...document.querySelectorAll('${SYNC} .pt-btn')].find(b => b.textContent === ${js(label)}).click()`;
+const fill = (selector, text) => `(() => { const field = document.querySelector('${SYNC} ' + ${js(selector)}); field.value = ${js(text)}; field.dispatchEvent(new Event('input', { bubbles: true })); field.form.requestSubmit(); })()`;
+const wordsOf = record => { const words = JSON.parse(record).words; return words === undefined ? undefined : (Array.isArray(words) ? words : words.split(/\s+/)); };
+
+async function signInTo(page) {
+  assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await page.evaluate(syncButton('Sign in…'));
+  assert.ok(await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), 'Sign in… did not ask for the email');
+  await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
+  assert.ok(await page.poll(`document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`), 'Send code did not ask for the sign-in code');
+  await page.evaluate(fill('input[autocomplete="one-time-code"]', '123456'));
+}
+
+test('Settings signs this Mac in to Pro sync with the email, the code and the 24 words', { timeout: 120000 }, async t => {
+  const first = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none'), 'PUT /v1/account-key': { status: 201, hold: true } } } });
+  await signInTo(first);
+  assert.equal(await first.poll('window.__sync.held'), 'PUT /v1/account-key', 'the first Mac did not store a sealed account key');
+  const asked = await first.evaluate('window.__sync.requests');
+  assert.deepEqual(asked.filter(r => r.route.startsWith('POST')).map(r => [r.route, r.body]), [['POST /v1/sign-in-code', { email: 'ada@example.com' }], ['POST /v1/sign-in', { email: 'ada@example.com', code: '123456' }]]);
+  assert.equal(asked.find(r => r.route === 'PUT /v1/account-key').auth, 'Bearer ' + TOKEN);
+  assert.deepEqual(await first.evaluate(SHOWN_WORDS), [], 'the words showed before the server stored the key');
+  assert.equal(await first.evaluate(RECORD('device.json')), null, 'device.json was written before the server stored the key');
+  await first.evaluate('window.__sync.release()');
+  const shown = await first.poll(SHOWN_WORDS, words => words.length === 24);
+  assert.equal(shown.length, 24, 'the 24 words did not show once the key was stored');
+  const kept = await first.evaluate(RECORD('device.json'));
+  assert.ok(kept, 'device.json was not written');
+  assert.deepEqual(wordsOf(kept), shown, 'device.json does not hold the words until the tick');
+  assert.deepEqual([JSON.parse(kept).token, JSON.parse(kept).device, JSON.parse(kept).folder], [TOKEN, 'dev-a', '/Users/test/Tasks']);
+  assert.deepEqual(await first.evaluate('window.__sync.emitted'), [], 'the main window was told to sync before the words were written down');
+
+  const reopened = await openSettings(t, { sync: { records: { 'device.json': kept }, answers: { 'GET /v1/devices': MACS } } });
+  assert.deepEqual(await reopened.poll(SHOWN_WORDS, words => words.length === 24), shown, 'a window closed before the tick did not show the words again');
+  await reopened.evaluate(`document.querySelector('${SYNC} input[type="checkbox"]').click()`);
+  const ticked = await reopened.poll(RECORD('device.json'), record => record !== null && wordsOf(record) === undefined);
+  assert.equal(wordsOf(ticked), undefined, 'the tick did not drop the words from device.json');
+  assert.equal(JSON.parse(ticked).accountKey, JSON.parse(kept).accountKey);
+  assert.deepEqual(await reopened.poll('window.__sync.order.filter(step => !step.includes(" /v1/"))', order => order.includes('emit sync-account')), ['write device.json', 'emit sync-account']);
+  assert.deepEqual(await reopened.poll(SHOWN_WORDS, words => words.length === 0), [], 'the words stayed on screen after the tick');
+
+  const second = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': { status: 200, body: { sealed: SEALED } } } } });
+  await signInTo(second);
+  assert.ok(await second.poll(`document.querySelector('${SYNC} textarea') !== null`), 'the second Mac did not ask for the 24 words');
+  assert.deepEqual(await second.evaluate(SHOWN_WORDS), [], 'the second Mac showed words of its own');
+  assert.equal(await second.evaluate('window.__sync.requests.some(r => r.route === "PUT /v1/account-key")'), false, 'the second Mac stored a key over the first');
+  const wrong = [
+    [RECOVERY_WORDS.replace('sausage worth useful', 'sausage plaintask useful'), 'Word 7 is not a recovery key word.'],
+    [Array(24).fill('abandon').join(' '), 'These words do not make a recovery key. Check each word.'],
+    [Array(23).fill('zoo').join(' ') + ' vote', 'These words do not open this account\'s key.'],
+  ];
+  for (const [words, said] of wrong) {
+    await second.evaluate(`document.querySelector('${SYNC} [data-status]').textContent = ''`);
+    await second.evaluate(fill('textarea', words));
+    assert.equal(await second.poll(SYNC_SAID, text => text !== ''), said, words);
+    assert.equal(await second.evaluate(RECORD('device.json')), null, 'wrong words wrote device.json: ' + words);
+  }
+  await second.evaluate(fill('textarea', RECOVERY_WORDS));
+  const opened = await second.poll(RECORD('device.json'));
+  assert.ok(opened, 'the right words did not write device.json');
+  assert.equal(JSON.parse(opened).accountKey, ACCOUNT_KEY, 'the words did not open the sealed account key');
+  assert.equal(wordsOf(opened), undefined, 'the second Mac kept words it was given');
+  assert.deepEqual(await second.poll('window.__sync.emitted', emitted => emitted.length > 0), ['sync-account']);
+
+  const racing = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': [refusal(404, 'none'), { status: 200, body: { sealed: SEALED } }], 'PUT /v1/account-key': refusal(409, 'taken') } } });
+  await signInTo(racing);
+  assert.ok(await racing.poll(`document.querySelector('${SYNC} textarea') !== null`), 'a Mac that lost the race for the key did not ask for the first Mac\'s words');
+  assert.deepEqual(await racing.evaluate(SHOWN_WORDS), [], 'a Mac that lost the race showed its own words');
+  await racing.evaluate(fill('textarea', RECOVERY_WORDS));
+  assert.equal(JSON.parse(await racing.poll(RECORD('device.json')) ?? '{}').accountKey, ACCOUNT_KEY);
+
+  const none = await openSettings(t, { folder: null, sync: { answers: SIGN_IN } });
+  assert.equal(await none.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await none.evaluate(syncButton('Sign in…'));
+  assert.equal(await none.poll(SYNC_SAID, text => text !== ''), 'Choose a task folder first.');
+  assert.deepEqual(await none.evaluate(SYNC_ROUTES), []);
+});
+
+test('a sync write re-reads the window, and one during a rename re-reads when the rename ends', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { sync: { records: { 'device.json': DEVICE }, answers: {
+    'GET /v1/uploads?after=0': { status: 200, body: { seq: 1, files: [{ id: INBOX_ID, version: 1, device: 'dev-b', box: INBOX_BOX }], more: false } },
+    'GET /v1/uploads?after=1': { status: 200, body: { seq: 1, files: [], more: false } },
+    'GET /v1/devices': MACS,
+    'PUT /v1/devices/dev-a/name': { status: 204 },
+  } } });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy oat milk'], 'the pulled Inbox.md did not show');
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy oat milk\n');
+
+  await page.evaluate(press('j'));
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.poll(EDITING), true, 'precondition: the rename field did not open');
+  await page.evaluate(renameTo('Buy oat milk and bread'));
+  await page.evaluate(`window.__sync.answers['GET /v1/uploads?after=1'] = ${js({ status: 200, body: { seq: 2, files: [{ id: INBOX_ID, version: 2, device: 'dev-b', box: INBOX_BOX_2 }], more: false } })}; window.__notice(2)`);
+  assert.equal(await page.poll('window.__disk.inbox', text => text.includes('Call mom')), '- [ ] Buy oat milk\n- [ ] Call mom\n', 'the second pull was not written');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(await page.evaluate(`document.querySelector(${js(RENAME)})?.value ?? null`), 'Buy oat milk and bread', 'the sync write redrew over the open rename');
+  await page.evaluate(press('Escape'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy oat milk', 'Call mom'], 'the window did not re-read once the rename ended');
 });
 
 const KEYS_OPEN = 'document.querySelector("[data-keys]").open';

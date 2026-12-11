@@ -23,7 +23,7 @@ Turns    == {"load", "redraw", "add", "rename", "row"}        \* "row": a tick o
 
 VARIABLES
   view,       \* what the list area shows
-  chosen,     \* a folder is chosen, so Inbox.md is read again when the window regains focus
+  chosen,     \* a folder is chosen, so Inbox.md is read again when the window regains focus or Pro sync writes a file
   composer,   \* the new-task form: "closed" or "open"
   adding,     \* a new task is on its way to the file
   rename,     \* "none", "editing" (the title is a field), or "saving"
@@ -74,7 +74,7 @@ FolderFailed == view = "starting" /\ ~chosen /\ queue = <<>> /\ view' = "folderE
 \* The result of the folder panel, opened from a notice. A read queued before may have drawn the list meanwhile.
 FolderPicked == view /= "starting" /\ Room /\ chosen' = TRUE /\ Ask("load")
                 /\ UNCHANGED <<view, composer, adding, rename, addDone, renameDone>>
-Focus        == chosen /\ rename = "none" /\ Room /\ Ask("load")
+Reread       == chosen /\ rename = "none" /\ Room /\ Ask("load")
                 /\ UNCHANGED <<session, addDone, renameDone>>
 OpenComposer == view = "inbox" /\ composer = "closed" /\ rename /= "editing" /\ composer' = "open"
                 /\ UNCHANGED <<view, chosen, adding, rename, queue, addDone, renameDone>>
@@ -130,7 +130,7 @@ RowGone   == Up("row") /\ Then("redraw") /\ Notice("gone")
 
 Next ==
   \/ FolderFound \/ FolderNone \/ FolderFailed
-  \/ FolderPicked \/ Focus \/ OpenComposer \/ CloseComposer \/ StartAdd
+  \/ FolderPicked \/ Reread \/ OpenComposer \/ CloseComposer \/ StartAdd
   \/ StartRename \/ KeepRename \/ SaveRename \/ EditRow
   \/ Shown \/ LoadGone \/ LoadUnreadable
   \/ AddOk \/ AddFailed \/ AddGone \/ AddSettled

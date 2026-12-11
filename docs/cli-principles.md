@@ -185,6 +185,7 @@ Three more ways in on iOS use the same rules as the rows below. The Inbox and To
 | See the areas and projects | None: areas and projects are not in the app yet (#180) | None: areas and projects are not in the app yet (#180) | `plaintask projects` | `projects` |
 | Find tasks by words | None: the app has no Find box yet (#186) | None: the app has no Find box yet (#186) | `plaintask find <words>` | `find` |
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
+| Sign in to Pro sync | Settings (`⌘,`), `Pro sync`, `Sign in…`: email, the 6-digit code, then the recovery key | None: Pro sync on iPhone and iPad is #257 | None: only the app syncs, and the CLI works on the files it syncs | None: only the app syncs, and the server works on the files it syncs |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates. The iPhone and iPad app has Undo by touch, and the first two with a hardware keyboard. It has no Dock count, and the App Store updates it.
 
