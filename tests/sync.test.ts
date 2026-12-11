@@ -809,3 +809,35 @@ test('an edit undone before its upload window closes ends synced, with no upload
   assert.equal(server.uploads.length, uploads);
   assert.equal(mac.status()?.state, 'synced');
 });
+
+describe('a file Pro sync leaves out is named in the status and never removed or written on either Mac', () => {
+  test('a folder that becomes a symbolic link: its files stay on the other Mac, edits to them wait, and the other files sync', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const { a, b } = await twoMacs(clock, server, { 'Inbox.md': A, 'Work/Plan.md': '- [ ] Draft the plan\n' });
+    b.folder.link('Work');
+    await b.edit('Inbox.md', B);
+    await clock.advance(15000);
+    assert.equal(b.status()?.state, 'error');
+    assert.match(b.status()!.message, /^Work\/ is a symbolic link/);
+    await a.edit('Work/Plan.md', '- [ ] Send the plan\n');
+    await clock.advance(15000);
+    assert.deepEqual(a.folder.files(), { 'Inbox.md': B, 'Work/Plan.md': '- [ ] Send the plan\n' });
+    assert.equal(b.folder.text('Work/Plan.md'), '- [ ] Draft the plan\n', 'a write went through the link');
+    assert.equal(b.status()?.state, 'error');
+    b.folder.unlink('Work');
+    await a.edit('Inbox.md', C);
+    await clock.advance(15000);
+    assert.deepEqual(b.folder.files(), a.folder.files());
+    assert.equal(b.status()?.state, 'synced');
+  });
+
+  test('a file that becomes too large stays on the other Mac', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const { a, b } = await twoMacs(clock, server, { 'Inbox.md': A, 'Log.md': '- [ ] Read the log\n' });
+    b.folder.skip('Log.md', 'too-large');
+    await b.edit('Inbox.md', B);
+    await clock.advance(15000);
+    assert.match(b.status()!.message, /^Log\.md is larger than 4 MB/);
+    assert.deepEqual(a.folder.files(), { 'Inbox.md': B, 'Log.md': '- [ ] Read the log\n' });
+  });
+});

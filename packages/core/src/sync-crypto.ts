@@ -128,9 +128,12 @@ export async function syncKeys(crypto: SyncCrypto, accountKey: Uint8Array<ArrayB
   return { crypto, content, path };
 }
 
+/** The form of a path that names one file however its case or its Unicode is written. */
+export const pathKey = (path: string): string => path.normalize('NFC').toLowerCase();
+
 /** One id per file, the same on every device: `Inbox.md` and `inbox.md`, or two Unicode forms of one name, are one file. */
 export async function fileIdOf(keys: SyncKeys, path: string): Promise<string> {
-  return toBase64url(new Uint8Array(await keys.crypto.subtle.sign('HMAC', keys.path, utf8(path.normalize('NFC').toLowerCase()))));
+  return toBase64url(new Uint8Array(await keys.crypto.subtle.sign('HMAC', keys.path, utf8(pathKey(path)))));
 }
 
 /** Seals `plain` under `key` with a new nonce: the version byte, the nonce and the AES-GCM output, as base64url. */

@@ -1,10 +1,11 @@
 //! The files Pro sync reads and writes in the task folder, by paths relative to it. Each command takes only a path
-//! that packages/core/src/sync.ts would sync, so a box from the server cannot reach outside the folder.
+//! that packages/core/src/sync.ts would sync and that passes through no symbolic link, so a box from the server cannot
+//! reach outside the folder.
 
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use crate::inbox_file;
 
@@ -14,6 +15,7 @@ pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const PLAINTASK_DIR: &str = ".plaintask";
 
 /// One file in the task folder. `skipped` says why Pro sync leaves it out: `symlink`, `too-large` or `not-utf8`.
+/// A path ending in `/` is a folder that is a symbolic link: Pro sync leaves out every file in it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SyncEntry {
     pub path: String,
@@ -44,6 +46,21 @@ pub fn check_path(rel: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn synced_file(folder: &Path, rel: &str) -> Result<PathBuf, String> {
+    check_path(rel)?;
+    let mut path = folder.to_path_buf();
+    for part in rel.split('/') {
+        path.push(part);
+        match fs::symlink_metadata(&path) {
+            Ok(found) if found.file_type().is_symlink() => return Err(format!("{rel} is a symbolic link or in one, so Pro sync leaves it out.")),
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+            Err(e) => return Err(format!("Could not read {}: {e}", path.display())),
+        }
+    }
+    Ok(folder.join(rel))
+}
+
 fn is_markdown(name: &str) -> bool {
     name.len() > 3 && name.is_char_boundary(name.len() - 3) && name[name.len() - 3..].eq_ignore_ascii_case(".md")
 }
@@ -68,10 +85,15 @@ fn walk(dir: &Path, prefix: &str, entries: &mut Vec<SyncEntry>) -> Result<(), St
         let Some(name) = item.file_name().to_str().map(str::to_string) else { continue };
         let rel = format!("{prefix}{name}");
         let kind = item.file_type().map_err(|e| format!("Could not read {}: {e}", item.path().display()))?;
+        let walked = !name.starts_with('.') || (prefix.is_empty() && name == PLAINTASK_DIR);
         if kind.is_dir() {
-            if !name.starts_with('.') || (prefix.is_empty() && name == PLAINTASK_DIR) {
+            if walked {
                 walk(&item.path(), &format!("{rel}/"), entries)?;
             }
+            continue;
+        }
+        if kind.is_symlink() && walked && fs::metadata(item.path()).is_ok_and(|target| target.is_dir()) {
+            entries.push(SyncEntry { path: format!("{rel}/"), size: 0, modified: 0, skipped: Some("symlink") });
             continue;
         }
         if check_path(&rel).is_err() {
@@ -99,8 +121,7 @@ fn walk(dir: &Path, prefix: &str, entries: &mut Vec<SyncEntry>) -> Result<(), St
 
 /// The file's text, or None when there is no such file.
 pub fn read(folder: &Path, rel: &str) -> Result<Option<String>, String> {
-    check_path(rel)?;
-    let path = folder.join(rel);
+    let path = synced_file(folder, rel)?;
     match fs::read(&path) {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| format!("{} is not UTF-8 text, so Plaintask will not sync it.", path.display())),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -111,11 +132,10 @@ pub fn read(folder: &Path, rel: &str) -> Result<Option<String>, String> {
 /// Replaces the file's text as `inbox_file::write_named` does, making the folders above it. A folder that is gone
 /// is refused, so a write never makes a task folder the person moved or deleted.
 pub fn write(folder: &Path, rel: &str, text: &str) -> Result<(), String> {
-    check_path(rel)?;
     if !folder.is_dir() {
         return Err(format!("The task folder {} cannot be found.", folder.display()));
     }
-    let path = folder.join(rel);
+    let path = synced_file(folder, rel)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Could not make {}: {e}", parent.display()))?;
     }
@@ -124,7 +144,7 @@ pub fn write(folder: &Path, rel: &str, text: &str) -> Result<(), String> {
 
 /// Removes the file. A file that is not there is no error.
 pub fn remove(folder: &Path, rel: &str) -> Result<(), String> {
-    check_path(rel)?;
+    synced_file(folder, rel)?;
     inbox_file::remove_named(folder, rel)
 }
 
@@ -212,5 +232,33 @@ mod tests {
         assert_eq!(scan(&gone), Ok(None), "a folder that is gone scans as none");
         assert!(write(&gone, "Inbox.md", "- [ ] Lost\n").is_err(), "a write made a folder that is gone");
         assert!(!gone.exists());
+    }
+
+    #[test]
+    fn a_folder_link_is_named_in_the_scan_and_no_command_goes_through_a_link() {
+        let folder = Folder::new();
+        let root = folder.tasks();
+        let outside = folder.0.join("Elsewhere");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("Plan.md"), "- [ ] Outside\n").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("Work")).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join(".hidden")).unwrap();
+        std::os::unix::fs::symlink(outside.join("Plan.md"), root.join("Link.md")).unwrap();
+
+        let scanned = scan(&root);
+        let mut entries = scanned.clone().ok().flatten().unwrap_or_default();
+        entries.sort_by(|a, b| a.path.cmp(&b.path));
+        let seen: Vec<(&str, Option<&str>)> = entries.iter().map(|e| (e.path.as_str(), e.skipped)).collect();
+        assert_eq!(seen, [("Link.md", Some("symlink")), ("Work/", Some("symlink"))], "scan gave {scanned:?}");
+
+        for rel in ["Work/Plan.md", "Work/New.md", "Work/Deeper/New.md", "Link.md"] {
+            let refused = write(&root, rel, "- [ ] Escaped\n");
+            assert!(refused.as_ref().is_err_and(|why| why.contains(rel)), "sync_write accepted {rel}: {refused:?}");
+            assert!(read(&root, rel).is_err(), "sync_read accepted {rel}");
+            assert!(remove(&root, rel).is_err(), "sync_remove accepted {rel}");
+        }
+        assert_eq!(fs::read_to_string(outside.join("Plan.md")).ok().as_deref(), Some("- [ ] Outside\n"), "a command went through a link");
+        assert!(!outside.join("New.md").exists() && !outside.join("Deeper").exists(), "a write went through a folder link");
+        assert!(root.join("Link.md").is_symlink(), "sync_remove removed a file link");
     }
 }
