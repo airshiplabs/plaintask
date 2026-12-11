@@ -4,7 +4,7 @@
 //   node --test tests/cli.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -13,11 +13,12 @@ import './clock-preload.mjs';
 import { dayFromToday, freezeNow } from './clock.mjs';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
-const BIN = path('../apps/cli/dist/plaintask.mjs');
+const built = mkdtempSync(join(tmpdir(), 'plaintask-cli-build-'));
+const BIN = join(built, 'plaintask.mjs');
 const PRELOAD = path('./clock-preload.mjs');
 let TODAY, TRASH, DELETED_RECENT, DELETED_OLDER;
 
-const made = [];
+const made = [built];
 before(() => {
   TODAY = dayFromToday(0);
   // Older than today, and not tied with it: a pin on or before the old fixed days (20 and 28 Nov 2026) used to
@@ -25,7 +26,8 @@ before(() => {
   DELETED_RECENT = dayFromToday(-3);
   DELETED_OLDER = dayFromToday(-11);
   TRASH = '- [ ] Old shoes #home from:Tasks.md deleted:' + DELETED_OLDER + ' ^abc123\n  size 9\n- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:' + DELETED_RECENT + ' ^def456\n';
-  execFileSync(process.execPath, [path('../apps/cli/build.mjs')]);
+  execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]);
+  symlinkSync(path('../apps/cli/node_modules'), join(built, 'node_modules'), 'dir');
 });
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
