@@ -152,6 +152,24 @@ describe('merging one file both devices changed gives the table\'s result and co
   });
 });
 
+test('a note merged into a task keeps its own line when the server copy has no final line ending', () => {
+  const cases = [
+    {
+      base: '- [ ] Call mom\n- [ ] Buy milk', mine: '- [ ] Call mom\n- [ ] Buy milk\n  oat, not dairy', server: '- [ ] Pay rent\n- [ ] Call mom\n- [ ] Buy milk',
+      text: '- [ ] Pay rent\n- [ ] Call mom\n- [ ] Buy milk\n  oat, not dairy',
+    },
+    {
+      base: '- [ ] Buy milk', mine: '- [ ] Buy milk\n  oat, not dairy', server: '- [ ] Buy milk\n- [ ] Pay rent',
+      text: '- [ ] Buy milk\n  oat, not dairy\n- [ ] Pay rent',
+    },
+  ];
+  for (const { base, mine, server, text } of cases) {
+    const merged = mergeSyncFile('Inbox.md', base, mine, server, NOW);
+    assert.equal(merged.text, text);
+    assert.deepEqual(merged.lost, { mine: false, server: false });
+  }
+});
+
 const OLD_TRASH = '- [ ] Old shoes from:Tasks.md deleted:2026-12-01 ^old111\n';
 const BASE = { 'Inbox.md': '- [ ] Call mom\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };
 const BASE_WITH_ID = { 'Inbox.md': '- [ ] Call mom ^x1y2z3\n- [ ] Buy milk\n', 'Tasks.md': '- [ ] Sort the shed\n', 'Trash.md': OLD_TRASH };

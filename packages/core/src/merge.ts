@@ -153,7 +153,9 @@ export function mergeFile(local: string, remote: string, nowMs: number, base: st
   const keep = (block: Block, bare: string, claim: string | null, ref: string | undefined, under: readonly Line[]) => {
     const first = localDoc[block.at]!;
     const text = (block.at === 0 && first.text.startsWith(BOM) ? BOM : '') + lineOf(bare, claim, ref);
-    replaced.set(block.at, { end: block.end, lines: [{ text, ending: first.ending || (block.end > block.at ? eol : '') }, ...under] });
+    const lines = [{ text, ending: first.ending }, ...under];
+    const blockEnding = localDoc[block.end]!.ending;
+    replaced.set(block.at, { end: block.end, lines: lines.map((line, i) => ({ text: line.text, ending: i === lines.length - 1 ? blockEnding : line.ending || eol })) });
   };
 
   for (const unit of units) {
