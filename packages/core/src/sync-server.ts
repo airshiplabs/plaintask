@@ -18,7 +18,9 @@ export interface SyncServer {
   storeAccountKey(token: string, sealed: string): Promise<'stored' | 'taken'>;
   pull(token: string, after: number): Promise<Pull>;
   upload(token: string, files: readonly UploadFile[]): Promise<{ readonly seq: number }>;
-  /** Resolves once the socket is open. `onSeq` hears each upload from another device; `onClose` hears the close code. */
+  /** Resolves once the socket is open, and rejects with SyncOffline when it does not open, a refused token too: a
+      WebSocket cannot read the HTTP status that refused it. `onSeq` hears each upload from another device; `onClose`
+      hears the close code, 4401 when this device was signed out. */
   notices(token: string, onSeq: (seq: number) => void, onClose: (code: number) => void): Promise<Notices>;
   devices(token: string): Promise<readonly DeviceInfo[]>;
   /** Stores a device's sealed name. */
@@ -151,6 +153,9 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
       socket.addEventListener('message', event => {
         const seq = typeof event.data === 'string' ? parsed(event.data)?.['seq'] : undefined;
         if (typeof seq === 'number') onSeq(seq);
+      });
+      socket.addEventListener('error', () => {
+        if (!open) reject(new SyncOffline(UNREACHABLE));
       });
       socket.addEventListener('close', event => {
         if (open) onClose(event.code);

@@ -71,6 +71,7 @@ const RETRY_MS = [1000, 2000, 4000];
 const UPLOADING = Symbol('uploading');
 const MAX_RETRY_MS = 60000;
 const SIGNED_OUT = 'signed_out';
+const SIGNED_OUT_CLOSE = 4401;
 const UPLOAD_BYTES = 8 * 1024 * 1024;
 const EMPTY_UPLOAD_BYTES = '{"files":[]}'.length;
 const MAX_FILES = 10000;
@@ -282,32 +283,46 @@ export function proSync(deps: SyncDeps): ProSync {
     });
   };
 
+  const signedOut = () => {
+    shutDown();
+    deps.signOut('revoked').catch((error: unknown) => { show('error', reason(error)); });
+  };
+
+  /** Opens the notice socket. A socket that does not open is returned, not thrown, so the round still runs and its
+      pull hears a `401 signed_out` the socket cannot. */
+  const openNotices = async (): Promise<SyncOffline | null> => {
+    const opened = ++socketCount;
+    try {
+      socket = await server.notices(account!.device.token, () => kick(), code => {
+        if (opened !== socketCount) return;
+        socket = null;
+        if (!alive || halted) return;
+        if (code === SIGNED_OUT_CLOSE) signedOut();
+        else if (retryTimer === null) retry();
+      });
+    } catch (failure) {
+      if (!(failure instanceof SyncOffline)) throw failure;
+      return failure;
+    }
+    if (!alive || halted) socket.close();
+    return null;
+  };
+
   const cycle = async () => {
     const upload = uploadDue;
     uploadDue = false;
     try {
-      if (socket === null) {
-        const opened = ++socketCount;
-        socket = await server.notices(account!.device.token, () => kick(), () => {
-          if (opened !== socketCount) return;
-          socket = null;
-          if (alive && !halted && retryTimer === null) retry();
-        });
-        if (!alive || halted) socket.close();
-      }
+      const unopened = socket === null ? await openNotices() : null;
       if (!named) sendName();
       await round(upload);
+      if (unopened !== null) throw unopened;
       failures = 0;
       serverErrors = 0;
       if (upload) windowTimer = null;
     } catch (failure) {
       if (upload) uploadDue = true;
       if (!alive || halted) return;
-      if (failure instanceof SyncRefused && failure.code === SIGNED_OUT) {
-        shutDown();
-        deps.signOut('revoked').catch((error: unknown) => { show('error', reason(error)); });
-        return;
-      }
+      if (failure instanceof SyncRefused && failure.code === SIGNED_OUT) { signedOut(); return; }
       if (failure instanceof SyncRefused && failure.status >= SERVER_STATUS) {
         serverErrors += 1;
         if (serverErrors >= SERVER_ERRORS_BEFORE_ERROR) { show('error', SERVER_PROBLEM); retry(MAX_RETRY_MS); return; }

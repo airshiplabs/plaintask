@@ -733,4 +733,17 @@ describe('the engine publishes the status each event leads to', () => {
     assert.equal(server.requests.length, requests, 'the engine kept calling the server after its token was revoked');
     assert.deepEqual(mac.signOuts, ['revoked']);
   });
+
+  test('a Mac signed out while it was not running signs itself out when it starts, though its socket only fails to open', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(10000);
+    await mac.stop();
+    server.revoke('mac-a');
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.signOuts, ['revoked']);
+    assert.notEqual(mac.status()?.state, 'offline', 'a signed-out Mac said it was offline');
+  });
 });
