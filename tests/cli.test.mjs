@@ -136,6 +136,23 @@ test('sync-status prints the line the app\'s status file gives', () => {
   assert.deepEqual(bytes(), before, 'sync-status wrote the task folder');
 });
 
+test('sync-status still says this Mac was signed out long after the app wrote it, as the app writes it no more', () => {
+  const { tasks, home, run } = folder({ 'Inbox.md': INBOX });
+  const SIGNED_OUT = 'This Mac was signed out of Pro sync. Sign in again in Settings.';
+  const rust = readFileSync(path('../apps/desktop/src-tauri/src/sync_store.rs'), 'utf8');
+  assert.ok(rust.includes('const REVOKED: &str = "' + SIGNED_OUT + '";'), 'precondition: the app writes another signed-out message');
+  const NOW = Date.parse('2026-12-10T14:02:00Z'), EARLIER = Date.parse('2026-12-10T13:40:00Z');
+  mkdirSync(join(home, 'config', 'plaintask'), { recursive: true });
+  const statusFile = join(home, 'config', 'plaintask', 'sync-status');
+  const said = fields => {
+    writeFileSync(statusFile, JSON.stringify({ v: 1, state: 'error', message: SIGNED_OUT, folder: tasks, since: EARLIER, synced: 0, updated: EARLIER, ...fields }));
+    return run(['--folder', tasks, 'sync-status'], { TZ: 'UTC', PLAINTASK_TEST_NOW: new Date(NOW).toISOString() });
+  };
+  assert.deepEqual(said({}), ok('Sync error: ' + SIGNED_OUT + '\n'), '22 minutes old');
+  assert.deepEqual(said({ folder: '/Users/ada/Tasks' }), ok('Sync error: ' + SIGNED_OUT + '\n'), '22 minutes old, for the folder it synced before');
+  assert.deepEqual(said({ message: 'Your task folder cannot be found.' }), ok('Not syncing: the Plaintask app is not running. Last status at 2026-12-10 13:40: Sync error.\n'), 'another error 22 minutes old');
+});
+
 test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; saving it writes nothing in the folder (7, 9)', () => {
   const a = folder({ 'Inbox.md': '- [ ] In A\n' }), b = folder({ 'Inbox.md': '- [ ] In B\n' }), c = folder({ 'Inbox.md': '- [ ] In C\n' });
   const none = a.run(['view', 'inbox']);
