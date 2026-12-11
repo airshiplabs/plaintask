@@ -87,6 +87,16 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **MCP server** | `plaintask mcp`, which serves the CLI's jobs to an agent app as tools. | `apps/cli`; `plaintask mcp` | plugin |
 | **agent log** | A record of every tool call against the task folder, with Undo for each. *Planned (#184).* | Not built yet | audit log, history |
 
+### Pro sync
+
+| Term | Meaning | Where it lives | Avoid |
+| --- | --- | --- | --- |
+| **Pro sync** | The paid service that keeps one task folder the same on a person's Macs. The server stores only encrypted files. | The app's sync engine (`packages/core/src/sync.ts`); the server in `plaintask-internal/apps/sync`; `docs/sync-protocol.md` | cloud sync, backup |
+| **device** | One Mac signed in to Pro sync, with its own id and token. | `device.json` in the app's data folder; the server's device list (`docs/sync-protocol.md`) | client, machine |
+| **upload** | One request that sends one or more changed files to the server. Changes made within 5 seconds go up as one upload. | `POST /v1/uploads` (`docs/sync-protocol.md`) | push, commit |
+| **server copy** | The newest version of a file that the server holds, encrypted. | The server's store (`docs/sync-protocol.md`) | cloud copy, backup |
+| **grace period** | The 14 days after a cancel or a failed payment in which Pro sync keeps working. *Planned (#256).* | Not built | trial |
+
 ### The app
 
 | Term | Meaning | Where it lives | Avoid |

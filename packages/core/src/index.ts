@@ -16,3 +16,6 @@ export { AGENT, agentId, claimLive, earlierClaim, formatClaim, hybridClock, isCl
 export { mergeTexts } from './merge.ts';
 export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';
 export { findLines, openProjectTasks, projectLines, projectMatch, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
+export { isSyncedPath, proSync, type ProSync, type SyncDeps, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore, type SyncTimers } from './sync.ts';
+export { SyncOffline, SyncRefused, syncServer, type Fetch, type SocketMaker, type SyncServer } from './sync-server.ts';
+export { BoxRefused, fileIdOf, newAccountKey, openFile, sealFile, syncKeys, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';

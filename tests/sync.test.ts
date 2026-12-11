@@ -1,0 +1,326 @@
+// sync.test.ts - the Pro sync engine against an in-memory server, with a fake clock.
+//   node --experimental-strip-types --test tests/sync.test.ts
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { classify, type TreeEntry } from '../packages/core/src/catalog.ts';
+import { DAY, fakeClock, memoryMac, memoryServer, offlineEdits, twoMacs, type MemoryServer } from './sync-memory.ts';
+
+process.env.TZ = 'UTC';
+
+const A = '- [ ] Call mom\n';
+const B = '- [ ] Call mum\n';
+const C = '- [ ] Call mom at 6\n';
+
+async function syncedMac(clock: ReturnType<typeof fakeClock>, server: MemoryServer, files: Record<string, string>) {
+  const mac = await memoryMac(server, { name: 'mac-a', files });
+  await mac.start();
+  await clock.advance(15000);
+  assert.deepEqual(await server.paths(), files, 'precondition: the first sync did not upload the files');
+  await mac.stop();
+  return mac;
+}
+
+const tree = (files: Record<string, string>): TreeEntry[] => Object.entries(files).map(([path, text]) => ({ path, kind: 'file', text }));
+
+describe('one engine does what each decision-table row says', () => {
+  test('unchanged | unchanged: nothing is written or uploaded', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    const writes = mac.folder.writes.length, uploads = server.uploads.length;
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': A });
+    assert.equal(mac.folder.writes.length, writes, 'a file was written');
+    assert.equal(server.uploads.length, uploads, 'a file was uploaded');
+  });
+
+  test('unchanged | text: the server text is written, and nothing is uploaded', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await server.storeAs('mac-b', 'Inbox.md', B);
+    const uploads = server.uploads.length;
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': B });
+    assert.equal(server.uploads.length, uploads, 'the written text was uploaded back');
+  });
+
+  test('unchanged | removed: the file is removed, and nothing is uploaded', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A, 'Home.md': C });
+    await server.storeAs('mac-b', 'Home.md', null);
+    const uploads = server.uploads.length;
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': A });
+    assert.equal(server.uploads.length, uploads, 'the removal was uploaded back');
+    assert.equal(await server.versionOf('Home.md'), 2);
+  });
+
+  test('unchanged | removed with no file and no base: there is nothing to remove or upload', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeAs('mac-b', 'Inbox.md', A);
+    await server.storeAs('mac-b', 'Home.md', C);
+    await server.storeAs('mac-b', 'Home.md', null);
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': A });
+    assert.deepEqual(mac.folder.writes, ['Inbox.md']);
+    assert.equal(server.uploads.length, 0);
+  });
+
+  test('new | unchanged: a file the server never had goes up as version 1', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a', files: { 'Tasks.md': A } });
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(await server.textOf('Tasks.md'), A);
+    assert.equal(await server.versionOf('Tasks.md'), 1);
+  });
+
+  test('new | removed: the file stays and goes up on top of the removal', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeAs('mac-b', 'Tasks.md', B);
+    await server.storeAs('mac-b', 'Tasks.md', null);
+    const mac = await memoryMac(server, { name: 'mac-a', files: { 'Tasks.md': C } });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Tasks.md': C });
+    assert.equal(await server.textOf('Tasks.md'), C);
+    assert.equal(await server.versionOf('Tasks.md'), 3);
+  });
+
+  test('changed | unchanged: the edit goes up on top of the base', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    mac.folder.set('Inbox.md', C);
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(await server.textOf('Inbox.md'), C);
+    assert.equal(await server.versionOf('Inbox.md'), 2);
+  });
+
+  test('changed | removed: the edit stays and goes up on top of the removal', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A, 'Home.md': A });
+    mac.folder.set('Home.md', C);
+    await server.storeAs('mac-b', 'Home.md', null);
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Home.md'), C);
+    assert.equal(await server.textOf('Home.md'), C);
+    assert.equal(await server.versionOf('Home.md'), 3);
+  });
+
+  test('removed | unchanged: the removal goes up', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A, 'Home.md': C });
+    mac.folder.drop('Home.md');
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': A });
+    assert.equal(await server.textOf('Home.md'), null);
+    assert.equal(await server.versionOf('Home.md'), 2);
+  });
+
+  test('removed | text: the server text is written back', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A, 'Home.md': A });
+    mac.folder.drop('Home.md');
+    await server.storeAs('mac-b', 'Home.md', C);
+    const uploads = server.uploads.length;
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Home.md'), C);
+    assert.equal(server.uploads.length, uploads, 'the removal went up over the edit');
+  });
+
+  test('removed | removed: nothing is written or uploaded', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A, 'Home.md': C });
+    mac.folder.drop('Home.md');
+    await server.storeAs('mac-b', 'Home.md', null);
+    const writes = mac.folder.writes.length, uploads = server.uploads.length;
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': A });
+    assert.equal(mac.folder.writes.length, writes, 'a file was written');
+    assert.equal(server.uploads.length, uploads, 'a file was uploaded');
+  });
+
+  test('the same text on both sides is checked first: it only becomes the base, so a later edit goes up', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    mac.folder.set('Inbox.md', B);
+    await server.storeAs('mac-b', 'Inbox.md', B);
+    const uploads = server.uploads.length;
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(server.uploads.length, uploads, 'the same text was uploaded again');
+    await mac.edit('Inbox.md', C);
+    await clock.advance(15000);
+    assert.equal(await server.textOf('Inbox.md'), C);
+    assert.equal(await server.versionOf('Inbox.md'), 3);
+  });
+
+  test('an empty first Mac uploads nothing until a file is made', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(server.uploads.length, 0);
+    await mac.edit('Inbox.md', A);
+    await clock.advance(15000);
+    assert.equal(server.uploads.length, 1);
+    assert.equal(server.uploads[0]!.files.length, 1);
+  });
+
+  test('an empty second Mac writes every file the server has and uploads nothing', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeAs('mac-b', 'Inbox.md', A);
+    await server.storeAs('mac-b', 'Tasks.md', B);
+    await server.storeAs('mac-b', 'Work/Clients/Acme.md', C);
+    await server.storeAs('mac-b', '.plaintask/order', 'Work/\n');
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { '.plaintask/order': 'Work/\n', 'Inbox.md': A, 'Tasks.md': B, 'Work/Clients/Acme.md': C });
+    assert.equal(server.uploads.length, 0);
+  });
+
+  test('changed | removed and removed | text keep the edit: a whole-file rename here and an edit there leave the file at both paths', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Home.md': A });
+    mac.folder.drop('Home.md');
+    mac.folder.set('House.md', A);
+    await server.storeAs('mac-b', 'Home.md', C);
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Home.md': C, 'House.md': A });
+    assert.deepEqual(await server.paths(), { 'Home.md': C, 'House.md': A });
+  });
+
+  test('a project file two folders deep and .plaintask/order sync; notes.txt and files in other hidden folders do not', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, {
+      name: 'mac-a',
+      files: { 'Work/Clients/Acme.md': A, '.plaintask/order': 'Work/\n', 'notes.txt': 'call the bank', '.hidden/a.md': B, 'Work/.drafts/b.md': C },
+    });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(await server.paths(), { '.plaintask/order': 'Work/\n', 'Work/Clients/Acme.md': A });
+  });
+
+  test('a pulled version this Mac uploaded becomes its base with no write, so a later edit goes up with no copy', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await server.storeAs('mac-a', 'Inbox.md', B);
+    mac.folder.set('Inbox.md', C);
+    const writes = mac.folder.writes.length;
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.folder.writes.length, writes, 'the version this Mac uploaded was written over its file');
+    assert.deepEqual(mac.folder.files(), { 'Inbox.md': C });
+    assert.equal(await server.textOf('Inbox.md'), C);
+    assert.equal(await server.versionOf('Inbox.md'), 3);
+  });
+
+  test('a notice that arrives twice writes the new version once', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await mac.start();
+    await clock.advance(15000);
+    const writes = mac.folder.writes.length;
+    await server.storeAs('mac-b', 'Inbox.md', B);
+    await clock.advance(1000);
+    server.notify('mac-a');
+    await clock.advance(1000);
+    assert.equal(mac.folder.text('Inbox.md'), B);
+    assert.equal(mac.folder.writes.length - writes, 1);
+  });
+
+  test('a pulled box with an absolute path is not written', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeBox('mac-b', { path: '/Users/test/evil.md', version: 1, text: A });
+    await server.storeAs('mac-b', 'Tasks.md', B);
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Tasks.md': B });
+  });
+
+  test('a pulled box whose path holds .. is not written', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeBox('mac-b', { path: '../evil.md', version: 1, text: A });
+    await server.storeBox('mac-b', { path: 'Work/../../evil.md', version: 1, text: A });
+    await server.storeAs('mac-b', 'Tasks.md', B);
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Tasks.md': B });
+  });
+
+  test('a pulled box whose path holds a hidden part other than .plaintask/ is not written', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeBox('mac-b', { path: '.git/hooks.md', version: 1, text: A });
+    await server.storeBox('mac-b', { path: 'Work/.hidden/a.md', version: 1, text: A });
+    await server.storeAs('mac-b', 'Tasks.md', B);
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Tasks.md': B });
+  });
+
+  test('a pulled box that fails its seal is not written', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeBox('mac-b', { path: 'Inbox.md', version: 1, box: 'AQcHBwcHBwcHBwcHB' + 'A'.repeat(64) });
+    await server.storeAs('mac-b', 'Tasks.md', B);
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.deepEqual(mac.folder.files(), { 'Tasks.md': B });
+  });
+
+  test('a pulled box with a version older than one this Mac has seen is not written', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+    await server.storeAs('mac-b', 'Inbox.md', B);
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), B, 'precondition: version 2 did not reach this Mac');
+    await server.storeBox('mac-b', { path: 'Inbox.md', version: 1, text: C });
+    await clock.advance(15000);
+    assert.equal(mac.folder.text('Inbox.md'), B);
+  });
+});
+
+test('five changes inside 5 seconds make one upload', async t => {
+  const clock = fakeClock(t), server = memoryServer();
+  const mac = await memoryMac(server, { name: 'mac-a' });
+  await mac.start();
+  await clock.advance(10000);
+  assert.equal(server.uploads.length, 0, 'precondition: an empty folder uploaded something');
+
+  await mac.edit('Inbox.md', '- [ ] One\n');
+  await clock.advance(1000);
+  await mac.edit('Inbox.md', '- [ ] One\n- [ ] Two\n');
+  await clock.advance(1000);
+  await mac.edit('Inbox.md', '- [ ] One\n- [ ] Two\n- [ ] Three\n');
+  await clock.advance(1000);
+  await mac.edit('Inbox.md', '- [ ] One\n- [ ] Two\n- [ ] Three\n- [ ] Four\n');
+  await clock.advance(1900);
+  await mac.edit('Inbox.md', '- [ ] One\n- [ ] Two\n- [ ] Three\n- [ ] Four\n- [ ] Five\n');
+  assert.equal(server.uploads.length, 0, 'an upload went before the 5-second window closed');
+  await clock.advance(100);
+  assert.equal(server.uploads.length, 1, 'the window did not close at 5 s with one upload');
+  assert.equal(await server.textOf('Inbox.md'), '- [ ] One\n- [ ] Two\n- [ ] Three\n- [ ] Four\n- [ ] Five\n');
+
+  await clock.advance(100);
+  await mac.edit('Inbox.md', '- [ ] Six\n');
+  await clock.advance(4900);
+  assert.equal(server.uploads.length, 1, 'the change at 5.1 s went up before its own window closed');
+  await clock.advance(100);
+  assert.equal(server.uploads.length, 2, 'the change at 5.1 s did not open a window of its own');
+  assert.equal(await server.textOf('Inbox.md'), '- [ ] Six\n');
+});
