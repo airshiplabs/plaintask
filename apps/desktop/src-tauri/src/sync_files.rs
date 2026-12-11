@@ -15,7 +15,8 @@ pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const PLAINTASK_DIR: &str = ".plaintask";
 
 /// One file in the task folder. `skipped` says why Pro sync leaves it out: `symlink`, `too-large` or `not-utf8`.
-/// A path ending in `/` is a folder that is a symbolic link: Pro sync leaves out every file in it.
+/// A `symlink` entry is a symbolic link at a path Pro sync keeps or could keep files under, whatever its target:
+/// Pro sync leaves out that path and every path under it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SyncEntry {
     pub path: String,
@@ -61,6 +62,14 @@ fn synced_file(folder: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(folder.join(rel))
 }
 
+fn holds_synced_files(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    if parts[0] == PLAINTASK_DIR {
+        return parts.len() == 1;
+    }
+    !parts.iter().any(|part| part.starts_with('.'))
+}
+
 fn is_markdown(name: &str) -> bool {
     name.len() > 3 && name.is_char_boundary(name.len() - 3) && name[name.len() - 3..].eq_ignore_ascii_case(".md")
 }
@@ -85,25 +94,19 @@ fn walk(dir: &Path, prefix: &str, entries: &mut Vec<SyncEntry>) -> Result<(), St
         let Some(name) = item.file_name().to_str().map(str::to_string) else { continue };
         let rel = format!("{prefix}{name}");
         let kind = item.file_type().map_err(|e| format!("Could not read {}: {e}", item.path().display()))?;
-        let walked = !name.starts_with('.') || (prefix.is_empty() && name == PLAINTASK_DIR);
+        if kind.is_symlink() {
+            if check_path(&rel).is_ok() || holds_synced_files(&rel) {
+                entries.push(SyncEntry { path: rel, size: 0, modified: 0, skipped: Some("symlink") });
+            }
+            continue;
+        }
         if kind.is_dir() {
-            if walked {
+            if holds_synced_files(&rel) {
                 walk(&item.path(), &format!("{rel}/"), entries)?;
             }
             continue;
         }
-        if kind.is_symlink() && walked && fs::metadata(item.path()).is_ok_and(|target| target.is_dir()) {
-            entries.push(SyncEntry { path: format!("{rel}/"), size: 0, modified: 0, skipped: Some("symlink") });
-            continue;
-        }
-        if check_path(&rel).is_err() {
-            continue;
-        }
-        if kind.is_symlink() {
-            entries.push(SyncEntry { path: rel, size: 0, modified: 0, skipped: Some("symlink") });
-            continue;
-        }
-        if !kind.is_file() {
+        if check_path(&rel).is_err() || !kind.is_file() {
             continue;
         }
         let meta = item.metadata().map_err(|e| format!("Could not read {}: {e}", item.path().display()))?;
@@ -235,23 +238,37 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_link_is_named_in_the_scan_and_no_command_goes_through_a_link() {
+    fn every_link_the_scan_meets_is_named_whatever_its_target_and_no_command_goes_through_a_link() {
         let folder = Folder::new();
         let root = folder.tasks();
         let outside = folder.0.join("Elsewhere");
         fs::create_dir_all(&outside).unwrap();
         fs::write(outside.join("Plan.md"), "- [ ] Outside\n").unwrap();
+        let unreadable = folder.0.join("Private");
+        fs::create_dir_all(unreadable.join("Work")).unwrap();
+        fs::create_dir_all(root.join("Projects")).unwrap();
+        fs::create_dir_all(root.join(".plaintask/Kept")).unwrap();
         std::os::unix::fs::symlink(&outside, root.join("Work")).unwrap();
         std::os::unix::fs::symlink(&outside, root.join(".hidden")).unwrap();
         std::os::unix::fs::symlink(outside.join("Plan.md"), root.join("Link.md")).unwrap();
+        std::os::unix::fs::symlink(folder.0.join("Unmounted"), root.join("Projects/Gone")).unwrap();
+        std::os::unix::fs::symlink(unreadable.join("Work"), root.join("Locked")).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join(".plaintask/Kept/Deeper")).unwrap();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
 
         let scanned = scan(&root);
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o700)).unwrap();
         let mut entries = scanned.clone().ok().flatten().unwrap_or_default();
         entries.sort_by(|a, b| a.path.cmp(&b.path));
         let seen: Vec<(&str, Option<&str>)> = entries.iter().map(|e| (e.path.as_str(), e.skipped)).collect();
-        assert_eq!(seen, [("Link.md", Some("symlink")), ("Work/", Some("symlink"))], "scan gave {scanned:?}");
+        assert_eq!(seen, [
+            ("Link.md", Some("symlink")),
+            ("Locked", Some("symlink")),
+            ("Projects/Gone", Some("symlink")),
+            ("Work", Some("symlink")),
+        ], "scan gave {scanned:?}");
 
-        for rel in ["Work/Plan.md", "Work/New.md", "Work/Deeper/New.md", "Link.md"] {
+        for rel in ["Work/Plan.md", "Work/New.md", "Work/Deeper/New.md", "Link.md", "Projects/Gone/Plan.md"] {
             let refused = write(&root, rel, "- [ ] Escaped\n");
             assert!(refused.as_ref().is_err_and(|why| why.contains(rel)), "sync_write accepted {rel}: {refused:?}");
             assert!(read(&root, rel).is_err(), "sync_read accepted {rel}");

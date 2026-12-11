@@ -818,7 +818,7 @@ describe('a file Pro sync leaves out is named in the status and never removed or
     await b.edit('Inbox.md', B);
     await clock.advance(15000);
     assert.equal(b.status()?.state, 'error');
-    assert.match(b.status()!.message, /^Work\/ is a symbolic link/);
+    assert.match(b.status()!.message, /^Work is a symbolic link/);
     await a.edit('Work/Plan.md', '- [ ] Send the plan\n');
     await clock.advance(15000);
     assert.deepEqual(a.folder.files(), { 'Inbox.md': B, 'Work/Plan.md': '- [ ] Send the plan\n' });
@@ -829,6 +829,19 @@ describe('a file Pro sync leaves out is named in the status and never removed or
     await clock.advance(15000);
     assert.deepEqual(b.folder.files(), a.folder.files());
     assert.equal(b.status()?.state, 'synced');
+  });
+
+  test('a folder that becomes a dangling symbolic link: no removal goes up, and the status names it', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const { a, b } = await twoMacs(clock, server, { 'Inbox.md': A, 'Work/Plan.md': '- [ ] Draft the plan\n' });
+    b.folder.drop('Work/Plan.md');
+    b.folder.link('Work');
+    await b.edit('Inbox.md', B);
+    await clock.advance(15000);
+    assert.equal(b.status()?.state, 'error');
+    assert.match(b.status()!.message, /^Work is a symbolic link/);
+    assert.equal(await server.textOf('Work/Plan.md'), '- [ ] Draft the plan\n', 'a removal went up');
+    assert.deepEqual(a.folder.files(), { 'Inbox.md': B, 'Work/Plan.md': '- [ ] Draft the plan\n' });
   });
 
   test('a file that becomes too large stays on the other Mac', async t => {
