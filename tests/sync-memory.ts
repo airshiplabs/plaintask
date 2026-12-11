@@ -312,6 +312,8 @@ export async function memoryMac(server: MemoryServer, options: { name: string; f
   const make = () => proSync({
     folder, server: server.client, store, crypto: trackedCrypto, now: () => Date.now(), timers, run: work => work(),
     onWritten: () => { written += 1; },
+    onStatus: status => { statuses.push(status as (typeof statuses)[number]); },
+    taskFolder: async () => options.taskFolder ?? synced,
   });
   return {
     name: options.name, device, folder, store, statuses, signOuts,

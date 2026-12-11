@@ -2,7 +2,8 @@
 // with a button that links the command to the task folder, and Pro sync with its sign-in. Like app.ts it knows nothing
 // of Tauri: everything outside the page comes through the SettingsBackend it is mounted with.
 import {
-  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, recoveryWords, sealAccountKey, type SyncCrypto, type SyncDevice, type SyncServer, type SyncStore,
+  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, parseSyncStatus, recoveryWords, sealAccountKey, syncStatusLine,
+  type SyncCrypto, type SyncDevice, type SyncServer, type SyncStatus, type SyncStore,
 } from '@plaintask/core';
 
 export interface SettingsBackend {
@@ -26,6 +27,10 @@ export interface SettingsSync {
   readonly crypto: SyncCrypto;
   /** Tells the main window that this Mac signed in to Pro sync or out of it, so it starts or stops syncing. */
   announceAccount(): Promise<void>;
+  /** The status file's text, or null when there is none. */
+  status(): Promise<string | null>;
+  /** Starts listening for each status the main window publishes. */
+  onStatus(listener: (status: SyncStatus) => void): Promise<void>;
 }
 
 const P = window.Plaintask;
@@ -36,7 +41,7 @@ const row = (key: string, name: string, button: string, note: string) =>
   '<div data-button>' + P.Button({ label: button }) + '</div>' + (note ? '<p class="settings__note">' + note + '</p>' : '') +
   '<p class="settings__status" role="status" aria-live="polite" data-status></p></section>';
 
-const SIGNED_IN = 'On';
+const STARTING = 'Syncing…';
 const RECOVERY_WARNING = 'Write these 24 words down and keep them safe. You need them to set up Pro sync on another Mac. ' +
   'If you lose these words and every Mac signed in to Pro sync, nobody can open the copies on our server, not even us. The tasks on your Macs stay.';
 
@@ -95,19 +100,24 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
   };
   const inputOf = (form: HTMLFormElement, selector: string) => form.querySelector<HTMLInputElement & HTMLTextAreaElement>(selector)!.value.trim();
 
+  let line = STARTING;
+  let signedInShown = false;
   const showSignedIn = () => {
-    value('sync', SIGNED_IN, '');
+    signedInShown = true;
+    value('sync', line, '');
     syncButton.hidden = true;
     showStep('');
   };
   const showOff = () => {
+    signedInShown = false;
     value('sync', 'Off', '');
     syncButton.hidden = false;
     showStep('');
   };
 
   const showWords = (device: SyncDevice) => {
-    value('sync', SIGNED_IN, '');
+    signedInShown = true;
+    value('sync', line, '');
     syncButton.hidden = true;
     showStep('<p class="settings__note">' + RECOVERY_WARNING + '</p><ol class="settings__words" data-words>' +
       device.words!.map(word => '<li>' + escape(word) + '</li>').join('') + '</ol>' +
@@ -178,7 +188,15 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     askEmail();
   });
 
+  const hear = (status: SyncStatus | null) => {
+    line = status === null ? STARTING : syncStatusLine(status);
+    if (signedInShown) value('sync', line, '');
+  };
+  await sync.onStatus(hear);
+
   const showSync = async () => {
+    const statusText = await sync.status();
+    hear(statusText === null ? null : parseSyncStatus(statusText));
     const text = await sync.store.read('device.json');
     if (text === null) { showOff(); return; }
     const device = deviceRecord(text);

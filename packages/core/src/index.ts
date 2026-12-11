@@ -24,3 +24,4 @@ export {
   BoxRefused, fileIdOf, newAccountKey, openAccountKey, openFile, recoveryBits, recoveryWords, RecoveryWordsRefused, sealAccountKey, sealFile, syncKeys,
   type SyncCrypto, type SyncKeys,
 } from './sync-crypto.ts';
+export { parseSyncStatus, syncStatusLine, SyncStatusUnreadable, type SyncState, type SyncStatus } from './sync-status.ts';

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Sign in to Pro sync in Settings to keep your task folder the same on two Macs ([#255])
+- The foot of the sidebar and Settings show the Pro sync status ([#255])
 
 ## [0.9.0] - 2026-12-11
 

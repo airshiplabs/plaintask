@@ -2439,6 +2439,25 @@ test('a sync write re-reads the window, and one during a rename re-reads when th
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy oat milk', 'Call mom'], 'the window did not re-read once the rename ended');
 });
 
+const SIDEBAR_SYNC = '(e => e && [e.getAttribute("role"), e.textContent])(document.querySelector("[data-sync-status]"))';
+const syncStatus = (state, message = '') => `({ v: 1, state: ${js(state)}, message: ${js(message)}, folder: '/Users/test/Tasks', since: Date.now(), synced: Date.now(), updated: Date.now() })`;
+const SIGNED_OUT = 'This Mac was signed out of Pro sync. Sign in again in Settings.';
+
+test('the sidebar foot and Settings show the sync status line', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.ok(await page.poll(DRAWN), 'precondition: the page never asked for its window');
+  await page.evaluate(`window.__emit('sync-status', ${syncStatus('syncing')})`);
+  assert.deepEqual(await page.poll(SIDEBAR_SYNC, line => line?.[1] === 'Syncing…'), ['status', 'Syncing…']);
+  await page.evaluate(`window.__emit('sync-status', ${syncStatus('error', SIGNED_OUT)})`);
+  assert.deepEqual(await page.poll(SIDEBAR_SYNC, line => line?.[1] !== 'Syncing…'), ['status', 'Sync error: ' + SIGNED_OUT]);
+
+  const status = JSON.stringify({ v: 1, state: 'error', message: SIGNED_OUT, folder: '/Users/test/Tasks', since: Date.now(), synced: 0, updated: Date.now() });
+  const settings = await openSettings(t, { sync: { records: { 'device.json': DEVICE }, status, answers: { 'GET /v1/devices': MACS } } });
+  assert.equal(await settings.poll(SYNC_VALUE, value => value?.startsWith('Sync error')), 'Sync error: ' + SIGNED_OUT, 'Settings did not show the status file\'s line at open');
+  await settings.evaluate(`window.__emit('sync-status', ${syncStatus('syncing')})`);
+  assert.equal(await settings.poll(SYNC_VALUE, value => value === 'Syncing…'), 'Syncing…', 'Settings missed the sync-status event');
+});
+
 const KEYS_OPEN = 'document.querySelector("[data-keys]").open';
 const KEYS_SHOWN = '[...document.querySelectorAll("[data-keys] li")].map(li => li.querySelector("span + span").textContent)';
 const KEY_GROUPS = '[...document.querySelectorAll("[data-keys] h3")].map(h => h.textContent)';
