@@ -96,10 +96,17 @@ A path is refused when it starts with `/`, holds `.` or `..` as a part, holds an
 1. Pull every page.
 2. Open each box. Leave out a box that does not open, a refused path, and a version lower than the base. A version this device uploaded becomes the base, and nothing is written.
 3. Settle the tasks both sides moved (below). Under the folder lock, write each conflict copy, then this device's changed files. A write that fails ends the round with no upload, and the next round settles again.
-4. Decide each file with the table below. Write the server's text, remove the file, or merge it.
+4. Decide each file with the table below. Write the server's text, remove the file, or merge it. The writes go in order of how much each grows its file, most first, as a save does, so a task that moves between two files is never in neither. Under the folder lock, each write reads its file again first. A file that changed since the decision, such as one the command line wrote, is skipped this round and synced the next. A write that fails keeps that file's base, and the round ends with an error after it saves what it did.
 5. When the upload window has closed, send every file that the table uploads in one upload. Seal each box for version `base + 1`.
 
 The engine saves `seq` only when it took every pulled version.
+
+A write skipped in one round can leave a task in two lists, or in none, until the next round:
+
+- The server moved a task between two files this device had not changed, and the command line wrote the file the task left. After the round the task is in both files. The next round merges the file it left and removes it there.
+- The server moved a task, and the command line wrote the file the task went to. After the round the task is in neither file. The next round merges the file it went to, with the command line's lines.
+
+A crash during a pull writes nothing, and the next start pulls from the saved `seq`. A crash after the server stored an upload and before `state.json` was saved is safe: the next pull brings that version back, and a version this device uploaded becomes the base.
 
 ### The upload window
 
