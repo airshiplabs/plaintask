@@ -2445,10 +2445,26 @@ test('two sign-in changes heard at once leave one sync engine running', { timeou
     'PUT /v1/devices/dev-a/name': { status: 204 },
   } } });
   const OPEN = 'window.__sockets.filter(socket => socket.readyState === 1).length';
+  const HELD = 'window.__heldNames.length';
   assert.equal(await page.poll(OPEN, open => open === 1), 1, 'precondition: the engine the launch started did not open its socket');
+  await page.evaluate(`(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__heldNames = [];
+    window.__TAURI_INTERNALS__.invoke = (command, args) => command === 'device_name'
+      ? new Promise(resolve => window.__heldNames.push(() => resolve(invoke(command, args))))
+      : invoke(command, args);
+  })()`);
   await page.evaluate(`window.__emit('sync-account'); window.__emit('sync-account')`);
-  assert.ok(await page.poll('window.__sockets.length > 1'), 'precondition: no engine started after the two changes');
-  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(await page.poll(HELD, held => held === 2), 2, 'precondition: the two starts did not both ask for this Mac\'s name');
+  await page.evaluate('window.__heldNames[1]()');
+  assert.equal(await page.poll(OPEN, open => open === 1), 1, 'precondition: the later start did not open a socket');
+  await page.evaluate('window.__heldNames[0]()');
+
+  const before = await page.evaluate(`(() => { const before = window.__sockets.length; window.__emit('sync-account'); return before; })()`);
+  assert.equal(await page.poll(HELD, held => held === 3), 3, 'precondition: a third start did not ask for this Mac\'s name');
+  await page.evaluate('window.__heldNames[2]()');
+  const NEWEST_OPEN = `window.__sockets.length > ${before} && window.__sockets.slice(${before}).every(socket => socket.readyState === 1)`;
+  assert.ok(await page.poll(NEWEST_OPEN), 'precondition: the third start did not open a socket');
   assert.equal(await page.evaluate(OPEN), 1, 'an engine an earlier start made was never stopped');
 });
 
