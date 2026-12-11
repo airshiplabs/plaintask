@@ -20,6 +20,9 @@ export class SyncStatusUnreadable extends Error {}
 
 const STATES: readonly SyncState[] = ['off', 'synced', 'syncing', 'offline', 'error'];
 const MINUTE_MS = 60000;
+/** A status this old or newer is current. An older one means the app is not running to write it. */
+export const CURRENT_FOR_MS = 120000;
+const SHORT: Record<SyncState, string> = { off: 'Off', synced: 'Synced', syncing: 'Syncing', offline: 'Offline', error: 'Sync error' };
 
 export function parseSyncStatus(text: string): SyncStatus {
   let read: unknown;
@@ -38,8 +41,15 @@ const at = (ms: number) => {
   return localDate(shown) + ' ' + String(shown.getHours()).padStart(2, '0') + ':' + String(shown.getMinutes()).padStart(2, '0');
 };
 
-/** The line for a status as the app writes it, or for no status at all. */
-export function syncStatusLine(status: SyncStatus | null): string {
+/** The line for a status, or for no status at all. Given `now`, an old status says the app is not running. Given
+    `folder`, a status for another folder says so. */
+export function syncStatusLine(status: SyncStatus | null, now?: number, folder?: string | null): string {
+  if (status !== null && status.state !== 'off') {
+    if (now !== undefined && now - status.updated > CURRENT_FOR_MS) {
+      return 'Not syncing: the Plaintask app is not running. Last status at ' + at(status.updated) + ': ' + SHORT[status.state] + '.';
+    }
+    if (folder != null && folder !== status.folder) return 'Pro sync syncs ' + status.folder + ', not this task folder.';
+  }
   switch (status?.state ?? 'off') {
     case 'off': return 'Pro sync is off on this Mac.';
     case 'synced': return 'Synced at ' + at(status!.synced) + '.';

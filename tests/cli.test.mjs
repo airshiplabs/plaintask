@@ -67,7 +67,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'link', 'view', 'capture', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'projects', 'find']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'view', 'capture', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'projects', 'find', 'sync-status']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -95,6 +95,7 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
     [['capture', 'x', '--to', 'trash'], 'plaintask: a task cannot be captured to trash. Capture it to inbox, today, upcoming or anytime.\n'],
     [['done', 'milk', '--json'], 'plaintask: --json works only with view.\n'],
     [['view', 'inbox', '--to', 'today'], 'plaintask: --to works only with capture.\n'],
+    [['sync-status', 'now'], 'plaintask: sync-status takes no arguments, and got 1.\n'],
   ];
   for (const [args, said] of wrong) {
     assert.deepEqual(cli(...args), { code: 2, out: '', err: said + 'See every command with: plaintask --help\n' }, args.join(' '));
@@ -102,6 +103,37 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
   assert.equal(cli('--nope').code, 2);
   assert.deepEqual(bytes(), before);
   assert.equal(run(['--help']).code, 0, 'the command the error names works');
+});
+
+test('sync-status prints the line the app\'s status file gives', () => {
+  const { tasks, home, run, bytes } = folder({ 'Inbox.md': INBOX });
+  const statusFile = join(home, 'config', 'plaintask', 'sync-status');
+  const NOW = Date.parse('2026-12-10T14:02:00Z'), EARLIER = Date.parse('2026-12-10T13:40:00Z');
+  const status = fields => JSON.stringify({ v: 1, state: 'synced', message: '', folder: tasks, since: EARLIER, synced: NOW, updated: NOW, ...fields });
+  const syncStatus = text => {
+    rmSync(statusFile, { force: true });
+    if (text !== null) { mkdirSync(join(home, 'config', 'plaintask'), { recursive: true }); writeFileSync(statusFile, text); }
+    return run(['--folder', tasks, 'sync-status'], { TZ: 'UTC', PLAINTASK_TEST_NOW: new Date(NOW).toISOString() });
+  };
+  const before = bytes();
+  const lines = [
+    ['no status file', null, 'Pro sync is off on this Mac.'],
+    ['off', status({ state: 'off', synced: 0 }), 'Pro sync is off on this Mac.'],
+    ['synced', status({}), 'Synced at 2026-12-10 14:02.'],
+    ['syncing', status({ state: 'syncing' }), 'Syncing\u2026'],
+    ['offline', status({ state: 'offline', since: EARLIER }), 'Offline since 2026-12-10 13:40. Edits sync when this Mac is back online.'],
+    ['error', status({ state: 'error', message: 'This Mac was signed out of Pro sync. Sign in again in Settings.' }), 'Sync error: This Mac was signed out of Pro sync. Sign in again in Settings.'],
+    ['exactly 120 s old', status({ updated: NOW - 120000 }), 'Synced at 2026-12-10 14:02.'],
+    ['121 s old', status({ synced: EARLIER, updated: NOW - 121000 }), 'Not syncing: the Plaintask app is not running. Last status at 2026-12-10 14:00: Synced.'],
+    ['22 minutes old', status({ synced: EARLIER, updated: EARLIER }), 'Not syncing: the Plaintask app is not running. Last status at 2026-12-10 13:40: Synced.'],
+    ['another folder', status({ folder: '/Users/ada/Tasks' }), 'Pro sync syncs /Users/ada/Tasks, not this task folder.'],
+  ];
+  for (const [name, text, line] of lines) assert.deepEqual(syncStatus(text), ok(line + '\n'), name);
+  const unparsable = syncStatus('{"v":1,"state":');
+  assert.equal(unparsable.code, 1, 'an unparsable status file');
+  assert.equal(unparsable.out, '');
+  assert.match(unparsable.err, /^plaintask: \S/);
+  assert.deepEqual(bytes(), before, 'sync-status wrote the task folder');
 });
 
 test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; saving it writes nothing in the folder (7, 9)', () => {
