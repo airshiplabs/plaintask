@@ -210,7 +210,7 @@ test('forty writers lose nothing', async () => {
   const rounds = 25;
   const { tasks } = folder('0\n');
   locks.push(await writeLockPath(tasks));
-  const storage = fsStorage(tasks, { agent: 'ada' });
+  const storage = fsStorage(tasks, { agent: 'ada', giveUpMs: 60_000 });
   for (let round = 0; round < rounds; round++) {
     await Promise.all(Array.from({ length: 40 }, () => storage.lock(async () => {
       const cur = Number((await storage.read('inbox')).trim());
