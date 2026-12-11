@@ -20,7 +20,8 @@ export interface SyncServer {
   upload(token: string, files: readonly UploadFile[]): Promise<{ readonly seq: number }>;
   /** Resolves once the socket is open, and rejects with SyncOffline when it does not open, a refused token too: a
       WebSocket cannot read the HTTP status that refused it. `onSeq` hears each upload from another device; `onClose`
-      hears the close code, 4401 when this device was signed out. */
+      hears the close code once, 4401 when this device was signed out, as soon as the server's `signed_out` message
+      arrives. */
   notices(token: string, onSeq: (seq: number) => void, onClose: (code: number) => void): Promise<Notices>;
   devices(token: string): Promise<readonly DeviceInfo[]>;
   /** Stores a device's sealed name. */
@@ -67,6 +68,7 @@ const numberOf = (value: unknown) => (typeof value === 'number' && Number.isFini
 /** The server could not be reached. */
 export class SyncOffline extends Error {}
 
+export const SIGNED_OUT_CLOSE = 4401;
 const UNREACHABLE = 'The Pro sync server cannot be reached.';
 const SERVER_PROBLEM = 'The Pro sync server has a problem.';
 
@@ -145,20 +147,31 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
         reject(new SyncOffline(UNREACHABLE, { cause }));
         return;
       }
-      let open = false;
+      let open = false, ended = false;
+      const end = (code: number) => {
+        if (ended) return;
+        ended = true;
+        onClose(code);
+      };
       socket.addEventListener('open', () => {
         open = true;
         resolve({ close: () => socket.close() });
       });
       socket.addEventListener('message', event => {
-        const seq = typeof event.data === 'string' ? parsed(event.data)?.['seq'] : undefined;
+        const read = typeof event.data === 'string' ? parsed(event.data) : null;
+        if (read?.['error'] === 'signed_out') {
+          socket.close();
+          end(SIGNED_OUT_CLOSE);
+          return;
+        }
+        const seq = read?.['seq'];
         if (typeof seq === 'number') onSeq(seq);
       });
       socket.addEventListener('error', () => {
         if (!open) reject(new SyncOffline(UNREACHABLE));
       });
       socket.addEventListener('close', event => {
-        if (open) onClose(event.code);
+        if (open) end(event.code);
         else reject(new SyncOffline(UNREACHABLE));
       });
     }),
