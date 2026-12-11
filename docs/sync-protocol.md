@@ -131,7 +131,7 @@ A file's plaintext is the JSON `{"p":<path>,"t":<text>}`. `t` is null when the v
 
 A path is refused when it starts with `/`, holds `.` or `..` as a part, holds an empty part, or holds a hidden part other than a first `.plaintask`. The engine refuses such a path in a box from the server, and writes nothing for it.
 
-Pro sync leaves out a symbolic link, every file in a folder that is a symbolic link, a file that is not UTF-8 and a file larger than 4 MiB. A round never writes, removes or uploads a file it leaves out, so the other devices keep their copy, and the status is an error that names the file or the folder. The app refuses a sync read, write or removal of a path that is a symbolic link or passes through one.
+Pro sync leaves out a symbolic link and every path under it, a file that is not UTF-8 and a file larger than 4 MiB. The scan names each symbolic link at a path Pro sync keeps, or at a folder path that could hold one, without reading where the link points, so a link to a missing or unreadable target is named too. A round never writes, removes or uploads a file it leaves out, so the other devices keep their copy, and the status is an error that names the file or the link. The app refuses a sync read, write or removal of a path that is a symbolic link or passes through one.
 
 ### A round
 
@@ -167,7 +167,7 @@ The app writes `sync-status` in the command's config folder (`~/.config/plaintas
 - A status whose `updated` is more than 120 seconds old means the app is not running. `off` and the signed-out error are written once, when the engine stops, so their age means nothing.
 - `syncing`: an upload window is open, or a round runs. `synced`: the last round worked, nothing waits to upload, and the notice socket is open.
 - `offline`: the server cannot be reached. Retries wait 1, 2 and 4 seconds, then double up to 60 seconds.
-- `error`: three server errors (5xx) in a row, after which the engine tries each minute. Also a file Pro sync leaves out (a symbolic link, a file in a folder that is a symbolic link, a file that is not UTF-8, or one larger than 4 MiB), a file from the server it refused, or a task folder that cannot be found.
+- `error`: three server errors (5xx) in a row, after which the engine tries each minute. Also a file Pro sync leaves out (a symbolic link or a file under one, a file that is not UTF-8, or one larger than 4 MiB), a file from the server it refused, or a task folder that cannot be found.
 - The engine stops with an error when `.plaintask/format` is above 1, or when the app's task folder is not the one `device.json` names.
 
 ### The decision table

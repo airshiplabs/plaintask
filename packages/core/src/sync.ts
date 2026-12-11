@@ -7,8 +7,8 @@ import { conflictCopyName, mergeSyncFile, settleMoves, type Settled } from './sy
 import { SyncOffline, SyncRefused, type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
 import type { SyncState as Shown, SyncStatus } from './sync-status.ts';
 
-/** A file the folder holds. `skipped` says why Pro sync leaves it out. A path ending in `/` is a folder that is a
-    symbolic link: Pro sync leaves out every file in it. */
+/** A file the folder holds. `skipped` says why Pro sync leaves it out. A `symlink` entry is a symbolic link, whatever
+    its target: Pro sync leaves out its path and every path under it. */
 export interface SyncEntry { readonly path: string; readonly size: number; readonly modified: number; readonly skipped?: 'symlink' | 'not-utf8' | 'too-large' }
 
 /** The task folder, by paths relative to it. */
@@ -132,9 +132,9 @@ export function isSyncedPath(path: string): boolean {
   return pathRefusal(path) === null;
 }
 
-const isLinkedFolder = (entry: SyncEntry) => entry.skipped === 'symlink' && entry.path.endsWith('/');
+const isLink = (entry: SyncEntry) => entry.skipped === 'symlink';
 
-const skippedIn = (entries: readonly SyncEntry[]) => entries.filter(entry => entry.skipped && (isSyncedPath(entry.path) || isLinkedFolder(entry)));
+const skippedIn = (entries: readonly SyncEntry[]) => entries.filter(entry => entry.skipped && (isSyncedPath(entry.path) || isLink(entry)));
 
 export type MineChange = 'unchanged' | 'new' | 'changed' | 'removed';
 export type ServerChange = 'unchanged' | 'text' | 'removed';
@@ -285,9 +285,9 @@ export function proSync(deps: SyncDeps): ProSync {
   };
 
   const leftOutBy = async (skipped: readonly SyncEntry[]) => {
-    const files = new Set(await Promise.all(skipped.filter(entry => !isLinkedFolder(entry)).map(entry => idOf(entry.path))));
-    const folders = skipped.filter(isLinkedFolder).map(entry => pathKey(entry.path));
-    return (id: string, path: string) => files.has(id) || folders.some(folder => pathKey(path).startsWith(folder));
+    const files = new Set(await Promise.all(skipped.filter(entry => !isLink(entry)).map(entry => idOf(entry.path))));
+    const links = skipped.filter(isLink).map(entry => pathKey(entry.path));
+    return (id: string, path: string) => files.has(id) || links.some(link => pathKey(path) === link || pathKey(path).startsWith(link + '/'));
   };
 
   const later = (ms: number, work: () => void) => timers.setTimeout(() => { if (alive && !halted) work(); }, ms);

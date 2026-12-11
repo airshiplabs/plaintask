@@ -68,7 +68,7 @@ export interface MemoryFolder extends SyncFolder {
   set(path: string, text: string): void;
   drop(path: string): void;
   skip(path: string, reason: NonNullable<SyncEntry['skipped']>): void;
-  /** Makes `dir` a symbolic link to a folder elsewhere, which holds the files it held, as the app's scan, read, write and remove see it. */
+  /** Makes `dir` a symbolic link, as the app's scan, read, write and remove see it: one entry whatever its target. The files it held stay. */
   link(dir: string): void;
   unlink(dir: string): void;
   gone: boolean;
@@ -110,7 +110,7 @@ export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder
     },
     scan: () => track(Promise.resolve(folder.gone ? null : [...[...files].filter(([path]) => !linked(path)).map(([path, file]): SyncEntry => ({
       path, size: Buffer.byteLength(file.text), modified: file.modified, ...(skipped.has(path) && { skipped: skipped.get(path)! }),
-    })), ...[...links].map((dir): SyncEntry => ({ path: dir + '/', size: 0, modified: 0, skipped: 'symlink' }))])),
+    })), ...[...links].map((dir): SyncEntry => ({ path: dir, size: 0, modified: 0, skipped: 'symlink' }))])),
     read: path => {
       if (linked(path)) return track(Promise.reject(refusedLink(path)));
       const text = folder.gone ? null : files.get(path)?.text ?? null;
