@@ -12,7 +12,7 @@ const BOM = '\uFEFF';
 const ID = / \^[a-z0-9-]+$/;
 
 /** One task with the lines under it. `bare` is its line without the claim and the id, the part a merge compares. */
-interface Block {
+export interface Block {
   readonly task: Task;
   readonly at: number;
   readonly end: number;
@@ -31,6 +31,19 @@ function lineOf(bare: string, claim: string | null, ref: string | undefined): st
   return bare + (claim === null ? '' : ' claimed:' + claim) + (ref === undefined ? '' : ' ^' + ref);
 }
 
+/** One side's moves inside one file, by `moveKey`: the tasks that arrived from another file, and the base tasks that left. */
+export interface SideMoves { readonly arrived: ReadonlySet<string>; readonly left: ReadonlySet<string> }
+/** The tasks each copy moved into or out of one file. The leftover step skips them. */
+export interface Moved { readonly local: SideMoves; readonly remote: SideMoves }
+
+/** What names a moved task: its id, or its title when it has none. */
+export const moveKey = (block: Block): string => (block.task.ref !== undefined ? '^' + block.task.ref : '#' + block.task.title);
+
+/** The file's tasks, each with the lines under it. */
+export function taskBlocks(text: string, trashed: boolean): Block[] {
+  return blocksOf(parse(text), text, trashed);
+}
+
 function blocksOf(doc: Doc, text: string, trashed: boolean): Block[] {
   return taskSlots(text, trashed).map(slot => {
     const notes = notesUnder(doc, slot.index);
@@ -40,8 +53,9 @@ function blocksOf(doc: Doc, text: string, trashed: boolean): Block[] {
 }
 
 /** Pairs `side`'s tasks with `other`'s: by id (step 1), then by title in file order (step 2). Each index of `side`
-    gets the index of its partner in `other`, or -1. */
-function matchByName(side: readonly Block[], other: readonly Block[]): number[] {
+    gets the index of its partner in `other`, or -1. When `other` is the base, a task with no id never takes a base task
+    that has one by its title: it is a new task with that title. */
+export function matchByName(side: readonly Block[], other: readonly Block[], againstBase: boolean): number[] {
   const partner = side.map(() => -1);
   const taken = new Set<number>();
   const pair = (find: (block: Block, candidate: Block) => boolean) => side.forEach((block, i) => {
@@ -52,7 +66,7 @@ function matchByName(side: readonly Block[], other: readonly Block[]): number[] 
     taken.add(at);
   });
   pair((block, candidate) => block.task.ref !== undefined && block.task.ref === candidate.task.ref);
-  pair((block, candidate) => block.task.title === candidate.task.title);
+  pair((block, candidate) => block.task.title === candidate.task.title && !(againstBase && block.task.ref === undefined && candidate.task.ref !== undefined));
   return partner;
 }
 
@@ -60,14 +74,20 @@ const push = (map: Map<number, number[]>, key: number, value: number) => { map.s
 
 /** Pairs one side's tasks with the base's: steps 1 and 2, then the leftovers between the same paired tasks, in file
     order, when both have the same number (step 4, a rename). Step 4 never pairs two different ids. */
-function matchBase(side: readonly Block[], base: readonly Block[]): number[] {
-  const partner = matchByName(side, base);
+function matchBase(side: readonly Block[], base: readonly Block[], moves: SideMoves | undefined): number[] {
+  const partner = matchByName(side, base, true);
   const taken = new Set(partner.filter(at => at !== -1));
   const looseSide = new Map<number, number[]>(), looseBase = new Map<number, number[]>();
   let anchor = -1;
-  side.forEach((_block, i) => { if (partner[i] !== -1) anchor = partner[i]!; else push(looseSide, anchor, i); });
+  side.forEach((block, i) => {
+    if (partner[i] !== -1) anchor = partner[i]!;
+    else if (!moves?.arrived.has(moveKey(block))) push(looseSide, anchor, i);
+  });
   anchor = -1;
-  base.forEach((_block, j) => { if (taken.has(j)) anchor = j; else push(looseBase, anchor, j); });
+  base.forEach((block, j) => {
+    if (taken.has(j)) anchor = j;
+    else if (!moves?.left.has(moveKey(block))) push(looseBase, anchor, j);
+  });
   for (const [gap, loose] of looseSide) {
     const left = looseBase.get(gap) ?? [];
     if (left.length !== loose.length) continue;
@@ -83,19 +103,19 @@ function matchBase(side: readonly Block[], base: readonly Block[]): number[] {
 /** One task across the three texts. */
 interface Unit { readonly base?: Block; readonly local?: Block; readonly remote?: Block }
 
-function unitsOf(local: readonly Block[], remote: readonly Block[], base: readonly Block[] | undefined): Unit[] {
+function unitsOf(local: readonly Block[], remote: readonly Block[], base: readonly Block[] | undefined, moved: Moved | undefined): Unit[] {
   const units: { base?: Block; local?: Block; remote?: Block }[] = [];
   let newLocal = local.map((_block, i) => i), newRemote = remote.map((_block, j) => j);
   if (base !== undefined) {
     const byBase = base.map(block => ({ base: block } as { base: Block; local?: Block; remote?: Block }));
-    matchBase(local, base).forEach((at, i) => { if (at !== -1) byBase[at]!.local = local[i]!; });
-    matchBase(remote, base).forEach((at, j) => { if (at !== -1) byBase[at]!.remote = remote[j]!; });
+    matchBase(local, base, moved?.local).forEach((at, i) => { if (at !== -1) byBase[at]!.local = local[i]!; });
+    matchBase(remote, base, moved?.remote).forEach((at, j) => { if (at !== -1) byBase[at]!.remote = remote[j]!; });
     units.push(...byBase);
     const placed = new Set(byBase.flatMap(unit => [unit.local, unit.remote]));
     newLocal = newLocal.filter(i => !placed.has(local[i]));
     newRemote = newRemote.filter(j => !placed.has(remote[j]));
   }
-  const fresh = matchByName(newLocal.map(i => local[i]!), newRemote.map(j => remote[j]!));
+  const fresh = matchByName(newLocal.map(i => local[i]!), newRemote.map(j => remote[j]!), false);
   const paired = new Set<number>();
   fresh.forEach((at, n) => {
     if (at !== -1) paired.add(newRemote[at]!);
@@ -120,10 +140,11 @@ const liveClaim = (block: Block, nowMs: number) => {
 
 /** The two copies of one file merged against `base`, the text both were edited from, task by task (docs/sync-protocol.md).
     `local` is the copy being updated: its lines outside tasks and its task order stay, and it wins a part both changed.
-    `lost` says which side lost a change, so its text goes to a conflict copy. */
-export function mergeFile(local: string, remote: string, nowMs: number, base: string | undefined, trashed: boolean): { readonly text: string; readonly lost: { readonly local: boolean; readonly remote: boolean } } {
+    `lost` says which side lost a change, so its text goes to a conflict copy. `moved` names the tasks each copy moved
+    into or out of this file, which the leftover step skips. */
+export function mergeFile(local: string, remote: string, nowMs: number, base: string | undefined, trashed: boolean, moved?: Moved): { readonly text: string; readonly lost: { readonly local: boolean; readonly remote: boolean } } {
   const localDoc = parse(local), remoteDoc = parse(remote), baseDoc = base === undefined ? undefined : parse(base);
-  const units = unitsOf(blocksOf(localDoc, local, trashed), blocksOf(remoteDoc, remote, trashed), baseDoc && blocksOf(baseDoc, base!, trashed));
+  const units = unitsOf(blocksOf(localDoc, local, trashed), blocksOf(remoteDoc, remote, trashed), baseDoc && blocksOf(baseDoc, base!, trashed), moved);
   const eol = localDoc.find(line => line.ending)?.ending || remoteDoc.find(line => line.ending)?.ending || '\n';
   const replaced = new Map<number, { readonly end: number; readonly lines: readonly Line[] }>();
   const added: Line[] = [];

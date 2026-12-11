@@ -2,7 +2,8 @@
 // record store, crypto and clock its caller gives. docs/sync-protocol.md holds the decision table it follows.
 import { localDate } from './dates.ts';
 import { BoxRefused, fileIdOf, fromBase64url, openDeviceName, openFile, sealDeviceName, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
-import { conflictCopyName, mergeSyncFile } from './sync-merge.ts';
+import { isConflictCopy } from './catalog.ts';
+import { conflictCopyName, mergeSyncFile, settleMoves, type Settled } from './sync-merge.ts';
 import { SyncOffline, SyncRefused, type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
 import type { SyncState as Shown, SyncStatus } from './sync-status.ts';
 
@@ -147,6 +148,16 @@ export function deviceRecord(text: string): SyncDevice {
 
 export function deviceRecordText(device: SyncDevice): string {
   return JSON.stringify({ token: device.token, device: device.device, accountKey: toBase64url(device.accountKey), folder: device.folder, ...(device.words && { words: device.words }) });
+}
+
+/** One file in a round: its base, its entry in the folder, the newer server version, and this device's text. */
+interface Row {
+  readonly id: string;
+  readonly base: Base | undefined;
+  entry: SyncEntry | undefined;
+  readonly remote: ServerFile | undefined;
+  readonly path: string;
+  mineText: string | null;
 }
 
 interface ServerFile { readonly version: number; readonly path: string; readonly text: string | null; readonly device: string }
@@ -332,6 +343,33 @@ export function proSync(deps: SyncDeps): ProSync {
     return null;
   };
 
+  /** Settles the tasks both sides moved (settleMoves), before any file is decided. Under the folder lock it writes each
+      conflict copy, then this device's changed files, and adds the copies to `rows`. A write that fails ends the round
+      with no upload, and the next round settles again. */
+  const settle = async (rows: Row[], taken: Set<string>, day: string): Promise<Settled> => {
+    const paths = new Set(rows.map(row => row.path));
+    const settled = settleMoves(rows
+      .filter(row => row.path.toLowerCase().endsWith('.md') && !isConflictCopy(row.path, paths) && (row.remote !== undefined || row.mineText !== (row.base?.text ?? null)))
+      .map(row => ({ path: row.path, base: row.base?.text ?? null, mine: row.mineText, server: row.remote ? row.remote.text : row.base?.text ?? null })));
+    if (settled.copied.length === 0) return settled;
+    const copies = settled.copied.map(path => {
+      const copy = conflictCopyName(path, deps.deviceName, day, taken);
+      taken.add(copy);
+      return { path: copy, text: rows.find(row => row.path === path)!.mineText! };
+    });
+    await deps.run(() => folder.lock(async () => {
+      for (const copy of copies) await folder.write(copy.path, copy.text);
+      for (const [path, text] of settled.mine) await folder.write(path, text);
+    }));
+    deps.onWritten();
+    for (const row of rows) {
+      const text = settled.mine.get(row.path);
+      if (text !== undefined) { row.mineText = text; row.entry = undefined; }
+    }
+    for (const copy of copies) rows.push({ id: await idOf(copy.path), base: undefined, entry: undefined, remote: undefined, path: copy.path, mineText: copy.text });
+    return settled;
+  };
+
   /** One round, pulled again after each `409 stale`. After three in one round, the next round tries again. */
   const round = async (upload: boolean) => {
     const refusal = await folderRefusal();
@@ -368,18 +406,22 @@ export function proSync(deps: SyncDeps): ProSync {
     const day = localDate(new Date(deps.now()));
     const uploads: { readonly id: string; readonly path: string; readonly base: number; readonly text: string | null; readonly entry?: SyncEntry }[] = [];
     let wrote = false;
+    const rows: Row[] = [];
     for (const id of every) {
       const base = state.files.get(id);
       const entry = local.get(id);
       const remote = serverFiles.get(id);
       const sameAsBase = entry && base && base.size === entry.size && base.modified === entry.modified;
       const mineText = entry === undefined ? null : sameAsBase ? base.text : await folder.read(entry.path);
+      rows.push({ id, base, entry, remote, path: entry?.path ?? base?.path ?? remote!.path, mineText });
+    }
+    const settled = await settle(rows, taken, day);
+    for (const { id, base, entry, remote, path, mineText } of rows) {
       const baseText = base?.text ?? null;
       const mineChange: MineChange = baseText === null
         ? (mineText === null ? 'unchanged' : 'new')
         : mineText === null ? 'removed' : mineText === baseText ? 'unchanged' : 'changed';
       const serverChange: ServerChange = remote === undefined ? 'unchanged' : remote.text === null ? 'removed' : 'text';
-      const path = entry?.path ?? base?.path ?? remote!.path;
       const decision = decide({ change: mineChange, text: mineText }, { change: serverChange, text: remote?.text ?? null });
       switch (decision) {
         case 'nothing':
@@ -403,7 +445,7 @@ export function proSync(deps: SyncDeps): ProSync {
           uploads.push({ id, path, base: remote?.version ?? base?.version ?? 0, text: mineText, ...(entry && { entry }) });
           break;
         case 'merge': {
-          const merged = mergeSyncFile(path, baseText, mineText!, remote!.text!, deps.now());
+          const merged = mergeSyncFile(path, baseText, mineText!, remote!.text!, deps.now(), settled.moved.get(path));
           const copies: { readonly path: string; readonly text: string }[] = [];
           for (const [lost, text, name] of [[merged.lost.mine, mineText!, deps.deviceName], [merged.lost.server, remote!.text!, null]] as const) {
             if (!lost) continue;
