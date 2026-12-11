@@ -27,12 +27,19 @@ struct TaskFolder(Mutex<Option<PathBuf>>);
 struct WriteLock(Mutex<Option<write_lock::Held>>);
 
 impl TaskFolder {
-    fn set(&self, folder: Option<PathBuf>) {
-        *self.0.lock().expect("the task folder lock was poisoned") = folder;
+    fn set(&self, folder: Option<PathBuf>) -> bool {
+        let mut held = self.0.lock().expect("the task folder lock was poisoned");
+        let changed = *held != folder;
+        *held = folder;
+        changed
     }
     fn get(&self) -> Result<PathBuf, String> {
         self.0.lock().expect("the task folder lock was poisoned").clone().ok_or_else(|| "No task folder is chosen yet.".to_string())
     }
+}
+
+fn set_task_folder(app: &AppHandle, folder: Option<PathBuf>) {
+    app.state::<sync_store::SyncGate>().move_on_when(|| app.state::<TaskFolder>().set(folder));
 }
 
 /// True while scripts/measure-launch.mjs is timing a launch: the app then reports its milestones on stdout.
@@ -64,7 +71,7 @@ fn publish(app: &AppHandle, folder: &std::path::Path) {
 }
 
 #[tauri::command]
-async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
+async fn folder(app: AppHandle) -> Result<Option<String>, String> {
     let found = match std::env::var_os("PLAINTASK_ROOT") {
         Some(root) => Some(PathBuf::from(root)),
         None => {
@@ -75,12 +82,12 @@ async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<S
             recalled
         }
     };
-    state.set(found.clone());
+    set_task_folder(&app, found.clone());
     Ok(found.map(|path| path.display().to_string()))
 }
 
 #[tauri::command]
-async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, TaskFolder>, start: Option<String>) -> Result<Option<String>, String> {
+async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
     let mut panel = app.dialog().file().set_parent(&window).set_title("Choose a folder for your tasks").set_can_create_directories(true);
     if let Some(start) = start {
         panel = panel.set_directory(start);
@@ -89,7 +96,7 @@ async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: Stat
     let Some(picked) = picked else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
     folder::remember(&data_dir(&app)?, &path)?;
-    state.set(Some(path.clone()));
+    set_task_folder(&app, Some(path.clone()));
     publish(&app, &path);
     announce(&app, &path, Some(window.label()))?;
     Ok(Some(path.display().to_string()))
@@ -119,7 +126,7 @@ async fn link_cli(app: AppHandle, state: State<'_, TaskFolder>) -> Result<String
 /// sandboxed app access to what is opened with it, as it does for a pick in the folder panel.
 fn open_folder(app: &AppHandle, path: PathBuf) -> Result<(), String> {
     folder::remember(&data_dir(app)?, &path)?;
-    app.state::<TaskFolder>().set(Some(path.clone()));
+    set_task_folder(app, Some(path.clone()));
     publish(app, &path);
     announce(app, &path, None)
 }
@@ -170,13 +177,13 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn sync_scan(state: State<'_, TaskFolder>) -> Result<Option<Vec<sync_files::SyncEntry>>, String> {
-    sync_files::scan(&state.get()?)
+async fn sync_scan(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64) -> Result<Option<Vec<sync_files::SyncEntry>>, String> {
+    gate.read(generation, || sync_files::scan(&state.get()?))
 }
 
 #[tauri::command]
-async fn sync_read(state: State<'_, TaskFolder>, path: String) -> Result<Option<String>, String> {
-    sync_files::read(&state.get()?, &path)
+async fn sync_read(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64, path: String) -> Result<Option<String>, String> {
+    gate.read(generation, || sync_files::read(&state.get()?, &path))
 }
 
 #[tauri::command]

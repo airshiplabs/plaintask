@@ -35,8 +35,8 @@ await mount({
     generation: () => call<number>('sync_generation'),
     session: generation => ({
       folder: {
-        scan: () => call('sync_scan'),
-        read: path => call<string | null>('sync_read', { path }),
+        scan: () => call('sync_scan', { generation }),
+        read: path => call<string | null>('sync_read', { generation, path }),
         write: (path, text) => call<void>('sync_write', { generation, path, text }),
         remove: path => call<void>('sync_remove', { generation, path }),
         lock: async body => {

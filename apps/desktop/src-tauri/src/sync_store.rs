@@ -1,7 +1,8 @@
 //! The two records Pro sync keeps outside the task folder, in the app's data folder: `device.json` (the token, the
 //! device id and the account key) and `state.json` (each file's base and the last upload seen). Only this Mac's
 //! user can read them. Also the status file, `sync-status` in the command's config folder, which the CLI and MCP read.
-//! Every sync write goes through the `SyncGate`, which refuses a write from before this Mac last signed out.
+//! Every sync read and write goes through the `SyncGate`, which refuses one from before this Mac last signed out or
+//! changed its task folder.
 
 use std::fs;
 use std::io::{self, Write};
@@ -17,7 +18,7 @@ const STATUS_FILE: &str = "sync-status";
 const PRIVATE_FILE: u32 = 0o600;
 const PRIVATE_DIR: u32 = 0o700;
 const REVOKED: &str = "This Mac was signed out of Pro sync. Sign in again in Settings.";
-const OLD_ROUND: &str = "This Mac signed out of Pro sync after this sync round began, so Plaintask did not save its write.";
+const OLD_ROUND: &str = "This Mac signed out of Pro sync or chose another task folder after this sync round began, so Plaintask did not use this round's read or write.";
 
 fn record_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if RECORDS.contains(&name) {
@@ -75,8 +76,9 @@ pub fn publish_status(config_dir: &Path, text: &str) -> Result<(), String> {
     write_private(&config_dir.join(STATUS_FILE), text)
 }
 
-/// The sync generation: one number that `sign_out` moves on. Each write names the generation its sync engine started
-/// with, and runs only while that is still the generation, holding the lock so a sign out cannot come between.
+/// The sync generation: one number that `sign_out` and a new task folder move on. Each write names the generation its
+/// sync engine started with, and runs only while that is still the generation, holding the lock so a sign out or a new
+/// folder cannot come between. A read is answered only when the generation did not move while it ran.
 #[derive(Default)]
 pub struct SyncGate(Mutex<u64>);
 
@@ -96,6 +98,18 @@ impl SyncGate {
 
     pub fn generation(&self) -> u64 {
         *self.lock()
+    }
+
+    pub fn move_on_when(&self, change: impl FnOnce() -> bool) {
+        let mut held = self.lock();
+        if change() {
+            *held += 1;
+        }
+    }
+
+    pub fn read<T>(&self, generation: u64, read: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        let answer = read()?;
+        self.current(generation).map(|_| answer)
     }
 
     pub fn write_file(&self, generation: u64, folder: &Path, rel: &str, text: &str) -> Result<(), String> {
@@ -234,5 +248,40 @@ mod tests {
         assert_eq!(gate.sign_out(&data.0, &config.0, Some("revoked")), Ok(()));
         assert_eq!(status_of(&config), ("error".to_string(), "This Mac was signed out of Pro sync. Sign in again in Settings.".to_string()));
         assert!(data.names().is_empty());
+    }
+
+    #[test]
+    fn another_task_folder_refuses_what_an_older_round_reads_writes_or_publishes_sync() {
+        let (tasks, data, config) = (Folder::new(), Folder::new(), Folder::new());
+        let gate = SyncGate::default();
+        let old = gate.generation();
+
+        gate.move_on_when(|| false);
+        assert_eq!(gate.generation(), old, "choosing the same task folder again moved the generation on");
+        assert_eq!(gate.read(old, || Ok("- [ ] One\n")), Ok("- [ ] One\n"));
+
+        let outlived = gate.read(old, || {
+            gate.move_on_when(|| true);
+            Ok("- [ ] In the folder before\n")
+        });
+        assert!(outlived.is_err(), "a read that another task folder outlived was answered");
+        assert!(gate.generation() > old, "another task folder did not move the generation on");
+
+        let late = [
+            ("sync_scan", gate.read(old, || Ok(()))),
+            ("sync_write", gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] Old round\n")),
+            ("sync_remove", gate.remove_file(old, &tasks.0, "Inbox.md")),
+            ("write_sync_record", gate.write_record(old, &data.0, "state.json", r#"{"seq":9}"#)),
+            ("publish_sync_status", gate.publish_status(old, &config.0, SYNCED)),
+        ];
+        for (command, result) in late {
+            assert!(result.is_err(), "{command} with the generation from before the folder changed was not refused");
+        }
+        assert!(tasks.names().is_empty(), "a late round wrote to the task folder: {:?}", tasks.names());
+        assert!(data.names().is_empty(), "a late round wrote a record: {:?}", data.names());
+        assert_eq!(read_status(&config.0), Ok(None), "a late round published its status");
+
+        let now = gate.generation();
+        assert_eq!(gate.write_file(now, &tasks.0, "Inbox.md", "- [ ] New round\n"), Ok(()), "a write with the new generation was refused");
     }
 }
