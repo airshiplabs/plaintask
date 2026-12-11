@@ -613,7 +613,7 @@ export function proSync(deps: SyncDeps): ProSync {
     if (failure !== null) throw failure;
     if (refused.length > 0) show('error', 'Pro sync refused a file from the server: ' + refused[0]);
     else if (skipped.length > 0) show('error', skippedMessage(skipped));
-    else if (windowTimer !== null || again) show('syncing');
+    else if (uploads.length > 0 && !upload) show('syncing');
     else if (socket !== null) show('synced');
   };
 

@@ -794,3 +794,18 @@ describe('a round and a scan act only while their engine runs, one at a time', (
     assert.equal(mac.status()?.state, 'synced');
   });
 });
+
+test('an edit undone before its upload window closes ends synced, with no upload', async t => {
+  const clock = fakeClock(t), server = memoryServer();
+  const mac = await syncedMac(clock, server, { 'Inbox.md': A });
+  await mac.start();
+  await clock.advance(15000);
+  const uploads = server.uploads.length;
+  await mac.edit('Inbox.md', B);
+  assert.equal(mac.status()?.state, 'syncing');
+  await clock.advance(1000);
+  await mac.edit('Inbox.md', A);
+  await clock.advance(120000);
+  assert.equal(server.uploads.length, uploads);
+  assert.equal(mac.status()?.state, 'synced');
+});
