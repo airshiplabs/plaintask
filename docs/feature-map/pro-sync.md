@@ -6,6 +6,7 @@ Pro sync keeps the task folder the same on a person's Macs, end-to-end encrypted
 
 - `sync-sign-in` — `Sign in…` asks for the email, then `Send code` asks for the sign-in code, then `Sign in` signs this Mac in. With no task folder chosen, `Sign in…` says `Choose a task folder first.` and sends nothing. Covered by: desktop-app.test.mjs "Settings signs this Mac in to Pro sync"
 - `sync-recovery-key` — the first Mac stores its sealed account key, then shows 24 words with a warning and `I wrote these words down`. The words stay in `device.json` until the tick, so a window closed early shows them again. A later Mac, or one that lost the race to store a key, asks for the words and names a wrong word by its place. Covered by: desktop-app.test.mjs "Settings signs this Mac in to Pro sync"
+- `sync-status-line` — the foot of the sidebar and the `Pro sync` row show one line: `Syncing…`, `Synced at 2026-12-10 14:02.`, `Offline since …`, or `Sync error: …` with the reason. The main window writes the status file `sync-status` in the command's config folder on each change and every 60 seconds. Covered by: desktop-app.test.mjs "the sidebar foot and Settings show the sync status line"; sync.test.ts "the engine publishes the status each event leads to"
 - `sync-reread` — a file Pro sync writes shows in the window at once. During a rename the window waits, then re-reads when the rename ends. Covered by: desktop-app.test.mjs "a sync write re-reads the window"
 
 ## Gotchas

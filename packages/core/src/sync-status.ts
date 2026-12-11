@@ -1,0 +1,50 @@
+// sync-status.ts - the Pro sync status file (`sync-status` in the command's config folder) and the one line the app,
+// Settings, the CLI and MCP say for it. docs/sync-protocol.md holds the file's format.
+import { localDate } from './dates.ts';
+
+export type SyncState = 'off' | 'synced' | 'syncing' | 'offline' | 'error';
+
+/** The status file. `since` is when `state` began, `synced` the last full sync (0 for never) and `updated` the last write. */
+export interface SyncStatus {
+  readonly v: 1;
+  readonly state: SyncState;
+  readonly message: string;
+  readonly folder: string;
+  readonly since: number;
+  readonly synced: number;
+  readonly updated: number;
+}
+
+/** A status file that does not parse, or is not version 1. */
+export class SyncStatusUnreadable extends Error {}
+
+const STATES: readonly SyncState[] = ['off', 'synced', 'syncing', 'offline', 'error'];
+const MINUTE_MS = 60000;
+
+export function parseSyncStatus(text: string): SyncStatus {
+  let read: unknown;
+  try { read = JSON.parse(text); } catch (cause) { throw new SyncStatusUnreadable('The Pro sync status file is not JSON.', { cause }); }
+  const status = (read ?? {}) as Partial<Record<keyof SyncStatus, unknown>>;
+  const numbers = [status.since, status.synced, status.updated].every(n => typeof n === 'number' && Number.isFinite(n));
+  if (status.v !== 1 || !STATES.includes(status.state as SyncState) || typeof status.message !== 'string' || typeof status.folder !== 'string' || !numbers) {
+    throw new SyncStatusUnreadable('The Pro sync status file is not a version 1 status.');
+  }
+  return status as unknown as SyncStatus;
+}
+
+/** A moment as the local day and the hour and minute, to the nearest minute. */
+const at = (ms: number) => {
+  const shown = new Date(Math.round(ms / MINUTE_MS) * MINUTE_MS);
+  return localDate(shown) + ' ' + String(shown.getHours()).padStart(2, '0') + ':' + String(shown.getMinutes()).padStart(2, '0');
+};
+
+/** The line for a status as the app writes it, or for no status at all. */
+export function syncStatusLine(status: SyncStatus | null): string {
+  switch (status?.state ?? 'off') {
+    case 'off': return 'Pro sync is off on this Mac.';
+    case 'synced': return 'Synced at ' + at(status!.synced) + '.';
+    case 'syncing': return 'Syncing…';
+    case 'offline': return 'Offline since ' + at(status!.since) + '. Edits sync when this Mac is back online.';
+    case 'error': return 'Sync error: ' + status!.message;
+  }
+}

@@ -324,3 +324,122 @@ test('five changes inside 5 seconds make one upload', async t => {
   assert.equal(server.uploads.length, 2, 'the change at 5.1 s did not open a window of its own');
   assert.equal(await server.textOf('Inbox.md'), '- [ ] Six\n');
 });
+
+describe('the engine publishes the status each event leads to', () => {
+  test('syncing while a window is open, then synced once it goes up', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(10000);
+    await mac.edit('Inbox.md', A);
+    assert.equal(mac.status()?.state, 'syncing');
+    await clock.advance(10000);
+    assert.equal(mac.status()?.state, 'synced');
+  });
+
+  test('synced after a round with nothing unsent and the socket open, on an empty first Mac', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(10000);
+    assert.equal(mac.status()?.state, 'synced');
+    assert.equal(server.socketsOf('mac-a'), 1);
+  });
+
+  test('offline after a network failure, with tries at 1, 2, 4 and up to 60 seconds apart, and one socket once it is back', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    server.offline();
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(190000);
+    assert.equal(mac.status()?.state, 'offline');
+    const tries = server.attemptTimes();
+    assert.deepEqual(tries.slice(1, 9).map((at, i) => at - tries[i]!), [1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]);
+    server.online();
+    await clock.advance(61000);
+    assert.equal(mac.status()?.state, 'synced');
+    assert.equal(server.socketsOf('mac-a'), 1);
+  });
+
+  test('an error that says the server has a problem after three 5xx answers in a row, then a try each minute', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    server.failWith(503);
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(140000);
+    assert.equal(mac.status()?.state, 'error');
+    assert.match(mac.status()!.message, /server/);
+    const tries = server.attemptTimes();
+    assert.equal(tries[3]! - tries[2]!, 60000);
+    assert.equal(tries[4]! - tries[3]!, 60000);
+    server.recover();
+    await clock.advance(61000);
+    assert.equal(mac.status()?.state, 'synced');
+  });
+
+  test('an error that names a skipped local file, while the other files still sync', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a', files: { 'Good.md': A, 'Bad.md': B } });
+    mac.folder.skip('Bad.md', 'not-utf8');
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.status()?.state, 'error');
+    assert.match(mac.status()!.message, /Bad\.md/);
+    assert.deepEqual(await server.paths(), { 'Good.md': A });
+  });
+
+  test('an error for a pulled box this Mac refused', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    await server.storeBox('mac-b', { path: '../evil.md', version: 1, text: A });
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.status()?.state, 'error');
+    assert.notEqual(mac.status()!.message, '');
+  });
+
+  test('a folder that cannot be found is an error until it is back, then the engine syncs again', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a', files: { 'Inbox.md': A } });
+    await mac.start();
+    await clock.advance(15000);
+    mac.folder.gone = true;
+    await clock.advance(6000);
+    assert.equal(mac.status()?.state, 'error');
+    assert.equal(mac.status()?.message, 'Your task folder cannot be found.');
+    mac.folder.gone = false;
+    await clock.advance(6000);
+    assert.equal(mac.status()?.state, 'synced');
+  });
+
+  test('a .plaintask/format above 1 stops the engine with a newer-format error', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a', files: { '.plaintask/format': '2\n', 'Inbox.md': A } });
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.status()?.state, 'error');
+    assert.equal(mac.status()?.message, 'This task folder uses a newer format. Update Plaintask to sync it.');
+    assert.equal(server.uploads.length, 0);
+  });
+
+  test('a task folder other than the one signed in stops the engine and says how to sync it', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a', files: { 'Inbox.md': A }, folder: '/Users/test/Tasks', taskFolder: '/Users/test/Other' });
+    await mac.start();
+    await clock.advance(15000);
+    assert.equal(mac.status()?.state, 'error');
+    assert.equal(mac.status()?.message, 'Pro sync syncs /Users/test/Tasks. To sync this folder, sign out of Pro sync in Settings, then sign in again.');
+    assert.equal(server.uploads.length, 0);
+  });
+
+  test('the status is written again every 60 seconds', async t => {
+    const clock = fakeClock(t), server = memoryServer();
+    const mac = await memoryMac(server, { name: 'mac-a' });
+    await mac.start();
+    await clock.advance(10000);
+    const published = mac.statuses.length;
+    await clock.advance(60000);
+    assert.equal(mac.statuses.length, published + 1);
+    assert.equal(mac.status()?.state, 'synced');
+  });
+});

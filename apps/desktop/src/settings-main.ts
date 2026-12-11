@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
+import type { SyncStatus } from '@plaintask/core';
 import { mount } from './settings.ts';
 import { appSyncServer } from './sync-net.ts';
 
@@ -21,5 +22,7 @@ await mount({
     server: appSyncServer(),
     crypto: window.crypto,
     announceAccount: () => emitTo('main', 'sync-account'),
+    status: () => call<string | null>('read_sync_status'),
+    onStatus: async heard => { await listen<SyncStatus>('sync-status', e => heard(e.payload), { target: 'settings' }); },
   },
 }, document.querySelector<HTMLElement>('[data-settings]')!);

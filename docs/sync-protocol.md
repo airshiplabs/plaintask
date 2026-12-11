@@ -99,6 +99,21 @@ The engine saves `seq` only when it took every pulled version.
 
 The first change that is not on the server opens a 5-second window. Later changes join it and do not restart it. When the window closes, one upload carries every changed file. The engine also scans the folder every 5 seconds, so it finds changes that the command line, an agent or Finder made.
 
+### The sync status
+
+The app writes `sync-status` in the command's config folder (`~/.config/plaintask/`) on each change and every 60 seconds:
+
+```json
+{"v":1,"state":"synced","message":"","folder":"/Users/ada/Tasks","since":1765375320000,"synced":1765375320000,"updated":1765375380000}
+```
+
+- `state` is `off`, `synced`, `syncing`, `offline` or `error`. `message` holds the plain reason of an error.
+- `since` is when the state began, `synced` the last full sync (0 for never), and `updated` the last write.
+- `syncing`: an upload window is open, or a round runs. `synced`: the last round worked, nothing waits to upload, and the notice socket is open.
+- `offline`: the server cannot be reached. Retries wait 1, 2 and 4 seconds, then double up to 60 seconds.
+- `error`: three server errors (5xx) in a row, after which the engine tries each minute. Also a file Pro sync leaves out (a symbolic link, a file that is not UTF-8, or one larger than 4 MiB), a file from the server it refused, or a task folder that cannot be found.
+- The engine stops with an error when `.plaintask/format` is above 1, or when the app's task folder is not the one `device.json` names.
+
 ### The decision table
 
 This device's file, against the base:

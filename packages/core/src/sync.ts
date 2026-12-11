@@ -1,7 +1,8 @@
 // sync.ts - the Pro sync engine: keeps one task folder the same as the server copies, through the folder, server,
 // record store, crypto and clock its caller gives. docs/sync-protocol.md holds the decision table it follows.
-import { fileIdOf, fromBase64url, openFile, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
-import { type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
+import { BoxRefused, fileIdOf, fromBase64url, openFile, sealFile, syncKeys, toBase64url, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+import { SyncOffline, SyncRefused, type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
+import type { SyncState as Shown, SyncStatus } from './sync-status.ts';
 
 /** A file the folder holds. `skipped` says why Pro sync leaves it out. */
 export interface SyncEntry { readonly path: string; readonly size: number; readonly modified: number; readonly skipped?: 'symlink' | 'not-utf8' | 'too-large' }
@@ -44,6 +45,10 @@ export interface SyncDeps {
   readonly run: <T>(work: () => Promise<T>) => Promise<T>;
   /** Called after a round wrote or removed a file in the task folder. */
   readonly onWritten: () => void;
+  /** Gets the status on each change, and again every 60 seconds. */
+  readonly onStatus: (status: SyncStatus) => void;
+  /** The app's task folder now, or null when none is chosen. */
+  readonly taskFolder: () => Promise<string | null>;
 }
 
 export interface ProSync {
@@ -58,6 +63,24 @@ export const WINDOW_MS = 5000;
 const RETRY_MS = [1000, 2000, 4000];
 const UPLOADING = Symbol('uploading');
 const MAX_RETRY_MS = 60000;
+export const STATUS_EVERY_MS = 60000;
+const SERVER_ERRORS_BEFORE_ERROR = 3;
+const SERVER_STATUS = 500;
+const FORMAT = 1;
+
+const GONE = 'Your task folder cannot be found.';
+const NEWER_FORMAT = 'This task folder uses a newer format. Update Plaintask to sync it.';
+const SERVER_PROBLEM = 'The Pro sync server has a problem. Pro sync tries again each minute.';
+const otherFolder = (folder: string) => 'Pro sync syncs ' + folder + '. To sync this folder, sign out of Pro sync in Settings, then sign in again.';
+const SKIPPED: Record<NonNullable<SyncEntry['skipped']>, string> = {
+  'symlink': 'is a symbolic link',
+  'not-utf8': 'is not UTF-8 text',
+  'too-large': 'is larger than 4 MB',
+};
+const skippedMessage = (skipped: readonly SyncEntry[]) =>
+  skipped[0]!.path + ' ' + SKIPPED[skipped[0]!.skipped!] + ', so Pro sync leaves it out.' +
+  (skipped.length > 1 ? ' ' + (skipped.length - 1) + ' more ' + (skipped.length === 2 ? 'file is' : 'files are') + ' left out too.' : '');
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Why Pro sync refuses `path`, or null when it is a path Pro sync keeps. */
 export function pathRefusal(path: string): string | null {
@@ -138,7 +161,30 @@ export function proSync(deps: SyncDeps): ProSync {
   const ids = new Map<string, string>();
   let socket: Notices | null = null;
   let scanTimer: unknown = null, windowTimer: unknown = null, retryTimer: unknown = null;
-  let busy = false, again = false, uploadDue = false, failures = 0;
+  let busy = false, again = false, uploadDue = false, failures = 0, serverErrors = 0, halted = false, gone = false;
+  let statusTimer: unknown = null, socketCount = 0;
+  let shown: { state: Shown; message: string; since: number } = { state: 'syncing', message: '', since: deps.now() };
+  let syncedAt = 0;
+
+  const sendStatus = () => {
+    if (account === null) return;
+    deps.onStatus({ v: 1, state: shown.state, message: shown.message, folder: account.device.folder, since: shown.since, synced: syncedAt, updated: deps.now() });
+  };
+  const show = (state: Shown, message = '') => {
+    if (state === 'synced') syncedAt = deps.now();
+    if (state === shown.state && message === shown.message) return;
+    shown = { state, message, since: state === shown.state ? shown.since : deps.now() };
+    sendStatus();
+  };
+  const halt = (message: string) => {
+    halted = true;
+    for (const timer of [windowTimer, retryTimer]) if (timer !== null && timer !== UPLOADING) timers.clearTimeout(timer);
+    if (scanTimer !== null) timers.clearInterval(scanTimer);
+    windowTimer = retryTimer = scanTimer = null;
+    socket?.close();
+    socket = null;
+    show('error', message);
+  };
 
   const idOf = async (path: string) => {
     const known = ids.get(path);
@@ -148,10 +194,11 @@ export function proSync(deps: SyncDeps): ProSync {
     return id;
   };
 
-  const later = (ms: number, work: () => void) => timers.setTimeout(() => { if (alive) work(); }, ms);
+  const later = (ms: number, work: () => void) => timers.setTimeout(() => { if (alive && !halted) work(); }, ms);
 
   const openWindow = () => {
     if (windowTimer !== null) return;
+    if (shown.state !== 'error') show('syncing');
     windowTimer = later(WINDOW_MS, () => {
       windowTimer = UPLOADING;
       uploadDue = true;
@@ -159,8 +206,8 @@ export function proSync(deps: SyncDeps): ProSync {
     });
   };
 
-  const retry = () => {
-    const wait = Math.min(MAX_RETRY_MS, RETRY_MS[failures] ?? RETRY_MS.at(-1)! * 2 ** (failures - RETRY_MS.length + 1));
+  const retry = (after?: number) => {
+    const wait = after ?? Math.min(MAX_RETRY_MS, RETRY_MS[failures] ?? RETRY_MS.at(-1)! * 2 ** (failures - RETRY_MS.length + 1));
     failures += 1;
     retryTimer = later(wait, () => {
       retryTimer = null;
@@ -169,7 +216,7 @@ export function proSync(deps: SyncDeps): ProSync {
   };
 
   const kick = () => {
-    if (!alive || account === null || retryTimer !== null) return;
+    if (!alive || halted || account === null || retryTimer !== null) return;
     if (busy) { again = true; return; }
     busy = true;
     void cycle().finally(() => {
@@ -183,18 +230,30 @@ export function proSync(deps: SyncDeps): ProSync {
     uploadDue = false;
     try {
       if (socket === null) {
+        const opened = ++socketCount;
         socket = await server.notices(account!.device.token, () => kick(), () => {
+          if (opened !== socketCount) return;
           socket = null;
-          if (alive && retryTimer === null) retry();
+          if (alive && !halted && retryTimer === null) retry();
         });
-        if (!alive) socket.close();
+        if (!alive || halted) socket.close();
       }
       await round(upload);
       failures = 0;
+      serverErrors = 0;
       if (upload) windowTimer = null;
-    } catch {
+    } catch (failure) {
       if (upload) uploadDue = true;
-      if (alive) retry();
+      if (!alive || halted) return;
+      if (failure instanceof SyncRefused && failure.status >= SERVER_STATUS) {
+        serverErrors += 1;
+        if (serverErrors >= SERVER_ERRORS_BEFORE_ERROR) { show('error', SERVER_PROBLEM); retry(MAX_RETRY_MS); return; }
+      } else if (failure instanceof SyncOffline) {
+        show('offline');
+      } else {
+        show('error', reason(failure));
+      }
+      retry();
     }
   };
 
@@ -216,27 +275,42 @@ export function proSync(deps: SyncDeps): ProSync {
       refuses, or goes back to a version this device has seen, is left out. */
   const openPulled = async (pulled: Map<string, { readonly version: number; readonly device: string; readonly box: string }>) => {
     const opened = new Map<string, ServerFile>();
+    const refused: string[] = [];
     await Promise.all([...pulled].map(async ([id, file]) => {
       const base = state.files.get(id);
       if (base && file.version <= base.version) return;
       let read;
       try {
         read = await openFile(account!.keys, id, file.version, file.box);
-      } catch {
+      } catch (error) {
+        if (!(error instanceof BoxRefused)) throw error;
+        refused.push('a file from the server did not open with this account\'s key, so Pro sync left it out.');
         return;
       }
-      if (pathRefusal(read.path) !== null) return;
+      const refusal = pathRefusal(read.path);
+      if (refusal !== null) { refused.push(refusal + ' Pro sync left this file from the server out.'); return; }
       opened.set(id, { version: file.version, path: read.path, text: read.text, device: file.device });
     }));
-    return opened;
+    return { opened, refused };
   };
 
   const write = (path: string, text: string | null) =>
     deps.run(() => folder.lock(() => (text === null ? folder.remove(path) : folder.write(path, text))));
 
+  /** Halts and says why when this folder cannot sync: another folder than the one signed in, or a newer format. */
+  const folderRefusal = async (): Promise<string | null> => {
+    const now = await deps.taskFolder();
+    if (now !== null && now !== account!.device.folder) return otherFolder(account!.device.folder);
+    const format = await folder.read('.plaintask/format');
+    if (format !== null && Number.parseInt(format.trim(), 10) > FORMAT) return NEWER_FORMAT;
+    return null;
+  };
+
   const round = async (upload: boolean) => {
+    const refusal = await folderRefusal();
+    if (refusal !== null) { halt(refusal); return; }
     const pulled = await pullAll();
-    const serverFiles = await openPulled(pulled.files);
+    const { opened: serverFiles, refused } = await openPulled(pulled.files);
     let applied = true;
     for (const [id, file] of serverFiles) {
       if (file.device !== account!.device.device) continue;
@@ -245,9 +319,11 @@ export function proSync(deps: SyncDeps): ProSync {
     }
 
     const entries = await folder.scan();
-    if (entries === null) return;
+    if (entries === null) { gone = true; show('error', GONE); return; }
+    gone = false;
     const local = new Map<string, SyncEntry>();
     for (const entry of entries) if (!entry.skipped && isSyncedPath(entry.path)) local.set(await idOf(entry.path), entry);
+    const skipped = entries.filter(entry => entry.skipped && isSyncedPath(entry.path));
 
     const every = new Set([...local.keys(), ...state.files.keys(), ...serverFiles.keys()]);
     const uploads: { readonly id: string; readonly path: string; readonly base: number; readonly text: string | null; readonly entry?: SyncEntry }[] = [];
@@ -306,12 +382,18 @@ export function proSync(deps: SyncDeps): ProSync {
       again = true;
     }
     await store.write('state.json', stateText(state));
+    if (refused.length > 0) show('error', 'Pro sync refused a file from the server: ' + refused[0]);
+    else if (skipped.length > 0) show('error', skippedMessage(skipped));
+    else if (windowTimer !== null || again) show('syncing');
+    else if (socket !== null) show('synced');
   };
 
   const scanNow = async () => {
-    if (!alive || account === null) return;
+    if (!alive || halted || account === null) return;
     const entries = await folder.scan();
-    if (entries === null || !alive) return;
+    if (!alive || halted) return;
+    if (entries === null) { gone = true; show('error', GONE); return; }
+    if (gone) { gone = false; kick(); return; }
     const seen = new Set<string>();
     let unsent = false;
     for (const entry of entries) {
@@ -337,6 +419,8 @@ export function proSync(deps: SyncDeps): ProSync {
     state = readState(await store.read('state.json'));
     if (!alive) return;
     account = { device, keys };
+    sendStatus();
+    statusTimer = timers.setInterval(sendStatus, STATUS_EVERY_MS);
     scanTimer = timers.setInterval(() => { void scanNow(); }, SCAN_MS);
     kick();
   };
@@ -350,8 +434,8 @@ export function proSync(deps: SyncDeps): ProSync {
     stop() {
       alive = false;
       for (const timer of [windowTimer, retryTimer]) if (timer !== null && timer !== UPLOADING) timers.clearTimeout(timer);
-      if (scanTimer !== null) timers.clearInterval(scanTimer);
-      windowTimer = retryTimer = scanTimer = null;
+      for (const timer of [scanTimer, statusTimer]) if (timer !== null) timers.clearInterval(timer);
+      windowTimer = retryTimer = scanTimer = statusTimer = null;
       socket?.close();
       socket = null;
     },
