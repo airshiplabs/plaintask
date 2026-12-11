@@ -71,6 +71,27 @@ const RETRY_MS = [1000, 2000, 4000];
 const UPLOADING = Symbol('uploading');
 const MAX_RETRY_MS = 60000;
 const SIGNED_OUT = 'signed_out';
+const UPLOAD_BYTES = 8 * 1024 * 1024;
+const EMPTY_UPLOAD_BYTES = '{"files":[]}'.length;
+const MAX_FILES = 10000;
+
+/** An upload set split into parts whose request bodies are at most UPLOAD_BYTES each. Boxes and ids are ASCII, so
+    a JSON string's length is its size in bytes. */
+function inParts<T extends { readonly sent: UploadFile }>(all: readonly T[]): T[][] {
+  const parts: T[][] = [];
+  let part: T[] = [], bytes = EMPTY_UPLOAD_BYTES;
+  for (const one of all) {
+    const size = JSON.stringify(one.sent).length + 1;
+    if (part.length > 0 && bytes + size > UPLOAD_BYTES) { parts.push(part); part = []; bytes = EMPTY_UPLOAD_BYTES; }
+    part.push(one);
+    bytes += size;
+  }
+  if (part.length > 0) parts.push(part);
+  return parts;
+}
+
+const tooManyFiles = (count: number) => 'Pro sync syncs up to ' + MAX_FILES.toLocaleString('en-US') + ' files, and this task folder has ' +
+  count.toLocaleString('en-US') + '. Move some files out of it, then quit Plaintask and open it again.';
 export const STATUS_EVERY_MS = 60000;
 const SERVER_ERRORS_BEFORE_ERROR = 3;
 const SERVER_STATUS = 500;
@@ -437,6 +458,8 @@ export function proSync(deps: SyncDeps): ProSync {
     const skipped = entries.filter(entry => entry.skipped && isSyncedPath(entry.path));
 
     const every = new Set([...local.keys(), ...state.files.keys(), ...serverFiles.keys()]);
+    const kept = new Set([...local.keys(), ...[...serverFiles].filter(([, file]) => file.text !== null).map(([id]) => id)]).size;
+    if (kept > MAX_FILES) { halt(tooManyFiles(kept)); return; }
     const taken = new Set([...entries.map(entry => entry.path), ...[...state.files.values()].map(file => file.path), ...[...serverFiles.values()].map(file => file.path)]);
     const day = localDate(new Date(deps.now()));
     const uploads: { readonly id: string; readonly path: string; readonly base: number; readonly text: string | null; readonly entry?: SyncEntry }[] = [];
@@ -516,12 +539,14 @@ export function proSync(deps: SyncDeps): ProSync {
 
     if (uploads.length > 0 && !upload) openWindow();
     if (uploads.length > 0 && upload) {
-      const files: UploadFile[] = await Promise.all(uploads.map(async file => ({
-        id: file.id, base: file.base, box: await sealFile(account!.keys, file.id, file.base + 1, { path: file.path, text: file.text }),
+      const sealed = await Promise.all(uploads.map(async file => ({
+        file, sent: { id: file.id, base: file.base, box: await sealFile(account!.keys, file.id, file.base + 1, { path: file.path, text: file.text }) },
       })));
-      await server.upload(account!.device.token, files);
-      for (const file of uploads) {
-        state.files.set(file.id, { path: file.path, version: file.base + 1, text: file.text, ...(file.entry && file.text !== null && { size: file.entry.size, modified: file.entry.modified }) });
+      for (const part of inParts(sealed)) {
+        await server.upload(account!.device.token, part.map(one => one.sent));
+        for (const { file } of part) {
+          state.files.set(file.id, { path: file.path, version: file.base + 1, text: file.text, ...(file.entry && file.text !== null && { size: file.entry.size, modified: file.entry.modified }) });
+        }
       }
       again = true;
     }
