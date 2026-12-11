@@ -1,6 +1,6 @@
 // Tauri's page-side API calls window.__TAURI_INTERNALS__.invoke(command, args); the stand-in below answers the same commands src-tauri/src/main.rs does.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
@@ -8,6 +8,7 @@ import { movedDay, shortDate, upcomingGroup } from '../packages/core/src/dates.t
 import { movedToast } from '../packages/core/src/folder.ts';
 import { openSite } from './browser.mjs';
 import { clockAnchor, dayFromToday, freezeNow } from './clock.mjs';
+import { buildPage } from './mobile-page.mjs';
 
 // Filled when the tests start, from the frozen clock, so a run that crosses midnight does not rebuild these on a new day.
 let TODAY, TOMORROW, YESTERDAY, LATER, IN_A_WEEK, LONG_AGO, INBOX, TASKS, TRASH;
@@ -23,12 +24,14 @@ function fillDates() {
   TRASH = `# Trash\n\n- [ ] Old shoes #home from:Tasks.md deleted:${LONG_AGO} ^abc123\n  size 9\n- [x] Old receipt done:${LONG_AGO} from:Inbox.md deleted:${YESTERDAY} ^def456\n- [ ] Old rope when:${TODAY} from:Tasks.md deleted:${YESTERDAY} ^ghi789\n`;
 }
 
+let SITE;
 before(() => {
   fillDates();
-  execFileSync(process.execPath, [fileURLToPath(new URL('../apps/desktop/build.mjs', import.meta.url))], { stdio: 'inherit' });
+  SITE = buildPage('desktop', 'desktop-app-' + process.pid);
 });
 
 after(() => {
+  rmSync(fileURLToPath(new URL('../' + SITE, import.meta.url)), { recursive: true, force: true });
   if (process.env.PLAINTASK_TEST_NOW === undefined) return;
   const frozen = freezeNow();
   const advanced = frozen + (Date.now() - clockAnchor());
@@ -121,7 +124,7 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/desktop/dist', width, height, { before: standIn });
+  return openSite(t, SITE, width, height, { before: standIn });
 }
 
 const TEXT = selector => `document.querySelector(${js(selector)})?.innerText ?? null`;
@@ -2147,7 +2150,7 @@ function openAbout(t, { checkError = null } = {}) {
         if (command === 'check_for_updates') { if (about.checkError) throw about.checkError; return null; }
         throw new Error('the page asked for a command the app does not have: ' + command);
       } };`;
-  return openSite(t, 'apps/desktop/dist', 300, 320, { before: standIn, page: 'about.html' });
+  return openSite(t, SITE, 300, 320, { before: standIn, page: 'about.html' });
 }
 const STATUS = TEXT('[data-status]');
 const BUTTON = TEXT('[data-button] .pt-btn');
@@ -2206,7 +2209,7 @@ function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick 
       if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/desktop/dist', 520, 280, { before: standIn, page: 'settings.html' });
+  return openSite(t, SITE, 520, 280, { before: standIn, page: 'settings.html' });
 }
 const SETTING = (row, part) => TEXT(`[data-row="${row}"] [data-${part}]`);
 const SETTINGS = `['folder', 'cli'].map(row => document.querySelector('[data-row="' + row + '"] [data-value]').textContent)`;
