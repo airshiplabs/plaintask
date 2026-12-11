@@ -10,6 +10,10 @@ export interface Notices { close(): void }
 export interface SyncServer {
   requestCode(email: string): Promise<void>;
   signIn(email: string, code: string): Promise<{ readonly token: string; readonly device: string }>;
+  /** The account key sealed under the recovery key, or null when no device has stored one yet. */
+  accountKey(token: string): Promise<string | null>;
+  /** Stores the sealed account key. `taken` means another device stored one first; read that one instead. */
+  storeAccountKey(token: string, sealed: string): Promise<'stored' | 'taken'>;
   pull(token: string, after: number): Promise<Pull>;
   upload(token: string, files: readonly UploadFile[]): Promise<{ readonly seq: number }>;
   /** Resolves once the socket is open. `onSeq` hears each upload from another device; `onClose` hears the close code. */
@@ -83,6 +87,24 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
     signIn: async (email, code) => {
       const read = await call('POST', '/v1/sign-in', null, { email, code });
       return { token: String(read?.['token'] ?? ''), device: String(read?.['device'] ?? '') };
+    },
+    accountKey: async token => {
+      try {
+        const read = await call('GET', '/v1/account-key', token);
+        return typeof read?.['sealed'] === 'string' ? read['sealed'] : null;
+      } catch (error) {
+        if (error instanceof SyncRefused && error.code === 'none') return null;
+        throw error;
+      }
+    },
+    storeAccountKey: async (token, sealed) => {
+      try {
+        await call('PUT', '/v1/account-key', token, { sealed });
+        return 'stored';
+      } catch (error) {
+        if (error instanceof SyncRefused && error.code === 'taken') return 'taken';
+        throw error;
+      }
     },
     pull: async (token, after) => {
       const read = await call('GET', '/v1/uploads?after=' + after, token);

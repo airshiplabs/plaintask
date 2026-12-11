@@ -93,6 +93,8 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | --- | --- | --- | --- |
 | **Pro sync** | The paid service that keeps one task folder the same on a person's Macs. The server stores only encrypted files. | The app's sync engine (`packages/core/src/sync.ts`); the server in `plaintask-internal/apps/sync`; `docs/sync-protocol.md` | cloud sync, backup |
 | **device** | One Mac signed in to Pro sync, with its own id and token. | `device.json` in the app's data folder; the server's device list (`docs/sync-protocol.md`) | client, machine |
+| **account key** | The 32-byte key that encrypts every file of one Pro sync account. Only the person's devices hold it. | `device.json` on each Mac; sealed under the recovery key on the server (`docs/sync-protocol.md`) | master key, password |
+| **recovery key** | The 24 words that open the account key on another Mac. The person writes them down once. | Shown in Settings after the first sign-in; typed on each later Mac (`docs/sync-protocol.md`) | seed phrase, mnemonic, passphrase |
 | **upload** | One request that sends one or more changed files to the server. Changes made within 5 seconds go up as one upload. | `POST /v1/uploads` (`docs/sync-protocol.md`) | push, commit |
 | **server copy** | The newest version of a file that the server holds, encrypted. | The server's store (`docs/sync-protocol.md`) | cloud copy, backup |
 | **grace period** | The 14 days after a cancel or a failed payment in which Pro sync keeps working. *Planned (#256).* | Not built | trial |

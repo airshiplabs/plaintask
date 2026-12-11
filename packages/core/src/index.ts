@@ -18,4 +18,7 @@ export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, t
 export { findLines, openProjectTasks, projectLines, projectMatch, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
 export { isSyncedPath, proSync, type ProSync, type SyncDeps, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore, type SyncTimers } from './sync.ts';
 export { SyncOffline, SyncRefused, syncServer, type Fetch, type SocketMaker, type SyncServer } from './sync-server.ts';
-export { BoxRefused, fileIdOf, newAccountKey, openFile, sealFile, syncKeys, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+export {
+  BoxRefused, fileIdOf, newAccountKey, openAccountKey, openFile, recoveryBits, recoveryWords, RecoveryWordsRefused, sealAccountKey, sealFile, syncKeys,
+  type SyncCrypto, type SyncKeys,
+} from './sync-crypto.ts';
