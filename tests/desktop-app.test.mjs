@@ -2439,6 +2439,19 @@ test('a sync write re-reads the window, and one during a rename re-reads when th
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy oat milk', 'Call mom'], 'the window did not re-read once the rename ended');
 });
 
+test('two sign-in changes heard at once leave one sync engine running', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { sync: { records: { 'device.json': DEVICE }, answers: {
+    'GET /v1/uploads?after=0': { status: 200, body: { seq: 0, files: [], more: false } },
+    'PUT /v1/devices/dev-a/name': { status: 204 },
+  } } });
+  const OPEN = 'window.__sockets.filter(socket => socket.readyState === 1).length';
+  assert.equal(await page.poll(OPEN, open => open === 1), 1, 'precondition: the engine the launch started did not open its socket');
+  await page.evaluate(`window.__emit('sync-account'); window.__emit('sync-account')`);
+  assert.ok(await page.poll('window.__sockets.length > 1'), 'precondition: no engine started after the two changes');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(await page.evaluate(OPEN), 1, 'an engine an earlier start made was never stopped');
+});
+
 const SIDEBAR_SYNC = '(e => e && [e.getAttribute("role"), e.textContent])(document.querySelector("[data-sync-status]"))';
 const syncStatus = (state, message = '') => `({ v: 1, state: ${js(state)}, message: ${js(message)}, folder: '/Users/test/Tasks', since: Date.now(), synced: Date.now(), updated: Date.now() })`;
 const SIGNED_OUT = 'This Mac was signed out of Pro sync. Sign in again in Settings.';

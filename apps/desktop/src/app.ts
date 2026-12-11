@@ -855,7 +855,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   let rereadAfterRename = false;
   const reread = () => { if (can(s, 'reread')) { go('reread'); void load(); } else rereadAfterRename = true; };
   const renameEnded = () => { if (rereadAfterRename) { rereadAfterRename = false; reread(); } };
+  let syncStarts = 0;
   async function startSync() {
+    const thisStart = ++syncStarts;
     syncing?.stop();
     syncing = null;
     const sync = backend.sync;
@@ -864,6 +866,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (generation === null) return;
     const session = sync.session(generation);
     const deviceName = await sync.deviceName().catch(() => '');
+    if (thisStart !== syncStarts) return;
     syncing = proSync({
       folder: session.folder, store: session.store, server: sync.server, crypto: sync.crypto, deviceName, run: inTurn, now: Date.now, timers: window,
       onWritten: reread, taskFolder: async () => taskFolder, signOut: why => sync.signOut(why),
