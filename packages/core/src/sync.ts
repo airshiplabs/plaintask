@@ -1,0 +1,345 @@
+// sync.ts - the Pro sync engine: keeps one task folder the same as the server copies, through the folder, server,
+// record store, crypto and clock its caller gives. docs/sync-protocol.md holds the decision table it follows.
+import { fileIdOf, fromBase64url, openFile, sealFile, syncKeys, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+import { type Notices, type SyncServer, type UploadFile } from './sync-server.ts';
+
+/** A file the folder holds. `skipped` says why Pro sync leaves it out. */
+export interface SyncEntry { readonly path: string; readonly size: number; readonly modified: number; readonly skipped?: 'symlink' | 'not-utf8' | 'too-large' }
+
+/** The task folder, by paths relative to it. */
+export interface SyncFolder {
+  /** Every synced file, or null when the folder is gone. */
+  scan(): Promise<readonly SyncEntry[] | null>;
+  /** The file's text, or null when there is no such file. */
+  read(path: string): Promise<string | null>;
+  write(path: string, text: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  /** Runs `body` while holding the folder's write lock. */
+  lock<T>(body: () => Promise<T>): Promise<T>;
+}
+
+export type SyncRecord = 'device.json' | 'state.json';
+
+/** The two records the engine keeps outside the task folder. */
+export interface SyncStore {
+  read(name: SyncRecord): Promise<string | null>;
+  write(name: SyncRecord, text: string): Promise<void>;
+}
+
+export interface SyncTimers {
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+  setInterval(callback: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+}
+
+export interface SyncDeps {
+  readonly folder: SyncFolder;
+  readonly server: SyncServer;
+  readonly store: SyncStore;
+  readonly crypto: SyncCrypto;
+  readonly now: () => number;
+  readonly timers: SyncTimers;
+  /** Runs one folder write in turn with the caller's own reads and saves. */
+  readonly run: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Called after a round wrote or removed a file in the task folder. */
+  readonly onWritten: () => void;
+}
+
+export interface ProSync {
+  start(): void;
+  stop(): void;
+  /** Tells the engine the person changed a file, so it looks now instead of at its next scan. */
+  changed(): void;
+}
+
+export const SCAN_MS = 5000;
+export const WINDOW_MS = 5000;
+const RETRY_MS = [1000, 2000, 4000];
+const UPLOADING = Symbol('uploading');
+const MAX_RETRY_MS = 60000;
+
+/** Why Pro sync refuses `path`, or null when it is a path Pro sync keeps. */
+export function pathRefusal(path: string): string | null {
+  if (path.startsWith('/')) return path + ' is not inside the task folder.';
+  const parts = path.split('/');
+  if (parts.some(part => part === '..' || part === '.')) return path + ' is not inside the task folder.';
+  if (parts.some(part => part === '')) return path + ' is not a file name.';
+  const plaintask = parts[0] === '.plaintask';
+  if (parts.some((part, i) => part.startsWith('.') && !(plaintask && i === 0))) return path + ' is in a hidden folder.';
+  if (plaintask ? parts.length !== 2 : !path.toLowerCase().endsWith('.md')) return path + ' is not a file Pro sync keeps.';
+  return null;
+}
+
+export function isSyncedPath(path: string): boolean {
+  return pathRefusal(path) === null;
+}
+
+export type MineChange = 'unchanged' | 'new' | 'changed' | 'removed';
+export type ServerChange = 'unchanged' | 'text' | 'removed';
+/** What one row of the decision table does. `wait` leaves the file and its base, and uploads nothing. */
+export type Decision = 'nothing' | 'write' | 'remove' | 'record' | 'upload' | 'wait';
+
+/** The decision table: what to do with one file, given this device's text and the server's against the base. */
+export function decide(mine: { readonly change: MineChange; readonly text: string | null }, server: { readonly change: ServerChange; readonly text: string | null }): Decision {
+  if (server.change !== 'unchanged' && mine.text === server.text) return 'record';
+  if (server.change === 'unchanged') return mine.change === 'unchanged' ? 'nothing' : 'upload';
+  switch (mine.change) {
+    case 'unchanged': return server.change === 'text' ? 'write' : 'remove';
+    case 'removed': return 'write';
+    case 'new':
+    case 'changed': return server.change === 'removed' ? 'upload' : 'wait';
+  }
+}
+
+interface Base {
+  readonly path: string;
+  readonly version: number;
+  readonly text: string | null;
+  readonly size?: number;
+  readonly modified?: number;
+}
+interface SyncState { seq: number; readonly files: Map<string, Base> }
+
+interface Device { readonly token: string; readonly device: string; readonly accountKey: string; readonly folder: string }
+
+interface ServerFile { readonly version: number; readonly path: string; readonly text: string | null; readonly device: string }
+
+function readState(text: string | null): SyncState {
+  if (text === null) return { seq: 0, files: new Map() };
+  const read = JSON.parse(text) as { seq?: number; files?: Record<string, Base> };
+  return { seq: read.seq ?? 0, files: new Map(Object.entries(read.files ?? {})) };
+}
+
+const stateText = (state: SyncState) => JSON.stringify({ seq: state.seq, files: Object.fromEntries(state.files) });
+
+export function proSync(deps: SyncDeps): ProSync {
+  const { folder, server, store, timers } = deps;
+  let alive = false;
+  let account: { readonly device: Device; readonly keys: SyncKeys } | null = null;
+  let state: SyncState = { seq: 0, files: new Map() };
+  const ids = new Map<string, string>();
+  let socket: Notices | null = null;
+  let scanTimer: unknown = null, windowTimer: unknown = null, retryTimer: unknown = null;
+  let busy = false, again = false, uploadDue = false, failures = 0;
+
+  const idOf = async (path: string) => {
+    const known = ids.get(path);
+    if (known !== undefined) return known;
+    const id = await fileIdOf(account!.keys, path);
+    ids.set(path, id);
+    return id;
+  };
+
+  const later = (ms: number, work: () => void) => timers.setTimeout(() => { if (alive) work(); }, ms);
+
+  const openWindow = () => {
+    if (windowTimer !== null) return;
+    windowTimer = later(WINDOW_MS, () => {
+      windowTimer = UPLOADING;
+      uploadDue = true;
+      kick();
+    });
+  };
+
+  const retry = () => {
+    const wait = Math.min(MAX_RETRY_MS, RETRY_MS[failures] ?? RETRY_MS.at(-1)! * 2 ** (failures - RETRY_MS.length + 1));
+    failures += 1;
+    retryTimer = later(wait, () => {
+      retryTimer = null;
+      kick();
+    });
+  };
+
+  const kick = () => {
+    if (!alive || account === null || retryTimer !== null) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    void cycle().finally(() => {
+      busy = false;
+      if (again) { again = false; kick(); }
+    });
+  };
+
+  const cycle = async () => {
+    const upload = uploadDue;
+    uploadDue = false;
+    try {
+      if (socket === null) {
+        socket = await server.notices(account!.device.token, () => kick(), () => {
+          socket = null;
+          if (alive && retryTimer === null) retry();
+        });
+        if (!alive) socket.close();
+      }
+      await round(upload);
+      failures = 0;
+      if (upload) windowTimer = null;
+    } catch {
+      if (upload) uploadDue = true;
+      if (alive) retry();
+    }
+  };
+
+  const pullAll = async (): Promise<{ readonly seq: number; readonly files: Map<string, { readonly version: number; readonly device: string; readonly box: string }> }> => {
+    const files = new Map<string, { version: number; device: string; box: string }>();
+    let after = state.seq;
+    for (;;) {
+      const page = await server.pull(account!.device.token, after);
+      for (const file of page.files) {
+        const had = files.get(file.id);
+        if (!had || had.version < file.version) files.set(file.id, file);
+      }
+      after = page.seq;
+      if (!page.more) return { seq: after, files };
+    }
+  };
+
+  /** The newer server versions this device can take, by file id. A box that does not open, names a path Pro sync
+      refuses, or goes back to a version this device has seen, is left out. */
+  const openPulled = async (pulled: Map<string, { readonly version: number; readonly device: string; readonly box: string }>) => {
+    const opened = new Map<string, ServerFile>();
+    await Promise.all([...pulled].map(async ([id, file]) => {
+      const base = state.files.get(id);
+      if (base && file.version <= base.version) return;
+      let read;
+      try {
+        read = await openFile(account!.keys, id, file.version, file.box);
+      } catch {
+        return;
+      }
+      if (pathRefusal(read.path) !== null) return;
+      opened.set(id, { version: file.version, path: read.path, text: read.text, device: file.device });
+    }));
+    return opened;
+  };
+
+  const write = (path: string, text: string | null) =>
+    deps.run(() => folder.lock(() => (text === null ? folder.remove(path) : folder.write(path, text))));
+
+  const round = async (upload: boolean) => {
+    const pulled = await pullAll();
+    const serverFiles = await openPulled(pulled.files);
+    let applied = true;
+    for (const [id, file] of serverFiles) {
+      if (file.device !== account!.device.device) continue;
+      state.files.set(id, { path: file.path, version: file.version, text: file.text });
+      serverFiles.delete(id);
+    }
+
+    const entries = await folder.scan();
+    if (entries === null) return;
+    const local = new Map<string, SyncEntry>();
+    for (const entry of entries) if (!entry.skipped && isSyncedPath(entry.path)) local.set(await idOf(entry.path), entry);
+
+    const every = new Set([...local.keys(), ...state.files.keys(), ...serverFiles.keys()]);
+    const uploads: { readonly id: string; readonly path: string; readonly base: number; readonly text: string | null; readonly entry?: SyncEntry }[] = [];
+    let wrote = false;
+    for (const id of every) {
+      const base = state.files.get(id);
+      const entry = local.get(id);
+      const remote = serverFiles.get(id);
+      const sameAsBase = entry && base && base.size === entry.size && base.modified === entry.modified;
+      const mineText = entry === undefined ? null : sameAsBase ? base.text : await folder.read(entry.path);
+      const baseText = base?.text ?? null;
+      const mineChange: MineChange = baseText === null
+        ? (mineText === null ? 'unchanged' : 'new')
+        : mineText === null ? 'removed' : mineText === baseText ? 'unchanged' : 'changed';
+      const serverChange: ServerChange = remote === undefined ? 'unchanged' : remote.text === null ? 'removed' : 'text';
+      const path = entry?.path ?? base?.path ?? remote!.path;
+      const decision = decide({ change: mineChange, text: mineText }, { change: serverChange, text: remote?.text ?? null });
+      switch (decision) {
+        case 'nothing':
+          if (entry && mineText !== null) state.files.set(id, { ...base!, size: entry.size, modified: entry.modified });
+          break;
+        case 'record':
+          state.files.set(id, { path, version: remote!.version, text: remote!.text, ...(entry && { size: entry.size, modified: entry.modified }) });
+          break;
+        case 'write':
+        case 'remove':
+          try {
+            await write(entry?.path ?? remote!.path, remote!.text);
+            wrote = true;
+            state.files.set(id, { path: entry?.path ?? remote!.path, version: remote!.version, text: remote!.text });
+          } catch {
+            applied = false;
+          }
+          break;
+        case 'upload':
+          if (remote) state.files.set(id, { path, version: remote.version, text: remote.text });
+          uploads.push({ id, path, base: remote?.version ?? base?.version ?? 0, text: mineText, ...(entry && { entry }) });
+          break;
+        case 'wait':
+          applied = false;
+          break;
+      }
+    }
+    if (wrote) deps.onWritten();
+    if (applied) state.seq = pulled.seq;
+
+    if (uploads.length > 0 && !upload) openWindow();
+    if (uploads.length > 0 && upload) {
+      const files: UploadFile[] = await Promise.all(uploads.map(async file => ({
+        id: file.id, base: file.base, box: await sealFile(account!.keys, file.id, file.base + 1, { path: file.path, text: file.text }),
+      })));
+      await server.upload(account!.device.token, files);
+      for (const file of uploads) {
+        state.files.set(file.id, { path: file.path, version: file.base + 1, text: file.text, ...(file.entry && file.text !== null && { size: file.entry.size, modified: file.entry.modified }) });
+      }
+      again = true;
+    }
+    await store.write('state.json', stateText(state));
+  };
+
+  const scanNow = async () => {
+    if (!alive || account === null) return;
+    const entries = await folder.scan();
+    if (entries === null || !alive) return;
+    const seen = new Set<string>();
+    let unsent = false;
+    for (const entry of entries) {
+      if (entry.skipped || !isSyncedPath(entry.path)) continue;
+      const id = await idOf(entry.path);
+      seen.add(id);
+      const base = state.files.get(id);
+      if (base === undefined || base.text === null) { unsent = true; continue; }
+      if (base.size === entry.size && base.modified === entry.modified) continue;
+      const text = await folder.read(entry.path);
+      if (text === base.text) state.files.set(id, { ...base, size: entry.size, modified: entry.modified });
+      else unsent = true;
+    }
+    for (const [id, base] of state.files) if (base.text !== null && !seen.has(id)) unsent = true;
+    if (unsent) openWindow();
+  };
+
+  const boot = async () => {
+    const record = await store.read('device.json');
+    if (record === null || !alive) return;
+    const device = JSON.parse(record) as Device;
+    const keys = await syncKeys(deps.crypto, fromBase64url(device.accountKey));
+    state = readState(await store.read('state.json'));
+    if (!alive) return;
+    account = { device, keys };
+    scanTimer = timers.setInterval(() => { void scanNow(); }, SCAN_MS);
+    kick();
+  };
+
+  return {
+    start() {
+      if (alive) return;
+      alive = true;
+      void boot();
+    },
+    stop() {
+      alive = false;
+      for (const timer of [windowTimer, retryTimer]) if (timer !== null && timer !== UPLOADING) timers.clearTimeout(timer);
+      if (scanTimer !== null) timers.clearInterval(scanTimer);
+      windowTimer = retryTimer = scanTimer = null;
+      socket?.close();
+      socket = null;
+    },
+    changed() {
+      void scanNow();
+    },
+  };
+}

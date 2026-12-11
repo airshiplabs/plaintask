@@ -1,0 +1,120 @@
+# Pro sync protocol
+
+Pro sync keeps one task folder the same on a person's Macs. Each Mac runs the sync engine in `packages/core/src/sync.ts`. The server is the Worker in `plaintask-internal/apps/sync`. The server stores only encrypted files, so it cannot read a path or a task.
+
+This document is the contract between the two. Change it in the same pull request as the code on either side.
+
+## Words
+
+- An **upload** is one request that stores one or more files.
+- A **server copy** is the newest version of a file the server holds.
+- A **device** is one Mac signed in to the account. It has its own id and token.
+- The **base** of a file is the last version this device and the server agreed on. It holds that version's text, or no text when that version removed the file.
+
+## Tokens
+
+A token is `pt1.<customerId>.<secret>`. The secret is 32 random bytes as base64url. The server stores only the SHA-256 of the secret. A request sends the token in `Authorization: Bearer <token>`. A WebSocket sends it in `Sec-WebSocket-Protocol`, because a browser WebSocket cannot set `Authorization`. The server names the same protocol in its answer.
+
+## Routes
+
+Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
+
+| Route | Token | In | Out |
+| --- | --- | --- | --- |
+| `POST /v1/sign-in-code` | none | `{email}` | `202 {}`, and a 6-digit sign-in code goes to the email |
+| `POST /v1/sign-in` | none | `{email, code}` | `200 {token, device}` |
+| `GET /v1/uploads?after=<seq>` | yes | none | `200 {seq, files:[{id, version, device, box}], more}` |
+| `POST /v1/uploads` | yes | `{files:[{id, base, box}]}` | `200 {seq}` |
+| `GET /v1/upload-notices` | in `Sec-WebSocket-Protocol` | WebSocket | a message `{seq}` after each upload from another device |
+
+### Versions
+
+- Each file has a version number. A file the server never had is at version 0.
+- An upload names each file's `base`, the version the device last agreed on. The server stores each file as version `base + 1`.
+- The server stores the whole upload or none of it.
+- Each upload moves the account's sequence number `seq` up by one.
+
+### Pulls
+
+`GET /v1/uploads?after=<seq>` gives the newest version of each file whose newest version came after `seq`. It never gives an older version. `device` is the device that uploaded that version. `seq` in the answer is where the next pull starts. When `more` is true, ask again with that `seq`.
+
+## Encryption
+
+Each account has one account key: 32 random bytes. The server never holds it.
+
+HKDF-SHA256, with an empty salt, makes two keys from the account key:
+
+| Key | HKDF `info` | Use |
+| --- | --- | --- |
+| content key | `plaintask sync v1 content` | AES-256-GCM key for file boxes |
+| path key | `plaintask sync v1 path` | HMAC-SHA256 key for file ids |
+
+### File ids
+
+A file id is the base64url HMAC-SHA256, under the path key, of the path in Unicode NFC and in lower case. So `Inbox.md` and `inbox.md` are one file, as `docs/file-format.md` §4.3 says.
+
+### Boxes
+
+A box is base64url, with no padding, of these bytes:
+
+1. The version byte `1`.
+2. A random 12-byte nonce.
+3. The AES-256-GCM output, with its 16-byte tag at the end.
+
+The plaintext is the JSON `{"p":<path>,"t":<text>}`. `t` is null when the version removes the file. The additional authenticated data is `pt1|<fileId>|<version>`. So a box opens only as its own file at its own version, and the server cannot swap two boxes.
+
+## The engine
+
+### The files that sync
+
+- Every file whose name ends in `.md`, with case ignored, at any depth outside hidden folders.
+- Every regular file directly in `.plaintask/`.
+
+A path is refused when it starts with `/`, holds `.` or `..` as a part, holds an empty part, or holds a hidden part other than a first `.plaintask`. The engine refuses such a path in a box from the server, and writes nothing for it.
+
+### A round
+
+1. Pull every page.
+2. Open each box. Leave out a box that does not open, a refused path, and a version lower than the base. A version this device uploaded becomes the base, and nothing is written.
+3. Decide each file with the table below. Write the server's text, or remove the file.
+4. When the upload window has closed, send every file that the table uploads in one upload. Seal each box for version `base + 1`.
+
+The engine saves `seq` only when it took every pulled version.
+
+### The upload window
+
+The first change that is not on the server opens a 5-second window. Later changes join it and do not restart it. When the window closes, one upload carries every changed file. The engine also scans the folder every 5 seconds, so it finds changes that the command line, an agent or Finder made.
+
+### The decision table
+
+This device's file, against the base:
+
+- unchanged: the file equals the base text, or there is no file and the base has no text.
+- new: there is a file, and the base has no text.
+- changed: there is a file, and it differs from the base text.
+- removed: there is no file, and the base has text.
+
+The server copy, against the base:
+
+- unchanged: the pull brought no version newer than the base.
+- text: the pull brought a newer version with text.
+- removed: the pull brought a newer version that removes the file.
+
+One check comes first. When this device's file and the newer server version hold the same text, or neither has a file, that version becomes the base. Nothing is written or uploaded.
+
+| This device | Server | Result |
+| --- | --- | --- |
+| unchanged | unchanged | Nothing. |
+| unchanged | text | Write the server text. |
+| unchanged | removed | Remove the file. |
+| new | unchanged | Upload as version 1, or as `base + 1`. |
+| new | text | Wait. The file and its base stay, and nothing goes up. |
+| new | removed | Keep the file, and upload it on top of the removal. |
+| changed | unchanged | Upload on top of the base. |
+| changed | text | Wait. The file and its base stay, and nothing goes up. |
+| changed | removed | Keep the file, and upload it on top of the removal. |
+| removed | unchanged | Upload a removal. |
+| removed | text | Write the server text back. |
+| removed | removed | The first check covers this row. |
+
+After a write or a removal, the base becomes that server version.
