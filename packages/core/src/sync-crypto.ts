@@ -1,5 +1,6 @@
 // sync-crypto.ts - Pro sync encryption: the keys an account key gives, file ids, and the boxes that carry each file.
 // docs/sync-protocol.md holds the formats. Core does no I/O, so the caller gives WebCrypto as a SyncCrypto.
+import { RECOVERY_WORDS } from './recovery-words.ts';
 
 type CryptoKeyHandle = object;
 
@@ -31,10 +32,18 @@ export interface SyncFile { readonly path: string; readonly text: string | null 
 /** A box that does not open: another key, another file id or version, or bytes changed on the way. */
 export class BoxRefused extends Error {}
 
+/** Recovery key words that do not make a recovery key, or do not open this account's key. The message says which. */
+export class RecoveryWordsRefused extends Error {
+  override name = 'RecoveryWordsRefused';
+}
+
 const ACCOUNT_KEY_BYTES = 32;
 const NONCE_BYTES = 12;
 const BOX_VERSION = 1;
-const INFO = { content: 'plaintask sync v1 content', path: 'plaintask sync v1 path' } as const;
+const INFO = { content: 'plaintask sync v1 content', path: 'plaintask sync v1 path', recovery: 'plaintask sync v1 recovery' } as const;
+const ACCOUNT_KEY_AAD = 'pt1|account-key';
+const RECOVERY_KEY_WORDS = 24;
+const WORD_BITS = 11;
 
 const REPLACEMENT = 0xfffd;
 
@@ -161,4 +170,61 @@ export async function openFile(keys: SyncKeys, fileId: string, version: number, 
   const { p, t } = (read ?? {}) as { p?: unknown; t?: unknown };
   if (typeof p !== 'string' || (t !== null && typeof t !== 'string')) throw new BoxRefused('This box holds no file.');
   return { path: p, text: t };
+}
+
+const bitAt = (bytes: Uint8Array, i: number) => (bytes[i >> 3]! >> (7 - (i & 7))) & 1;
+
+async function checksum(crypto: SyncCrypto, bits: Uint8Array<ArrayBuffer>): Promise<number> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', bits))[0]!;
+}
+
+/** The 24 recovery key words of 32 bytes: the bytes and the first byte of their SHA-256, 11 bits a word (BIP-39). */
+export async function recoveryWords(crypto: SyncCrypto, bits: Uint8Array<ArrayBuffer>): Promise<string[]> {
+  if (bits.length !== ACCOUNT_KEY_BYTES) throw new RangeError('A recovery key holds 32 bytes.');
+  const all = new Uint8Array(ACCOUNT_KEY_BYTES + 1);
+  all.set(bits);
+  all[ACCOUNT_KEY_BYTES] = await checksum(crypto, bits);
+  return Array.from({ length: RECOVERY_KEY_WORDS }, (_, word) => {
+    let index = 0;
+    for (let i = 0; i < WORD_BITS; i++) index = (index << 1) | bitAt(all, word * WORD_BITS + i);
+    return RECOVERY_WORDS[index]!;
+  });
+}
+
+/** The 32 bytes that 24 recovery key words hold. Throws RecoveryWordsRefused for a word not in the list or a bad checksum. */
+export async function recoveryBits(crypto: SyncCrypto, words: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
+  const indexes = words.map((word, i) => {
+    const index = RECOVERY_WORDS.indexOf(word.trim().toLowerCase());
+    if (index < 0) throw new RecoveryWordsRefused('Word ' + (i + 1) + ' is not a recovery key word.');
+    return index;
+  });
+  const refused = new RecoveryWordsRefused('These words do not make a recovery key. Check each word.');
+  if (indexes.length !== RECOVERY_KEY_WORDS) throw refused;
+  const all = new Uint8Array(ACCOUNT_KEY_BYTES + 1);
+  indexes.forEach((index, word) => {
+    for (let i = 0; i < WORD_BITS; i++) {
+      const at = word * WORD_BITS + i;
+      all[at >> 3]! |= ((index >> (WORD_BITS - 1 - i)) & 1) << (7 - (at & 7));
+    }
+  });
+  const bits = all.slice(0, ACCOUNT_KEY_BYTES);
+  if (all[ACCOUNT_KEY_BYTES] !== await checksum(crypto, bits)) throw refused;
+  return bits;
+}
+
+const recoveryKey = async (crypto: SyncCrypto, words: readonly string[]) => aesKey(crypto, await recoveryBits(crypto, words), INFO.recovery);
+
+/** The account key sealed under the recovery key words, as the server stores it. */
+export async function sealAccountKey(crypto: SyncCrypto, accountKey: Uint8Array<ArrayBuffer>, words: readonly string[]): Promise<string> {
+  return seal(crypto, await recoveryKey(crypto, words), ACCOUNT_KEY_AAD, accountKey);
+}
+
+/** The account key in `sealed`. Throws RecoveryWordsRefused when the words are not a recovery key, or not this account's. */
+export async function openAccountKey(crypto: SyncCrypto, sealed: string, words: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
+  const key = await recoveryKey(crypto, words);
+  try {
+    return await unseal(crypto, key, ACCOUNT_KEY_AAD, sealed);
+  } catch (cause) {
+    throw new RecoveryWordsRefused('These words do not open this account\'s key.', { cause });
+  }
 }

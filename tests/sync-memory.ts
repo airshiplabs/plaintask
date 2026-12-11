@@ -194,6 +194,8 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
   const client: SyncServer = {
     requestCode: () => track(Promise.resolve()),
     signIn: () => track(Promise.reject(new SyncRefused(410, 'code_expired', 'This code has expired. Ask for a new code.'))),
+    accountKey: () => track(Promise.resolve(null)),
+    storeAccountKey: () => track(Promise.resolve('stored' as const)),
     pull: (token, after) => track((async (): Promise<Pull> => {
       const device = deviceOf(token);
       reach(device);

@@ -23,6 +23,8 @@ Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
 | --- | --- | --- | --- |
 | `POST /v1/sign-in-code` | none | `{email}` | `202 {}`, and a 6-digit sign-in code goes to the email |
 | `POST /v1/sign-in` | none | `{email, code}` | `200 {token, device}` |
+| `GET /v1/account-key` | yes | none | `200 {sealed}`, or `404 none` when no device stored one |
+| `PUT /v1/account-key` | yes | `{sealed}` | `201 {}`, or `409 taken` when a sealed key is already stored |
 | `GET /v1/uploads?after=<seq>` | yes | none | `200 {seq, files:[{id, version, device, box}], more}` |
 | `POST /v1/uploads` | yes | `{files:[{id, base, box}]}` | `200 {seq}` |
 | `GET /v1/upload-notices` | in `Sec-WebSocket-Protocol` | WebSocket | a message `{seq}` after each upload from another device |
@@ -48,6 +50,18 @@ HKDF-SHA256, with an empty salt, makes two keys from the account key:
 | --- | --- | --- |
 | content key | `plaintask sync v1 content` | AES-256-GCM key for file boxes |
 | path key | `plaintask sync v1 path` | HMAC-SHA256 key for file ids |
+
+### The recovery key
+
+The first device makes the account key and a recovery key: 32 more random bytes, shown to the person as 24 words. The words follow BIP-39: the 32 bytes, then the first byte of their SHA-256, cut into 24 groups of 11 bits. Each group is an index into the BIP-39 English word list (`packages/core/src/recovery-words.ts`).
+
+HKDF-SHA256 of the recovery key, with an empty salt and `info` `plaintask sync v1 recovery`, gives an AES-256-GCM key. That key seals the account key in a box with the additional authenticated data `pt1|account-key`. The device stores the sealed key with `PUT /v1/account-key`. The first sealed key stored wins. A later device reads it with `GET /v1/account-key` and opens it with the words the person types.
+
+Typed words are refused in this order:
+
+1. A word not in the list: "Word 7 is not a recovery key word."
+2. Not 24 words, or a wrong checksum: "These words do not make a recovery key. Check each word."
+3. Words that do not open the sealed key: "These words do not open this account's key."
 
 ### File ids
 

@@ -19,4 +19,7 @@ export { findLines, findTasks, openProjectTasks, projectLines, projectMatch, tag
 export { accept, suggestions, type Suggestion, type Suggestions } from './suggest.ts';
 export { isSyncedPath, proSync, type ProSync, type SyncDeps, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore, type SyncTimers } from './sync.ts';
 export { SyncOffline, SyncRefused, syncServer, type Fetch, type SocketMaker, type SyncServer } from './sync-server.ts';
-export { BoxRefused, fileIdOf, newAccountKey, openFile, sealFile, syncKeys, type SyncCrypto, type SyncKeys } from './sync-crypto.ts';
+export {
+  BoxRefused, fileIdOf, newAccountKey, openAccountKey, openFile, recoveryBits, recoveryWords, RecoveryWordsRefused, sealAccountKey, sealFile, syncKeys,
+  type SyncCrypto, type SyncKeys,
+} from './sync-crypto.ts';
