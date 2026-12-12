@@ -49,6 +49,7 @@ The server checks the IP limits, then the `@`, then Stripe, then stores and emai
 | Status and code | When |
 | --- | --- |
 | `400 bad_email` | The email has no `@`. |
+| `400 bad_code` | The sign-in code is not 6 digits. The waiting code keeps all its tries. |
 | `404 no_customer` | No Stripe customer with this email has a Plaintask Pro subscription. The oldest customer that has one opens the account. |
 | `429 too_many`, with `retryAfter` in seconds | More than 5 codes for one email, 20 codes from one IP address, or 30 code checks from one IP address, in an hour. |
 | `502 email_failed` | The email did not send. The code is dropped. |
@@ -57,7 +58,7 @@ The server checks the IP limits, then the `@`, then Stripe, then stores and emai
 | `410 code_expired` | No code is waiting for this email, or it is 10 minutes old. A new code replaces an older one. |
 | `503 try_again` | The code was right, and the account could not add the device. Ask for a new code. |
 
-The app checks for the `@` before it sends anything, and says each refusal in plain words, never its code.
+The app checks for the `@` and for the code's 6 digits before it sends anything, and says each refusal in plain words, never its code.
 
 ### Versions
 

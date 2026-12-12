@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings says why a Pro sync sign-in was refused, and what to do next ([#260])
 - Settings lists each Mac on Pro sync and signs any out; a Mac signed out by another says so ([#260])
 - Pro sync sends a large folder in parts of at most 8 MiB, and syncs up to 10,000 files ([#260])
+- Settings asks for all 6 digits of a sign-in code before it sends it ([#260])
 
 ## [0.9.0] - 2026-12-11
 

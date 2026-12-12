@@ -39,6 +39,7 @@ const P = window.Plaintask;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const BAD_EMAIL = 'This is not an email address. Use the email you paid for Plaintask Pro with.';
+const BAD_CODE = 'A sign-in code has 6 digits. Check the code in the email.';
 const minutes = (seconds: number) => { const n = Math.max(1, Math.ceil(seconds / 60)); return n + (n === 1 ? ' minute' : ' minutes'); };
 
 /** A sign-in refusal in plain words: what happened, and what to do next. */
@@ -229,9 +230,11 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     showStep(stepForm(field('sync-code', 'Sign-in code', '<input class="pt-input" id="sync-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">'),
       'Sign in', 'We sent a 6-digit code to ' + escape(email) + '.'));
     onSubmit(async form => {
+      const code = inputOf(form, 'input');
+      if (!/^\d{6}$/.test(code)) throw new Error(BAD_CODE);
       let answer;
       try {
-        answer = await sync.server.signIn(email, inputOf(form, 'input'));
+        answer = await sync.server.signIn(email, code);
       } catch (error) {
         if (needsNewCode(error)) askEmail();
         throw error;
