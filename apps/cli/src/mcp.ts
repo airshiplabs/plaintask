@@ -84,7 +84,7 @@ const TOOLS = [
   {
     name: 'find',
     title: 'Find tasks',
-    description: 'Use to find tasks by words in the task line or the lines under it. Read-only.',
+    description: 'Use to find tasks by words in the task line or the lines under it, #tag, or when:/due: day. Read-only.',
     inputSchema: { type: 'object', properties: { words: string('The words to find. Every word must match.') }, required: ['words'], additionalProperties: false },
     annotations: readOnly,
   },

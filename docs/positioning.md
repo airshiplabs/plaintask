@@ -118,7 +118,7 @@ Public copy (posts, directory listings, the launch story) uses only the left col
 | MCP server with six tools: `view`, `capture`, `plan`, `done`, `projects`, `find` | The Agent log ([#184](https://github.com/airshiplabs/plaintask/issues/184)) |
 | Agents and the app share one folder | "Changes appear at once" ([#182](https://github.com/airshiplabs/plaintask/issues/182)) |
 | Free and open source under MIT | Task claims, after `plaintask@0.4.0` is on npm (merged Dec 9, not yet published) |
-| | The app's Find box and saved searches ([#186](https://github.com/airshiplabs/plaintask/issues/186)); quick capture ([#185](https://github.com/airshiplabs/plaintask/issues/185)); reminders ([#183](https://github.com/airshiplabs/plaintask/issues/183)); Things import ([#187](https://github.com/airshiplabs/plaintask/issues/187)) |
+| | Saved searches ([#186](https://github.com/airshiplabs/plaintask/issues/186)); quick capture ([#185](https://github.com/airshiplabs/plaintask/issues/185)); reminders ([#183](https://github.com/airshiplabs/plaintask/issues/183)); Things import ([#187](https://github.com/airshiplabs/plaintask/issues/187)) |
 | | Anything about sync, iPhone or Plaintask Pro ([#178](https://github.com/airshiplabs/plaintask/issues/178)). `docs/task-claims.md` says "Pro sync is not built." |
 | | The Obsidian plugin. The sites advertise it, and #177 lists it as not in this plan. |
 

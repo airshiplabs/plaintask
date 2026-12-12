@@ -36,7 +36,7 @@ Usage:
   plaintask release <text>                 Give up a claim this command holds
   plaintask empty-trash                    Delete every task in the Trash forever
   plaintask projects                       Show the areas and projects, with their deadlines
-  plaintask find <words>                   Find tasks by words in the task line or notes
+  plaintask find <words>                   Find tasks by words in the task line or notes, #tags, when: and due:
   plaintask mcp                            Serve these commands to an agent app over MCP (stdio)
 
 Views: inbox, today, upcoming, anytime, trash.

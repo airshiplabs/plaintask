@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
-import { movedDay, shortDate, upcomingGroup } from '../packages/core/src/dates.ts';
+import { dueLabel, movedDay, shortDate, upcomingGroup } from '../packages/core/src/dates.ts';
 import { movedToast } from '../packages/core/src/folder.ts';
 import { openSite } from './browser.mjs';
 import { clockAnchor, dayFromToday, freezeNow } from './clock.mjs';
@@ -2289,7 +2289,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
   assert.equal(await page.evaluate(press('?')), false, '? should be taken by the app');
   assert.equal(await page.evaluate(KEYS_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 16, 'every shortcut should show before a search');
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 17, 'every shortcut should show before a search');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-keys] .app__keys-hint")].map(e => e.textContent)'), ['New', 'Today', 'Plan', 'due', 'Repeat'],
     'the word each letter stands for is marked');
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
@@ -2307,7 +2307,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
 
   await page.evaluate(press('?'));
   assert.equal(await page.evaluate('document.querySelector("[data-keys] input").value'), '', 'the search should be empty when the shortcuts open again');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 16);
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 17);
 });
 
 test('while the keyboard shortcuts are open no other shortcut acts, and ? in the Task field is text', { timeout: 60000 }, async t => {
@@ -2669,7 +2669,7 @@ test('the repeat dialog names days: weekday toggles, "on the" lines for months, 
 });
 
 const TRASH_TITLES = ['Old receipt', 'Old rope', 'Old shoes'];
-const HEAD_BUTTONS = '[...document.querySelectorAll("[data-head] .pt-btn")].map(b => b.textContent.trim())';
+const HEAD_BUTTONS = '[...document.querySelectorAll("[data-head] .pt-btn:not([data-find-open])")].map(b => b.textContent.trim())';
 const headButton = label => `[...document.querySelectorAll("[data-head] .pt-btn")].find(b => b.textContent.trim() === ${js(label)}).click()`;
 const ASKS = 'document.querySelector("[data-confirm] span")?.textContent ?? null';
 const TOASTS = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving)")].map(e => e.innerText.replace(/\\s+/g, " ").trim())';
@@ -2886,4 +2886,89 @@ test('a day picker opened from the task menu while an Undo toast is leaving stay
   await page.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   assert.equal(await page.evaluate(PICKER_OPEN), true, 'the toast stack scrolling as the toast goes leaves the picker open');
   assert.equal(await page.evaluate('document.activeElement.dataset.pick'), TOMORROW, 'with the keyboard on the task\'s day');
+});
+
+const MARKS = within => `[...document.querySelectorAll(${js(within + ' .pt-rich__mark')})].map(m => (m.classList.contains('pt-rich__mark--invalid') ? '!' : '') + m.textContent)`;
+const OFFERS = within => `[...document.querySelectorAll(${js(within + ' [role="option"] span')})].map(e => e.textContent)`;
+const typeInto = (selector, text) => `(() => { const field = document.querySelector(${js(selector)}); field.focus(); field.value = ${js(text)}; field.setSelectionRange(field.value.length, field.value.length); field.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+
+test('the Task field marks typed fields and tags, offers days and tags, Tab takes one, and Return captures with the date', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk #errand\n' });
+  await page.poll(ROWS, rows => rows.length === 1);
+  await page.evaluate(press('N'));
+  assert.equal(await page.poll(COMPOSER_OPEN), true, 'precondition: the form did not open');
+
+  await page.evaluate(typeInto('[data-composer] input', 'Pay rent due:tom'));
+  assert.deepEqual(await page.evaluate(MARKS('[data-composer]')), ['!due:tom'], 'a day not yet whole is marked as not a value');
+  assert.deepEqual(await page.evaluate(OFFERS('[data-composer]')), ['tomorrow']);
+  assert.equal(await page.evaluate('document.querySelector("[data-composer] input").getAttribute("aria-expanded")'), 'true');
+
+  assert.equal(await page.evaluate(press('Tab')), false, 'Tab should take the suggestion');
+  assert.equal(await page.evaluate('document.querySelector("[data-composer] input").value'), 'Pay rent due:tomorrow ');
+  assert.deepEqual(await page.evaluate(MARKS('[data-composer]')), ['due:tomorrow']);
+  assert.deepEqual(await page.evaluate(OFFERS('[data-composer]')), [], 'a finished value offers nothing');
+
+  await page.evaluate(typeInto('[data-composer] input', 'Pay rent due:tomorrow #e'));
+  assert.deepEqual(await page.evaluate(OFFERS('[data-composer]')), ['#errand'], 'the folder\'s tags are offered after #');
+  await page.evaluate(press('ArrowDown'));
+  assert.equal(await page.evaluate(press('Enter')), false, 'Return on a chosen suggestion takes it and does not add the task');
+  assert.equal(await page.evaluate('document.querySelector("[data-composer] input").value'), 'Pay rent due:tomorrow #errand ');
+  assert.equal(await page.evaluate(COMPOSER_OPEN), true, 'the form stays open');
+
+  await page.evaluate(RETURN);
+  await page.poll(ROWS, rows => rows.length === 2);
+  assert.equal((await page.evaluate(WRITES)).at(-1), `- [ ] Buy milk #errand\n- [ ] Pay rent due:${TOMORROW} #errand\n`);
+});
+
+test('Escape closes the suggestions first and the form second', { timeout: 60000 }, async t => {
+  const page = await openApp(t);
+  await page.evaluate(press('N'));
+  await page.poll(COMPOSER_OPEN);
+  await page.evaluate(typeInto('[data-composer] input', 'Call du'));
+  assert.deepEqual(await page.evaluate(OFFERS('[data-composer]')), ['due:']);
+  await page.evaluate(press('Escape'));
+  assert.deepEqual(await page.evaluate(OFFERS('[data-composer]')), []);
+  assert.equal(await page.evaluate(COMPOSER_OPEN), true, 'the first Escape only closes the suggestions');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.poll(COMPOSER_OPEN, open => !open), false);
+});
+
+const FIND_OPEN = 'document.querySelector("[data-find]").open';
+const FOUND = '[...document.querySelectorAll("[data-find] .pt-found__item")].map(e => e.querySelector(".pt-found__title").textContent + " | " + e.querySelector("small").textContent)';
+
+test('⌘F opens Find: words, #tags and due: day words narrow the tasks as you type, and Return shows the first one in its list', { timeout: 60000 }, async t => {
+  const page = await openApp(t, {
+    inbox: '- [ ] Buy milk #errand\n- [ ] Call Sam #work\n',
+    tasks: `- [ ] Pay rent due:${TOMORROW} #home\n- [ ] Read the brief #work\n- [x] Post the parcel #errand done:${TODAY}\n`,
+  });
+  await page.poll(ROWS, rows => rows.length === 2);
+  assert.equal(await page.evaluate(pressCommand('f')), false, '⌘F should be taken by the app');
+  assert.equal(await page.evaluate(FIND_OPEN), true);
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[find]', 'the Find field should have the keyboard');
+  assert.deepEqual(await page.evaluate(FOUND), [], 'nothing is listed before a word is typed');
+
+  await page.evaluate(typeInto('[data-find] input', '#errand'));
+  assert.deepEqual(await page.evaluate(FOUND), ['Buy milk #errand | Inbox', 'Post the parcel #errand | Completed']);
+  await page.evaluate(typeInto('[data-find] input', '#work'));
+  assert.deepEqual(await page.evaluate(FOUND), ['Call Sam #work | Inbox', 'Read the brief #work | Anytime']);
+  await page.evaluate(typeInto('[data-find] input', 'due:tomorrow'));
+  assert.deepEqual(await page.evaluate(MARKS('[data-find]')), ['due:tomorrow']);
+  assert.deepEqual(await page.evaluate(FOUND), ['Pay rent #home | Anytime · ' + dueLabel(TOMORROW, TODAY)]);
+  await page.evaluate(typeInto('[data-find] input', 'zzzz'));
+  assert.equal(await page.evaluate(TEXT('[data-find] [role="status"]')), 'No tasks match "zzzz"');
+
+  await page.evaluate(typeInto('[data-find] input', 'brief'));
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.evaluate(FIND_OPEN), false, 'Return closes Find');
+  assert.equal(await page.evaluate('document.querySelector("[data-view][aria-current=true]").dataset.view'), 'anytime', 'and shows the task\'s list');
+  assert.equal(await page.evaluate(FOCUSED_ROW), 'Read the brief', 'with the keyboard on its row');
+});
+
+test('the header\'s Find button opens Find, and Escape closes it', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  await page.poll(ROWS, rows => rows.length === 1);
+  await page.evaluate(click('[data-head] [data-find-open]'));
+  assert.equal(await page.evaluate(FIND_OPEN), true);
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.evaluate(FIND_OPEN), false);
 });

@@ -1,10 +1,10 @@
 // catalog.ts - areas, projects and find, read from a task folder's paths. No IO: the caller hands the tree.
 // A project is any .md file other than the root Inbox, Tasks and Trash (docs/file-format.md 4). An area is a folder
-// directly in the task folder. find matches words in a task line or the lines under it.
+// directly in the task folder. find matches words in a task line or the lines under it, and a query's #tags and fields.
 import { isDate } from './dates.ts';
 import { taskLine } from './commands.ts';
-import { doneOf, LISTS, listsOf, parseAll, TITLE, type FileId } from './folder.ts';
-import { parse, taskBodies, type Task } from './inbox.ts';
+import { doneOf, LISTS, listsOf, parseAll, TITLE, type FileId, type ListId } from './folder.ts';
+import { parse, taskBodies, typedTokens, type Task, type TypedKey } from './inbox.ts';
 
 /** One path the folder walk found. `path` is relative, with `/`, and no leading slash. A directory has no `text`. */
 export interface TreeEntry {
@@ -232,30 +232,72 @@ export function openProjectTasks(project: ProjectRef): Task[] {
 const rootText = (entries: readonly TreeEntry[], name: string) =>
   entries.find(entry => entry.kind === 'file' && entry.path.toLowerCase() === name.toLowerCase())?.text ?? '';
 
-const wordsOf = (words: string) => words.trim().toLowerCase().split(/\s+/).filter(Boolean);
-const matches = (body: TaskBody, words: readonly string[]) => {
+interface Query { readonly words: readonly string[]; readonly tags: readonly string[]; readonly fields: readonly { readonly key: TypedKey; readonly value: string }[] }
+
+function queryOf(text: string, today: string): Query {
+  const words: string[] = [], tags: string[] = [], fields: { key: TypedKey; value: string }[] = [];
+  for (const token of typedTokens(text, today)) {
+    const raw = text.slice(token.start, token.end);
+    if (token.kind === 'tag') tags.push(raw.slice(1).toLowerCase());
+    else if (token.kind === 'field') fields.push({ key: token.key!, value: token.value! });
+    else words.push(raw.toLowerCase());
+  }
+  return { words, tags, fields };
+}
+
+const isEmpty = (query: Query) => !query.words.length && !query.tags.length && !query.fields.length;
+
+function fieldHolds(task: Task, key: TypedKey, value: string): boolean {
+  if (key === 'when') return task.when !== undefined && (task.when === value || task.when.slice(0, 10) === value);
+  return task[key] === value;
+}
+
+const matches = (body: TaskBody, query: Query) => {
   const hay = (body.line + '\n' + body.notes).toLowerCase();
-  return words.every(word => hay.includes(word));
+  const tags = body.task.tags.map(tag => tag.toLowerCase());
+  return query.words.every(word => hay.includes(word))
+    && query.tags.every(tag => tags.includes(tag))
+    && query.fields.every(field => fieldHolds(body.task, field.key, field.value));
 };
 
-/** The lines `find` prints: `where: ` and the task line, for each task whose line or notes hold every word. */
-export function findLines(entries: readonly TreeEntry[], words: string, today: string): string[] {
-  const wanted = wordsOf(words);
-  if (!wanted.length) return [];
+/** A task `find` found, where a person sees it, and its list when it is in one of the app's lists. */
+export interface Found { readonly where: string; readonly task: Task; readonly list?: ListId }
+
+/** The tasks whose line or notes hold every word, that carry every `#tag`, and whose `when`, `due` and `repeat` are each
+    field the query names. A `when:` or `due:` day word (today, tomorrow, mon) means its date. */
+export function findTasks(entries: readonly TreeEntry[], query: string, today: string): Found[] {
+  const wanted = queryOf(query, today);
+  if (isEmpty(wanted)) return [];
   const texts = { inbox: rootText(entries, 'Inbox.md'), tasks: rootText(entries, 'Tasks.md'), trash: rootText(entries, 'Trash.md') };
   const docs = parseAll(texts);
   const lists = listsOf(docs, today);
   const bodies = new Map<FileId, TaskBody[]>(ROOT_FILES.map(file => [file.id, taskBodies(texts[file.id], file.id === 'trash')]));
   const bodyOf = (file: FileId, task: Task) => bodies.get(file)!.find(body => body.task.id.title === task.id.title && body.task.id.occurrence === task.id.occurrence);
-  const lines: string[] = [];
-  const take = (where: string, file: FileId, task: Task) => {
+  const found: Found[] = [];
+  const take = (where: string, file: FileId, task: Task, list?: ListId) => {
     const body = bodyOf(file, task);
-    if (body && matches(body, wanted)) lines.push(where + ': ' + taskLine(task));
+    if (body && matches(body, wanted)) found.push({ where, task, ...(list && { list }) });
   };
-  for (const list of LISTS) for (const task of lists[list]) take(TITLE[list], list === 'inbox' ? 'inbox' : list === 'trash' ? 'trash' : 'tasks', task);
+  for (const list of LISTS) for (const task of lists[list]) take(TITLE[list], list === 'inbox' ? 'inbox' : list === 'trash' ? 'trash' : 'tasks', task, list);
   for (const done of doneOf(docs)) take('Completed', done.file, done.task);
   for (const project of classify(entries).projects) {
-    for (const body of project.tasks) if (matches(body, wanted)) lines.push(project.where + ': ' + taskLine(body.task));
+    for (const body of project.tasks) if (matches(body, wanted)) found.push({ where: project.where, task: body.task });
   }
-  return lines;
+  return found;
+}
+
+/** The lines `find` prints: `where: ` and the task line, for each task findTasks finds. */
+export function findLines(entries: readonly TreeEntry[], query: string, today: string): string[] {
+  return findTasks(entries, query, today).map(found => found.where + ': ' + taskLine(found.task));
+}
+
+/** Every tag on a task in the Inbox, Tasks, Trash or a project, once each, in the case first seen, sorted. */
+export function tagsOf(entries: readonly TreeEntry[]): string[] {
+  const seen = new Map<string, string>();
+  const bodies = [
+    ...ROOT_FILES.flatMap(file => taskBodies(rootText(entries, file.name), file.id === 'trash')),
+    ...classify(entries).projects.flatMap(project => project.tasks),
+  ];
+  for (const body of bodies) for (const tag of body.task.tags) if (!seen.has(tag.toLowerCase())) seen.set(tag.toLowerCase(), tag);
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 }

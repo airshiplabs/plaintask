@@ -1,7 +1,7 @@
 // catalog.test.ts - areas, projects and find over a folder walk (packages/core/src/catalog.ts). No disk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findLines, projectLines, projectMatch } from '../packages/core/src/catalog.ts';
+import { findLines, findTasks, projectLines, projectMatch, tagsOf } from '../packages/core/src/catalog.ts';
 import type { TreeEntry } from '../packages/core/src/catalog.ts';
 
 const file = (path: string, text = ''): TreeEntry => ({ path, kind: 'file', text });
@@ -163,4 +163,35 @@ test('find matches words in the task line or the lines under it, not a heading o
   assert.deepEqual(findLines(SAMPLE, 'tiler', TODAY), ['Work/Q1 launch: - Call the tiler']);
   assert.deepEqual(findLines(SAMPLE, 'hidden', TODAY), []);
   assert.deepEqual(findLines(SAMPLE, '   ', TODAY), []);
+});
+
+test('find reads #tags, when: and due: as filters: a tag is matched whole, a day word means its date', () => {
+  const tagged: TreeEntry[] = [
+    file('Inbox.md', '- [ ] Call Sam #work due:2026-12-09\n- [ ] Buy milk #home due:2026-12-10\n- [ ] Read #workshop notes\n'),
+    file('Tasks.md', '- [ ] Pay rent when:2026-12-10T09:00 #home\n'),
+    file('Errands.md', '- [ ] Post the parcel #Work\n'),
+  ];
+  const titles = (query: string) => findTasks(tagged, query, TODAY).map(one => one.where + ': ' + one.task.title);
+  assert.deepEqual(findLines(tagged, '#work due:today', TODAY), ['Inbox: - Call Sam due:2026-12-09 #work']);
+  assert.deepEqual(titles('#work'), ['Inbox: Call Sam', 'Errands: Post the parcel']);
+  assert.deepEqual(titles('#work due:today'), ['Inbox: Call Sam']);
+  assert.deepEqual(titles('due:tomorrow'), ['Inbox: Buy milk']);
+  assert.deepEqual(titles('when:tomorrow #home'), ['Upcoming: Pay rent']);
+  assert.deepEqual(titles('milk due:2026-12-10'), ['Inbox: Buy milk']);
+  assert.deepEqual(titles('milk due:today'), []);
+  assert.deepEqual(titles('due:soon'), []);
+});
+
+test('findTasks names the app list each found task is in, so the app can show it', () => {
+  const found = findTasks(SAMPLE, 'rent', TODAY);
+  assert.deepEqual(found.map(one => [one.where, one.list, one.task.title]), [['Today', 'today', 'Pay rent']]);
+  assert.equal(findTasks(SAMPLE, 'tiles', TODAY)[0]!.list, undefined);
+});
+
+test('tagsOf lists each tag once, in the case first written, and skips ignored files', () => {
+  const tagged: TreeEntry[] = [
+    file('Inbox.md', '- [ ] Call Sam #work\n'), file('Errands.md', '- [ ] Post #Work #errand\n'),
+    file('Secret.md', '- [ ] Hidden #secret\n'), file('.plaintask/ignore', 'Secret.md\n'),
+  ];
+  assert.deepEqual(tagsOf(tagged), ['errand', 'work']);
 });

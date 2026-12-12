@@ -142,14 +142,14 @@ const showOpenedView = async () => {
 addEventListener('plaintask:view-opened', () => { void showOpenedView(); });
 await showOpenedView();
 
-const hinted = [...document.querySelectorAll<HTMLInputElement>('.pt-field > .pt-input[placeholder]')].map(input => {
-  const under = input.parentElement!.appendChild(Object.assign(document.createElement('span'), { className: 'pt-field__hint', textContent: input.placeholder }));
+const hinted = [...document.querySelectorAll<HTMLInputElement>('.pt-field .pt-input[placeholder]')].map(input => {
+  const under = input.closest('.pt-field')!.appendChild(Object.assign(document.createElement('span'), { className: 'pt-field__hint', textContent: input.placeholder }));
   under.setAttribute('aria-hidden', 'true');
   return { input, under };
 });
 showEachHintUnderItsFieldWhenWiderThanIt = () => {
   for (const { input, under } of hinted) {
-    const field = input.parentElement!, style = getComputedStyle(input), room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const field = input.closest('.pt-field')!, style = getComputedStyle(input), room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     field.setAttribute('data-hint-under', '');
     const hint = document.createRange();
     hint.selectNodeContents(under);

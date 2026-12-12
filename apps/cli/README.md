@@ -91,7 +91,7 @@ With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same 
 | `plan` | `reopen`, `rename` (with `title`), `plan`, `unplan`, `when`, `due`, `repeat` (with `rule`), `delete`, `restore`, `claim` or `release` one task | each of those |
 | `done` | Tick a task off. A repeating task writes its next copy | `done` |
 | `projects` | The areas and projects, with their deadlines. Read-only | `projects` |
-| `find` | Tasks whose line or notes contain the words. Read-only | `find` |
+| `find` | Tasks whose line or notes contain the words and that carry each `#tag`, `when:` and `due:` given. Read-only | `find` |
 
 There is no tool to empty the Trash. It deletes tasks for good, so only a person does it, in the app or with `plaintask empty-trash`. An agent can move a task to the Trash and restore it.
 
@@ -106,7 +106,7 @@ Each answer is the line the command prints. A call that cannot be done changes n
 - A save holds a short advisory lock (`flock`) on this machine, on macOS and Linux, then re-reads and renames a temporary file into place, so two writers on one machine do not drop each other's edits. The lock is outside the task folder and is not reliable on a network drive. [docs/task-claims.md](https://github.com/airshiplabs/plaintask/blob/main/docs/task-claims.md) is the claim field, the merge rule and that lock.
 - `delete` names open tasks only: a completed task cannot be deleted. The desktop app cannot delete one either.
 - `empty-trash` asks nothing and has no undo: the tasks in the Trash are gone once it runs. The desktop app asks "Delete N tasks forever?" first.
-- Someday and Completed as views, capturing a task into a project, and moving a task between projects. `projects`, `find` and `view` of a project read files that are already in the folder. The app does not show areas, projects or Find yet.
+- Someday and Completed as views, capturing a task into a project, and moving a task between projects. `projects`, `find` and `view` of a project read files that are already in the folder. The app does not show areas or projects yet, and its Find covers the Inbox, Tasks and Trash only.
 
 ## Layout
 
