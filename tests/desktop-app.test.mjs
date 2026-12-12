@@ -2948,7 +2948,7 @@ test('⌘F opens Find: words, #tags and due: day words narrow the tasks as you t
   assert.deepEqual(await page.evaluate(FOUND), [], 'nothing is listed before a word is typed');
 
   await page.evaluate(typeInto('[data-find] input', '#errand'));
-  assert.deepEqual(await page.evaluate(FOUND), ['Buy milk #errand | Inbox', 'Post the parcel #errand | Completed']);
+  assert.deepEqual(await page.evaluate(FOUND), ['Buy milk #errand | Inbox']);
   await page.evaluate(typeInto('[data-find] input', '#work'));
   assert.deepEqual(await page.evaluate(FOUND), ['Call Sam #work | Inbox', 'Read the brief #work | Anytime']);
   await page.evaluate(typeInto('[data-find] input', 'due:tomorrow'));

@@ -106,7 +106,7 @@ const foundHTML = (found: readonly Found[], query: string, day: string) => {
     const words = [one.task.title, ...one.task.tags.map(tag => '#' + tag)].join(' ');
     const notes = [one.where, ...(one.task.when !== undefined ? [whenLabel(one.task.when, day)] : []), ...(one.task.due !== undefined ? [dueLabel(one.task.due, day)] : [])].join(' · ');
     const inner = '<span class="pt-found__title">' + esc(words) + '</span><small>' + esc(notes) + '</small>';
-    return '<li>' + (one.list ? '<button type="button" class="pt-found__item" data-find-at="' + at + '">' + inner + '</button>' : '<span class="pt-found__item">' + inner + '</span>') + '</li>';
+    return '<li><button type="button" class="pt-found__item" data-find-at="' + at + '">' + inner + '</button></li>';
   }).join('') + '</ul>';
 };
 
@@ -579,7 +579,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   let findings: Found[] = [];
   function showFound() {
     const today = localDate(new Date());
-    findings = text === null ? [] : findTasks(entriesOf(text), findField.value, today);
+    findings = text === null ? [] : findTasks(entriesOf(text), findField.value, today).filter(one => one.list);
     findFound.innerHTML = foundHTML(findings, findField.value, today);
   }
   function openFind() {
