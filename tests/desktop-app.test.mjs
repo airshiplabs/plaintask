@@ -120,7 +120,7 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'read_sync_status') return sync.status;
       if (command === 'publish_sync_status') { sync.published.push(args); return null; }
       if (command === 'sync_generation') return sync.generation;
-      if (command === 'sign_out_sync') { sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
+      if (command === 'sign_out_sync') { if (args.generation != null && args.generation !== sync.generation) { sync.order.push('sign_out_sync from generation ' + args.generation); return null; } sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
       if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
@@ -2205,7 +2205,7 @@ function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick 
       if (command === 'read_sync_status') return sync.status;
       if (command === 'publish_sync_status') { sync.published.push(args); return null; }
       if (command === 'sync_generation') return sync.generation;
-      if (command === 'sign_out_sync') { sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
+      if (command === 'sign_out_sync') { if (args.generation != null && args.generation !== sync.generation) { sync.order.push('sign_out_sync from generation ' + args.generation); return null; } sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
       if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
@@ -2469,6 +2469,20 @@ test('two sign-in changes heard at once leave one sync engine running', { timeou
   const NEWEST_OPEN = `window.__sockets.length > ${before} && window.__sockets.slice(${before}).every(socket => socket.readyState === 1)`;
   assert.ok(await page.poll(NEWEST_OPEN), 'precondition: the third start did not open a socket');
   assert.equal(await page.evaluate(OPEN), 1, 'an engine an earlier start made was never stopped');
+});
+
+test('a signed_out notice heard after this Mac already signed out does not sign it out again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { sync: { records: { 'device.json': DEVICE }, answers: {
+    'GET /v1/uploads?after=0': { status: 200, body: { seq: 0, files: [], more: false } },
+    'PUT /v1/devices/dev-a/name': { status: 204 },
+  } } });
+  const OPEN = 'window.__sockets.filter(socket => socket.readyState === 1).length';
+  assert.equal(await page.poll(OPEN, open => open === 1), 1, 'precondition: the engine did not open its socket');
+
+  await page.evaluate(`window.__sync.generation = 2; for (const socket of window.__sockets) if (socket.readyState === 1) socket.tell(new MessageEvent('message', { data: JSON.stringify({ error: 'signed_out', message: 'This Mac is signed out of Pro sync.' }) }))`);
+
+  assert.deepEqual(await page.poll('window.__sync.order.filter(step => step.startsWith("sign_out_sync"))', steps => steps.length > 0), ['sign_out_sync from generation 1'], 'the engine did not say which generation it signed out from');
+  assert.deepEqual(await page.evaluate('window.__sync.signOuts'), [], 'a sign-out from an older generation wrote the signed-out error');
 });
 
 const SIDEBAR_SYNC = '(e => e && [e.getAttribute("role"), e.textContent])(document.querySelector("[data-sync-status]"))';

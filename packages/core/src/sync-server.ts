@@ -160,8 +160,8 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
       socket.addEventListener('message', event => {
         const read = typeof event.data === 'string' ? parsed(event.data) : null;
         if (read?.['error'] === 'signed_out') {
-          socket.close();
           end(SIGNED_OUT_CLOSE);
+          socket.close();
           return;
         }
         const seq = read?.['seq'];
