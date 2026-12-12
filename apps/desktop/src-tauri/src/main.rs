@@ -221,7 +221,11 @@ fn sync_generation(gate: State<'_, sync_store::SyncGate>) -> u64 {
 #[tauri::command]
 async fn sign_out_sync(app: AppHandle, gate: State<'_, sync_store::SyncGate>, reason: Option<String>, generation: Option<u64>) -> Result<(), String> {
     let config = config_dir(&app)?;
-    gate.sign_out(&sync_dir(&app)?, &config, reason.as_deref(), generation)?;
+    let dir = sync_dir(&app)?;
+    match generation {
+        Some(generation) => gate.sign_out_from(&dir, &config, reason.as_deref(), generation)?,
+        None => gate.sign_out(&dir, &config, reason.as_deref())?,
+    }
     let text = sync_store::read_status(&config)?.unwrap_or_default();
     let status: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("The sync status is not JSON: {e}"))?;
     app.emit("sync-status", status).map_err(|e| e.to_string())
