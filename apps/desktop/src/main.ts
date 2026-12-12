@@ -51,7 +51,7 @@ await mount({
       },
       publish: status => call<void>('publish_sync_status', { generation, text: JSON.stringify(status) }),
     }),
-    signOut: reason => call<void>('sign_out_sync', { reason }),
+    signOut: (reason, generation) => call<void>('sign_out_sync', { reason, generation }),
     server: appSyncServer(),
     crypto: window.crypto,
     onAccount: async changed => { await listen('sync-account', () => changed(), { target: 'main' }); },

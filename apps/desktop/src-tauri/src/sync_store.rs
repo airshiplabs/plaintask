@@ -133,13 +133,17 @@ impl SyncGate {
     }
 
     /// Moves the generation on, deletes both records and writes the status: off, or with `revoked` the signed-out error.
-    pub fn sign_out(&self, dir: &Path, config_dir: &Path, reason: Option<&str>) -> Result<(), String> {
+    /// A sign-out given the `generation` it was asked from does nothing once the generation has moved on.
+    pub fn sign_out(&self, dir: &Path, config_dir: &Path, reason: Option<&str>, generation: Option<u64>) -> Result<(), String> {
         let (state, message) = match reason {
             None => ("off", ""),
             Some("revoked") => ("error", REVOKED),
             Some(other) => return Err(format!("{other:?} is not a reason to sign out of Pro sync.")),
         };
         let mut held = self.lock();
+        if generation.is_some_and(|asked| asked != *held) {
+            return Ok(());
+        }
         *held += 1;
         let folder = read_record(dir, "device.json")
             .ok()
@@ -224,7 +228,7 @@ mod tests {
         }
         assert_eq!(data.names(), ["device.json", "state.json"], "a refused record name left a file");
 
-        assert_eq!(gate.sign_out(&data.0, &config.0, None), Ok(()));
+        assert_eq!(gate.sign_out(&data.0, &config.0, None, None), Ok(()));
         assert!(gate.generation() > old, "sign_out_sync did not move the generation on");
         assert_eq!(read_record(&data.0, "device.json"), Ok(None));
         assert_eq!(read_record(&data.0, "state.json"), Ok(None));
@@ -245,9 +249,36 @@ mod tests {
 
         let now = gate.generation();
         assert_eq!(gate.write_record(now, &data.0, "state.json", "{}"), Ok(()), "a write with the new generation was refused");
-        assert_eq!(gate.sign_out(&data.0, &config.0, Some("revoked")), Ok(()));
+        assert_eq!(gate.sign_out(&data.0, &config.0, Some("revoked"), Some(now)), Ok(()));
         assert_eq!(status_of(&config), ("error".to_string(), "This Mac was signed out of Pro sync. Sign in again in Settings.".to_string()));
         assert!(data.names().is_empty());
+    }
+
+    #[test]
+    fn a_revoked_sign_out_from_before_the_person_signed_out_leaves_the_status_off() {
+        let (data, config) = (Folder::new(), Folder::new());
+        let gate = SyncGate::default();
+        let engine = gate.generation();
+        assert_eq!(gate.write_record(engine, &data.0, "device.json", DEVICE), Ok(()));
+
+        assert_eq!(gate.sign_out(&data.0, &config.0, None, None), Ok(()));
+        let after = gate.generation();
+        assert_eq!(gate.sign_out(&data.0, &config.0, Some("revoked"), Some(engine)), Ok(()));
+
+        assert_eq!(status_of(&config).0, "off", "the engine's late revoked sign-out wrote over the person's own sign-out");
+        assert_eq!(gate.generation(), after, "a revoked sign-out from an older generation moved the generation on");
+    }
+
+    #[test]
+    fn a_sign_out_by_the_person_after_a_revoked_one_leaves_the_status_off() {
+        let (data, config) = (Folder::new(), Folder::new());
+        let gate = SyncGate::default();
+        let engine = gate.generation();
+
+        assert_eq!(gate.sign_out(&data.0, &config.0, Some("revoked"), Some(engine)), Ok(()));
+        assert_eq!(gate.sign_out(&data.0, &config.0, None, None), Ok(()));
+
+        assert_eq!(status_of(&config).0, "off");
     }
 
     #[test]

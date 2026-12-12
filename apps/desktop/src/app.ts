@@ -54,8 +54,9 @@ export interface SyncBackend {
   /** The sync generation now, which moves on each time this Mac signs out. */
   generation(): Promise<number>;
   session(generation: number): SyncSession;
-  /** Signs this Mac out after another Mac signed it out: no older write lands, the records go, and the status says so. */
-  signOut(reason: 'revoked'): Promise<void>;
+  /** Signs this Mac out after another Mac signed it out: no older write lands, the records go, and the status says so.
+      Does nothing once `generation` has moved on, so it never writes over this Mac's own sign-out. */
+  signOut(reason: 'revoked', generation: number): Promise<void>;
   readonly server: SyncServer;
   readonly crypto: SyncCrypto;
   onAccount(changed: () => void): Promise<void>;
@@ -791,7 +792,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (thisStart !== syncStarts) return;
     syncing = proSync({
       folder: session.folder, store: session.store, server: sync.server, crypto: sync.crypto, deviceName, run: inTurn, now: Date.now, timers: window,
-      onWritten: reread, taskFolder: async () => taskFolder, signOut: why => sync.signOut(why),
+      onWritten: reread, taskFolder: async () => taskFolder, signOut: why => sync.signOut(why, generation),
       onStatus: status => { session.publish(status).catch((e: unknown) => { console.error(reason(e)); }); },
     });
     syncing.start();
