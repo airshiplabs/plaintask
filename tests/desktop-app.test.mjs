@@ -2543,6 +2543,25 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
   assert.deepEqual(await noAt.evaluate(SYNC_ROUTES), [], 'an email with no @ was sent');
 });
 
+test('Settings keeps the code form and sends nothing for a sign-in code that is not 6 digits', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none') } } });
+  assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await page.evaluate(syncButton('Sign in…'));
+  assert.ok(await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), 'Sign in… did not ask for the email');
+  await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
+  const CODE_FIELD = `document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`;
+  assert.ok(await page.poll(CODE_FIELD), 'Send code did not ask for the sign-in code');
+  for (const typo of ['12345', '12a456']) {
+    await page.evaluate(`document.querySelector('${SYNC} [data-status]').textContent = ''`);
+    await page.evaluate(fill('input[autocomplete="one-time-code"]', typo));
+    const said = await page.poll(SYNC_SAID, text => text !== '');
+    assert.match(said, /6 digits/, typo + ': Settings did not say a sign-in code has 6 digits');
+    assert.doesNotMatch(said, /expired|new code/i, typo + ': Settings sent the person back for a new code');
+    assert.equal(await page.evaluate(CODE_FIELD), true, typo + ': Settings left the code form');
+  }
+  assert.deepEqual(await page.evaluate(SYNC_ROUTES), ['POST /v1/sign-in-code'], 'a code that is not 6 digits was sent');
+});
+
 const MAC_LIST = `[...document.querySelectorAll('${SYNC} [data-macs] li')].map(li => [li.textContent, li.querySelector('.pt-btn')?.textContent ?? null])`;
 const signOutMac = index => `document.querySelectorAll('${SYNC} [data-macs] li')[${index}].querySelector('.pt-btn').click()`;
 const SIGN_OUT_STEPS = 'window.__sync.order.filter(step => step.startsWith("DELETE") || step === "sign_out_sync" || step === "emit sync-account")';
