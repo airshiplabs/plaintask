@@ -18,6 +18,6 @@ Pro sync keeps the task folder the same on a person's Macs, end-to-end encrypted
 
 ## Gotchas
 
-- The build talks to `PLAINTASK_SYNC_ORIGIN`, by default `https://sync.plaintask.app`. A local or staging build sets it for `build.mjs`, and widens the CSP `connect-src` with `tauri build --config`.
+- The build talks to `PLAINTASK_SYNC_ORIGIN`, by default `https://sync.plaintask.io`. A local or staging build sets it for `build.mjs`, and widens the CSP `connect-src` with `tauri build --config`.
 - `device.json` and `state.json` live in the app's data folder under `sync/`, mode 600. `Sign out` in Settings deletes both. Deleting them by hand leaves this Mac in the Mac list as signed in.
 - Real window: build under an identifier of your own, never `.dev`, which other sessions share.
