@@ -2290,7 +2290,7 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
   assert.equal(await page.evaluate(KEYS_OPEN), true);
   assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
   assert.equal((await page.evaluate(KEYS_SHOWN)).length, 17, 'every shortcut should show before a search');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-keys] .app__keys-hint")].map(e => e.textContent)'), ['New', 'Today', 'Plan', 'due', 'Repeat'],
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-keys] .app__keys-hint")].map(e => e.textContent)'), ['New', 'Find', 'Today', 'Plan', 'due', 'Repeat'],
     'the word each letter stands for is marked');
   assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
 
@@ -2964,11 +2964,12 @@ test('⌘F opens Find: words, #tags and due: day words narrow the tasks as you t
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Read the brief', 'with the keyboard on its row');
 });
 
-test('the header\'s Find button opens Find, and Escape closes it', { timeout: 60000 }, async t => {
+test('the header\'s Find button and F open Find, and Escape closes it', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
   await page.poll(ROWS, rows => rows.length === 1);
   await page.evaluate(click('[data-head] [data-find-open]'));
   assert.equal(await page.evaluate(FIND_OPEN), true);
   await page.evaluate(press('Escape'));
-  assert.equal(await page.evaluate(FIND_OPEN), false);
+  assert.equal(await page.evaluate(FIND_OPEN), false);  await page.evaluate(press('f'));
+  assert.equal(await page.evaluate(FIND_OPEN), true, 'F opens Find too');
 });
