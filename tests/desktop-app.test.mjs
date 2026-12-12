@@ -1,6 +1,6 @@
 // Tauri's page-side API calls window.__TAURI_INTERNALS__.invoke(command, args); the stand-in below answers the same commands src-tauri/src/main.rs does.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
@@ -8,6 +8,7 @@ import { movedDay, shortDate, upcomingGroup } from '../packages/core/src/dates.t
 import { movedToast } from '../packages/core/src/folder.ts';
 import { openSite } from './browser.mjs';
 import { clockAnchor, dayFromToday, freezeNow } from './clock.mjs';
+import { buildPage } from './mobile-page.mjs';
 
 // Filled when the tests start, from the frozen clock, so a run that crosses midnight does not rebuild these on a new day.
 let TODAY, TOMORROW, YESTERDAY, LATER, IN_A_WEEK, LONG_AGO, INBOX, TASKS, TRASH;
@@ -23,12 +24,14 @@ function fillDates() {
   TRASH = `# Trash\n\n- [ ] Old shoes #home from:Tasks.md deleted:${LONG_AGO} ^abc123\n  size 9\n- [x] Old receipt done:${LONG_AGO} from:Inbox.md deleted:${YESTERDAY} ^def456\n- [ ] Old rope when:${TODAY} from:Tasks.md deleted:${YESTERDAY} ^ghi789\n`;
 }
 
+let SITE;
 before(() => {
   fillDates();
-  execFileSync(process.execPath, [fileURLToPath(new URL('../apps/desktop/build.mjs', import.meta.url))], { stdio: 'inherit' });
+  SITE = buildPage('desktop', 'desktop-app-' + process.pid);
 });
 
 after(() => {
+  rmSync(fileURLToPath(new URL('../' + SITE, import.meta.url)), { recursive: true, force: true });
   if (process.env.PLAINTASK_TEST_NOW === undefined) return;
   const frozen = freezeNow();
   const advanced = frozen + (Date.now() - clockAnchor());
@@ -40,14 +43,44 @@ after(() => {
 const ESCAPES = { '<': '\\u003C', '>': '\\u003E', '/': '\\u002F', '\u2028': '\\u2028', '\u2029': '\\u2029' };
 const js = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, c => ESCAPES[c]);
 
+const syncState = sync => js({ records: {}, answers: {}, status: null, generation: 1, ...sync, requests: [], order: [], recordWrites: [], published: [], signOuts: [], emitted: [], held: null });
+const SYNC_NET = `
+    window.fetch = async (url, init = {}) => {
+      const sync = window.__sync, at = new URL(url), method = (init.method ?? 'GET').toUpperCase(), route = method + ' ' + at.pathname + at.search;
+      sync.requests.push({ route, body: init.body ? JSON.parse(init.body) : null, auth: new Headers(init.headers).get('authorization') });
+      sync.order.push(route);
+      const queued = sync.answers[route];
+      const answer = Array.isArray(queued) ? (queued.length > 1 ? queued.shift() : queued[0]) : queued;
+      if (answer === undefined) return new Response(JSON.stringify({ error: 'not_stubbed', message: 'The test gave no answer for ' + route + '.' }), { status: 500 });
+      if (answer === 'offline') throw new TypeError('Load failed');
+      if (answer.hold) { sync.held = route; await new Promise(resolve => { sync.release = resolve; }); sync.held = null; }
+      return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } });
+    };
+    window.__sockets = [];
+    window.WebSocket = class extends EventTarget {
+      constructor(url, protocols) {
+        super();
+        Object.assign(this, { url, protocols, readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null });
+        window.__sockets.push(this);
+        setTimeout(() => { this.readyState = 1; this.tell(new Event('open')); });
+      }
+      tell(event) { this.dispatchEvent(event); this['on' + event.type]?.(event); }
+      send() {}
+      close(code = 1000) { if (this.readyState > 1) return; this.readyState = 3; this.tell(new CloseEvent('close', { code })); }
+    };
+    window.__notice = seq => { for (const socket of window.__sockets) if (socket.readyState === 1) socket.tell(new MessageEvent('message', { data: JSON.stringify({ seq }) })); };`;
+
 /** Opens the app on a folder. `folder` null means none is chosen yet; `inbox` is the text of its Inbox.md ('' for no file), `tasks` that of its Tasks.md and `trash` that of its Trash.md;
     `tasksReadError` and `inboxWriteError` fail only the read of Tasks.md and the save of Inbox.md;
     `pick` is the folder the open panel will return; `folderError`, `readError` and `writeError` make finding the folder, reading the file or saving it fail with that message;
     `cliFolder` is the folder the `plaintask` command uses;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null;
-    `width` and `height` are the window's size. */
-function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], calls: [], dock: null, menus: [] })};
+    `width` and `height` are the window's size;
+    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false, sync = {} } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], syncWrites: [], calls: [], dock: null, menus: [] })};
+    window.__sync = ${syncState(sync)};${SYNC_NET}
+    const SYNCED = { 'Inbox.md': 'inbox', 'Tasks.md': 'tasks', 'Trash.md': 'trash' };
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
     // a test's own waits can pass 5 s before it clicks Undo or counts toasts, so here a 5 s timer never fires and every toast stays up.
     const TOAST_LIFETIME = 5000, setTimer = window.setTimeout;
@@ -76,9 +109,22 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
       if (command === 'ready' || command === 'first_frame') return null;
+      if (command === 'sync_scan') return disk.gone ? null : Object.entries(SYNCED).filter(([, key]) => disk[key] !== '').map(([path, key]) => ({ path, size: new TextEncoder().encode(disk[key]).length, modified: 0 }));
+      if (command === 'sync_read') return SYNCED[args.path] && disk[SYNCED[args.path]] !== '' ? disk[SYNCED[args.path]] : null;
+      if (command === 'sync_write') { if (!SYNCED[args.path]) throw 'The test folder holds only Inbox.md, Tasks.md and Trash.md: ' + args.path; disk[SYNCED[args.path]] = args.text; disk.syncWrites.push(args.path); return null; }
+      if (command === 'sync_remove') { if (SYNCED[args.path]) disk[SYNCED[args.path]] = ''; disk.syncWrites.push(args.path); return null; }
+      const sync = window.__sync;
+      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
+      if (command === 'read_sync_record') return sync.records[args.name] ?? null;
+      if (command === 'write_sync_record') { sync.records[args.name] = args.text; sync.recordWrites.push(args.name); sync.order.push('write ' + args.name); return null; }
+      if (command === 'read_sync_status') return sync.status;
+      if (command === 'publish_sync_status') { sync.published.push(args); return null; }
+      if (command === 'sync_generation') return sync.generation;
+      if (command === 'sign_out_sync') { if (args.generation != null && args.generation !== sync.generation) { sync.order.push('sign_out_sync from generation ' + args.generation); return null; } sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
+      if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/desktop/dist', width, height, { before: standIn });
+  return openSite(t, SITE, width, height, { before: standIn });
 }
 
 const TEXT = selector => `document.querySelector(${js(selector)})?.innerText ?? null`;
@@ -2104,7 +2150,7 @@ function openAbout(t, { checkError = null } = {}) {
         if (command === 'check_for_updates') { if (about.checkError) throw about.checkError; return null; }
         throw new Error('the page asked for a command the app does not have: ' + command);
       } };`;
-  return openSite(t, 'apps/desktop/dist', 300, 320, { before: standIn, page: 'about.html' });
+  return openSite(t, SITE, 300, 320, { before: standIn, page: 'about.html' });
 }
 const STATUS = TEXT('[data-status]');
 const BUTTON = TEXT('[data-button] .pt-btn');
@@ -2137,9 +2183,11 @@ test('About says why the update window could not open', { timeout: 60000 }, asyn
 });
 
 /** Opens the Settings window. `folder` is the app's task folder and `cliFolder` the `plaintask` command's, null for none;
-    `pick` is the folder the open panel will return; `linkError` and `cliError` make linking the command, or reading its folder, fail with that message. */
-function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick = null, linkError = null, cliError = null } = {}) {
+    `pick` is the folder the open panel will return; `linkError` and `cliError` make linking the command, or reading its folder, fail with that message;
+    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick = null, linkError = null, cliError = null, sync = {} } = {}) {
   const standIn = `window.__settings = ${js({ folder, cliFolder, pick, linkError, cliError, calls: [] })};
+    window.__sync = ${syncState(sync)};${SYNC_NET}
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
     window.__TAURI_INTERNALS__ = { transformCallback: cb => { const id = nextId++; callbacks.set(id, cb); return id; }, invoke: async (command, args) => {
@@ -2150,9 +2198,18 @@ function openSettings(t, { folder = '/Users/test/Tasks', cliFolder = null, pick 
       if (command === 'cli_folder') { if (app.cliError) throw app.cliError; return app.cliFolder; }
       if (command === 'choose_folder') { if (app.pick) app.folder = app.pick; return app.pick; }
       if (command === 'link_cli') { if (app.linkError) throw app.linkError; if (!app.folder) throw 'No task folder is chosen yet.'; return (app.cliFolder = app.folder); }
+      const sync = window.__sync;
+      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
+      if (command === 'read_sync_record') return sync.records[args.name] ?? null;
+      if (command === 'write_sync_record') { sync.records[args.name] = args.text; sync.recordWrites.push(args.name); sync.order.push('write ' + args.name); return null; }
+      if (command === 'read_sync_status') return sync.status;
+      if (command === 'publish_sync_status') { sync.published.push(args); return null; }
+      if (command === 'sync_generation') return sync.generation;
+      if (command === 'sign_out_sync') { if (args.generation != null && args.generation !== sync.generation) { sync.order.push('sign_out_sync from generation ' + args.generation); return null; } sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
+      if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, 'apps/desktop/dist', 520, 280, { before: standIn, page: 'settings.html' });
+  return openSite(t, SITE, 520, 280, { before: standIn, page: 'settings.html' });
 }
 const SETTING = (row, part) => TEXT(`[data-row="${row}"] [data-${part}]`);
 const SETTINGS = `['folder', 'cli'].map(row => document.querySelector('[data-row="' + row + '"] [data-value]').textContent)`;
@@ -2162,8 +2219,8 @@ const SHOWN = values => values[0] !== '';
 test('Settings shows the task folder and the folder the plaintask command uses, each with one button', { timeout: 60000 }, async t => {
   const page = await openSettings(t, { cliFolder: '/Users/test/Other' });
   assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', '/Users/test/Other']);
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("h2")].map(h => h.textContent)'), ['Task folder', 'Command line']);
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-btn")].map(b => b.textContent)'), ['Change…', 'Link']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("h2")].map(h => h.textContent)'), ['Task folder', 'Command line', 'Pro sync']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-btn")].map(b => b.textContent)'), ['Change…', 'Link', 'Sign in…']);
   assert.deepEqual([await page.evaluate(SETTINGS_CALLS('choose_folder')), await page.evaluate(SETTINGS_CALLS('link_cli'))], [0, 0], 'opening Settings should change nothing');
 
   const none = await openSettings(t, { folder: null });
@@ -2252,6 +2309,286 @@ test('Settings wraps paths and a refusal too long for its window, and scrolls do
   assert.ok(await page.evaluate(LAST_LINE) > height, 'precondition: the refusal fits, so nothing needs to scroll');
   await page.evaluate('document.querySelector("[data-settings]").scrollTo(0, 100000)');
   assert.ok(await page.evaluate(LAST_LINE) <= height, 'the last line should be reachable by scrolling');
+});
+
+const ACCOUNT_KEY = 'AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA';
+const SEALED = 'AQcHBwcHBwcHBwcHB2AMLqZCRZlQS-HQhgctAf5WW0s5zg1UMN2lr81Y-XBIs3TKI6rx-zXb9uYYALDGGQ';
+const RECOVERY_WORDS = 'legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title';
+const INBOX_ID = 'MK3nG8dQm6ZikRFFxJgpOJgfcn6Wp9fdmqblxi7lQyI';
+const INBOX_BOX = 'AQcHBwcHBwcHBwcHBxlDUyChHFek1O76qB98fjPPpEgD-Bu_-iUVawrzksDyVxhZBkjQ6WrJdVYYWqNoQILp8RHWXwT-8RCo';
+const INBOX_BOX_2 = 'AQcHBwcHBwcHBwcHBxlDUyChHFek1O76qB98fjPPpEgD-Bu_-iUVawrzksDyVxhZBkjQ6WrJegv9GfkGMx3IKO9UnOwadcGGVfY6phD2KLdkExBmvCsEBQ';
+const MAC_NAMES = {
+  'dev-a': 'AQcHBwcHBwcHBwcHByMFQiXoHlOr1cPt6Rk4HXafHALNbOn9pmALN2VnZU-ixg',
+  'dev-b': 'AQcHBwcHBwcHBwcHBzEVVmbyUT6j--DhC0JLTH0Bt-nunxqkM9jXBg',
+  'dev-c': 'AQcHBwcHBwcHBwcHBy0NRyLWX33q2-js7xjfQlw2O5MBATmn59_JjEY',
+};
+const TOKEN = 'pt1.cus_test.secret';
+const DEVICE = JSON.stringify({ token: TOKEN, device: 'dev-a', accountKey: ACCOUNT_KEY, folder: '/Users/test/Tasks' });
+const MACS = { status: 200, body: { devices: [
+  { id: 'dev-a', name: MAC_NAMES['dev-a'], signedIn: true, lastSeen: 0, current: true },
+  { id: 'dev-b', name: MAC_NAMES['dev-b'], signedIn: true, lastSeen: 0, current: false },
+  { id: 'dev-c', name: MAC_NAMES['dev-c'], signedIn: false, lastSeen: 0, current: false },
+] } };
+const SIGN_IN = {
+  'POST /v1/sign-in-code': { status: 202, body: {} },
+  'POST /v1/sign-in': { status: 200, body: { token: TOKEN, device: 'dev-a' } },
+  'GET /v1/devices': MACS,
+  'PUT /v1/devices/dev-a/name': { status: 204 },
+};
+const refusal = (status, error, extra = {}) => ({ status, body: { error, message: 'The server refused with ' + error + '.', ...extra } });
+
+const SYNC = '[data-row="sync"]';
+const SYNC_VALUE = SETTING('sync', 'value');
+const SYNC_SAID = SETTING('sync', 'status');
+const SHOWN_WORDS = `(document.querySelector('${SYNC} [data-words]')?.innerText ?? '').match(/[a-z]+/g) ?? []`;
+const SYNC_ROUTES = 'window.__sync.requests.map(r => r.route)';
+const RECORD = name => `window.__sync.records[${js(name)}] ?? null`;
+const syncButton = label => `[...document.querySelectorAll('${SYNC} .pt-btn')].find(b => b.textContent === ${js(label)}).click()`;
+const fill = (selector, text) => `(() => { const field = document.querySelector('${SYNC} ' + ${js(selector)}); field.value = ${js(text)}; field.dispatchEvent(new Event('input', { bubbles: true })); field.form.requestSubmit(); })()`;
+const wordsOf = record => { const words = JSON.parse(record).words; return words === undefined ? undefined : (Array.isArray(words) ? words : words.split(/\s+/)); };
+
+async function signInTo(page) {
+  assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await page.evaluate(syncButton('Sign in…'));
+  assert.ok(await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), 'Sign in… did not ask for the email');
+  await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
+  assert.ok(await page.poll(`document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`), 'Send code did not ask for the sign-in code');
+  await page.evaluate(fill('input[autocomplete="one-time-code"]', '123456'));
+}
+
+test('Settings signs this Mac in to Pro sync with the email, the code and the 24 words', { timeout: 120000 }, async t => {
+  const first = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none'), 'PUT /v1/account-key': { status: 201, hold: true } } } });
+  await signInTo(first);
+  assert.equal(await first.poll('window.__sync.held'), 'PUT /v1/account-key', 'the first Mac did not store a sealed account key');
+  const asked = await first.evaluate('window.__sync.requests');
+  assert.deepEqual(asked.filter(r => r.route.startsWith('POST')).map(r => [r.route, r.body]), [['POST /v1/sign-in-code', { email: 'ada@example.com' }], ['POST /v1/sign-in', { email: 'ada@example.com', code: '123456' }]]);
+  assert.equal(asked.find(r => r.route === 'PUT /v1/account-key').auth, 'Bearer ' + TOKEN);
+  assert.deepEqual(await first.evaluate(SHOWN_WORDS), [], 'the words showed before the server stored the key');
+  assert.equal(await first.evaluate(RECORD('device.json')), null, 'device.json was written before the server stored the key');
+  await first.evaluate('window.__sync.release()');
+  const shown = await first.poll(SHOWN_WORDS, words => words.length === 24);
+  assert.equal(shown.length, 24, 'the 24 words did not show once the key was stored');
+  const kept = await first.evaluate(RECORD('device.json'));
+  assert.ok(kept, 'device.json was not written');
+  assert.deepEqual(wordsOf(kept), shown, 'device.json does not hold the words until the tick');
+  assert.deepEqual([JSON.parse(kept).token, JSON.parse(kept).device, JSON.parse(kept).folder], [TOKEN, 'dev-a', '/Users/test/Tasks']);
+  assert.deepEqual(await first.evaluate('window.__sync.emitted'), [], 'the main window was told to sync before the words were written down');
+
+  const reopened = await openSettings(t, { sync: { records: { 'device.json': kept }, answers: { 'GET /v1/devices': MACS } } });
+  assert.deepEqual(await reopened.poll(SHOWN_WORDS, words => words.length === 24), shown, 'a window closed before the tick did not show the words again');
+  await reopened.evaluate(`document.querySelector('${SYNC} input[type="checkbox"]').click()`);
+  const ticked = await reopened.poll(RECORD('device.json'), record => record !== null && wordsOf(record) === undefined);
+  assert.equal(wordsOf(ticked), undefined, 'the tick did not drop the words from device.json');
+  assert.equal(JSON.parse(ticked).accountKey, JSON.parse(kept).accountKey);
+  assert.deepEqual(await reopened.poll('window.__sync.order.filter(step => !step.includes(" /v1/"))', order => order.includes('emit sync-account')), ['write device.json', 'emit sync-account']);
+  assert.deepEqual(await reopened.poll(SHOWN_WORDS, words => words.length === 0), [], 'the words stayed on screen after the tick');
+
+  const second = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': { status: 200, body: { sealed: SEALED } } } } });
+  await signInTo(second);
+  assert.ok(await second.poll(`document.querySelector('${SYNC} textarea') !== null`), 'the second Mac did not ask for the 24 words');
+  assert.deepEqual(await second.evaluate(SHOWN_WORDS), [], 'the second Mac showed words of its own');
+  assert.equal(await second.evaluate('window.__sync.requests.some(r => r.route === "PUT /v1/account-key")'), false, 'the second Mac stored a key over the first');
+  const wrong = [
+    [RECOVERY_WORDS.replace('sausage worth useful', 'sausage plaintask useful'), 'Word 7 is not a recovery key word.'],
+    [Array(24).fill('abandon').join(' '), 'These words do not make a recovery key. Check each word.'],
+    [Array(23).fill('zoo').join(' ') + ' vote', 'These words do not open this account\'s key.'],
+  ];
+  for (const [words, said] of wrong) {
+    await second.evaluate(`document.querySelector('${SYNC} [data-status]').textContent = ''`);
+    await second.evaluate(fill('textarea', words));
+    assert.equal(await second.poll(SYNC_SAID, text => text !== ''), said, words);
+    assert.equal(await second.evaluate(RECORD('device.json')), null, 'wrong words wrote device.json: ' + words);
+  }
+  await second.evaluate(fill('textarea', RECOVERY_WORDS));
+  const opened = await second.poll(RECORD('device.json'));
+  assert.ok(opened, 'the right words did not write device.json');
+  assert.equal(JSON.parse(opened).accountKey, ACCOUNT_KEY, 'the words did not open the sealed account key');
+  assert.equal(wordsOf(opened), undefined, 'the second Mac kept words it was given');
+  assert.deepEqual(await second.poll('window.__sync.emitted', emitted => emitted.length > 0), ['sync-account']);
+
+  const racing = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': [refusal(404, 'none'), { status: 200, body: { sealed: SEALED } }], 'PUT /v1/account-key': refusal(409, 'taken') } } });
+  await signInTo(racing);
+  assert.ok(await racing.poll(`document.querySelector('${SYNC} textarea') !== null`), 'a Mac that lost the race for the key did not ask for the first Mac\'s words');
+  assert.deepEqual(await racing.evaluate(SHOWN_WORDS), [], 'a Mac that lost the race showed its own words');
+  await racing.evaluate(fill('textarea', RECOVERY_WORDS));
+  assert.equal(JSON.parse(await racing.poll(RECORD('device.json')) ?? '{}').accountKey, ACCOUNT_KEY);
+
+  const none = await openSettings(t, { folder: null, sync: { answers: SIGN_IN } });
+  assert.equal(await none.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await none.evaluate(syncButton('Sign in…'));
+  assert.equal(await none.poll(SYNC_SAID, text => text !== ''), 'Choose a task folder first.');
+  assert.deepEqual(await none.evaluate(SYNC_ROUTES), []);
+});
+
+test('a sync write re-reads the window, and one during a rename re-reads when the rename ends', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { sync: { records: { 'device.json': DEVICE }, answers: {
+    'GET /v1/uploads?after=0': { status: 200, body: { seq: 1, files: [{ id: INBOX_ID, version: 1, device: 'dev-b', box: INBOX_BOX }], more: false } },
+    'GET /v1/uploads?after=1': { status: 200, body: { seq: 1, files: [], more: false } },
+    'GET /v1/devices': MACS,
+    'PUT /v1/devices/dev-a/name': { status: 204 },
+  } } });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy oat milk'], 'the pulled Inbox.md did not show');
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy oat milk\n');
+
+  await page.evaluate(press('j'));
+  await page.evaluate(press('Enter'));
+  assert.equal(await page.poll(EDITING), true, 'precondition: the rename field did not open');
+  await page.evaluate(renameTo('Buy oat milk and bread'));
+  await page.evaluate(`window.__sync.answers['GET /v1/uploads?after=1'] = ${js({ status: 200, body: { seq: 2, files: [{ id: INBOX_ID, version: 2, device: 'dev-b', box: INBOX_BOX_2 }], more: false } })}; window.__notice(2)`);
+  assert.equal(await page.poll('window.__disk.inbox', text => text.includes('Call mom')), '- [ ] Buy oat milk\n- [ ] Call mom\n', 'the second pull was not written');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(await page.evaluate(`document.querySelector(${js(RENAME)})?.value ?? null`), 'Buy oat milk and bread', 'the sync write redrew over the open rename');
+  await page.evaluate(press('Escape'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy oat milk', 'Call mom'], 'the window did not re-read once the rename ended');
+});
+
+test('two sign-in changes heard at once leave one sync engine running', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { sync: { records: { 'device.json': DEVICE }, answers: {
+    'GET /v1/uploads?after=0': { status: 200, body: { seq: 0, files: [], more: false } },
+    'PUT /v1/devices/dev-a/name': { status: 204 },
+  } } });
+  const OPEN = 'window.__sockets.filter(socket => socket.readyState === 1).length';
+  const HELD = 'window.__heldNames.length';
+  assert.equal(await page.poll(OPEN, open => open === 1), 1, 'precondition: the engine the launch started did not open its socket');
+  await page.evaluate(`(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__heldNames = [];
+    window.__TAURI_INTERNALS__.invoke = (command, args) => command === 'device_name'
+      ? new Promise(resolve => window.__heldNames.push(() => resolve(invoke(command, args))))
+      : invoke(command, args);
+  })()`);
+  await page.evaluate(`window.__emit('sync-account'); window.__emit('sync-account')`);
+  assert.equal(await page.poll(HELD, held => held === 2), 2, 'precondition: the two starts did not both ask for this Mac\'s name');
+  await page.evaluate('window.__heldNames[1]()');
+  assert.equal(await page.poll(OPEN, open => open === 1), 1, 'precondition: the later start did not open a socket');
+  await page.evaluate('window.__heldNames[0]()');
+
+  const before = await page.evaluate(`(() => { const before = window.__sockets.length; window.__emit('sync-account'); return before; })()`);
+  assert.equal(await page.poll(HELD, held => held === 3), 3, 'precondition: a third start did not ask for this Mac\'s name');
+  await page.evaluate('window.__heldNames[2]()');
+  const NEWEST_OPEN = `window.__sockets.length > ${before} && window.__sockets.slice(${before}).every(socket => socket.readyState === 1)`;
+  assert.ok(await page.poll(NEWEST_OPEN), 'precondition: the third start did not open a socket');
+  assert.equal(await page.evaluate(OPEN), 1, 'an engine an earlier start made was never stopped');
+});
+
+test('a signed_out notice heard after this Mac already signed out does not sign it out again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { sync: { records: { 'device.json': DEVICE }, answers: {
+    'GET /v1/uploads?after=0': { status: 200, body: { seq: 0, files: [], more: false } },
+    'PUT /v1/devices/dev-a/name': { status: 204 },
+  } } });
+  const OPEN = 'window.__sockets.filter(socket => socket.readyState === 1).length';
+  assert.equal(await page.poll(OPEN, open => open === 1), 1, 'precondition: the engine did not open its socket');
+
+  await page.evaluate(`window.__sync.generation = 2; for (const socket of window.__sockets) if (socket.readyState === 1) socket.tell(new MessageEvent('message', { data: JSON.stringify({ error: 'signed_out', message: 'This Mac is signed out of Pro sync.' }) }))`);
+
+  assert.deepEqual(await page.poll('window.__sync.order.filter(step => step.startsWith("sign_out_sync"))', steps => steps.length > 0), ['sign_out_sync from generation 1'], 'the engine did not say which generation it signed out from');
+  assert.deepEqual(await page.evaluate('window.__sync.signOuts'), [], 'a sign-out from an older generation wrote the signed-out error');
+});
+
+const SIDEBAR_SYNC = '(e => e && [e.getAttribute("role"), e.textContent])(document.querySelector("[data-sync-status]"))';
+const syncStatus = (state, message = '') => `({ v: 1, state: ${js(state)}, message: ${js(message)}, folder: '/Users/test/Tasks', since: Date.now(), synced: Date.now(), updated: Date.now() })`;
+const SIGNED_OUT = 'This Mac was signed out of Pro sync. Sign in again in Settings.';
+
+test('the sidebar foot and Settings show the sync status line', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.ok(await page.poll(DRAWN), 'precondition: the page never asked for its window');
+  await page.evaluate(`window.__emit('sync-status', ${syncStatus('syncing')})`);
+  assert.deepEqual(await page.poll(SIDEBAR_SYNC, line => line?.[1] === 'Syncing…'), ['status', 'Syncing…']);
+  await page.evaluate(`window.__emit('sync-status', ${syncStatus('error', SIGNED_OUT)})`);
+  assert.deepEqual(await page.poll(SIDEBAR_SYNC, line => line?.[1] !== 'Syncing…'), ['status', 'Sync error: ' + SIGNED_OUT]);
+
+  const status = JSON.stringify({ v: 1, state: 'error', message: SIGNED_OUT, folder: '/Users/test/Tasks', since: Date.now(), synced: 0, updated: Date.now() });
+  const settings = await openSettings(t, { sync: { records: { 'device.json': DEVICE }, status, answers: { 'GET /v1/devices': MACS } } });
+  assert.equal(await settings.poll(SYNC_VALUE, value => value?.startsWith('Sync error')), 'Sync error: ' + SIGNED_OUT, 'Settings did not show the status file\'s line at open');
+  await settings.evaluate(`window.__emit('sync-status', ${syncStatus('syncing')})`);
+  assert.equal(await settings.poll(SYNC_VALUE, value => value === 'Syncing…'), 'Syncing…', 'Settings missed the sync-status event');
+});
+
+test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, async t => {
+  const cases = [
+    ['no customer', { 'POST /v1/sign-in-code': refusal(404, 'no_customer') }, 'no_customer',
+      said => assert.equal(said, 'No Plaintask Pro subscription uses this email. Use the email you paid with. If you paid in the last few minutes, try again in a minute.')],
+    ['too many codes', { 'POST /v1/sign-in-code': refusal(429, 'too_many', { retryAfter: 1800 }) }, 'too_many', said => assert.match(said, /minute/)],
+    ['email failed', { 'POST /v1/sign-in-code': refusal(502, 'email_failed') }, 'email_failed', said => assert.match(said, /try again in a few minutes/i)],
+    ['Stripe unavailable', { 'POST /v1/sign-in-code': refusal(503, 'stripe_unavailable') }, 'stripe_unavailable', said => assert.match(said, /try again in a few minutes/i)],
+    ['a wrong code', { 'POST /v1/sign-in': refusal(401, 'wrong_code', { left: 3 }) }, 'wrong_code', said => assert.match(said, /\b3\b/)],
+    ['too many code checks', { 'POST /v1/sign-in': refusal(429, 'too_many', { retryAfter: 1800 }) }, 'too_many', said => assert.match(said, /minute/)],
+    ['try again', { 'POST /v1/sign-in': refusal(503, 'try_again') }, 'try_again', said => assert.match(said, /new code/i)],
+  ];
+  for (const [name, answers, code, check] of cases) {
+    const page = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none'), ...answers } } });
+    assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+    await page.evaluate(syncButton('Sign in…'));
+    assert.ok(await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), name + ': Sign in… did not ask for the email');
+    await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
+    if (answers['POST /v1/sign-in']) {
+      assert.ok(await page.poll(`document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`), name + ': Send code did not ask for the code');
+      await page.evaluate(fill('input[autocomplete="one-time-code"]', '123456'));
+    }
+    const said = await page.poll(SYNC_SAID, text => text !== '');
+    assert.notEqual(said, '', name + ': Settings said nothing');
+    check(said);
+    assert.equal(said.includes(code), false, name + ': Settings showed the code ' + code);
+    assert.equal(/[{}]|The server refused|123456/.test(said), false, name + ': Settings showed a raw answer: ' + said);
+  }
+
+  const noAt = await openSettings(t, { sync: { answers: SIGN_IN } });
+  assert.equal(await noAt.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await noAt.evaluate(syncButton('Sign in…'));
+  assert.ok(await noAt.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), 'Sign in… did not ask for the email');
+  await noAt.evaluate(`(() => { const field = document.querySelector('${SYNC} input[type="email"]'); field.type = 'text'; field.value = 'ada.example.com'; field.dispatchEvent(new Event('input', { bubbles: true })); field.form.requestSubmit(); })()`);
+  const said = await noAt.poll(SYNC_SAID, text => text !== '');
+  assert.notEqual(said, '', 'an email with no @ got no answer');
+  assert.equal(said.includes('bad_email'), false, said);
+  assert.deepEqual(await noAt.evaluate(SYNC_ROUTES), [], 'an email with no @ was sent');
+});
+
+test('Settings keeps the code form and sends nothing for a sign-in code that is not 6 digits', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none') } } });
+  assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await page.evaluate(syncButton('Sign in…'));
+  assert.ok(await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`), 'Sign in… did not ask for the email');
+  await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
+  const CODE_FIELD = `document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`;
+  assert.ok(await page.poll(CODE_FIELD), 'Send code did not ask for the sign-in code');
+  for (const typo of ['12345', '12a456']) {
+    await page.evaluate(`document.querySelector('${SYNC} [data-status]').textContent = ''`);
+    await page.evaluate(fill('input[autocomplete="one-time-code"]', typo));
+    const said = await page.poll(SYNC_SAID, text => text !== '');
+    assert.match(said, /6 digits/, typo + ': Settings did not say a sign-in code has 6 digits');
+    assert.doesNotMatch(said, /expired|new code/i, typo + ': Settings sent the person back for a new code');
+    assert.equal(await page.evaluate(CODE_FIELD), true, typo + ': Settings left the code form');
+  }
+  assert.deepEqual(await page.evaluate(SYNC_ROUTES), ['POST /v1/sign-in-code'], 'a code that is not 6 digits was sent');
+});
+
+const MAC_LIST = `[...document.querySelectorAll('${SYNC} [data-macs] li')].map(li => [li.textContent, li.querySelector('.pt-btn')?.textContent ?? null])`;
+const signOutMac = index => `document.querySelectorAll('${SYNC} [data-macs] li')[${index}].querySelector('.pt-btn').click()`;
+const SIGN_OUT_STEPS = 'window.__sync.order.filter(step => step.startsWith("DELETE") || step === "sign_out_sync" || step === "emit sync-account")';
+
+test('Settings lists each Mac and signs one out', { timeout: 120000 }, async t => {
+  const answers = { 'GET /v1/devices': MACS, 'DELETE /v1/devices/dev-a': { status: 204 }, 'DELETE /v1/devices/dev-b': { status: 204 } };
+  const page = await openSettings(t, { sync: { records: { 'device.json': DEVICE }, answers } });
+  const macs = await page.poll(MAC_LIST, list => list.length === 3);
+  assert.equal(macs.length, 3, 'Settings did not list the three Macs');
+  assert.deepEqual(macs.map(([text, button]) => [['Ada\'s MacBook Air', 'Studio iMac', 'Old Mac mini'].find(name => text.includes(name)) ?? text, button]),
+    [['Ada\'s MacBook Air', 'Sign out'], ['Studio iMac', 'Sign out'], ['Old Mac mini', null]]);
+
+  await page.evaluate(signOutMac(1));
+  assert.deepEqual(await page.poll(SIGN_OUT_STEPS, steps => steps.length > 0), ['DELETE /v1/devices/dev-b']);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(await page.evaluate(SIGN_OUT_STEPS), ['DELETE /v1/devices/dev-b'], 'signing out another Mac touched this Mac\'s records');
+  assert.notEqual(await page.evaluate(RECORD('device.json')), null);
+
+  await page.evaluate(signOutMac(0));
+  assert.deepEqual(await page.poll(SIGN_OUT_STEPS, steps => steps.length === 4), ['DELETE /v1/devices/dev-b', 'DELETE /v1/devices/dev-a', 'sign_out_sync', 'emit sync-account']);
+  assert.equal(await page.poll(SYNC_VALUE, value => value === 'Off'), 'Off');
+
+  const offline = await openSettings(t, { sync: { records: { 'device.json': DEVICE }, answers: { ...answers, 'DELETE /v1/devices/dev-a': 'offline' } } });
+  assert.equal((await offline.poll(MAC_LIST, list => list.length === 3)).length, 3, 'precondition: the Macs did not show');
+  await offline.evaluate(signOutMac(0));
+  assert.deepEqual(await offline.poll(SIGN_OUT_STEPS, steps => steps.length === 3), ['DELETE /v1/devices/dev-a', 'sign_out_sync', 'emit sync-account'], 'with no network, this Mac did not sign out');
+  assert.equal(await offline.poll(SYNC_SAID, text => text !== ''), 'This Mac stays in the Mac list until another Mac signs it out.');
 });
 
 const KEYS_OPEN = 'document.querySelector("[data-keys]").open';

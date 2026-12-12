@@ -82,7 +82,7 @@ Greg submits listings Dec 23 after #193 merges ([#188](https://github.com/airshi
 | Categories | Productivity, Developer tools, AI agents |
 | Alternatives named (AlternativeTo) | Things, Todoist, todo.txt, Obsidian Tasks |
 
-**[after #184]** In the MCP listing, add: "Six tools: view, capture, plan, done, projects and find."
+**[after #184]** In the MCP listing, add: "Seven tools: view, capture, plan, done, projects, find and sync_status."
 
 ## 4. Launch copy (blocked)
 

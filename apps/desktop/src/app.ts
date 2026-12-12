@@ -3,7 +3,8 @@ import {
   add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, upcomingGroup, whenLabel,
-  type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
+  proSync, syncStatusLine, type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type ProSync, type RepeatMode, type RepeatUnit,
+  type Storage, type SyncCrypto, type SyncFolder, type SyncServer, type SyncStatus, type SyncStore, type Task, type TaskId, type Texts,
 } from '@plaintask/core';
 import { addDays, addMonths } from './picker.ts';
 import { rowList } from './rows.ts';
@@ -33,6 +34,35 @@ export interface Backend extends Storage {
   showMenu(choices: readonly (MenuChoice | null)[]): Promise<void>;
   /** Starts listening for the menu's choices. `chosen` gets the id of each one the person picks. */
   onMenu(chosen: (id: string) => void): Promise<void>;
+  /** Pro sync, on a Mac that can sign in to it. Without it the window never syncs. */
+  readonly sync?: SyncBackend;
+}
+
+/** The task folder, the records and the status file as one sync engine uses them. Each write names the sync
+    generation the engine started with, and is refused once this Mac has signed out since. */
+export interface SyncSession {
+  readonly folder: SyncFolder;
+  readonly store: SyncStore;
+  /** Writes the status file and tells every window, which hears it through `onStatus`. */
+  publish(status: SyncStatus): Promise<void>;
+}
+
+/** What the Pro sync engine needs from the app. The window runs one engine while `device.json` reads, and makes a
+    new one each time `onAccount` says this Mac signed in or out. */
+export interface SyncBackend {
+  readRecord(name: 'device.json'): Promise<string | null>;
+  /** The sync generation now, which moves on each time this Mac signs out. */
+  generation(): Promise<number>;
+  session(generation: number): SyncSession;
+  /** Signs this Mac out after another Mac signed it out: no older write lands, the records go, and the status says so.
+      Does nothing once `generation` has moved on, so it never writes over this Mac's own sign-out. */
+  signOut(reason: 'revoked', generation: number): Promise<void>;
+  readonly server: SyncServer;
+  readonly crypto: SyncCrypto;
+  onAccount(changed: () => void): Promise<void>;
+  /** This Mac's name, for the conflict copies of its text. */
+  deviceName(): Promise<string>;
+  onStatus(listener: (status: SyncStatus) => void): Promise<void>;
 }
 
 export interface MenuChoice { readonly id: string; readonly label: string }
@@ -245,7 +275,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return found;
   }
   const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, () => EMPTY[shown]);
-  $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) });
+  $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) }) +
+    (backend.sync ? '<p class="app__sync" role="status" data-sync-status></p>' : '');
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
   const badgesOf = (counted: string) => [...document.querySelectorAll<HTMLElement>('[data-badge="' + counted + '"]')];
@@ -741,6 +772,31 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showTasks(parseAll(fresh), drawn);
   });
   const failed = (e: unknown) => { toast(reason(e)); return load(true); };
+
+  let syncing: ProSync | null = null;
+  let taskFolder: string | null = null;
+  let rereadAfterRename = false;
+  const reread = () => { if (can(s, 'reread')) { go('reread'); void load(); } else rereadAfterRename = true; };
+  const renameEnded = () => { if (rereadAfterRename) { rereadAfterRename = false; reread(); } };
+  let syncStarts = 0;
+  async function startSync() {
+    const thisStart = ++syncStarts;
+    syncing?.stop();
+    syncing = null;
+    const sync = backend.sync;
+    if (!sync || (await sync.readRecord('device.json').catch(() => null)) === null) return;
+    const generation = await sync.generation().catch((e: unknown) => { console.error(reason(e)); return null; });
+    if (generation === null) return;
+    const session = sync.session(generation);
+    const deviceName = await sync.deviceName().catch(() => '');
+    if (thisStart !== syncStarts) return;
+    syncing = proSync({
+      folder: session.folder, store: session.store, server: sync.server, crypto: sync.crypto, deviceName, run: inTurn, now: Date.now, timers: window,
+      onWritten: reread, taskFolder: async () => taskFolder, signOut: why => sync.signOut(why, generation),
+      onStatus: status => { session.publish(status).catch((e: unknown) => { console.error(reason(e)); }); },
+    });
+    syncing.start();
+  }
   const failedAfter = (said: HTMLElement) => (e: unknown) => { dismiss(said); return failed(e); };
 
   /** Saves one change, waits until no edit or read is left in the queue, and resolves with the files as they then are: this
@@ -756,6 +812,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         catch (e) { if (e instanceof FolderGone) showNotice('gone', folderGone(offer('Choose folder'))); throw e; }
         if (text !== null) text = out;   // over a notice the notice stays: only a read draws the list again
       });
+      syncing?.changed();
     } finally {
       clearTimeout(waiting);
       if (savingShown) { savingShown = false; paintSaving(); }
@@ -1253,6 +1310,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const keep = (returnFocus: boolean) => {
       drop();
       go('keepRename');
+      renameEnded();
       if (returnFocus) check(li).focus({ preventScroll: true });
     };
     const save = async (byKey: boolean, patch?: MetadataEdit): Promise<HTMLElement | undefined> => {
@@ -1293,6 +1351,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       try {
         const saved = await edit(rename(file, id, title, day));
         go('renameSaved');
+        renameEnded();
         // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
         close();
         if (!saved) return undefined;
@@ -1307,6 +1366,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         return renamed;
       } catch (e) {
         go('renameFailed');
+        renameEnded();
         close();
         await failed(e);
         return undefined;
@@ -1482,13 +1542,19 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** The `plaintask` command's folder, while the notice offers it: the folder panel then opens on it. */
   let commandFolder: string | null = null;
   async function choose() {
-    if (!(await backend.chooseFolder?.(commandFolder ?? undefined))) return;
+    const picked = await backend.chooseFolder?.(commandFolder ?? undefined);
+    if (!picked) return;
+    taskFolder = picked;
+    void startSync();
     commandFolder = null;
     go('folderPicked');
     await load();
   }
 
-  await backend.onFolderChanged(() => { if (can(s, 'folderPicked')) { go('folderPicked'); void load(); } });   // while starting, the launch's own read finds the folder
+  await backend.onFolderChanged(() => {
+    if (backend.sync) void backend.folder().then(path => { taskFolder = path; return startSync(); }, () => undefined);
+    if (can(s, 'folderPicked')) { go('folderPicked'); void load(); }   // while starting, the launch's own read finds the folder
+  });
 
   function tapRow(li: HTMLElement) {
     if (phone && s.rename === 'saving') void titleSaving.then(() => { if (li.isConnected && s.rename === 'none') startRename(li, false); });
@@ -1668,11 +1734,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (li) openMenu(li);
   });
 
-  window.addEventListener('focus', () => { newDay(); if (can(s, 'focus')) { go('focus'); void load(); } });
+  window.addEventListener('focus', () => { newDay(); if (can(s, 'reread')) { go('reread'); void load(); } });
+  await backend.sync?.onAccount(() => { void startSync(); });
+  await backend.sync?.onStatus(status => { $('[data-sync-status]').textContent = syncStatusLine(status); });
 
   let folder: string | null;
   try { folder = await backend.folder(); }
   catch (e) { showNotice('folderFailed', notice('Could not open your task folder', reason(e), offer('Choose folder'))); return; }
+  taskFolder = folder;
   if (folder !== null) { go('folderFound'); await load(); }
   else {
     commandFolder = await backend.cliFolder().catch(() => null);
@@ -1680,4 +1749,5 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       ? notice('Choose a folder for your tasks', 'Plaintask keeps them there as plain Markdown files.', offer('Choose folder'))
       : notice('Use the plaintask command\'s folder?', 'Press Open in the folder panel to use ' + commandFolder, 'Use this folder'));
   }
+  void startSync();
 }

@@ -21,6 +21,7 @@ await build({
   target: 'safari15',
   minify: true,
   logLevel: 'warning',
+  define: { PLAINTASK_SYNC_ORIGIN: JSON.stringify(process.env.PLAINTASK_SYNC_ORIGIN ?? 'https://sync.plaintask.app') },
 });
 
 const copies = [

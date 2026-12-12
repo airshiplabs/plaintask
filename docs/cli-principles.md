@@ -185,6 +185,9 @@ Three more ways in on iOS use the same rules as the rows below. The Inbox and To
 | See the areas and projects | None: areas and projects are not in the app yet (#180) | None: areas and projects are not in the app yet (#180) | `plaintask projects` | `projects` |
 | Find tasks by words | None: the app has no Find box yet (#186) | None: the app has no Find box yet (#186) | `plaintask find <words>` | `find` |
 | Empty the Trash | `Empty Trash` in Trash, then `Delete forever` | `Empty Trash` in Trash, then `Delete forever` | `plaintask empty-trash` | None: a person empties the Trash |
+| Sign in to Pro sync | Settings (`⌘,`), `Pro sync`, `Sign in…`: email, the 6-digit code, then the recovery key | None: Pro sync on iPhone and iPad is #257 | None: only the app syncs, and the CLI works on the files it syncs | None: only the app syncs, and the server works on the files it syncs |
+| Sign a Mac out of Pro sync | Settings (`⌘,`), `Pro sync`: `Sign out` beside each Mac in the list | None: Pro sync on iPhone and iPad is #257 | None: only the app signs in, and `plaintask sync-status` says when this Mac is signed out | None: only the app signs in, and `sync_status` says when this Mac is signed out |
+| See the Pro sync status | The line at the foot of the sidebar, and Settings (`⌘,`), `Pro sync` | None: Pro sync on iPhone and iPad is #257 | `plaintask sync-status` | `sync_status` |
 
 Only in the window, with no counterpart to build: moving between rows with the keyboard, the shortcuts list, Undo of the last change, the Dock count, and checking for app updates. The iPhone and iPad app has Undo by touch, and the first two with a hardware keyboard. It has no Dock count, and the App Store updates it.
 
@@ -194,7 +197,7 @@ Only in the CLI: `plaintask --version`. The desktop app shows its own version in
 
 `plaintask mcp` serves the CLI's jobs to an agent app over MCP, on stdin and stdout. The agent app starts it; a person never runs it. Every principle above holds for its tools, with a tool for a command:
 
-- Six tools, so an agent app sends few definitions with each turn: `view`, `capture`, `plan` (one `action` for each edit that does not tick a task off), `done`, `projects` and `find`. `tests/mcp.test.mjs` holds their size to a budget. The task folder is not a tool: it is set with `plaintask folder` or in the app before the agent connects.
+- Seven tools, so an agent app sends few definitions with each turn: `view`, `capture`, `plan` (one `action` for each edit that does not tick a task off), `done`, `projects`, `find` and `sync_status`. `tests/mcp.test.mjs` holds their size to a budget. The task folder is not a tool: it is set with `plaintask folder` or in the app before the agent connects.
 - A tool that worked says the line the CLI prints, and leaves the same bytes. An empty view says the app's empty state, such as `Inbox zero`.
 - A tool that cannot do the job writes nothing and answers `isError` with the next call to make (15), never a protocol error, so the agent reads why.
 - No tool is destructive: each action of `plan` has an action that takes it back, and `done` is taken back with `plan` action `reopen`. There is no tool to empty the Trash, which cannot be undone (see the exception at the top).

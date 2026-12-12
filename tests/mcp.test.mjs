@@ -99,11 +99,11 @@ test('initialize answers the version the client asked for, the tools capability 
   assert.equal((await close()).code, 0);
 });
 
-test('six tools; none is destructive, since each change can be undone; the definitions stay small', async () => {
+test('seven tools; none is destructive, since each change can be undone; the definitions stay small', async () => {
   const { env } = folder();
   const { init, request, close } = await server(env);
   const { tools } = (await request('tools/list')).result;
-  assert.deepEqual(tools.map(tool => tool.name), ['view', 'capture', 'plan', 'done', 'projects', 'find']);
+  assert.deepEqual(tools.map(tool => tool.name), ['view', 'capture', 'plan', 'done', 'projects', 'find', 'sync_status']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, 'object', tool.name);
     for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) {
@@ -115,10 +115,10 @@ test('six tools; none is destructive, since each change can be undone; the defin
   assert.deepEqual(tools.find(tool => tool.name === 'view').annotations, {
     readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false,
   });
-  for (const name of ['view', 'projects', 'find']) assert.equal(tools.find(tool => tool.name === name).annotations.readOnlyHint, true, name);
+  for (const name of ['view', 'projects', 'find', 'sync_status']) assert.equal(tools.find(tool => tool.name === name).annotations.readOnlyHint, true, name);
   for (const name of ['capture', 'plan', 'done']) assert.equal(tools.find(tool => tool.name === name).annotations.readOnlyHint, false, name);
   const size = JSON.stringify(tools).length + init.result.instructions.length;
-  assert.ok(size <= 3600, 'tools/list and the instructions are ' + size + ' bytes, sent to the model every turn: keep them at most 3600');
+  assert.ok(size <= 3900, 'tools/list and the instructions are ' + size + ' bytes, sent to the model every turn: keep them at most 3900');
   await close();
 });
 
@@ -154,6 +154,7 @@ const PARITY = [
   [['repeat', 'taxes', 'never'], 'plan', { task: 'taxes', action: 'repeat', rule: 'never' }],
   [['delete', 'flights'], 'plan', { task: 'flights', action: 'delete' }],
   [['restore', 'shoes'], 'plan', { task: 'shoes', action: 'restore' }],
+  [['sync-status'], 'sync_status', {}],
 ];
 
 test('each tool says the line its CLI command prints and leaves the same bytes', async () => {
@@ -166,6 +167,16 @@ test('each tool says the line its CLI command prints and leaves the same bytes',
     assert.deepEqual(withoutNewIds(byMcp.bytes()), withoutNewIds(byCli.bytes()), args.join(' '));
     await mcp.close();
   }
+  const byCli = folder(), byMcp = folder();
+  for (const { home } of [byCli, byMcp]) {
+    mkdirSync(join(home, 'config', 'plaintask'), { recursive: true });
+    writeFileSync(join(home, 'config', 'plaintask', 'sync-status'), '{"v":1,"state":');
+  }
+  const unreadable = byCli.cli('sync-status');
+  assert.equal(unreadable.status, 1, 'sync-status with an unreadable status file: ' + unreadable.stderr);
+  const mcp = await server(byMcp.env, ['--folder', byMcp.tasks]);
+  assert.deepEqual(await mcp.call('sync_status', {}), { text: unreadable.stderr.replace(/^plaintask: /, '').trimEnd(), isError: true }, 'sync_status with an unreadable status file');
+  await mcp.close();
 });
 
 test('an empty list says the app\'s empty state, not nothing', async () => {
@@ -222,8 +233,8 @@ test('a call that cannot be done is a tool error that says what to do, and write
     [['capture', { title: 'Pay rent', view: 'trash' }], /^view must be one of: inbox, today, upcoming, anytime\.$/],
     [['capture', { title: '   ' }], /^title: /],
     [['find', {}], /^words must be the text to find\.$/],
-    [['no_such_tool', {}], /^There is no tool "no_such_tool"\. The tools are view, capture, plan, done, projects, find\.$/],
-    [['empty_trash', {}], /^There is no tool "empty_trash"\. The tools are view, capture, plan, done, projects, find\.$/],
+    [['no_such_tool', {}], /^There is no tool "no_such_tool"\. The tools are view, capture, plan, done, projects, find, sync_status\.$/],
+    [['empty_trash', {}], /^There is no tool "empty_trash"\. The tools are view, capture, plan, done, projects, find, sync_status\.$/],
   ];
   for (const [[tool, input], wanted] of refusals) {
     const result = await call(tool, input);

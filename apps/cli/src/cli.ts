@@ -6,7 +6,7 @@ import {
   taskLine, titleOf, valueOf,
   type Action, type Among, type ListId, type Match, type ProjectRef, type Storage, type Task,
 } from '@plaintask/core';
-import { chooseFolder, linkFolders, taskFolder, type Env } from './config.ts';
+import { chooseFolder, linkFolders, syncStatusSaid, taskFolder, type Env } from './config.ts';
 import type { Stdio } from './mcp.ts';
 import { FileBusy, fsStorage, readTree } from './storage.ts';
 
@@ -37,6 +37,7 @@ Usage:
   plaintask empty-trash                    Delete every task in the Trash forever
   plaintask projects                       Show the areas and projects, with their deadlines
   plaintask find <words>                   Find tasks by words in the task line or notes
+  plaintask sync-status                    Print where Pro sync stands, as the app shows it
   plaintask mcp                            Serve these commands to an agent app over MCP (stdio)
 
 Views: inbox, today, upcoming, anytime, trash.
@@ -192,6 +193,11 @@ export async function run(argv: readonly string[], env: Env, now: Date, stdio?: 
       return { code: 0, out: '', err: '' };
     }
     const folder = await taskFolder(values.folder, env);
+    if (name === 'sync-status') {
+      if (args.length) return misused('sync-status takes no arguments, and got ' + args.length + '.');
+      if (values.to !== undefined || values.json) return misused('sync-status takes only --folder.');
+      return done(await syncStatusSaid(env, now, folder));
+    }
     if (folder === null) return failed('no task folder is set. Set it with: plaintask folder <path>\nOr choose one in the desktop app.');
     if (name === 'folder') return done(folder);
     try {

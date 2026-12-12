@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { parseSyncStatus, syncStatusLine } from '@plaintask/core';
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -15,6 +16,23 @@ const line = async (file: string) => (await readFile(file, 'utf8').catch(() => '
 
 /** The folder saved with `plaintask folder <path>`, or null. */
 export const savedFolder = (env: Env): Promise<string | null> => line(savedPath(env));
+
+/** The text of the status file the desktop app writes for Pro sync, or null when there is none. */
+export async function syncStatusText(env: Env): Promise<string | null> {
+  try {
+    return await readFile(configPath(env, 'sync-status'), 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+/** The line for the app's Pro sync status, as of `now`, for `folder`. Rejects with SyncStatusUnreadable when the
+    status file does not parse. */
+export async function syncStatusSaid(env: Env, now: Date, folder: string | null): Promise<string> {
+  const text = await syncStatusText(env);
+  return syncStatusLine(text === null ? null : parseSyncStatus(text), now.getTime(), folder);
+}
 
 /** The folder the desktop app uses, or null when the app has none or has not run. */
 export const appFolder = (env: Env): Promise<string | null> => line(configPath(env, 'app-folder'));

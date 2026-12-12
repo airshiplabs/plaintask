@@ -4,10 +4,10 @@
 import { createInterface } from 'node:readline';
 import {
   ACTIONS, addTask, changeTask, cleanTitle, findLines, FolderGone, LISTS, listTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
-  resolveTypedWhen, taskLine, titleOf, VALUE_WORDS, valueOf,
+  resolveTypedWhen, SyncStatusUnreadable, taskLine, titleOf, VALUE_WORDS, valueOf,
   type Action, type Among, type ListId, type OpenList, type Storage,
 } from '@plaintask/core';
-import { taskFolder, type Env } from './config.ts';
+import { syncStatusSaid, taskFolder, type Env } from './config.ts';
 import { FileBusy, fsStorage, readTree } from './storage.ts';
 
 declare const PLAINTASK_VERSION: string;
@@ -86,6 +86,13 @@ const TOOLS = [
     title: 'Find tasks',
     description: 'Use to find tasks by words in the task line or the lines under it. Read-only.',
     inputSchema: { type: 'object', properties: { words: string('The words to find. Every word must match.') }, required: ['words'], additionalProperties: false },
+    annotations: readOnly,
+  },
+  {
+    name: 'sync_status',
+    title: 'Pro sync status',
+    description: 'Use before you act to check that Pro sync has updated the task folder. Read-only.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: readOnly,
   },
 ];
@@ -214,6 +221,14 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     const words = field(args, 'words');
     if (!words?.trim()) return refused('words must be the text to find.');
     return withFolder(flag, env, async (folder, _storage, today) => joined(findLines(await treeIn(folder), words, today)));
+  }
+  if (name === 'sync_status') {
+    try {
+      return said(await syncStatusSaid(env, new Date(), await taskFolder(flag, env)));
+    } catch (e) {
+      if (e instanceof SyncStatusUnreadable) return refused(e.message);
+      throw e;
+    }
   }
   return refused('There is no tool "' + String(name) + '". The tools are ' + TOOLS.map(tool => tool.name).join(', ') + '.');
 }

@@ -4,7 +4,7 @@
 //   node --test tests/cli.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -13,11 +13,12 @@ import './clock-preload.mjs';
 import { dayFromToday, freezeNow } from './clock.mjs';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
-const BIN = path('../apps/cli/dist/plaintask.mjs');
+const built = mkdtempSync(join(tmpdir(), 'plaintask-cli-build-'));
+const BIN = join(built, 'plaintask.mjs');
 const PRELOAD = path('./clock-preload.mjs');
 let TODAY, TRASH, DELETED_RECENT, DELETED_OLDER;
 
-const made = [];
+const made = [built];
 before(() => {
   TODAY = dayFromToday(0);
   // Older than today, and not tied with it: a pin on or before the old fixed days (20 and 28 Nov 2026) used to
@@ -25,7 +26,8 @@ before(() => {
   DELETED_RECENT = dayFromToday(-3);
   DELETED_OLDER = dayFromToday(-11);
   TRASH = '- [ ] Old shoes #home from:Tasks.md deleted:' + DELETED_OLDER + ' ^abc123\n  size 9\n- [x] Old receipt done:2026-11-01 from:Inbox.md deleted:' + DELETED_RECENT + ' ^def456\n';
-  execFileSync(process.execPath, [path('../apps/cli/build.mjs')]);
+  execFileSync(process.execPath, [path('../apps/cli/build.mjs'), BIN]);
+  symlinkSync(path('../apps/cli/node_modules'), join(built, 'node_modules'), 'dir');
 });
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
@@ -67,7 +69,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'link', 'view', 'capture', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'projects', 'find']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'view', 'capture', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'projects', 'find', 'sync-status']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -95,6 +97,7 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
     [['capture', 'x', '--to', 'trash'], 'plaintask: a task cannot be captured to trash. Capture it to inbox, today, upcoming or anytime.\n'],
     [['done', 'milk', '--json'], 'plaintask: --json works only with view.\n'],
     [['view', 'inbox', '--to', 'today'], 'plaintask: --to works only with capture.\n'],
+    [['sync-status', 'now'], 'plaintask: sync-status takes no arguments, and got 1.\n'],
   ];
   for (const [args, said] of wrong) {
     assert.deepEqual(cli(...args), { code: 2, out: '', err: said + 'See every command with: plaintask --help\n' }, args.join(' '));
@@ -102,6 +105,54 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
   assert.equal(cli('--nope').code, 2);
   assert.deepEqual(bytes(), before);
   assert.equal(run(['--help']).code, 0, 'the command the error names works');
+});
+
+test('sync-status prints the line the app\'s status file gives', () => {
+  const { tasks, home, run, bytes } = folder({ 'Inbox.md': INBOX });
+  const statusFile = join(home, 'config', 'plaintask', 'sync-status');
+  const NOW = Date.parse('2026-12-10T14:02:00Z'), EARLIER = Date.parse('2026-12-10T13:40:00Z');
+  const status = fields => JSON.stringify({ v: 1, state: 'synced', message: '', folder: tasks, since: EARLIER, synced: NOW, updated: NOW, ...fields });
+  const syncStatus = text => {
+    rmSync(statusFile, { force: true });
+    if (text !== null) { mkdirSync(join(home, 'config', 'plaintask'), { recursive: true }); writeFileSync(statusFile, text); }
+    return run(['--folder', tasks, 'sync-status'], { TZ: 'UTC', PLAINTASK_TEST_NOW: new Date(NOW).toISOString() });
+  };
+  const before = bytes();
+  const lines = [
+    ['no status file', null, 'Pro sync is off on this Mac.'],
+    ['off', status({ state: 'off', synced: 0 }), 'Pro sync is off on this Mac.'],
+    ['synced', status({}), 'Synced at 2026-12-10 14:02.'],
+    ['syncing', status({ state: 'syncing' }), 'Syncing\u2026'],
+    ['offline', status({ state: 'offline', since: EARLIER }), 'Offline since 2026-12-10 13:40. Edits sync when this Mac is back online.'],
+    ['error', status({ state: 'error', message: 'This Mac was signed out of Pro sync. Sign in again in Settings.' }), 'Sync error: This Mac was signed out of Pro sync. Sign in again in Settings.'],
+    ['exactly 120 s old', status({ updated: NOW - 120000 }), 'Synced at 2026-12-10 14:02.'],
+    ['121 s old', status({ synced: EARLIER, updated: NOW - 121000 }), 'Not syncing: the Plaintask app is not running. Last status at 2026-12-10 14:00: Synced.'],
+    ['22 minutes old', status({ synced: EARLIER, updated: EARLIER }), 'Not syncing: the Plaintask app is not running. Last status at 2026-12-10 13:40: Synced.'],
+    ['another folder', status({ folder: '/Users/ada/Tasks' }), 'Pro sync syncs /Users/ada/Tasks, not this task folder.'],
+  ];
+  for (const [name, text, line] of lines) assert.deepEqual(syncStatus(text), ok(line + '\n'), name);
+  const unparsable = syncStatus('{"v":1,"state":');
+  assert.equal(unparsable.code, 1, 'an unparsable status file');
+  assert.equal(unparsable.out, '');
+  assert.match(unparsable.err, /^plaintask: \S/);
+  assert.deepEqual(bytes(), before, 'sync-status wrote the task folder');
+});
+
+test('sync-status still says this Mac was signed out long after the app wrote it, as the app writes it no more', () => {
+  const { tasks, home, run } = folder({ 'Inbox.md': INBOX });
+  const SIGNED_OUT = 'This Mac was signed out of Pro sync. Sign in again in Settings.';
+  const rust = readFileSync(path('../apps/desktop/src-tauri/src/sync_store.rs'), 'utf8');
+  assert.ok(rust.includes('const REVOKED: &str = "' + SIGNED_OUT + '";'), 'precondition: the app writes another signed-out message');
+  const NOW = Date.parse('2026-12-10T14:02:00Z'), EARLIER = Date.parse('2026-12-10T13:40:00Z');
+  mkdirSync(join(home, 'config', 'plaintask'), { recursive: true });
+  const statusFile = join(home, 'config', 'plaintask', 'sync-status');
+  const said = fields => {
+    writeFileSync(statusFile, JSON.stringify({ v: 1, state: 'error', message: SIGNED_OUT, folder: tasks, since: EARLIER, synced: 0, updated: EARLIER, ...fields }));
+    return run(['--folder', tasks, 'sync-status'], { TZ: 'UTC', PLAINTASK_TEST_NOW: new Date(NOW).toISOString() });
+  };
+  assert.deepEqual(said({}), ok('Sync error: ' + SIGNED_OUT + '\n'), '22 minutes old');
+  assert.deepEqual(said({ folder: '/Users/ada/Tasks' }), ok('Sync error: ' + SIGNED_OUT + '\n'), '22 minutes old, for the folder it synced before');
+  assert.deepEqual(said({ message: 'Your task folder cannot be found.' }), ok('Not syncing: the Plaintask app is not running. Last status at 2026-12-10 13:40: Sync error.\n'), 'another error 22 minutes old');
 });
 
 test('the task folder is --folder, else PLAINTASK_ROOT, else the saved one; saving it writes nothing in the folder (7, 9)', () => {

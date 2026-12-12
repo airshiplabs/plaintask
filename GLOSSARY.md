@@ -87,6 +87,21 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **MCP server** | `plaintask mcp`, which serves the CLI's jobs to an agent app as tools. | `apps/cli`; `plaintask mcp` | plugin |
 | **agent log** | A record of every tool call against the task folder, with Undo for each. *Planned (#184).* | Not built yet | audit log, history |
 
+### Pro sync
+
+| Term | Meaning | Where it lives | Avoid |
+| --- | --- | --- | --- |
+| **Pro sync** | The paid service that keeps one task folder the same on a person's Macs. The server stores only encrypted files. | The app's sync engine (`packages/core/src/sync.ts`); the server in `plaintask-internal/apps/sync`; `docs/sync-protocol.md` | cloud sync, backup |
+| **device** | One Mac signed in to Pro sync, with its own id and token. | `device.json` in the app's data folder; the server's device list (`docs/sync-protocol.md`) | client, machine |
+| **account key** | The 32-byte key that encrypts every file of one Pro sync account. Only the person's devices hold it. | `device.json` on each Mac; sealed under the recovery key on the server (`docs/sync-protocol.md`) | master key, password |
+| **recovery key** | The 24 words that open the account key on another Mac. The person writes them down once. | Shown in Settings after the first sign-in; typed on each later Mac (`docs/sync-protocol.md`) | seed phrase, mnemonic, passphrase |
+| **sync status** | Where Pro sync stands on this Mac: off, synced, syncing, offline or an error, said as one line. | The foot of the sidebar; Settings → `Pro sync`; the file `sync-status` in the command's config folder (`docs/sync-protocol.md`) | sync state (outside code), connection |
+| **sign out** | Ending one device's Pro sync. Its token stops working, its records go, and its task files stay. Any of the account's Macs can sign out itself or another. | Settings → `Pro sync` → `Sign out` beside a Mac; `DELETE /v1/devices/{id}` (`docs/sync-protocol.md`) | revoke, log out, remove device |
+| **sign-in code** | The 6-digit code Pro sync emails to sign a Mac in. It works for 10 minutes, once. | Settings → `Pro sync` → `Sign in…`; `POST /v1/sign-in` (`docs/sync-protocol.md`) | password, OTP, magic link |
+| **upload** | One request that sends one or more changed files to the server. Changes made within 5 seconds go up as one upload. | `POST /v1/uploads` (`docs/sync-protocol.md`) | push, commit |
+| **server copy** | The newest version of a file that the server holds, encrypted. | The server's store (`docs/sync-protocol.md`) | cloud copy, backup |
+| **grace period** | The 14 days after a cancel or a failed payment in which Pro sync keeps working. *Planned (#256).* | Not built | trial |
+
 ### The app
 
 | Term | Meaning | Where it lives | Avoid |
@@ -116,8 +131,9 @@ Matthew's rule (Dec 9, 2026): MCP tool names and every other public API name use
 | `done` | Tick a task off; a repeating task writes its next copy | done |
 | `projects` | Show the areas and projects, with their deadlines | project, area |
 | `find` | Find tasks by words in the task line or notes | find |
+| `sync_status` | Say where Pro sync stands on this Mac, as the app shows it | sync status |
 
-The MCP surface is exactly these six tools. Choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)). Someday and Completed are not views yet (#181). `capture` does not yet write into a project, and `plan` does not yet move a task into one (#180).
+The MCP surface is exactly these seven tools. Choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)). Someday and Completed are not views yet (#181). `capture` does not yet write into a project, and `plan` does not yet move a task into one (#180).
 
 ### CLI commands
 
@@ -127,5 +143,6 @@ The MCP surface is exactly these six tools. Choosing and linking the task folder
 | `plaintask capture <title>` | Write a new task |
 | `plaintask projects` | Show the areas and projects |
 | `plaintask find <words>` | Find tasks by words |
+| `plaintask sync-status` | Say where Pro sync stands on this Mac |
 
 `plaintask done` stays. The other commands (`when`, `due`, `plan`, `unplan`, `rename`, `repeat`, `delete`, `restore`, `reopen`, `claim`, `release`, `empty-trash`, `folder`, `link`) already use domain words or specific action names and stay.

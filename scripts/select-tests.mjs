@@ -32,7 +32,7 @@ export const RUNS = {
   'tests/mobile-companions.test.mjs': ['apps/mobile/build.mjs'],
   'apps/mobile/build.mjs': ['apps/mobile/src/main.ts', 'apps/mobile/native/rules.ts'],
   'apps/cli/build.mjs': ['apps/cli/src/main.ts'],
-  'apps/desktop/build.mjs': ['apps/desktop/src/main.ts', 'apps/desktop/src/about-main.ts'],
+  'apps/desktop/build.mjs': ['apps/desktop/src/main.ts', 'apps/desktop/src/about-main.ts', 'apps/desktop/src/settings-main.ts'],
   '.claude/skills/conventional-commits/conventional-commits.test.mjs': ['.claude/skills/conventional-commits/validate.mjs'],
   '.claude/skills/keep-a-changelog/changelog.test.mjs': ['.claude/skills/keep-a-changelog/add.mjs', '.claude/skills/keep-a-changelog/release.mjs', '.claude/skills/keep-a-changelog/validate.mjs'],
   '.claude/skills/pr-session-footer/session-footer.test.mjs': ['.claude/skills/pr-session-footer/session-footer.mjs'],
@@ -50,7 +50,7 @@ export const READS = {
   'tests/mobile-companions.test.mjs': ['apps/mobile/src-tauri/tauri.conf.json', 'apps/mobile/src-tauri/gen/apple/', 'apps/mobile/native/'],
   'tests/tauri-versions.test.mjs': ['pnpm-lock.yaml', 'apps/desktop/src-tauri/Cargo.lock', 'apps/mobile/src-tauri/Cargo.lock'],
   'apps/mobile/build.mjs': ['apps/mobile/src/index.html', 'apps/mobile/src/mobile.css', 'apps/desktop/src/app.css', 'packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'],
-  'apps/desktop/build.mjs': ['apps/desktop/src/index.html', 'apps/desktop/src/app.css', 'apps/desktop/src/about.html', 'apps/desktop/src/about.css', 'apps/desktop/src-tauri/icons/icon.png', 'packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'],
+  'apps/desktop/build.mjs': ['apps/desktop/src/index.html', 'apps/desktop/src/app.css', 'apps/desktop/src/about.html', 'apps/desktop/src/about.css', 'apps/desktop/src/settings.html', 'apps/desktop/src/settings.css', 'apps/desktop/src-tauri/icons/icon.png', 'packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'],
   'specs/tlc.mjs': ['specs/'],
   '.claude/skills/release/scripts/qa-checklist.test.mjs': ['.claude/skills/release/assets/qa-checklist.md', 'docs/feature-map/'],
 };
