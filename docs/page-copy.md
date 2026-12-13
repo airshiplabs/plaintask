@@ -56,7 +56,7 @@ Why this one: it names the job (agent plans my tasks), and the proof is checkabl
 
 - H2: Your agent can use the list you use
 - Body (today): The Plaintask MCP server lets Claude, Cursor and other MCP clients read your list, add tasks, plan them and tick them off. Each change is one line in a file, so you can read it, keep it in Git or undo it.
-- Body **[after #184]**: Six tools (`view`, `capture`, `plan`, `done`, `projects`, `find`) cover the whole loop. The Agent log in the app lists every call, newest first.
+- Body **[after #184]**: Seven tools (`view`, `capture`, `plan`, `done`, `projects`, `find`, `sync_status`) cover the whole loop. The Agent log in the app lists every call, newest first.
 
 **Pricing section**
 
@@ -96,8 +96,8 @@ Why this one: it names the job (agent plans my tasks), and the proof is checkabl
 
 **Tools section**
 
-- Today: six tools. `view` reads a view or a project, `capture` writes a task, `plan` schedules and edits one task, `done` ticks a task off, `projects` shows areas and projects, `find` finds tasks by words. The task folder is set in the app or with `plaintask folder`, not by a tool.
-- **[after #184]** H2: Six tools for your tasks. `view` reads a view or a project. `capture` writes a new task. `plan` schedules, moves, renames, repeats, trashes or restores. `done` ticks a task off. `projects` shows areas and projects with their deadlines. `find` finds tasks by words in the task lines and notes.
+- Today: seven tools. `view` reads a view or a project, `capture` writes a task, `plan` schedules and edits one task, `done` ticks a task off, `projects` shows areas and projects, `find` finds tasks by words, `sync_status` says where Pro sync stands. The task folder is set in the app or with `plaintask folder`, not by a tool.
+- **[after #184]** H2: Seven tools for your tasks. `view` reads a view or a project. `capture` writes a new task. `plan` schedules, moves, renames, repeats, trashes or restores. `done` ticks a task off. `projects` shows areas and projects with their deadlines. `find` finds tasks by words in the task lines and notes. `sync_status` says whether Pro sync has brought the folder up to date.
 
 **Setup** (keep the existing tabs; check each client's snippet against its current docs before it ships)
 

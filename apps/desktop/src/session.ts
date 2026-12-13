@@ -8,7 +8,7 @@ export type View = 'starting' | 'choose' | 'folderError' | 'inbox' | 'gone' | 'u
 export interface Session {
   /** What the list area shows: the Inbox, or the notice of why it cannot ('choose': no folder is chosen yet). */
   readonly view: View;
-  /** A folder is chosen, so Inbox.md is read again when the window regains focus, even after it failed to read. */
+  /** A folder is chosen, so Inbox.md is read again when the window regains focus or Pro sync writes a file, even after it failed to read. */
   readonly chosen: boolean;
   readonly composer: 'closed' | 'open';
   /** A new task is on its way to the file. */
@@ -32,7 +32,7 @@ const RULES = {
   // The person.
   /** The folder panel's result. The panel opens from a notice, but a read queued before may have drawn the list meanwhile. */
   folderPicked: { when: s => s.view !== 'starting', then: s => ({ ...s, chosen: true }) },
-  focus: { when: s => s.chosen && s.rename === 'none', then: s => s },
+  reread: { when: s => s.chosen && s.rename === 'none', then: s => s },
   openComposer: { when: s => s.view === 'inbox' && s.composer === 'closed' && s.rename !== 'editing', then: s => ({ ...s, composer: 'open' }) },
   closeComposer: { when: s => s.composer === 'open', then: s => ({ ...s, composer: 'closed' }) },
   startAdd: { when: s => s.composer === 'open' && !s.adding && s.rename !== 'editing', then: s => ({ ...s, adding: true }) },

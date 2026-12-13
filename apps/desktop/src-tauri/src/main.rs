@@ -5,6 +5,8 @@ mod folder;
 mod inbox_file;
 mod link;
 mod settings;
+mod sync_files;
+mod sync_store;
 mod update;
 mod write_lock;
 
@@ -25,12 +27,19 @@ struct TaskFolder(Mutex<Option<PathBuf>>);
 struct WriteLock(Mutex<Option<write_lock::Held>>);
 
 impl TaskFolder {
-    fn set(&self, folder: Option<PathBuf>) {
-        *self.0.lock().expect("the task folder lock was poisoned") = folder;
+    fn set(&self, folder: Option<PathBuf>) -> bool {
+        let mut held = self.0.lock().expect("the task folder lock was poisoned");
+        let changed = *held != folder;
+        *held = folder;
+        changed
     }
     fn get(&self) -> Result<PathBuf, String> {
         self.0.lock().expect("the task folder lock was poisoned").clone().ok_or_else(|| "No task folder is chosen yet.".to_string())
     }
+}
+
+fn set_task_folder(app: &AppHandle, folder: Option<PathBuf>) {
+    app.state::<sync_store::SyncGate>().move_on_when(|| app.state::<TaskFolder>().set(folder));
 }
 
 /// True while scripts/measure-launch.mjs is timing a launch: the app then reports its milestones on stdout.
@@ -62,7 +71,7 @@ fn publish(app: &AppHandle, folder: &std::path::Path) {
 }
 
 #[tauri::command]
-async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<String>, String> {
+async fn folder(app: AppHandle) -> Result<Option<String>, String> {
     let found = match std::env::var_os("PLAINTASK_ROOT") {
         Some(root) => Some(PathBuf::from(root)),
         None => {
@@ -73,12 +82,12 @@ async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<Option<S
             recalled
         }
     };
-    state.set(found.clone());
+    set_task_folder(&app, found.clone());
     Ok(found.map(|path| path.display().to_string()))
 }
 
 #[tauri::command]
-async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, TaskFolder>, start: Option<String>) -> Result<Option<String>, String> {
+async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
     let mut panel = app.dialog().file().set_parent(&window).set_title("Choose a folder for your tasks").set_can_create_directories(true);
     if let Some(start) = start {
         panel = panel.set_directory(start);
@@ -87,7 +96,7 @@ async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, state: Stat
     let Some(picked) = picked else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
     folder::remember(&data_dir(&app)?, &path)?;
-    state.set(Some(path.clone()));
+    set_task_folder(&app, Some(path.clone()));
     publish(&app, &path);
     announce(&app, &path, Some(window.label()))?;
     Ok(Some(path.display().to_string()))
@@ -117,7 +126,7 @@ async fn link_cli(app: AppHandle, state: State<'_, TaskFolder>) -> Result<String
 /// sandboxed app access to what is opened with it, as it does for a pick in the folder panel.
 fn open_folder(app: &AppHandle, path: PathBuf) -> Result<(), String> {
     folder::remember(&data_dir(app)?, &path)?;
-    app.state::<TaskFolder>().set(Some(path.clone()));
+    set_task_folder(app, Some(path.clone()));
     publish(app, &path);
     announce(app, &path, None)
 }
@@ -165,6 +174,87 @@ async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<bool,
 #[tauri::command]
 async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     inbox_file::remove_named(&state.get()?, inbox_file::TRASH_FILE_NAME)
+}
+
+#[tauri::command]
+async fn sync_scan(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64) -> Result<Option<Vec<sync_files::SyncEntry>>, String> {
+    gate.read(generation, || sync_files::scan(&state.get()?))
+}
+
+#[tauri::command]
+async fn sync_read(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64, path: String) -> Result<Option<String>, String> {
+    gate.read(generation, || sync_files::read(&state.get()?, &path))
+}
+
+#[tauri::command]
+async fn sync_write(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64, path: String, text: String) -> Result<(), String> {
+    gate.write_file(generation, &state.get()?, &path, &text)
+}
+
+#[tauri::command]
+async fn sync_remove(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64, path: String) -> Result<(), String> {
+    gate.remove_file(generation, &state.get()?, &path)
+}
+
+fn sync_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("sync"))
+}
+
+#[tauri::command]
+async fn read_sync_record(app: AppHandle, name: String) -> Result<Option<String>, String> {
+    sync_store::read_record(&sync_dir(&app)?, &name)
+}
+
+#[tauri::command]
+async fn write_sync_record(app: AppHandle, gate: State<'_, sync_store::SyncGate>, generation: u64, name: String, text: String) -> Result<(), String> {
+    gate.write_record(generation, &sync_dir(&app)?, &name, &text)
+}
+
+/// The sync generation now. A sync engine starts with it and names it in every write.
+#[tauri::command]
+fn sync_generation(gate: State<'_, sync_store::SyncGate>) -> u64 {
+    gate.generation()
+}
+
+/// Signs this Mac out of Pro sync: no write from an older generation lands after this, both records go, and every
+/// window hears the new status. With the reason `revoked` the status says another Mac signed this one out.
+#[tauri::command]
+async fn sign_out_sync(app: AppHandle, gate: State<'_, sync_store::SyncGate>, reason: Option<String>, generation: Option<u64>) -> Result<(), String> {
+    let config = config_dir(&app)?;
+    let dir = sync_dir(&app)?;
+    match generation {
+        Some(generation) => gate.sign_out_from(&dir, &config, reason.as_deref(), generation)?,
+        None => gate.sign_out(&dir, &config, reason.as_deref())?,
+    }
+    let text = sync_store::read_status(&config)?.unwrap_or_default();
+    let status: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("The sync status is not JSON: {e}"))?;
+    app.emit("sync-status", status).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn read_sync_status(app: AppHandle) -> Result<Option<String>, String> {
+    sync_store::read_status(&config_dir(&app)?)
+}
+
+/// This Mac's host name without `.local`, which names the conflict copies of its text.
+#[tauri::command]
+fn device_name() -> String {
+    let mut name = [0 as libc::c_char; 256];
+    // SAFETY: gethostname writes at most name.len() bytes into the buffer it is given.
+    if unsafe { libc::gethostname(name.as_mut_ptr(), name.len()) } != 0 {
+        return String::new();
+    }
+    // SAFETY: the buffer is zeroed, and gethostname leaves it ending with a nul.
+    let host = unsafe { std::ffi::CStr::from_ptr(name.as_ptr()) }.to_string_lossy().into_owned();
+    host.strip_suffix(".local").unwrap_or(&host).to_string()
+}
+
+/// Writes the status file, then tells every window the new status.
+#[tauri::command]
+async fn publish_sync_status(app: AppHandle, gate: State<'_, sync_store::SyncGate>, generation: u64, text: String) -> Result<(), String> {
+    let status: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("The sync status is not JSON: {e}"))?;
+    gate.publish_status(generation, &config_dir(&app)?, &text)?;
+    app.emit("sync-status", status).map_err(|e| e.to_string())
 }
 
 /// Takes the folder's write lock and keeps it until `release_write_lock`. The wait runs off the UI thread: a holder
@@ -248,6 +338,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(TaskFolder::default())
         .manage(WriteLock::default())
+        .manage(sync_store::SyncGate::default())
         // A page whose script failed never calls `ready`. Show its window anyway, so the failure is a visible
         // broken page and not an app with no window.
         .on_page_load(|webview, payload| {
@@ -277,7 +368,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, sync_scan, sync_read, sync_write, sync_remove, read_sync_record, write_sync_record, sync_generation, sign_out_sync, read_sync_status, publish_sync_status, device_name, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

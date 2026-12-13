@@ -8,6 +8,9 @@ export interface FabProps { label?: string; expanded?: boolean }
 export declare function Fab(props: FabProps): string;
 export interface CheckboxProps { label: string; checked?: boolean }
 export declare function Checkbox(props: CheckboxProps): string;
+/** A box the person ticks to say they did something, with its label beside it: a native checkbox. */
+export interface ConfirmProps { label: string; checked?: boolean }
+export declare function Confirm(props: ConfirmProps): string;
 /** Dates arrive as display text: when "Today", due "Due Fri". */
 export interface Task { id: string; title: string; project?: string; tags?: string[]; repeat?: string; when?: string; due?: string; dueSoon?: boolean; done?: boolean; doneLabel?: string; trashed?: boolean }
 export interface TaskRowProps { showProject?: boolean; showWhen?: boolean; trashButton?: boolean }

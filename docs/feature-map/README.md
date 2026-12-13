@@ -23,6 +23,7 @@ The app shows one of five views read from a folder the person picks: Inbox is th
 - [Keyboard navigation](./keyboard-navigation.md): `j`, `k`, the arrows, Command-1 to Command-5, and the full key table.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md): the `?` dialog and its search.
 - [Link the command line](./link-cli.md): Settings → `Link`, folders opened with the app, the `plaintask` command's side.
+- [Pro sync](./pro-sync.md): Settings → `Sign in…`, the sign-in code, the recovery key, the re-read after a sync write.
 - [Check for updates](./check-for-updates.md): the update toast, About, a real install with Sparkle.
 
 ## Shape of a feature file
@@ -83,4 +84,4 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 - `packages/design-system`: the component previews.
 - Developer commands in `apps/desktop/README.md`: `measure`, the speed budgets, the release build.
 
-Not built yet (`apps/desktop/README.md`), so search for no control: a Someday or Completed view (`when:someday` shows in Anytime); projects and areas; a control that moves a task from `Tasks.md` back to `Inbox.md` (only `Undo` on the move's toast does it); a list or filter by tag; cancelling a task; deleting a completed task; reordering; a view of completed tasks; a live file watcher; sync.
+Not built yet (`apps/desktop/README.md`), so search for no control: a Someday or Completed view (`when:someday` shows in Anytime); projects and areas; a control that moves a task from `Tasks.md` back to `Inbox.md` (only `Undo` on the move's toast does it); a list or filter by tag; cancelling a task; deleting a completed task; reordering; a view of completed tasks; a live file watcher.
