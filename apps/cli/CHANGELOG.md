@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- find and the MCP find tool match a #tag whole and take when: or due: with a day word ([#263])
+
 ## [0.6.0] - 2026-12-11
 
 ### Added
@@ -111,3 +115,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#209]: https://github.com/airshiplabs/plaintask/pull/209
 [#212]: https://github.com/airshiplabs/plaintask/pull/212
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
+[#263]: https://github.com/airshiplabs/plaintask/pull/263

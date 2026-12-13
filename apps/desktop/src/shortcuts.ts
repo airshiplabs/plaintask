@@ -16,6 +16,7 @@ export interface ShortcutGroup {
 export const GROUPS: readonly ShortcutGroup[] = [
   { title: 'General', shortcuts: [
     { keys: ['N'], does: 'New task', hint: 'New', click: '[data-head] .pt-btn' },
+    { keys: ['F', '⌘F'], does: 'Find tasks', hint: 'Find', click: '[data-find-open]' },
     { keys: ['?'], does: 'Show keyboard shortcuts', click: null },
   ] },
   { title: 'Moving between tasks', shortcuts: [

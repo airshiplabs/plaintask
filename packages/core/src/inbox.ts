@@ -185,6 +185,31 @@ export function resolveTypedWhen(title: string, today: string): string {
   return result;
 }
 
+export type TypedKey = 'when' | 'due' | 'repeat';
+export interface TypedToken {
+  readonly start: number;
+  readonly end: number;
+  readonly kind: 'field' | 'tag' | 'word' | 'invalid';
+  readonly key?: TypedKey;
+  /** A field's value, with a day word written as its `YYYY-MM-DD`. */
+  readonly value?: string;
+}
+
+const TYPED_FIELD = /^(when|due|repeat):./;
+
+/** The tokens of text a person types into a new task or a find: each `when:`, `due:` and `repeat:` field (a day word
+    counts as its date), each `#tag`, and each word. A `when:`, `due:` or `repeat:` with a value no rule takes is `invalid`. */
+export function typedTokens(text: string, today: string): TypedToken[] {
+  return tokenize(text).map(({ start, end, kind, key, value }) => {
+    if (kind === 'tag') return { start, end, kind };
+    if (kind === 'field' && (key === 'when' || key === 'due' || key === 'repeat')) return { start, end, kind, key, value: value! };
+    const raw = text.slice(start, end), day = knownDay(raw, today);
+    if (day) return { start, end, kind: 'field', key: day.key, value: day.date };
+    if (TYPED_FIELD.test(raw)) return { start, end, kind: 'invalid' };
+    return { start, end, kind: 'word' };
+  });
+}
+
 function setField(content: string, key: FieldKey, value: string): string {
   const tokens = tokenize(content), field = fieldOf(tokens, key), written = key + ':' + value;
   if (field) return content.slice(0, field.start) + written + content.slice(field.end);

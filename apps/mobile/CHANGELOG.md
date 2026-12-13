@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An Apple Watch app: see the Inbox and Today, complete or capture a task, and a Today complication ([#233])
 - A typed due:today, due:tomorrow, or weekday is that date and leaves the title ([#244])
 - Upcoming groups tasks under headings: by day for a week, by month for a year, then by year ([#249])
+- Typing a task marks when:, due:, repeat: and #tags, and suggests days, rules and your tags ([#263])
+- Find, from the header search button, finds tasks by words, #tag, when: and due: ([#263])
 
 ### Changed
 
@@ -102,3 +104,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#241]: https://github.com/airshiplabs/plaintask/pull/241
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
+[#263]: https://github.com/airshiplabs/plaintask/pull/263

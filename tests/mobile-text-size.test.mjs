@@ -165,7 +165,7 @@ const SCREENS = [
     await page.poll('!!document.querySelector("[data-confirm]")');
   } },
   { name: 'the new-task form', reach: async page => {
-    await tap(page, '[data-tabs] .pt-fab, [data-head] .pt-btn');
+    await tap(page, '[data-tabs] .pt-fab, [data-head] .pt-btn:not([data-find-open])');
     await page.poll('document.activeElement?.name === "title"');
   } },
   { name: 'the Repeat dialog', reach: async page => {
@@ -346,7 +346,7 @@ test('on a 320 pt phone the new-task field\'s hint is drawn in the field while i
   await page.evaluate(setTextSize(LARGEST));
   assert.deepEqual(await page.poll(NEW_TASK_HINT, sameAs(UNDER_FIELD)), UNDER_FIELD, LARGEST);
   assert.deepEqual(await page.evaluate(fitOn({})), []);
-  const field = (await page.axTree()).filter(node => !node.ignored && node.role?.value === 'textbox').map(node => node.name?.value);
+  const field = (await page.axTree()).filter(node => !node.ignored && node.role?.value === 'combobox').map(node => node.name?.value);
   assert.deepEqual(field, ['Task'], 'the hint under the field is not part of the field\'s name');
   await page.evaluate(setTextSize(DEFAULT));
   assert.deepEqual(await page.poll(NEW_TASK_HINT, sameAs(IN_FIELD)), IN_FIELD, 'back at ' + DEFAULT);

@@ -87,6 +87,10 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 .app__keys-head .pt-btn { position: absolute; top: -3px; right: 0; }
 .app__keys h2 { margin: 0; font-size: var(--text-headline); font-weight: 600; }
 .app__keys-found { overflow: auto; min-height: 0; columns: 2; column-gap: var(--space-6); }
+.app__find-found { overflow: auto; min-height: 0; }
+.app__find-found p { margin: 0; color: var(--muted); }
+.pt-view-h > .pt-btn + .app__find-open { margin-left: 0; }
+.pt-view-h--large > .pt-btn.app__find-open { grid-row: 1; justify-self: end; align-self: center; margin: 0; }
 .app__keys-found section { break-inside: avoid; margin-bottom: var(--space-5); }
 .app__keys-found h3 { margin: 0 0 var(--space-2); font-size: var(--text-callout); font-weight: 600; color: var(--accent); }
 .app__keys-found ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
@@ -154,3 +158,4 @@ body input { user-select: text; -webkit-user-select: text; cursor: text; }
 [data-list] li[data-swipe] > div { position: relative; border-radius: var(--radius-md); background: var(--danger); }
 [data-list] li[data-swipe] .pt-task { position: relative; background: var(--surface); }
 .app__swipe-trash { position: absolute; inset-block: 0; inset-inline-end: var(--space-4); display: grid; place-items: center; color: var(--on-danger); }
+@media (pointer: coarse) { .pt-view-h > .app__find-open { min-height: calc(var(--size-target) - 2 * var(--space-2)); } }

@@ -1,11 +1,13 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, metadataEditOverwrites, movedDay, movedToast,
+  add as addTask, added, cleanTitle, completion, findTasks, tagsOf, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, upcomingGroup, whenLabel,
-  type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts,
+  type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type RepeatMode, type RepeatUnit, type Storage, type Task, type TaskId, type Texts, type TreeEntry,
+  type Found,
 } from '@plaintask/core';
 import { addDays, addMonths } from './picker.ts';
+import { attachRich, type RichSource } from './richInput.ts';
 import { rowList } from './rows.ts';
 import { can, initial, step, type SessionEvent } from './session.ts';
 import { matchShortcuts, type Shortcut, type ShortcutGroup } from './shortcuts.ts';
@@ -87,6 +89,25 @@ const groupHTML = (group: ShortcutGroup) =>
 const shortcutsHTML = (query: string) => {
   const found = matchShortcuts(query);
   return found.length ? found.map(groupHTML).join('') : '<p role="status">No shortcuts match "' + esc(query.trim()) + '"</p>';
+};
+
+const FIND =
+  '<div class="app__keys-body app__find-body"><div class="app__keys-head"><h2>Find</h2>' +
+  P.Button({ label: 'Close', variant: 'ghost', icon: 'close', iconOnly: true }) + '</div>' + P.Field({ id: 'find-words', name: 'find', label: 'Find tasks' }) +
+  '<div class="app__find-found" aria-live="polite" data-find-found></div></div>';
+const FIND_OPENER = '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__find-open" data-find-open aria-label="Find" title="Find">' + P.icon('search') + '</button>';
+const entriesOf = (texts: Texts): TreeEntry[] => [
+  { path: 'Inbox.md', kind: 'file', text: texts.inbox }, { path: 'Tasks.md', kind: 'file', text: texts.tasks }, { path: 'Trash.md', kind: 'file', text: texts.trash },
+];
+const foundHTML = (found: readonly Found[], query: string, day: string) => {
+  if (!query.trim()) return '<p>Type words, a #tag, or due:today.</p>';
+  if (!found.length) return '<p role="status">No tasks match "' + esc(query.trim()) + '"</p>';
+  return '<ul class="pt-found">' + found.map((one, at) => {
+    const words = [one.task.title, ...one.task.tags.map(tag => '#' + tag)].join(' ');
+    const notes = [one.where, ...(one.task.when !== undefined ? [whenLabel(one.task.when, day)] : []), ...(one.task.due !== undefined ? [dueLabel(one.task.due, day)] : [])].join(' · ');
+    const inner = '<span class="pt-found__title">' + esc(words) + '</span><small>' + esc(notes) + '</small>';
+    return '<li><button type="button" class="pt-found__item" data-find-at="' + at + '">' + inner + '</button></li>';
+  }).join('') + '</ul>';
 };
 
 const MODES: [RepeatMode, string][] = [['after', 'after completion'], ['daily', 'daily'], ['weekly', 'weekly'], ['monthly', 'monthly'], ['yearly', 'yearly']];
@@ -257,6 +278,16 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const composer = $('[data-composer]');
   $('div', composer).innerHTML = COMPOSER;
   const form = $<HTMLFormElement>('form', composer), input = $<HTMLInputElement>('input', form), error = $('.pt-error', form);
+  let tagsFor: { readonly texts: Texts; readonly tags: readonly string[] } | null = null;
+  const typing: RichSource = {
+    today: () => localDate(new Date()),
+    tags: () => {
+      if (text === null) return [];
+      if (tagsFor?.texts !== text) tagsFor = { texts: text, tags: tagsOf(entriesOf(text)) };
+      return tagsFor.tags;
+    },
+  };
+  const composerTyping = attachRich(input, typing);
   let lastFocusedInForm: HTMLElement = input;
   form.addEventListener('focusin', e => { lastFocusedInForm = e.target as HTMLElement; });
 
@@ -540,6 +571,51 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     } catch (e) { await failed(e); }
   }
   keys.addEventListener('click', e => { if (e.target === keys) keys.close(); });
+
+  const finder = $<HTMLDialogElement>('[data-find]');
+  finder.innerHTML = FIND;
+  const findField = $<HTMLInputElement>('input', finder), findFound = $('[data-find-found]', finder);
+  attachRich(findField, typing);
+  let findings: Found[] = [];
+  function showFound() {
+    const today = localDate(new Date());
+    findings = text === null ? [] : findTasks(entriesOf(text), findField.value, today).filter(one => one.list);
+    findFound.innerHTML = foundHTML(findings, findField.value, today);
+  }
+  function openFind() {
+    if (text === null || finder.open) return;
+    closeComposer(false);
+    if (s.rename === 'editing') field?.keep();
+    showFound();
+    finder.showModal();
+    findField.focus();
+    findField.select();
+  }
+  function openFound(at: number) {
+    const one = findings[at];
+    if (!one?.list) return;
+    finder.close();
+    showMoved(one.list, one.task);
+  }
+  const foundButtons = () => [...findFound.querySelectorAll<HTMLElement>('[data-find-at]')];
+  findField.addEventListener('input', showFound);
+  findField.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); const first = foundButtons()[0]; if (first) openFound(Number(first.dataset.findAt)); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); foundButtons()[0]?.focus(); }
+  });
+  findFound.addEventListener('keydown', e => {
+    const buttons = foundButtons(), at = buttons.indexOf(e.target as HTMLElement);
+    if (at < 0 || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    e.preventDefault();
+    if (e.key === 'ArrowUp' && at === 0) findField.focus();
+    else buttons[Math.min(Math.max(at + (e.key === 'ArrowDown' ? 1 : -1), 0), buttons.length - 1)]?.focus();
+  });
+  findFound.addEventListener('click', e => {
+    const item = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-find-at]') : null;
+    if (item) openFound(Number(item.dataset.findAt));
+  });
+  $('.app__keys-head button', finder).addEventListener('click', () => finder.close());
+  finder.addEventListener('click', e => { if (e.target === finder) finder.close(); });
   /** The day a field shows for a `when` or `due`: a date-time shows its day, `someday` shows none. */
   const dayOf = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
   /** The file a task is in once `dates` are saved. An Inbox task given a `when` moves to Tasks.md; any other change stays in its file. */
@@ -604,6 +680,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       // A phone's large title has no action: the add button adds, and Empty Trash sits under the title.
       head.innerHTML = browsing ? P.ViewHeader({ title: 'Browse', large: true })
         : P.ViewHeader({ title: TITLE[shown], large: true, ...(shown === 'today' && { subtitle: shortDate(day, day) }), ...(BROWSED.includes(shown) && { back: 'Browse' }) });
+      if (canAdd && !browsing && !inTrash) $('header', head).insertAdjacentHTML('beforeend', FIND_OPENER);
       if (browsing || !asks) { paintSaving(); return; }
       if (!confirming) { $('header', head).insertAdjacentHTML('beforeend', P.Button({ label: 'Empty Trash', variant: 'ghost' })); paintSaving(); return; }
     } else {
@@ -612,6 +689,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         ...(asks && !confirming && { action: { label: 'Empty Trash', variant: 'ghost' } }) });
       const action = head.querySelector<HTMLElement>('.pt-view-h > .pt-btn'), width = action?.getBoundingClientRect().width;
       if (action && width) action.style.width = Math.ceil(width) + 'px';
+      if (canAdd && !inTrash) $('header', head).insertAdjacentHTML('beforeend', FIND_OPENER);
     }
     if (!confirming) { paintSaving(); return; }
     $('header', head).insertAdjacentHTML('beforeend', '<div class="app__confirm" role="group" aria-label="Empty Trash" data-confirm>' +
@@ -623,7 +701,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   function confirmEmpty(asks: boolean) {
     confirming = asks;
     showHeader(text !== null);
-    head.querySelector<HTMLElement>('.pt-btn--ghost')?.focus({ preventScroll: true });
+    head.querySelector<HTMLElement>('.pt-btn--ghost:not([data-find-open])')?.focus({ preventScroll: true });
   }
   /** Delete forever. Every task of Trash.md goes; nothing brings them back, so no toast offers Undo. */
   async function emptyTheTrash() {
@@ -769,6 +847,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (shown === 'trash' || browsing || !can(s, 'openComposer')) return;
     go('openComposer');
     input.value = '';
+    composerTyping.refresh();
     clearError();
     showComposer();
   }
@@ -1194,13 +1273,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     input.value = opened;
     input.autocomplete = 'off';
     input.setAttribute('aria-label', 'Rename: ' + id.title);
+    const renameTyping = attachRich(input, typing);
     const fields: CardField[] = [];
     if (task.when !== undefined) { const label = whenLabel(task.when, day); fields.push({ kind: 'when', label, name: 'When: ' + label, clear: 'Remove plan' }); }
     if (task.due !== undefined) { const label = dueLabel(task.due, day); fields.push({ kind: 'due', label, name: label, soon: dueSoon(task.due, day), clear: 'Remove due day' }); }
     if (task.repeat !== undefined) { const label = repeatLabel(task.repeat); fields.push({ kind: 'repeat', label, name: 'Repeat: ' + label, clear: 'Stop repeating' }); }
     playCardMotion(CARD_OPEN_MS, CARD_OPEN_EASE, () => {
       label.hidden = true;
-      label.after(input);
+      label.after(renameTyping.box);
       body.insertAdjacentHTML('beforeend', cardHTML(fields));
       const openedCard = $('.app__card', body);
       row.classList.add('is-card');
@@ -1226,7 +1306,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const close = () => {
       closePicker();
       if (!row.isConnected) {
-        input.remove();
+        renameTyping.remove();
         card.remove();
         row.classList.remove('is-card', 'is-card-closing');
         label.hidden = false;
@@ -1235,7 +1315,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       }
       if (!row.classList.contains('is-card') && !row.classList.contains('is-card-closing')) return;
       playCardMotion(CARD_CLOSE_MS, CARD_CLOSE_EASE, () => {
-        input.remove();
+        renameTyping.remove();
         card.remove();
         row.classList.remove('is-card');
         row.classList.add('is-card-closing');
@@ -1536,6 +1616,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     }
     else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
+    else if (e.target.closest('[data-find-open]')) openFind();
     else if (e.target.closest('[data-tabs] .pt-fab')) { if (s.composer === 'open') closeComposer(); else openComposer(); }
     else if (e.target.closest('[data-sheet-close]')) closeComposer();
     else if (e.target.closest('[data-choose]')) void choose();
@@ -1632,8 +1713,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   document.addEventListener('keydown', e => {
     if (overwriteDialog.open) return;
     if (keys.open) { if (e.key === 'Escape') { e.preventDefault(); keys.close(); } return; }
+    if (finder.open) { if (e.key === 'Escape') { e.preventDefault(); finder.close(); } return; }
     if (repeatDialog.open) return;
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); return; }
     if (e.key === '?' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openKeys(); return; }
+    if ((e.key === 'f' || e.key === 'F') && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openFind(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
     if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }

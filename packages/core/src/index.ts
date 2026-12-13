@@ -1,7 +1,7 @@
 // index.ts - what @plaintask/core gives the desktop app, the CLI and the MCP server.
 export {
-  cleanTitle, metadataEditOverwrites, metadataOverwrites, NO_TITLE, resolveTypedWhen, titleOf,
-  type MetadataChange, type MetadataEdit, type MetaField, type Task, type TaskId, type TaskMetadata,
+  cleanTitle, metadataEditOverwrites, metadataOverwrites, NO_TITLE, resolveTypedWhen, titleOf, typedTokens,
+  type MetadataChange, type MetadataEdit, type MetaField, type Task, type TaskId, type TaskMetadata, type TypedKey, type TypedToken,
 } from './inbox.ts';
 export {
   dueLabel, dueSoon, isDate, isRepeatRule, localDate, movedDay, ordinal, pastDayLabel, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, upcomingGroup, whenLabel,
@@ -15,4 +15,5 @@ export {
 export { AGENT, agentId, claimLive, earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, winningClaim, type Claim, type HybridClock, type HybridStamp } from './claim.ts';
 export { mergeTexts } from './merge.ts';
 export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';
-export { findLines, openProjectTasks, projectLines, projectMatch, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
+export { findLines, findTasks, openProjectTasks, projectLines, projectMatch, tagsOf, type Found, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
+export { accept, suggestions, type Suggestion, type Suggestions } from './suggest.ts';

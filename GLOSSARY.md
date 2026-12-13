@@ -75,7 +75,8 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **empty the Trash** | Delete every task in the Trash for good. Only a person does this. | `Empty Trash` in Trash, then `Delete forever`; `plaintask empty-trash`. No MCP tool (§7) | purge, clear |
 | **rename** | Change a task's title. | The title field of the task card; `plaintask rename` | edit title |
 | **Undo** | Take back the last change in the app. | The `Undo` button on a toast | revert |
-| **find** | Find tasks by words in the task line or notes. The app's search box is not built yet (*planned, #186*); it will say `Find`. | `plaintask find`; the `find` tool | search (as a tool or command name) |
+| **find** | Find tasks by words in the task line or notes, by `#tag`, and by `when:` or `due:`. | `plaintask find`; the `find` tool; `⌘F` and the Find dialog in the app | search (as a tool or command name) |
+| **suggestion** | A field name, day, repeat rule or tag the app offers under a field while a person types; Tab or Return takes it. | The list under the Task, rename and Find fields | autocomplete, completion |
 
 ### Agents and claims
 
@@ -115,7 +116,7 @@ Matthew's rule (Dec 9, 2026): MCP tool names and every other public API name use
 | `plan` | Schedule a task (`when`, plan for today, `due`) and the other edits that don't tick it off (rename, repeat, delete to Trash, restore, claim, release, reopen) | plan |
 | `done` | Tick a task off; a repeating task writes its next copy | done |
 | `projects` | Show the areas and projects, with their deadlines | project, area |
-| `find` | Find tasks by words in the task line or notes | find |
+| `find` | Find tasks by words, `#tag`, `when:` and `due:` | find |
 
 The MCP surface is exactly these six tools. Choosing and linking the task folder is a setup step done through the CLI (`plaintask folder` / `plaintask link`) and the app, and the MCP server works on the folder that's already configured ([#184](https://github.com/airshiplabs/plaintask/issues/184#issuecomment-7566516843)). Someday and Completed are not views yet (#181). `capture` does not yet write into a project, and `plan` does not yet move a task into one (#180).
 

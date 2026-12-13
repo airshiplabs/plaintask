@@ -84,7 +84,7 @@ const SHARED_SCREENS = [
     await page.poll('!!document.querySelector("[data-confirm]")');
   } },
   { name: 'the new-task form', reach: async page => {
-    await tap(page, '[data-tabs] .pt-fab, [data-head] .pt-btn');
+    await tap(page, '[data-tabs] .pt-fab, [data-head] .pt-btn:not([data-find-open])');
     await page.poll('document.activeElement?.name === "title"');
   } },
   { name: 'the Repeat dialog', reach: async page => {
@@ -147,7 +147,7 @@ test('a phone\'s page gives each control the desktop page\'s role and name, and 
       const desktopControls = (await onDesktop(t, screen)).filter(isControl).map(bare);
       const onPhone = (await controls(await on(() => openMobile(t, mobile, IPHONE, FILES), screen))).map(bare);
       const modal = screen.name.startsWith('the ');
-      const shared = desktopControls.filter(line => modal ? !NOT_ON_A_PHONE.has(line) && !/^(checkbox|button: Move to Trash)/.test(line) : !NOT_ON_A_PHONE.has(line));
+      const shared = desktopControls.filter(line => modal ? !NOT_ON_A_PHONE.has(line) && line !== 'button: Find' && !/^(checkbox|button: Move to Trash)/.test(line) : !NOT_ON_A_PHONE.has(line));
       assert.deepEqual([...onPhone].sort(), [...shared, ...PHONE_ONLY[screen.name]].sort());
     });
   }
