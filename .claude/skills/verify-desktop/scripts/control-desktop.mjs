@@ -592,7 +592,8 @@ async function daemon(launchFile) {
   const port = server.address().port, url = 'http://127.0.0.1:' + port + '/';
 
   const chrome = spawn(CHROME, ['--headless=new', '--user-data-dir=' + p.profile, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + (mobile?.width ?? WIDTH) + ',' + (mobile?.height ?? HEIGHT), '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=MacAppCodeSignClone', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + (mobile?.width ?? WIDTH) + ',' + (mobile?.height ?? HEIGHT), '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=MacAppCodeSignClone',
+    '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   fs.writeFileSync(p.chromePid, String(chrome.pid));
   if (chrome.pid) {
     const guard = spawn('/bin/sh', ['-c', 'read _; ps -ww -p "$1" -o command= | grep -qF -- "$2" && kill "$1"', 'guard', String(chrome.pid), '--user-data-dir=' + p.profile],
