@@ -12,3 +12,9 @@ node .claude/skills/pr-session-footer/session-footer.mjs < body.md > body-final.
 ```
 
 If it finds no session id, do not invent one: tell the user the PR has no session footer and why. CI (`scripts/check-pr.mjs`) fails an agent's PR whose body does not end in the footer.
+
+Check the final body before you open or edit the pull request, in a command of its own. Use `--number 0` until the pull request exists:
+
+```sh
+node scripts/check-pr.mjs --number <N> --base origin/main --head-ref <branch> < body-final.md
+```
