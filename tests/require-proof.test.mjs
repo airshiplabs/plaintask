@@ -43,8 +43,10 @@ test('a pull request is blocked until the files as they are have a proof that sa
   const blocked = (ran, why) => { assert.equal(ran.status, 2, ran.stderr); assert.match(ran.stderr, why); assert.match(ran.stderr, /verify-change skill/); };
 
   for (const command of ['gh pr create --fill', 'git push -u origin HEAD && gh pr create --draft --title "feat: x"', 'GH_TOKEN=x gh pr create']) blocked(bash(command), /no proof for tree/);
+  for (const command of ["bash -c 'gh pr create --fill'", 'sh -lc "cd docs && gh pr create"', 'env GH_TOKEN=x gh pr create', 'command gh pr create', '/opt/homebrew/bin/gh pr create',
+    'echo $(gh pr create --fill)', '(gh pr create)', 'echo `gh pr create`', 'git branch --show-current | xargs -I{} gh pr create --head {}', 'gh pr new --fill']) blocked(bash(command), /no proof for tree/);
   blocked(hook('mcp__GitHub__create_pull_request', { title: 'feat: x' }), /no proof for tree/);
-  for (const command of ['gh pr view 12', 'gh pr list --state open', 'git log --grep "gh pr create"', 'ls']) assert.equal(bash(command).status, 0, command);
+  for (const command of ['gh pr view 12', 'gh pr list --state open', 'git log --grep "gh pr create"', 'echo "then run gh pr create"', 'gh pr checkout 12', 'ls']) assert.equal(bash(command).status, 0, command);
   assert.equal(hook('mcp__GitHub__list_pull_requests', {}).status, 0);
 
   prove(false, ['gate tests failed (exit 1): read the log']);
