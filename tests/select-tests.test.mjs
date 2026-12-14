@@ -5,14 +5,14 @@ import { onlyTestGlobsDiffer, repoContext, select } from '../scripts/select-test
 const repo = repoContext();
 const selected = changed => select(changed, repo);
 
-test('a change to one skill runs only that skill\'s tests', () => {
+test('a change to one skill runs only that skill\'s tests and those of a driver that imports it', () => {
   const changed = [
     '.claude/skills/checking-desktop-app/SKILL.md',
     '.claude/skills/checking-desktop-app/scripts/test-copy.mjs',
     '.claude/skills/checking-desktop-app/scripts/test-copy.test.mjs',
     'AGENTS.md',
   ];
-  assert.deepEqual(selected(changed), { tests: ['.claude/skills/checking-desktop-app/scripts/test-copy.test.mjs'], typecheck: false, specs: false, changelog: false, tlc: false });
+  assert.deepEqual(selected(changed), { tests: ['.claude/skills/checking-desktop-app/scripts/test-copy.test.mjs', '.claude/skills/verify-desktop-app/scripts/control-app.test.mjs'], typecheck: false, specs: false, changelog: false, tlc: false });
 });
 
 test('a docs-only change runs nothing', () => {
@@ -44,7 +44,7 @@ test('a TLA+ spec change runs the model checks and the tests that compare code w
 
 test('a plan.mjs change needs TLC for the test that compares it with ReleasePhases.tla, but not the model checks', () => {
   const result = selected(['.claude/skills/release/scripts/plan.mjs']);
-  assert.deepEqual(result.tests, ['.claude/skills/release/scripts/plan.test.mjs', '.claude/skills/release/scripts/release.test.mjs', 'tests/spec-release-phases.test.mjs']);
+  assert.deepEqual(result.tests, ['.claude/skills/release/scripts/plan.test.mjs', '.claude/skills/release/scripts/release.test.mjs', 'tests/spec-release-phases.test.mjs', 'tests/verify-channel.test.mjs']);
   assert.deepEqual([result.specs, result.tlc], [false, true]);
 });
 

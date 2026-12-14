@@ -52,7 +52,7 @@ node $C mcp start --run x-cli && node $C mcp call --run x-cli view '{"view":"inb
 
 ## What this does not prove
 
-- The write lock between the app and the command. The desktop page's stand-in takes no lock; `tests/lock.test.mjs` and the Rust tests cover it, and the `verify-desktop-app` skill runs the real one.
+- The write lock between the app and the command. The desktop page's stand-in takes no lock; `tests/lock.test.mjs` and the Rust tests cover it. The `verify-desktop-app` skill runs the app's own lock code, and a run here keeps its locks in its own home folder, so neither proves the two wait for each other.
 - `plaintask link` and `plaintask folder` opening the real app: `open` is a stand-in here. The app's side is in `docs/feature-map/link-cli.md`.
 - An agent app's own behaviour: which tool it picks and what it sends. `evals/` covers the instructions.
 - The package installed from npm. `--packed` runs the packed files with this checkout's `node_modules`.

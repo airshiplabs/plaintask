@@ -82,6 +82,15 @@ test('start needs files to seed, each a file with its own name', () => {
   assert.match(twice.stderr, /two files are named Inbox\.md/);
 });
 
+test('start takes --env NAME=VALUE and refuses anything else after --env', () => {
+  const { app, inbox, home } = fakeBuild('com.airshiplabs.plaintask.dev');
+  for (const bad of [['--env'], ['--env', 'no-equals-sign'], ['--env', '=value'], ['--env', 'lower=case']]) {
+    const result = cli(['start', '--app', app, ...bad, inbox], home);
+    assert.equal(result.status, 2, bad.join(' '));
+    assert.match(result.stderr, /--env needs NAME=VALUE/);
+  }
+});
+
 test('stop refuses the installed identifier and deletes nothing', () => {
   const { home } = fakeBuild('com.airshiplabs.plaintask.dev');
   const container = join(home, 'Library/Containers/com.airshiplabs.plaintask');

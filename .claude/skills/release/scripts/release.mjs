@@ -37,7 +37,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   APPCAST_NAME, appcastXml, assessArtifact, CHECKSUMS_NAME, edSignatureProblems, parseSignUpdate, plistString, SPARKLE_INSTALLER, checksumLine, DMG_IDENTIFIER, dmgName, launchVerdict, NOTARY_STATE, notarizationProblems, notaryOutcome,
-  parseCodesignDisplay, pickIdentity, PRODUCT_NAME, SIGNATURE, tauriEnv,
+  parseCodesignDisplay, pickIdentity, PRODUCT_NAME, SIGNATURE, tauriEnv, VERIFY_CHANNEL_MARK,
 } from './artifact.mjs';
 import { appendFooter, sessionFooter } from '../../pr-session-footer/session-footer.mjs';
 import { componentFor, MOVED_TAGS_FILE, tagName, validate as validateChangelog } from '../../keep-a-changelog/changelog.mjs';
@@ -958,6 +958,7 @@ async function gatherFacts(dir, dmg, adhoc) {
       bundleBuild: hasApp ? plistValue(join(app, 'Contents/Info.plist'), 'CFBundleVersion') : null,
       archs: hasApp ? run('lipo', ['-archs', join(app, APP_BINARY)]).stdout.trim() : null,
       installerEntitlements: hasApp && existsSync(join(app, SPARKLE_INSTALLER)) ? plistToJson(run('codesign', ['-d', '--entitlements', '-', '--xml', join(app, SPARKLE_INSTALLER)]).stdout) : null,
+      verifyChannel: hasApp && readFileSync(join(app, APP_BINARY)).includes(VERIFY_CHANNEL_MARK),
       launch: hasApp ? await launchProbe(app) : { ready: false, detail: 'no app to launch' },
       appNotaryLog: appNotaryLog && { status: appNotaryLog.status, issues: appNotaryLog.issues ?? null },
       notaryLog: notaryLog && { status: notaryLog.status, issues: notaryLog.issues ?? null },

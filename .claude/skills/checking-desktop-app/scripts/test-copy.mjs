@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // test-copy.mjs - a copy of a built Plaintask.app under a test identifier, running on test files inside its own sandbox container.
-//   node test-copy.mjs start [--app PATH] FILE...   copies the build out of the repo, opens it once so macOS makes its container,
+//   node test-copy.mjs start [--app PATH] [--env NAME=VALUE]... FILE...
+//                                                   copies the build out of the repo, opens it once so macOS makes its container,
 //                                                   quits it, writes each FILE into <container>/Data/tmp/tasks/, and opens the copy
 //                                                   through Launch Services with PLAINTASK_ROOT set to that folder. Prints the folder's path on stdout.
 //                                                   PATH defaults to apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app.
+//                                                   Each --env is set for the copy as well.
 //   node test-copy.mjs stop IDENTIFIER              quits the copy, waits until that process has exited, then deletes it and ~/Library/Containers/IDENTIFIER.
 // The build's identifier must be com.airshiplabs.plaintask.<suffix>; the installed app's com.airshiplabs.plaintask is refused.
 // Exit 0: done. Exit 1: refused or failed. Exit 2: usage error.
@@ -134,8 +136,8 @@ export async function stopVerdict({ processRunning, otherAppRunning, timeoutMs =
 
 // A binary run directly opens a window whose page never draws, ad-hoc signed or not; Launch Services' "open" draws it.
 // An "open" right after the first launch quits can fail with error -600, so it is tried again.
-async function openCopy(paths) {
-  const args = ['-n', '--env', `PLAINTASK_ROOT=${paths.folder}`, '--stdout', paths.log, '--stderr', paths.log, paths.app];
+async function openCopy(paths, env) {
+  const args = ['-n', '--env', `PLAINTASK_ROOT=${paths.folder}`, ...env.flatMap((pair) => ['--env', pair]), '--stdout', paths.log, '--stderr', paths.log, paths.app];
   let result;
   for (let attempt = 1; attempt <= OPEN_ATTEMPTS; attempt += 1) {
     result = spawnSync('open', args, { encoding: 'utf8' });
@@ -164,10 +166,15 @@ function readIdentifier(app) {
 function parseStart(args) {
   let app = DEFAULT_APP;
   const files = [];
+  const env = [];
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--app') {
       if (args[i + 1] === undefined) throw new UsageError('--app needs a path');
       app = resolve(args[i + 1]);
+      i += 1;
+    } else if (args[i] === '--env') {
+      if (!/^[A-Z_][A-Z0-9_]*=/.test(args[i + 1] ?? '')) throw new UsageError('--env needs NAME=VALUE');
+      env.push(args[i + 1]);
       i += 1;
     } else {
       files.push(resolve(args[i]));
@@ -180,7 +187,7 @@ function parseStart(args) {
   const names = files.map((file) => basename(file));
   const repeated = names.find((name, i) => names.indexOf(name) !== i);
   if (repeated) throw new UsageError(`two files are named ${repeated}`);
-  return { app, files };
+  return { app, files, env };
 }
 
 async function makeContainer(paths) {
@@ -192,7 +199,7 @@ async function makeContainer(paths) {
 }
 
 async function start(args) {
-  const { app, files } = parseStart(args);
+  const { app, files, env } = parseStart(args);
   const identifier = readIdentifier(app);
   const problem = identifierProblem(identifier);
   if (problem) throw new Refusal(problem);
@@ -209,7 +216,7 @@ async function start(args) {
   for (const file of files) copyFileSync(file, join(paths.folder, basename(file)));
 
   writeFileSync(paths.log, '');
-  await openCopy(paths);
+  await openCopy(paths, env);
   let pid = null;
   await waitFor(() => (pid = pidUnder(identifier)) !== null, CONTAINER_TIMEOUT_MS);
   if (pid === null) throw new Refusal(`open started no app under ${identifier}; its output is in ${paths.log}`);
@@ -246,7 +253,7 @@ async function stop(args) {
 async function main([command, ...args]) {
   if (command === 'start') return start(args);
   if (command === 'stop') return stop(args);
-  throw new UsageError('usage: test-copy.mjs start [--app PATH] FILE... | test-copy.mjs stop IDENTIFIER');
+  throw new UsageError('usage: test-copy.mjs start [--app PATH] [--env NAME=VALUE]... FILE... | test-copy.mjs stop IDENTIFIER');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
