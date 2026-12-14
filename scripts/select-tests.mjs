@@ -28,6 +28,7 @@ export const RUNS = {
   'tests/require-proof.test.mjs': ['.claude/hooks/require-proof.mjs'],
   'tests/desktop-app.test.mjs': ['apps/desktop/build.mjs'],
   'tests/cli.test.mjs': ['apps/cli/build.mjs'],
+  '.claude/skills/verify-cli/scripts/control-cli.mjs': ['apps/cli/build.mjs', 'tests/clock-preload.mjs'],
   'tests/mobile-app.test.mjs': ['apps/mobile/build.mjs'],
   'tests/mobile-rust-target.test.mjs': ['apps/mobile/check-rust-target.mjs'],
   'tests/mobile-companions.test.mjs': ['apps/mobile/build.mjs'],
