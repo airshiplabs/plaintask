@@ -49,6 +49,7 @@ function mobileStandIn() {
 const STAND_INS = [
   ...TEST_STAND_INS,
   { file: '.claude/skills/verify-desktop/scripts/control-desktop.mjs', page: 'desktop', source: () => read('.claude/skills/verify-desktop/scripts/control-desktop.mjs') },
+  { file: '.claude/skills/verify-desktop/scripts/control-desktop.mjs (--window settings)', page: 'settings', source: () => read('.claude/skills/verify-desktop/scripts/control-desktop.mjs') },
   { file: '.claude/skills/exploratory-qa/scripts/harness.mjs', page: 'desktop', source: () => read('.claude/skills/exploratory-qa/scripts/harness.mjs') },
   { file: '.claude/skills/verify-desktop/scripts/control-desktop.mjs (--app mobile)', page: 'mobile', source: mobileStandIn },
 ];

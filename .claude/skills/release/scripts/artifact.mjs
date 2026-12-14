@@ -11,6 +11,7 @@ export const MACHO_ARCH = 'arm64';
 export const CHECKSUMS_NAME = 'SHA256SUMS.txt';
 
 /** How an artifact was signed. Only a developer-id artifact can be staged. */
+export const VERIFY_CHANNEL_MARK = 'PLAINTASK_VERIFY';
 export const SIGNATURE = Object.freeze({ developerId: 'developer-id', adhoc: 'adhoc' });
 
 // Tauri signs with APPLE_SIGNING_IDENTITY and notarizes by itself when the credential variables are set.
@@ -110,6 +111,7 @@ export function entitlementProblems(expected, actual) {
  *   appNotarized: boolean, appDistribution: boolean,
  *   entitlements: Record<string, unknown>, bundleVersion: string | null, bundleBuild: string | null, archs: string | null,
  *   installerEntitlements: Record<string, unknown> | null,
+ *   verifyChannel: boolean,
  *   launch: { ready: boolean, detail: string },
  *   appNotaryLog: { status: string, issues: { severity: string, message: string }[] | null } | null,
  *   notaryLog: { status: string, issues: { severity: string, message: string }[] | null } | null,
@@ -154,6 +156,7 @@ export function assessArtifact(facts, expected) {
     { id: 'app-sparkle-installer', ok: facts.installerEntitlements !== null && !facts.installerEntitlements['com.apple.security.app-sandbox'],
       detail: facts.installerEntitlements === null ? `no ${SPARKLE_INSTALLER} in the app` : facts.installerEntitlements['com.apple.security.app-sandbox'] ? `${SPARKLE_INSTALLER} is signed with the app sandbox` : `${SPARKLE_INSTALLER} is signed outside the sandbox` },
     { id: 'app-arch', ok: facts.archs === MACHO_ARCH, detail: `lipo -archs ${facts.archs}` },
+    { id: 'app-no-verify-channel', ok: !facts.verifyChannel, detail: facts.verifyChannel ? `the binary holds ${VERIFY_CHANNEL_MARK}: it was built with the cargo feature verify` : `no ${VERIFY_CHANNEL_MARK} in the binary` },
     { id: 'app-launch', ok: facts.launch.ready, detail: facts.launch.detail },
     developerIdOnly('app-notary-log', facts.appNotaryLog?.status === 'Accepted' && appLogErrors.length === 0,
       facts.appNotaryLog ? `status ${facts.appNotaryLog.status}; ${appLogErrors.length} error(s), ${appLogWarnings} warning(s)` : 'app-notary-log.json is missing'),

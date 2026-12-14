@@ -19,3 +19,26 @@ Brand guidance for UI and user-facing copy lives in `.ghost/`. Read it through t
 - After editing `.ghost/`, run `pnpm exec ghost validate`.
 
 The ghost skill has the details. Install it with `pnpm exec ghost skill install --agent claude` (or `--agent codex`); it installs outside the repository.
+
+# Verification
+
+Prove a change end to end before you open a pull request: the `verify-change` skill. A hook (`.claude/hooks/require-proof.mjs`) blocks `gh pr create` until `.verify/proofs/` holds a proof for the files as they are.
+
+```sh
+V=.claude/skills/verify-change/scripts/verify.mjs
+node $V doctor   # the dev environment, with the fix for each failing line
+node $V plan     # the surfaces this change touches, the skill that drives each, the gates
+node $V gates    # tests, typecheck, Rust, specs, changelog, brand
+node $V up       # start every planned surface; drive each, and record each claim with `assert`
+node $V proof    # after `down`: write the proof, or print what is missing
+```
+
+| Surface | Skill | Runs |
+| --- | --- | --- |
+| Desktop page | `verify-desktop` | The page in headless Chrome, real mouse and keys, stand-in Rust commands |
+| Built Mac app | `verify-desktop-app` | The sandboxed app through its verification channel (cargo feature `verify`, never in a release) |
+| Command and MCP | `verify-cli` | `plaintask` and `plaintask mcp`, alone or on a desktop run's task folder |
+| Pro sync | `verify-sync` | Two Macs and a local stand-in for the sync server |
+| iPhone and iPad | `verify-mobile` | The page on a touch screen, and the app in the iOS Simulator |
+
+What needs macOS itself (the folder panel, a drag, the Dock, an update) stays with `checking-desktop-app`, which needs a person at the Mac. Evidence stays under `.verify/` and is never committed.

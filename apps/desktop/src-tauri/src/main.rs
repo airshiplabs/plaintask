@@ -8,6 +8,8 @@ mod settings;
 mod sync_files;
 mod sync_store;
 mod update;
+#[cfg(feature = "verify")]
+mod verify;
 mod write_lock;
 
 use std::path::PathBuf;
@@ -358,6 +360,8 @@ fn main() {
         .setup(|app| {
             app.set_menu(about::menu(app.handle())?)?;
             update::start(app.handle());
+            #[cfg(feature = "verify")]
+            verify::start(app.handle());
             Ok(())
         })
         .on_menu_event(|app, event| match event.id().as_ref().strip_prefix(TASK_MENU) {

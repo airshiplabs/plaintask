@@ -469,6 +469,7 @@ const INBOX = '- [ ] Buy milk #errand\n- [ ] Call Sam\n- [ ] Book flights\n';
 const TASKS = `- [ ] Call the tiler when:${TODAY} #call\n- [ ] Paint the fence\n`;
 const DISK = file => 'window.__disk.' + file;
 const CARD_OPEN = 'document.querySelector("[data-list] .app__card") !== null';
+const RECT_ROUNDING_PX = 0.01;
 const ALL_TOASTS = '[...document.querySelectorAll("[data-toasts] .pt-toast > span")].map(e => e.textContent)';
 const UNDO = 'document.querySelector("[data-toasts] .pt-toast:last-child button").click()';
 const FOCUSED = '(e => e.getAttribute("aria-label") ?? e.tagName)(document.activeElement)';
@@ -949,7 +950,7 @@ for (const [device, size] of [['an iPhone', PHONE], ['an iPad', TABLET]]) {
     const target = await page.evaluate('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--size-target"))');
     const sizes = await page.evaluate('[...document.querySelectorAll("[data-list] .app__card button")].map(b => [b.getAttribute("aria-label") ?? b.textContent, b.getBoundingClientRect().width, b.getBoundingClientRect().height])');
     assert.equal(sizes.length, 6, 'two chips with an × each, the Due day icon and Move to Trash: ' + JSON.stringify(sizes));
-    for (const [name, width, height] of sizes) assert.ok(width >= target && height >= target, name + ' is ' + width + ' x ' + height + ', under ' + target + ' px');
+    for (const [name, width, height] of sizes) assert.ok(width >= target - RECT_ROUNDING_PX && height >= target - RECT_ROUNDING_PX, name + ' is ' + width + ' x ' + height + ', under ' + target + ' px');
     const offCentre = await page.evaluate('[...document.querySelectorAll("[data-list] .app__card button")].map(b => { const box = b.getBoundingClientRect(), icon = b.querySelector(".pt-icon").getBoundingClientRect(); return [b.getAttribute("aria-label"), box.left + box.right - icon.left - icon.right]; })');
     for (const [name, off] of offCentre.filter(([name]) => ['Due day', 'Move to Trash', 'Remove plan', 'Stop repeating'].includes(name))) assert.ok(Math.abs(off) <= 1, name + '\'s icon is ' + off / 2 + ' px off the centre of its box');
     assert.deepEqual(await page.evaluate('(probe => { probe.style.background = "var(--surface-2)"; document.body.append(probe); const fill = getComputedStyle(probe).backgroundColor; probe.remove(); return [...document.querySelectorAll("[data-list] .pt-chip")].map(c => getComputedStyle(c).backgroundColor === fill || getComputedStyle(c).backgroundColor); })(document.createElement("div"))'), [true, true], 'with no hover, a chip shows its fill, so its × reads as part of it');
@@ -966,7 +967,7 @@ test('at the largest text size each × on a task\'s card stays a finger\'s size,
   const target = await page.evaluate('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--size-target"))');
   const sizes = await page.evaluate('[...document.querySelectorAll("[data-list] .pt-chip__clear")].map(b => [b.getAttribute("aria-label"), b.getBoundingClientRect().width, b.getBoundingClientRect().height])');
   assert.deepEqual(sizes.map(([name]) => name), ['Remove plan', 'Remove due day']);
-  for (const [name, width, height] of sizes) assert.ok(width >= target && height >= target, name + ' is ' + width + ' x ' + height + ', under ' + target + ' px');
+  for (const [name, width, height] of sizes) assert.ok(width >= target - RECT_ROUNDING_PX && height >= target - RECT_ROUNDING_PX, name + ' is ' + width + ' x ' + height + ', under ' + target + ' px');
   assert.equal(await page.evaluate('(f => Math.round(parseFloat(getComputedStyle(f).lineHeight)) <= Math.round(f.getBoundingClientRect().height))(document.querySelector("[data-list] .app__rename"))'), true, 'the title field should be a line of its text tall');
 });
 

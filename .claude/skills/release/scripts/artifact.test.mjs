@@ -93,7 +93,7 @@ const goodFacts = {
   dmgSha256: 'abc', dmgImageValid: true, dmgSignature: { verified: true, display: developerIdDmg }, dmgStapled: true, dmgGatekeeper: true,
   volume: { hasApp: true, applicationsLink: '/Applications' },
   appSignature: { verified: true, display: parseCodesignDisplay(DEVELOPER_ID_DISPLAY) }, appNotarized: true, appDistribution: true,
-  entitlements: ENTITLEMENTS, bundleVersion: '0.1.0', bundleBuild: '0.1.0', archs: 'arm64', installerEntitlements: {}, launch: { ready: true, detail: 'ready in 400 ms' },
+  entitlements: ENTITLEMENTS, bundleVersion: '0.1.0', bundleBuild: '0.1.0', archs: 'arm64', installerEntitlements: {}, verifyChannel: false, launch: { ready: true, detail: 'ready in 400 ms' },
   appNotaryLog: { status: 'Accepted', issues: null },
   notaryLog: { status: 'Accepted', issues: null },
 };
@@ -104,7 +104,7 @@ test('assessArtifact passes a notarized Developer ID artifact and lists checks i
   assert.equal(verdict.ok, true);
   assert.deepEqual(verdict.checks.map((check) => check.id), [
     'dmg-sha256', 'dmg-image', 'dmg-signature', 'dmg-stapled', 'dmg-gatekeeper', 'volume-layout', 'app-signature',
-    'app-notarized', 'app-distribution', 'app-entitlements', 'app-version', 'app-sparkle-installer', 'app-arch', 'app-launch', 'app-notary-log', 'notary-log',
+    'app-notarized', 'app-distribution', 'app-entitlements', 'app-version', 'app-sparkle-installer', 'app-arch', 'app-no-verify-channel', 'app-launch', 'app-notary-log', 'notary-log',
   ]);
   assert.ok(verdict.checks.every((check) => !check.skipped && check.detail.length > 0));
 });
@@ -131,6 +131,7 @@ test('assessArtifact fails the one check each bad fact breaks', () => {
     [{ installerEntitlements: null }, ['app-sparkle-installer']],
     [{ installerEntitlements: { 'com.apple.security.app-sandbox': true } }, ['app-sparkle-installer']],
     [{ archs: 'x86_64 arm64' }, ['app-arch']],
+    [{ verifyChannel: true }, ['app-no-verify-channel']],
     [{ launch: { ready: false, detail: 'no "ready" within 15000 ms' } }, ['app-launch']],
     [{ appNotaryLog: null }, ['app-notary-log']],
     [{ appNotaryLog: undefined }, ['app-notary-log']],

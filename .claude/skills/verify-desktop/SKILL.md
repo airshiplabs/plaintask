@@ -22,7 +22,8 @@ Use `exploratory-qa` instead to hunt for unnamed bugs; it has its own harness.
 | Tier | Runs | Use it for |
 | --- | --- | --- |
 | Page | The built page in headless Chrome, Rust commands answered by this helper | Everything it covers: the lists, adding, ticking, Undo, renaming, keys, notices, counts, the files' bytes |
-| Real window | The built, sandboxed app, by the `checking-desktop-app` skill | What the page tier cannot show (below) |
+| App | The built, sandboxed app, driven through its verification channel by the `verify-desktop-app` skill | WKWebView, the Rust commands and the files they write, the Settings and About windows. No person needed |
+| Real window | The same build under screen control, by the `checking-desktop-app` skill | What needs macOS itself: the folder panel, the pop-up menu, dragging, the Dock, an update |
 
 Use the page tier for every check it covers, and state which tier each proof came from.
 
@@ -63,6 +64,8 @@ A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock ba
 | The file is read-only or hard-linked | `chmod 444` or `ln` on the path `file --path` prints, then the edit |
 | The folder is moved away and back | `external --move-folder` / `--return-folder`, then `refocus`. A pick after the move puts it back |
 | The app is relaunched | `reload`; the folder stays chosen |
+| The Settings window | Add `--window settings` to `click`, `fill`, `type`, `press`, `wait`, `text`, `snapshot`, `screenshot`, `refocus` or `reload`. The first such command opens it, as `Settings…` does; `reload --window settings` is closing and opening it. Events between the two windows (`sync-account`, `sync-status`, `folder-changed`) are passed on |
+| Pro sync | `launch --sync <origin> --mac <name>` builds the page for that server and answers the sync commands from the run's own records. Load the `verify-sync` skill, which starts the server and two Macs |
 | The window regains focus | `refocus` (synthetic `blur`/`focus` on `window`: a field with the keyboard gets no `blur`, so leaving a field by switching apps is not covered) |
 
 ## The mobile app's page
@@ -71,11 +74,12 @@ A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock ba
 
 ## What the page tier does not prove
 
-The helper, not the app, answers the Rust commands. Its file code is Node, not `src-tauri/src/inbox_file.rs`; its refusal texts are copied from Rust. A refusal seen here shows what the page does with it, not that the app refuses. It sends no `update-available` or `folder-changed` event, and it serves only the main window's page (the Settings page's stand-in is in `tests/desktop-app.test.mjs`).
+The helper, not the app, answers the Rust commands. Its file code is Node, not `src-tauri/src/inbox_file.rs`; its refusal texts are copied from Rust. A refusal seen here shows what the page does with it, not that the app refuses. It sends no `update-available` event, and the About window's page has no stand-in here. Without `--sync` the page never signs in to Pro sync.
 
 Not covered: WKWebView, the App Sandbox, the system folder panel, the remembered folder (security-scoped bookmark), window drag and traffic lights, the real Dock badge (only the requested count is recorded), the metadata a save keeps, and launch time.
 
 - The Rust file and folder layer: `pnpm --filter @plaintask/desktop check:rust`.
+- WKWebView, the App Sandbox and the metadata a save keeps: load the `verify-desktop-app` skill. It drives the built app with no person at the Mac.
 - Everything else on that list: load the `checking-desktop-app` skill. It builds under the test identifier, so it never touches the installed app or the person's task folder.
 
 The helper reads and writes only inside `.verify/` and `apps/desktop/dist`.

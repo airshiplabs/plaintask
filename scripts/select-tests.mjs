@@ -25,8 +25,14 @@ export const RUNS = {
   'tests/commit-msg-hook.test.mjs': ['.githooks/', '.claude/skills/conventional-commits/'],
   'tests/pre-commit-hook.test.mjs': ['.githooks/', '.claude/skills/conventional-commits/', '.claude/skills/keep-a-changelog/'],
   'tests/require-git-hooks.test.mjs': ['.claude/hooks/require-git-hooks.mjs'],
+  'tests/require-proof.test.mjs': ['.claude/hooks/require-proof.mjs'],
   'tests/desktop-app.test.mjs': ['apps/desktop/build.mjs'],
   'tests/cli.test.mjs': ['apps/cli/build.mjs'],
+  '.claude/skills/verify-cli/scripts/control-cli.mjs': ['apps/cli/build.mjs', 'tests/clock-preload.mjs'],
+  '.claude/skills/verify-sync/scripts/control-sync.test.mjs': ['.claude/skills/verify-sync/scripts/control-sync.mjs', '.claude/skills/verify-desktop/scripts/control-desktop.mjs', 'apps/desktop/build.mjs'],
+  '.claude/skills/verify-sync/scripts/control-sync.mjs': ['.claude/skills/verify-sync/scripts/sync-server.mjs'],
+  '.claude/skills/verify-desktop-app/scripts/control-app.test.mjs': ['.claude/skills/verify-desktop-app/scripts/control-app.mjs'],
+  '.claude/skills/verify-desktop-app/scripts/control-app.mjs': ['.claude/skills/checking-desktop-app/scripts/test-copy.mjs'],
   'tests/mobile-app.test.mjs': ['apps/mobile/build.mjs'],
   'tests/mobile-rust-target.test.mjs': ['apps/mobile/check-rust-target.mjs'],
   'tests/mobile-companions.test.mjs': ['apps/mobile/build.mjs'],
@@ -48,6 +54,7 @@ export const READS = {
   'tests/mobile-app.test.mjs': ['apps/mobile/src-tauri/tauri.conf.json', 'apps/mobile/src-tauri/Cargo.toml', 'apps/mobile/src-tauri/capabilities/default.json', 'apps/mobile/src-tauri/src/lib.rs', 'apps/mobile/src-tauri/gen/apple/project.yml', 'apps/mobile/src-tauri/gen/apple/plaintask-mobile.xcodeproj/project.pbxproj', 'apps/mobile/src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements', 'apps/mobile/src/index.html', 'apps/mobile/src/mobile.css'],
   'tests/mobile-rust-target.test.mjs': ['apps/mobile/src-tauri/tauri.conf.json'],
   'tests/mobile-companions.test.mjs': ['apps/mobile/src-tauri/tauri.conf.json', 'apps/mobile/src-tauri/gen/apple/', 'apps/mobile/native/'],
+  'tests/verify-channel.test.mjs': ['apps/desktop/src-tauri/Cargo.toml', 'apps/desktop/src-tauri/tauri.conf.json', 'apps/desktop/src-tauri/build.rs', 'apps/desktop/src-tauri/src/', 'apps/desktop/scripts/build-app.mjs', 'apps/desktop/package.json', '.github/workflows/', '.claude/skills/release/'],
   'tests/tauri-versions.test.mjs': ['pnpm-lock.yaml', 'apps/desktop/src-tauri/Cargo.lock', 'apps/mobile/src-tauri/Cargo.lock'],
   'apps/mobile/build.mjs': ['apps/mobile/src/index.html', 'apps/mobile/src/mobile.css', 'apps/desktop/src/app.css', 'packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'],
   'apps/desktop/build.mjs': ['apps/desktop/src/index.html', 'apps/desktop/src/app.css', 'apps/desktop/src/about.html', 'apps/desktop/src/about.css', 'apps/desktop/src/settings.html', 'apps/desktop/src/settings.css', 'apps/desktop/src-tauri/icons/icon.png', 'packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'],
@@ -159,13 +166,13 @@ function checkEntriesExist(tracked) {
   for (const [key, entries] of [...Object.entries(RUNS), ...Object.entries(READS), [CHANGELOG_CHECK, CHANGELOG_CHECK_READS]]) {
     for (const path of [key, ...entries]) {
       const exists = path.endsWith('/') ? tracked.some(file => file.startsWith(path)) : tracked.includes(path);
-      if (!exists) fail(`${path}, named in scripts/select-tests.mjs, is not a tracked file or folder`);
+      if (!exists) fail(`${path}, named in scripts/select-tests.mjs, is not a file or folder of the repo`);
     }
   }
 }
 
 export function repoContext() {
-  const tracked = git('ls-files');
+  const tracked = git('ls-files', '--cached', '--others', '--exclude-standard');
   checkEntriesExist(tracked);
   const context = { tracked, packages: workspacePackages() };
   return { tests: testFiles(), depsOf: file => dependencies(file, context) };

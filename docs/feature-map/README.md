@@ -74,6 +74,8 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 - The app has no live file watcher: a change from outside shows when the window regains focus or the app saves an edit of its own. Every edit reads the file from disk first, so lines another editor wrote stay.
 - When a tick or a delete fails, its `Completed:` or `Moved to Trash:` toast with `Undo` still shows beside the failure toast.
 - A reason with a long path is cut with `…` in its toast; the snapshot's `text` line holds all of it.
+- App tier: `.claude/skills/verify-desktop-app/scripts/control-app.mjs` runs a recipe's `click`, `fill`, `type`, `press`, `wait`, `text`, `snapshot` and `file` steps on the built app, where the Rust layer writes the file. The stand-in commands (`external`, `--fail`, `--panel`) exist only in the page tier.
+- The command and its MCP server: `.claude/skills/verify-cli/scripts/control-cli.mjs`, alone or on a page run's folder with `--folder-of`. Pro sync between two Macs: `.claude/skills/verify-sync/scripts/control-sync.mjs`.
 - Real window: keys reach the window while it is in the background (`N`, Return, Escape, `j`, `k`, the arrows, Space). The folder panel, a drag of the top strip and a double-click need a real mouse on the frontmost window; a synthetic double-click did not open the rename field there.
 - Real window: never drive a build under `com.airshiplabs.plaintask`; it shares the installed app's container, remembered folder and `~/.config/plaintask/`.
 
