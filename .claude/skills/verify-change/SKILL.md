@@ -43,6 +43,7 @@ A change to `packages/core` selects the app and the command: a feature is in the
 ## What counts as a claim
 
 - One claim is one sentence a reviewer can check, and one command whose exit status decides it: a `cmp` of a file's bytes, a `wait` for a row, a `grep -x` of a printed line. `true`, `echo` and a command that cannot fail prove nothing.
+- `assert` records a claim only while `up` has its surface running. A surface is proven only when at least one passing claim's command runs that surface's driver; a claim that reads a build or a file without the driver is kept beside it. No check can tell whether a claim means anything: the proof prints every claim with its command so a reviewer can.
 - Assert what the change does, in the words of the person or agent who uses it. Then assert what must not happen: the file's bytes unchanged after a refused save, a row gone.
 - Prove each way in separately: the key, the button, the CLI command and the MCP tool are four claims.
 - See each claim fail once. Before the fix, or with the expected text changed, the same command must exit non-zero. A check that never failed has not been tested.

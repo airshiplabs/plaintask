@@ -8,10 +8,12 @@
 //   up   [--surface <name>]   starts the driver of each planned surface (or the ones named) under the run id
 //   down                      stops what `up` started
 //   assert --surface <name> "<claim>" -- '<shell command>'
-//                             runs the command, records the claim with its exit code and output, and exits as it did
+//                             runs the command, records the claim with its exit code and output, and exits as it did;
+//                             refused unless `up` has that surface running under the run id
 //   proof [--waive '<surface>=<reason>']
 //                             writes .verify/proofs/<tree>.json and .md; exits 1 and says what is missing unless every gate
-//                             passed and each planned surface has a passing assertion or a waiver
+//                             passed and each planned surface has a waiver, or no failed claim and a passing one whose
+//                             command runs the surface's driver
 //   check                     exit 0 only when a proof for the current tree says proven
 //   pr-body                   the `## Proof` section for the pull request description
 //
@@ -42,6 +44,7 @@ const PAGE_SOURCES = ['apps/desktop/src/', 'apps/desktop/build.mjs', 'packages/c
 export const SURFACES = {
   'desktop-page': {
     skill: 'verify-desktop',
+    driver: DESKTOP,
     proves: 'the desktop page in headless Chrome, with real mouse and key events',
     changed: [/^apps\/desktop\/(src\/|build\.mjs$)/, /^packages\/(core\/src|design-system)\//, /^\.claude\/skills\/verify-desktop\//],
     sources: [...PAGE_SOURCES, '.claude/skills/verify-desktop/'],
@@ -51,6 +54,7 @@ export const SURFACES = {
   },
   'mobile-page': {
     skill: 'verify-mobile',
+    driver: DESKTOP,
     proves: 'the mobile page in headless Chrome on a touch screen',
     changed: [/^apps\/mobile\/(src\/|build\.mjs$)/, /^apps\/desktop\/src\//, /^packages\/design-system\//, /^\.claude\/skills\/verify-desktop\//],
     sources: [...PAGE_SOURCES, 'apps/mobile/src/', 'apps/mobile/build.mjs', '.claude/skills/verify-desktop/'],
@@ -60,6 +64,7 @@ export const SURFACES = {
   },
   cli: {
     skill: 'verify-cli',
+    driver: CLI,
     proves: 'the plaintask command and its MCP server, as an agent runs them',
     changed: [/^apps\/cli\/(src\/|build\.mjs$|package\.json$)/, /^packages\/core\/src\//, /^\.claude\/skills\/verify-cli\//],
     sources: ['apps/cli/src/', 'apps/cli/build.mjs', 'apps/cli/package.json', 'packages/core/src/', '.claude/skills/verify-cli/'],
@@ -69,6 +74,7 @@ export const SURFACES = {
   },
   sync: {
     skill: 'verify-sync',
+    driver: SYNC,
     proves: 'Pro sync between two Macs through the local sync server',
     changed: [/^packages\/core\/src\/(sync|merge|recovery-words)/, /^apps\/desktop\/src\/(settings|sync-net)/, /^apps\/desktop\/src-tauri\/src\/sync_/, /^docs\/sync-protocol\.md$/, /^\.claude\/skills\/verify-(sync|desktop)\//],
     sources: [...PAGE_SOURCES, 'docs/sync-protocol.md', '.claude/skills/verify-sync/', '.claude/skills/verify-desktop/'],
@@ -78,6 +84,7 @@ export const SURFACES = {
   },
   'desktop-app': {
     skill: 'verify-desktop-app',
+    driver: APP,
     proves: 'the built Mac app: WKWebView, the Rust file layer and the App Sandbox',
     changed: [/^apps\/desktop\/src-tauri\/(?!target\/|gen\/)/, /^apps\/desktop\/scripts\//, /^\.claude\/skills\/verify-desktop-app\//],
     sources: [...PAGE_SOURCES, 'apps/desktop/src-tauri/', 'apps/desktop/scripts/', '.claude/skills/verify-desktop-app/', '.claude/skills/checking-desktop-app/scripts/'],
@@ -87,6 +94,7 @@ export const SURFACES = {
   },
   'mobile-simulator': {
     skill: 'verify-mobile',
+    driver: MOBILE,
     proves: 'the iPhone app in the iOS Simulator, with real touches',
     changed: [/^apps\/mobile\/(src-tauri|native)\//, /^\.claude\/skills\/verify-mobile\//],
     sources: [...PAGE_SOURCES, 'apps/mobile/', '.claude/skills/verify-mobile/'],
@@ -182,6 +190,7 @@ export function verdict({ gates, results, surfaces, sources, assertions, waivers
     const failed = current.filter(a => a.exit !== 0);
     for (const a of failed) missing.push(`${name}: "${a.claim}" failed (exit ${a.exit}): fix it and run the assertion again`);
     if (current.length === 0) missing.push(`${name} has no assertion made on its current sources: load the ${SURFACES[name].skill} skill, drive it, and record each claim with \`verify.mjs assert --surface ${name}\``);
+    else if (!current.some(a => a.exit === 0 && a.command.includes(SURFACES[name].driver))) missing.push(`${name} has no passing claim whose command runs its driver ${SURFACES[name].driver}: a command that does not drive the surface proves nothing about it`);
     proven.push(...current);
   }
   return { proven: missing.length === 0, missing, assertions: proven };
@@ -229,6 +238,11 @@ async function describe(root, baseRef) {
     sources: Object.fromEntries(Object.keys(SURFACES).map(name => [name, sourcesId(name, state.files)])),
     gates: gatesFor(changed, selection, { testCommand: testCommand(JSON.parse(packageJson).scripts.test).command.split(' '), uiPaths: UI_PATHS, base: baseRef }),
   };
+}
+
+/** Whether `up` has started this surface under the run id and `down` has not stopped it. */
+export function isUp(root, run, surface) {
+  return readJson(paths(root).up(run))?.surfaces.includes(surface) === true;
 }
 
 const assertionsOf = root => (fs.existsSync(paths(root).assertions) ? fs.readFileSync(paths(root).assertions, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
@@ -421,6 +435,7 @@ async function main(argv) {
     const [claim] = args, surface = surfaceNamed(flags.surface?.[0] ?? '');
     if (!claim || args.length > 1) throw new Usage('assert takes one quoted claim');
     if (!shell) throw new Usage("assert needs the command that proves the claim after --, such as -- 'node control-cli.mjs file | cmp - expected.md'");
+    if (!isUp(ROOT, run, surface)) throw new Failed(`${surface} is not up under run "${run}", and a claim is recorded only while its surface runs: \`verify.mjs up --run ${run} --surface ${surface}\`, drive it, then assert`);
     return recordAssertion(ROOT, plan, surface, claim, shell);
   }
   if (command === 'proof' || command === 'pr-body') {

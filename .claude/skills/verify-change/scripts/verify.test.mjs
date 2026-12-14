@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { SURFACES, checkProof, gatesFor, latestAssertions, makeProof, recordAssertion, runGates, snapshot, sourcesId, surfacesFor, verdict } from './verify.mjs';
+import { SURFACES, checkProof, gatesFor, isUp, latestAssertions, makeProof, recordAssertion, runGates, snapshot, sourcesId, surfacesFor, verdict } from './verify.mjs';
 
 function repo(t, files) {
   const root = mkdtempSync(join(tmpdir(), 'plaintask-verify-test-'));
@@ -32,6 +32,7 @@ const planOf = (root, { surfaces = [], gates = [] } = {}) => {
 const names = found => found.map(item => item.name);
 const PASS = { name: 'tests', command: [process.execPath, '-e', 'console.log("1 test passed")'] };
 const FAIL = { name: 'tests', command: [process.execPath, '-e', 'console.log("1 test failed"); process.exit(3)'] };
+const driven = check => `test -n ${SURFACES.cli.driver} && ${check}`;
 
 test('a change selects the surfaces it can break, and a change to docs selects none', () => {
   assert.deepEqual(names(surfacesFor(['docs/positioning.md', 'README.md', 'tests/cli.test.mjs'])), []);
@@ -48,6 +49,7 @@ test('a change selects the surfaces it can break, and a change to docs selects n
 test('a change to a driver selects the surface it drives', () => {
   for (const [name, surface] of Object.entries(SURFACES)) {
     const script = surface.up('r', [])[0][0];
+    assert.equal(surface.driver, script, `${name} names a driver its \`up\` does not start`);
     assert.ok(names(surfacesFor([script])).includes(name), `${script} does not select ${name}`);
     assert.ok(surface.sources.some(prefix => script.startsWith(prefix)), `${name}'s sources leave out its driver ${script}`);
   }
@@ -66,7 +68,7 @@ test('gates follow the changed files', () => {
 
 test('a verdict is proven only with every gate passed and every surface asserted on its current sources', () => {
   const gates = [PASS], surfaces = [{ name: 'cli' }], sources = { cli: 'now' }, passed = { tests: { exit: 0, log: 'l' } };
-  const claim = (exit, at = 'now') => ({ surface: 'cli', claim: 'capture adds a line', exit, sources: at });
+  const claim = (exit, at = 'now') => ({ surface: 'cli', claim: 'capture adds a line', command: `node ${SURFACES.cli.driver} file | grep -qx x`, exit, sources: at });
   const judge = more => verdict({ gates, results: passed, surfaces, sources, assertions: [claim(0)], waivers: {}, ...more });
   assert.equal(judge().proven, true);
   assert.match(judge({ results: null }).missing[0], /gate tests has not run/);
@@ -74,6 +76,9 @@ test('a verdict is proven only with every gate passed and every surface asserted
   assert.match(judge({ assertions: [] }).missing[0], /cli has no assertion/);
   assert.match(judge({ assertions: [claim(0, 'before an edit')] }).missing[0], /cli has no assertion made on its current sources/);
   assert.match(judge({ assertions: [claim(0), { ...claim(1), claim: 'done ticks it' }] }).missing[0], /"done ticks it" failed/);
+  assert.match(judge({ assertions: [{ ...claim(0), command: 'true' }] }).missing[0], /cli has no passing claim whose command runs its driver \S+control-cli\.mjs/);
+  assert.match(judge({ assertions: [{ ...claim(0), command: 'true' }, { ...claim(1), claim: 'done ticks it' }] }).missing.join('\n'), /no passing claim whose command runs its driver/);
+  assert.equal(judge({ assertions: [claim(0), { ...claim(0), claim: 'the build has no channel', command: 'true' }] }).proven, true);
   assert.equal(judge({ assertions: [], waivers: { cli: 'the command is not built on this host' } }).proven, true);
   assert.equal(verdict({ gates: [], results: null, surfaces: [], sources: {}, assertions: [], waivers: {} }).proven, true);
 });
@@ -127,10 +132,13 @@ test('a proof is proven after a passing gate and a passing assertion, and stays 
   assert.equal(runGates(root, plan, false), true);
   assert.match(readFileSync(join(root, '.verify/gates', plan.tree, 'tests.log'), 'utf8'), /1 test passed/);
   assert.equal(recordAssertion(root, plan, 'cli', 'the file reads two', 'grep -q two apps/cli/src/cli.ts'), 0);
+  assert.match(makeProof(root, plan, {}).missing[0], /cli has no passing claim whose command runs its driver/);
+  assert.equal(checkProof(root).ok, false);
+  assert.equal(recordAssertion(root, plan, 'cli', 'the file reads two', driven('grep -q two apps/cli/src/cli.ts')), 0);
   const proof = makeProof(root, plan, {});
   assert.equal(proof.proven, true);
-  assert.equal(proof.assertions[0].command, 'grep -q two apps/cli/src/cli.ts');
-  assert.match(readFileSync(join(root, '.verify/proofs', `${plan.tree}.md`), 'utf8'), /\| cli \| the file reads two \| `grep -q two apps\/cli\/src\/cli.ts` \| pass \|/);
+  assert.equal(proof.assertions[0].command, driven('grep -q two apps/cli/src/cli.ts'));
+  assert.match(readFileSync(join(root, '.verify/proofs', `${plan.tree}.md`), 'utf8'), /\| cli \| the file reads two \| `test -n \S+control-cli\.mjs && grep -q two apps\/cli\/src\/cli.ts` \| pass \|/);
   assert.equal(checkProof(root).ok, true);
 
   git('commit', '-q', '-am', 'fix: two');
@@ -152,7 +160,7 @@ test('a failing gate or a failing assertion keeps the proof unproven, and says w
 
   const fixed = planOf(root, { surfaces: ['cli'], gates: [PASS] });
   assert.equal(runGates(root, fixed, false), true, 'a gate that failed was not run again');
-  assert.equal(recordAssertion(root, fixed, 'cli', 'the file reads three', 'grep -q two apps/cli/src/cli.ts'), 0);
+  assert.equal(recordAssertion(root, fixed, 'cli', 'the file reads three', driven('grep -q two apps/cli/src/cli.ts')), 0);
   assert.equal(makeProof(root, fixed, {}).proven, true);
 });
 
@@ -163,6 +171,17 @@ test('an assertion made before a surface\'s sources changed does not count', t =
   const proof = makeProof(root, planOf(root, { surfaces: ['cli'] }), {});
   assert.equal(proof.proven, false);
   assert.match(proof.missing[0], /cli has no assertion made on its current sources/);
+});
+
+test('a surface is up from `up` until `down`, under its own run id only', t => {
+  const { root, write } = repo(t, { 'apps/cli/src/cli.ts': 'one\n' });
+  assert.equal(isUp(root, 'change', 'cli'), false);
+  write('.verify/change.up.json', JSON.stringify({ surfaces: ['desktop-page', 'cli'] }));
+  assert.equal(isUp(root, 'change', 'cli'), true);
+  assert.equal(isUp(root, 'change', 'sync'), false);
+  assert.equal(isUp(root, 'other', 'cli'), false);
+  rmSync(join(root, '.verify/change.up.json'));
+  assert.equal(isUp(root, 'change', 'cli'), false);
 });
 
 test('a waiver needs a surface the change touches and a reason, and shows in the proof', t => {
