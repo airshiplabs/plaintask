@@ -21,7 +21,7 @@ test('a docs-only change runs nothing', () => {
 
 test('a desktop source change runs the tests that bundle or import it, and the typecheck', () => {
   const result = selected(['apps/desktop/src/app.ts']);
-  assert.deepEqual(result.tests, ['tests/desktop-app.test.mjs', 'tests/mobile-app.test.mjs', 'tests/mobile-companions.test.mjs', 'tests/repo-rules.test.mjs']);
+  assert.deepEqual(result.tests, ['.claude/skills/verify-sync/scripts/control-sync.test.mjs', 'tests/desktop-app.test.mjs', 'tests/mobile-app.test.mjs', 'tests/mobile-companions.test.mjs', 'tests/repo-rules.test.mjs']);
   assert.equal(result.typecheck, true);
 });
 
@@ -32,7 +32,7 @@ test('a change to the mobile app\'s page, Rust commands or Xcode project runs th
 });
 
 test('a core change reaches the desktop app and the CLI through @plaintask/core', () => {
-  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['.claude/skills/verify-cli/scripts/control-cli.test.mjs', 'tests/catalog.test.ts', 'tests/claims.test.ts', 'tests/cli.test.mjs', 'tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts', 'tests/lock.test.mjs', 'tests/mobile-app.test.mjs', 'tests/mobile-companions.test.mjs', 'tests/repo-rules.test.mjs', 'tests/storage.test.ts', 'tests/suggest.test.ts', 'tests/sync-merge.test.ts', 'tests/sync.test.ts']);
+  assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, ['.claude/skills/verify-cli/scripts/control-cli.test.mjs', '.claude/skills/verify-sync/scripts/control-sync.test.mjs', '.claude/skills/verify-sync/scripts/sync-server.test.mjs', 'tests/catalog.test.ts', 'tests/claims.test.ts', 'tests/cli.test.mjs', 'tests/desktop-app.test.mjs', 'tests/folder.test.ts', 'tests/inbox.test.ts', 'tests/lock.test.mjs', 'tests/mobile-app.test.mjs', 'tests/mobile-companions.test.mjs', 'tests/repo-rules.test.mjs', 'tests/storage.test.ts', 'tests/suggest.test.ts', 'tests/sync-merge.test.ts', 'tests/sync.test.ts']);
 });
 
 test('a TLA+ spec change runs the model checks and the tests that compare code with the specs', () => {

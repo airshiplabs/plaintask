@@ -29,6 +29,8 @@ export const RUNS = {
   'tests/desktop-app.test.mjs': ['apps/desktop/build.mjs'],
   'tests/cli.test.mjs': ['apps/cli/build.mjs'],
   '.claude/skills/verify-cli/scripts/control-cli.mjs': ['apps/cli/build.mjs', 'tests/clock-preload.mjs'],
+  '.claude/skills/verify-sync/scripts/control-sync.test.mjs': ['.claude/skills/verify-sync/scripts/control-sync.mjs', '.claude/skills/verify-desktop/scripts/control-desktop.mjs', 'apps/desktop/build.mjs'],
+  '.claude/skills/verify-sync/scripts/control-sync.mjs': ['.claude/skills/verify-sync/scripts/sync-server.mjs'],
   'tests/mobile-app.test.mjs': ['apps/mobile/build.mjs'],
   'tests/mobile-rust-target.test.mjs': ['apps/mobile/check-rust-target.mjs'],
   'tests/mobile-companions.test.mjs': ['apps/mobile/build.mjs'],

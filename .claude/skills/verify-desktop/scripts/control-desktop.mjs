@@ -21,7 +21,7 @@ const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs us
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const IDLE_STOP_MS = Number(process.env.VERIFY_IDLE_MS) || 30 * 60 * 1000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder', 'read_sync_record', 'write_sync_record', 'sync_scan', 'sync_read', 'sync_write', 'sync_remove', 'publish_sync_status', 'device_name', 'sync_generation', 'sign_out_sync'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder', 'read_sync_record', 'write_sync_record', 'sync_scan', 'sync_read', 'sync_write', 'sync_remove', 'publish_sync_status', 'device_name', 'sync_generation', 'sign_out_sync', 'read_sync_status', 'task_folder', 'link_cli', 'plugin:event|emit_to'];
 const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'opened_view'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
@@ -37,6 +37,9 @@ const IOS_DEFAULT_BODY_PX = IOS_BODY_PX.large, REM_PX = 16;
 const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, digits, - and _; default "default" or $VERIFY_RUN
 
   launch [--inbox <file> | --no-inbox] [--tasks <file>] [--trash <file>] [--no-folder] [--panel pick|cancel] [--theme light|dark]
+         [--sync <origin> [--mac <name>]]
+                                 --sync builds the page to use the Pro sync server at that origin (the verify-sync skill starts one),
+                                 and --mac is the name this Mac gives its conflict copies; without --sync the page never signs in
          [--app mobile [--viewport <width>x<height>] [--insets <top>,<right>,<bottom>,<left>] [--text-size <iOS text size>]]
                                  --app mobile serves the mobile app's page (apps/mobile/dist) on a touch screen, ${MOBILE_VIEWPORT} px unless
                                  --viewport says otherwise; \`click\` then sends a touch. Text sizes: ${Object.keys(IOS_BODY_PX).join(' ')}
@@ -54,10 +57,11 @@ const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, d
                                  Enter Escape Space Tab Backspace Delete ArrowUp ArrowDown ArrowLeft ArrowRight Home End, or one character
   scroll <pixels>                real mouse wheel over the middle of the task list; a negative number scrolls up
   wait   <target> [--gone] [--timeout <ms>]   until the target is there (or gone); default 10000 ms
+  text   <target>                the text of each visible element the target matches, one per line; a field gives its value
 
   snapshot [--save <name>]       state lines and the accessibility tree; --save writes evidence/<name>.snapshot.txt
   screenshot <name>              writes evidence/<name>.png
-  file [--tasks | --trash] [--save <name>] [--path]
+  file [--tasks | --trash | --name <path>] [--save <name>] [--path]
                                  prints Inbox.md's bytes, Tasks.md's with --tasks or Trash.md's with --trash; --save copies them to
                                  evidence/<name>.Inbox.md, evidence/<name>.Tasks.md or evidence/<name>.Trash.md; --path prints its path
 
@@ -67,10 +71,14 @@ const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, d
   external --move-folder | --return-folder              move the task folder away, as Finder would, or put it back
   refocus                        send the window a blur and a focus event, as switching back to the app does
   menu   <label>                 pick a choice from the task menu the last right-click on a row opened, such as "When…"
-  reload                         load the page again, as a relaunch of the app does
+  reload                         load the page again, as a relaunch of the app does; with --window settings, as closing and
+                                 opening the Settings window does
 
   <target> is one of:  --role <role> [--name <accessible name>]  |  --selector <css>  |  --text <exact text>
-  add --nth <n> (from 1) when several elements match`;
+  add --nth <n> (from 1) when several elements match
+
+  --window settings on click, fill, type, press, wait, text, snapshot, screenshot, refocus or reload acts on the Settings window
+  (settings.html, 520 x 472 px). The first such command opens it, as Settings… in the app menu does; it stays open.`;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -80,8 +88,13 @@ function paths(run) {
   const dir = join(VERIFY, run), scratch = join(dir, 'scratch'), tasks = join(scratch, 'Tasks');
   return { dir, scratch, tasks, evidence: join(dir, 'evidence'), inbox: join(tasks, 'Inbox.md'), tasksFile: join(tasks, 'Tasks.md'), trashFile: join(tasks, 'Trash.md'), dist: join(scratch, 'dist'),
     profile: join(scratch, 'chrome-profile'), launch: join(scratch, 'launch.json'), runFile: join(scratch, 'run.json'),
-    moved: join(scratch, 'Tasks.moved'),
+    moved: join(scratch, 'Tasks.moved'), sync: join(scratch, 'sync'), config: join(scratch, 'config', 'plaintask'),
     daemonPid: join(scratch, 'daemon.pid'), chromePid: join(scratch, 'chrome.pid'), log: join(scratch, 'daemon.log') };
+}
+
+function fileOf(p, flags) {
+  if (flags.name !== undefined) return { source: resolve(p.tasks, flags.name), name: flags.name };
+  return flags.tasks ? { source: p.tasksFile, name: 'Tasks.md' } : flags.trash ? { source: p.trashFile, name: 'Trash.md' } : { source: p.inbox, name: 'Inbox.md' };
 }
 
 /** one hash over the page's files, so two runs can be told to serve the same build or not */
@@ -105,7 +118,7 @@ function processesOf(scratch) {
 
 const TARGET = { role: 'value', name: 'value', selector: 'value', text: 'value', nth: 'value' };
 const SPEC = {
-  launch: { flags: { inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value', app: 'value', viewport: 'value', insets: 'value', 'text-size': 'value' } },
+  launch: { flags: { inbox: 'value', tasks: 'value', trash: 'value', 'no-inbox': 'bool', 'no-folder': 'bool', panel: 'value', theme: 'value', app: 'value', viewport: 'value', insets: 'value', 'text-size': 'value', sync: 'value', mac: 'value' } },
   doctor: {}, cleanup: {}, refocus: {}, reload: {},
   menu: { args: 1 },
   click: { flags: { ...TARGET, double: 'bool', right: 'bool', expect: 'value', screenshot: 'value' } },
@@ -114,9 +127,10 @@ const SPEC = {
   scroll: { args: 1 },
   press: { args: 1, flags: { mod: 'value' } },
   wait: { flags: { ...TARGET, gone: 'bool', timeout: 'value' } },
+  text: { flags: { ...TARGET } },
   snapshot: { flags: { save: 'value' } },
   screenshot: { args: 1 },
-  file: { flags: { save: 'value', path: 'bool', tasks: 'bool', trash: 'bool' } },
+  file: { flags: { save: 'value', path: 'bool', tasks: 'bool', trash: 'bool', name: 'value' } },
   panel: { args: 1 },
   fail: { args: 2, optional: 1, flags: { off: 'bool' } },
   external: { flags: { append: 'value', from: 'value', remove: 'bool', 'move-folder': 'bool', 'return-folder': 'bool' } },
@@ -127,7 +141,7 @@ function parse(argv) {
   if (!command || command === 'help' || command === '--help') { console.log(USAGE); process.exit(0); }
   const spec = SPEC[command];
   if (!spec) die('unknown command "' + command + '"\n\n' + USAGE);
-  const known = { run: 'value', ...spec.flags }, flags = {}, args = [];
+  const known = { run: 'value', window: 'value', ...spec.flags }, flags = {}, args = [];
   for (let i = 0; i < rest.length; i++) {
     const word = rest[i];
     if (!word.startsWith('--')) { args.push(word); continue; }
@@ -154,6 +168,9 @@ async function launch(run, flags) {
     if (flags[flag] && !allowed.includes(flags[flag])) die('--' + flag + ' is ' + allowed.join(' or '));
   const seed = flags['no-inbox'] ? null : flags.inbox ? fs.readFileSync(resolve(flags.inbox)) : Buffer.from(SEED);
   const page = pageOf(flags), app = APPS[page.app];
+  if (flags.sync !== undefined && (page.app !== 'desktop' || !/^https?:\/\/[^/]+$/.test(flags.sync))) die('--sync is the origin of a Pro sync server, such as http://127.0.0.1:8787, and is for the desktop page');
+  if (flags.mac !== undefined && flags.sync === undefined) die('--mac names this Mac to Pro sync, so it needs --sync');
+  const mac = flags.mac ?? 'Test Mac';
 
   fs.mkdirSync(p.evidence, { recursive: true });
   fs.mkdirSync(p.tasks, { recursive: true });
@@ -172,14 +189,17 @@ async function launch(run, flags) {
     }
   }
   try {
-    execFileSync(process.execPath, [join(ROOT, app.folder, 'build.mjs')], { stdio: ['ignore', 'inherit', 'inherit'] });
-    fs.cpSync(join(ROOT, app.folder, 'dist'), p.dist, { recursive: true });
+    if (flags.sync) execFileSync(process.execPath, [join(ROOT, app.folder, 'build.mjs'), p.dist], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, PLAINTASK_SYNC_ORIGIN: flags.sync } });
+    else {
+      execFileSync(process.execPath, [join(ROOT, app.folder, 'build.mjs')], { stdio: ['ignore', 'inherit', 'inherit'] });
+      fs.cpSync(join(ROOT, app.folder, 'dist'), p.dist, { recursive: true });
+    }
   } finally { fs.rmSync(lock, { recursive: true, force: true }); }
 
   const git = (...args) => { try { return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).trim(); } catch { return ''; } };
   const build = { sha: buildSha(p.dist), builtAt: Date.now(), commit: git('rev-parse', '--short', 'HEAD'),
     uncommitted: git('status', '--porcelain', '--', ...app.tracked).split('\n').filter(Boolean).length };
-  fs.writeFileSync(p.launch, JSON.stringify({ run, chosen: !flags['no-folder'], panel: flags.panel ?? 'pick', theme: flags.theme ?? 'light', build, ...(page.app === 'mobile' && { page }) }, null, 2));
+  fs.writeFileSync(p.launch, JSON.stringify({ run, chosen: !flags['no-folder'], panel: flags.panel ?? 'pick', theme: flags.theme ?? 'light', build, ...(page.app === 'mobile' && { page }), ...(flags.sync && { sync: flags.sync, mac }) }, null, 2));
 
   const log = fs.openSync(p.log, 'a');
   const daemon = spawn(process.execPath, [SELF, '__daemon', p.launch], { detached: true, stdio: ['ignore', log, log] });
@@ -202,6 +222,7 @@ async function launch(run, flags) {
     'Trash.md: ' + (flags.trash ? fs.statSync(p.trashFile).size + ' bytes' : 'absent'),
     'build: ' + build.sha + ' at git ' + build.commit + (build.uncommitted ? ' + ' + build.uncommitted + ' uncommitted source file(s)' : ''),
     ...(page.app === 'mobile' ? ['page: ' + describePage(page)] : []),
+    ...(flags.sync ? ['sync: ' + flags.sync + ', where this Mac is "' + mac + '"; not signed in'] : []),
     'evidence: ' + p.evidence, page.app === 'mobile' ? 'ready: the page called `folder` and drew its list' : 'ready: the page drew and called `ready`'].join('\n'));
 }
 
@@ -303,36 +324,155 @@ async function daemon(launchFile) {
   const opts = JSON.parse(fs.readFileSync(launchFile, 'utf8')), p = paths(opts.run);
   const mobile = opts.page ?? null, commands = APPS[mobile ? 'mobile' : 'desktop'].commands;
   const state = { chosen: opts.chosen, panel: opts.panel, fail: { read: null, write: null, folder: null }, dock: null,
-    calls: Object.fromEntries(commands.map(c => [c, 0])), inFlight: 0, lastCall: 0, consoleErrors: [], listeners: {}, menu: null };
+    calls: Object.fromEntries(commands.map(c => [c, 0])), inFlight: 0, lastCall: 0, menu: null, generation: 0 };
   const token = randomBytes(16).toString('hex');
   const transcript = join(p.evidence, 'transcript.log');
   const record = line => fs.appendFileSync(transcript, new Date().toISOString() + '  ' + line + '\n');
+  const wins = {};
+  const WINDOWS = { settings: { page: 'settings.html', width: 520, height: 472, opens: 'Settings… in the app menu', drawn: '(document.querySelector(\'[data-row="sync"] [data-value]\')?.textContent ?? "") !== ""' } };
+  const deliver = (name, event, payload) => {
+    const win = wins[name], handler = win?.listeners[event];
+    if (handler === undefined) return;
+    win.send('Runtime.evaluate', { expression: 'window.__callbacks[' + handler + '](' + JSON.stringify({ event, id: handler, payload }) + '), true' }).catch(() => {});
+  };
+  const emitAll = (event, payload) => { for (const name of Object.keys(wins)) deliver(name, event, payload); };
+  const said = (command, args) => [args.path, args.name, args.event].filter(part => typeof part === 'string').map(part => ' ' + part).join('') +
+    (typeof args.text === 'string' ? ' ' + Buffer.byteLength(args.text) + ' bytes' : command === 'set_badge' ? ' ' + args.count : '');
+  const SIZE_ONLY = ['read_inbox', 'read_sync_record', 'sync_read', 'read_sync_status'];
+  const answered = (command, value) => typeof value === 'string' && SIZE_ONLY.includes(command) ? Buffer.byteLength(value) + ' bytes'
+    : command === 'sync_scan' && value ? value.length + ' file(s): ' + value.map(entry => entry.path + (entry.skipped ? ' (' + entry.skipped + ')' : '')).sort().join(', ') : JSON.stringify(value);
+  let lastScan = '';
+
+  const OLD_ROUND = 'This Mac signed out of Pro sync or chose another task folder after this sync round began, so Plaintask did not use this round\'s read or write.';
+  const REVOKED = 'This Mac was signed out of Pro sync. Sign in again in Settings.';
+  const RECORDS = ['device.json', 'state.json'], MAX_SYNC_FILE_BYTES = 4 * 1024 * 1024, statusFile = join(p.config, 'sync-status');
+  const utf8 = bytes => { try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return null; } };
+  const sameRound = generation => { if (generation !== state.generation) throw OLD_ROUND; };
+  const chosenFolder = () => { if (!state.chosen) throw 'No task folder is chosen yet.'; return p.tasks; };
+  const recordFile = name => { if (!RECORDS.includes(name)) throw JSON.stringify(name) + ' is not a Pro sync record.'; return join(p.sync, name); };
+  const textOf = file => fsp.readFile(file, 'utf8').catch(e => { if (e.code === 'ENOENT') return null; throw 'Could not read ' + file + ': ' + e.message; });
+  async function writePrivate(file, text) {
+    await fsp.mkdir(dirname(file), { recursive: true, mode: 0o700 });
+    const temp = join(dirname(file), '.' + basename(file) + '.' + process.pid + '.tmp');
+    await fsp.writeFile(temp, text, { mode: 0o600 });
+    await fsp.rename(temp, file);
+  }
+  function refusedPath(rel) {
+    const parts = rel.split('/'), plaintask = parts[0] === '.plaintask';
+    if (rel.startsWith('/') || parts.includes('..') || parts.includes('.')) return rel + ' is not inside the task folder.';
+    if (parts.includes('')) return rel + ' is not a file name.';
+    if (parts.some((part, i) => part.startsWith('.') && !(plaintask && i === 0))) return rel + ' is in a hidden folder.';
+    return (plaintask ? parts.length === 2 : /.\.md$/i.test(rel)) ? null : rel + ' is not a file Pro sync keeps.';
+  }
+  const holdsSyncedFiles = rel => (rel.split('/')[0] === '.plaintask' ? !rel.includes('/') : !rel.split('/').some(part => part.startsWith('.')));
+  async function syncedFile(rel) {
+    const refused = refusedPath(rel);
+    if (refused) throw refused;
+    let path = p.tasks;
+    for (const part of rel.split('/')) {
+      path = join(path, part);
+      const found = await fsp.lstat(path).catch(e => { if (e.code === 'ENOENT') return null; throw 'Could not read ' + path + ': ' + e.message; });
+      if (found === null) break;
+      if (found.isSymbolicLink()) throw rel + ' is a symbolic link or in one, so Pro sync leaves it out.';
+    }
+    return join(p.tasks, rel);
+  }
+  async function scan() {
+    if (!(await fsp.stat(p.tasks).catch(() => null))?.isDirectory()) return null;
+    const entries = [];
+    const walk = async (dir, prefix) => {
+      for (const item of await fsp.readdir(dir, { withFileTypes: true })) {
+        const rel = prefix + item.name, full = join(dir, item.name);
+        if (item.isSymbolicLink()) { if (!refusedPath(rel) || holdsSyncedFiles(rel)) entries.push({ path: rel, size: 0, modified: 0, skipped: 'symlink' }); continue; }
+        if (item.isDirectory()) { if (holdsSyncedFiles(rel)) await walk(full, rel + '/'); continue; }
+        if (refusedPath(rel) || !item.isFile()) continue;
+        const meta = await fsp.stat(full);
+        const skipped = meta.size > MAX_SYNC_FILE_BYTES ? 'too-large' : utf8(await fsp.readFile(full)) === null ? 'not-utf8' : null;
+        entries.push({ path: rel, size: meta.size, modified: Math.floor(meta.mtimeMs), ...(skipped && { skipped }) });
+      }
+    };
+    await walk(p.tasks, '');
+    return entries;
+  }
+  const sync = {
+    read_sync_record: ({ name }) => textOf(recordFile(name)),
+    write_sync_record: async ({ generation, name, text }) => { sameRound(generation); await writePrivate(recordFile(name), text); return null; },
+    sync_generation: () => state.generation,
+    sync_scan: async ({ generation }) => { chosenFolder(); const entries = await scan(); sameRound(generation); return entries; },
+    sync_read: async ({ generation, path }) => {
+      chosenFolder();
+      const file = await syncedFile(path);
+      const bytes = await fsp.readFile(file).catch(e => { if (e.code === 'ENOENT') return null; throw 'Could not read ' + file + ': ' + e.message; });
+      const text = bytes === null ? null : utf8(bytes);
+      if (bytes !== null && text === null) throw file + ' is not UTF-8 text, so Plaintask will not sync it.';
+      sameRound(generation);
+      return text;
+    },
+    sync_write: async ({ generation, path, text }) => {
+      chosenFolder();
+      sameRound(generation);
+      if (!(await fsp.stat(p.tasks).catch(() => null))?.isDirectory()) throw 'The task folder ' + p.tasks + ' cannot be found.';
+      const file = await syncedFile(path);
+      await fsp.mkdir(dirname(file), { recursive: true });
+      await save(file, text);
+      return null;
+    },
+    sync_remove: async ({ generation, path }) => { chosenFolder(); sameRound(generation); await fsp.rm(await syncedFile(path), { force: true }); return null; },
+    publish_sync_status: async ({ generation, text }) => {
+      let status;
+      try { status = JSON.parse(text); } catch (e) { throw 'The sync status is not JSON: ' + e.message; }
+      sameRound(generation);
+      await writePrivate(statusFile, text);
+      emitAll('sync-status', status);
+      return null;
+    },
+    read_sync_status: () => textOf(statusFile),
+    sign_out_sync: async ({ reason = null, generation = null }) => {
+      if (reason !== null && reason !== 'revoked') throw JSON.stringify(reason) + ' is not a reason to sign out of Pro sync.';
+      if (generation !== null && generation !== state.generation) return null;
+      state.generation++;
+      const device = await textOf(recordFile('device.json')).catch(() => null);
+      let folder = '';
+      try { folder = String(JSON.parse(device ?? '{}').folder ?? ''); } catch { folder = ''; }
+      for (const name of RECORDS) await fsp.rm(recordFile(name), { force: true });
+      const now = Date.now(), status = { v: 1, state: reason ? 'error' : 'off', message: reason ? REVOKED : '', folder, since: now, synced: 0, updated: now };
+      await writePrivate(statusFile, JSON.stringify(status));
+      emitAll('sync-status', status);
+      return null;
+    },
+    device_name: () => opts.mac ?? 'Test Mac',
+  };
 
   /** Answers a command as src-tauri/src/main.rs does, from the run's folder. A thrown string is the rejection the page gets. */
-  async function tauri(command, args) {
+  async function tauri(command, args, from) {
     if (!(command in state.calls)) throw 'the page asked for a command the app does not have: ' + command;
     state.calls[command]++;
     if (command === 'folder') { if (state.fail.folder) throw state.fail.folder; return state.chosen ? p.tasks : null; }
     if (command === 'choose_folder') {
       if (state.panel !== 'pick') return null;
       if (fs.existsSync(p.moved) && !fs.existsSync(p.tasks)) fs.renameSync(p.moved, p.tasks);   // a panel returns a folder that is there: the pick finds the moved folder
+      if (!state.chosen) state.generation++;
       state.chosen = true;
+      for (const name of Object.keys(wins)) if (name !== from) deliver(name, 'folder-changed', p.tasks);
       return p.tasks;
     }
-    if (command === 'cli_folder') return null;   // the command has no folder, so the plain request for one shows
+    if (command === 'task_folder') return state.chosen ? p.tasks : null;
+    if (command === 'cli_folder') return fs.existsSync(join(p.config, 'folder')) ? fs.readFileSync(join(p.config, 'folder'), 'utf8').trim() : null;
+    if (command === 'link_cli') {
+      if (!state.chosen) throw 'No task folder is chosen yet.';
+      fs.mkdirSync(p.config, { recursive: true });
+      fs.writeFileSync(join(p.config, 'folder'), p.tasks + '\n');
+      return p.tasks;
+    }
     if (command === 'set_badge') { state.dock = args.count; return null; }
     if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
     if (command === 'ready' || command === 'first_frame') return null;
-    if (command === 'plugin:event|listen') { state.listeners[args.event] = args.handler; return args.handler; }   // only task-menu is ever sent
+    if (command === 'plugin:event|listen') { wins[from].listeners[args.event] = args.handler; return args.handler; }
+    if (command === 'plugin:event|emit_to') { deliver(args.target?.label, args.event, args.payload ?? null); return null; }
     if (command === 'task_menu') { state.menu = args.choices; return null; }
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
     if (command === 'opened_view') return null;
-    if (command === 'read_sync_record') return null;
-    if (command === 'publish_sync_status') return null;
-    if (command === 'device_name') return 'Test Mac';
-    if (command === 'sync_generation') return 1;
-    if (command === 'sign_out_sync') throw 'This check is not signed in to Pro sync.';
-    if (command === 'write_sync_record' || command === 'sync_scan' || command === 'sync_read' || command === 'sync_write' || command === 'sync_remove') throw 'This check is not signed in to Pro sync.';
+    if (command in sync) return sync[command](args);
     if (!state.chosen) throw 'No task folder is chosen yet.';
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
     if (command.startsWith('remove_')) { await fsp.rm(file, { force: true }); return null; }
@@ -349,6 +489,10 @@ async function daemon(launchFile) {
     }
     if (state.fail.write) throw state.fail.write;
     if (typeof args.text !== 'string') throw command + ' needs text';
+    return save(file, args.text);
+  }
+
+  async function save(file, text) {
     // as inbox_file.rs: a symlink is followed, a hard-linked or read-only file is refused, the mode is kept, and a temporary file is renamed into place
     const target = await fsp.realpath(file).catch(() => file), existing = await fsp.stat(target).catch(() => null);
     if (existing) {
@@ -359,7 +503,7 @@ async function daemon(launchFile) {
     }
     const temp = join(dirname(target), '.' + basename(file) + '.' + process.pid + '.tmp');
     try {
-      await fsp.writeFile(temp, args.text);
+      await fsp.writeFile(temp, text);
       if (existing) await fsp.chmod(temp, existing.mode & 0o7777);
       await fsp.rename(temp, target);
     } catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw 'Could not save ' + target + ': ' + e.message; }
@@ -384,8 +528,8 @@ async function daemon(launchFile) {
 
   const IOS_TEXT_SIZE = mobile && '<script>document.documentElement.style.setProperty("--system-text-size", "' + mobile.bodyPx + 'px");</script>\n';
   // @tauri-apps/api/event's listen calls transformCallback for the handler's id, then invokes plugin:event|listen.
-  const STAND_IN = (IOS_TEXT_SIZE || '') + '<script>let nextCallback = 1; window.__callbacks = {}; window.__TAURI_INTERNALS__ = { transformCallback: callback => { const id = nextCallback++; window.__callbacks[id] = callback; return id; }, invoke: async (command, args) => {' +
-    ' const answer = await (await fetch("/__tauri/" + encodeURIComponent(command), { method: "POST", body: JSON.stringify(args ?? {}) })).json();' +
+  const standIn = name => (IOS_TEXT_SIZE || '') + '<script>let nextCallback = 1; window.__callbacks = {}; window.__TAURI_INTERNALS__ = { transformCallback: callback => { const id = nextCallback++; window.__callbacks[id] = callback; return id; }, invoke: async (command, args) => {' +
+    ' const answer = await (await fetch("/__tauri/" + encodeURIComponent(command), { method: "POST", headers: { "x-window": "' + name + '" }, body: JSON.stringify(args ?? {}) })).json();' +
     ' if (!answer.ok) throw answer.error; return answer.value; } };</script>\n';
   const body = req => new Promise((res, rej) => { let text = ''; req.on('data', d => { text += d; }); req.on('end', () => res(text)); req.on('error', rej); });
   const json = (res, status, value) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(value));
@@ -395,14 +539,17 @@ async function daemon(launchFile) {
       const path = new URL(req.url, 'http://x').pathname;
       if (path.startsWith('/__tauri/') && req.method === 'POST') {
         const command = decodeURIComponent(path.slice(9)), args = JSON.parse(await body(req) || '{}');
+        const from = req.headers['x-window'] in WINDOWS ? req.headers['x-window'] : 'main', who = from === 'main' ? 'page   ' : from + ' ';
         state.inFlight++; state.lastCall = Date.now();
         try {
-          const value = await tauri(command, args);
-          record('page   ' + command + (command.startsWith('write_') ? ' ' + Buffer.byteLength(args.text) + ' bytes' : command === 'set_badge' ? ' ' + args.count : '') + ' -> ' + (typeof value === 'string' && command === 'read_inbox' ? Buffer.byteLength(value) + ' bytes' : JSON.stringify(value)));
+          const value = await tauri(command, args, from);
+          const line = who + command + said(command, args) + ' -> ' + answered(command, value);
+          if (command !== 'sync_scan' || line !== lastScan) record(line);
+          if (command === 'sync_scan') lastScan = line;
           json(res, 200, { ok: true, value });
         } catch (e) {
           const error = typeof e === 'string' ? e : String(e?.message ?? e);
-          record('page   ' + command + ' -> rejected: ' + error);
+          record(who + command + said(command, args) + ' -> rejected: ' + error);
           json(res, 200, { ok: false, error });
         } finally { state.inFlight--; state.lastCall = Date.now(); }
         return;
@@ -413,7 +560,10 @@ async function daemon(launchFile) {
         const { command, flags = {}, args = [] } = JSON.parse(await body(req));
         const logged = !['info', 'snapshot', 'file', 'wait'].includes(command) || flags.save;
         try {
-          const out = await control[command](flags, args);
+          const out = await (turn = turn.catch(() => {}).then(async () => {
+            current = await windowFor(flags.window ?? 'main');
+            return control[command](flags, args);
+          }));
           if (logged) record('agent  ' + command + ' ' + JSON.stringify({ ...flags, ...(flags.from !== undefined && { from: '<' + Buffer.from(flags.from, 'base64').length + ' bytes>' }), ...(args.length && { args }) }) + ' -> ' + out.split('\n')[0]);
           json(res, 200, { out, code: 0 });
         } catch (e) {
@@ -426,12 +576,14 @@ async function daemon(launchFile) {
       const name = path === '/' ? 'index.html' : path.slice(1);
       if (name.includes('/') || name.includes('..')) { res.writeHead(404).end(); return; }
       let file = await fsp.readFile(join(p.dist, name));
-      if (name === 'index.html') {
+      if (name.endsWith('.html')) {
         const html = file.toString(), at = html.indexOf('<script');
-        if (at === -1) throw new Error('index.html has no <script> to put the command stand-in before');
-        file = html.slice(0, at) + STAND_IN + html.slice(at);
+        if (at === -1) throw new Error(name + ' has no <script> to put the command stand-in before');
+        file = html.slice(0, at) + standIn(name === 'index.html' ? 'main' : name.slice(0, -5)) + html.slice(at);
+      }
+      if (name === 'index.html') {
         for (const c of commands) state.calls[c] = 0;   // counts are per page load
-        state.consoleErrors = [];
+        wins.main.consoleErrors = [];
       }
       res.writeHead(200, { 'content-type': TYPES[extname(name)] || 'application/octet-stream', 'cache-control': 'no-store' }).end(file);
     } catch (e) { res.writeHead(e.code === 'ENOENT' ? 404 : 500, { 'content-type': 'text/plain' }).end(String(e.message)); }
@@ -459,27 +611,55 @@ async function daemon(launchFile) {
     const timer = setTimeout(() => giveUp('Chrome did not open a DevTools port within ' + WAIT + ' ms: ' + seen.trim()), WAIT);
     chrome.stderr.on('data', d => { seen += d; const m = seen.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//); if (m) { clearTimeout(timer); res(Number(m[1])); } });
   });
+  async function attach(name, socketUrl) {
+    const ws = new WebSocket(socketUrl), pending = new Map(), win = { name, consoleErrors: [], listeners: {}, loaded: () => {} };
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('no DevTools connection to Chrome')); });
+    let id = 0;
+    ws.onmessage = ({ data }) => {
+      const m = JSON.parse(data);
+      if (m.method === 'Page.loadEventFired') win.loaded();
+      if (m.method === 'Runtime.exceptionThrown') win.consoleErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') win.consoleErrors.push(m.params.args.map(a => a.value ?? a.description ?? '').join(' '));
+      const call = pending.get(m.id);
+      if (!call) return;
+      pending.delete(m.id); clearTimeout(call.timer);
+      if (m.error) call.rej(new Error(call.method + ': ' + m.error.message)); else call.res(m.result);
+    };
+    win.send = (method, params = {}) => new Promise((res, rej) => {
+      const timer = setTimeout(() => rej(new Error(method + ' had no answer within ' + WAIT + ' ms')), WAIT);
+      pending.set(++id, { res, rej, method, timer });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+    return win;
+  }
   const targets = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
-  const ws = new WebSocket(targets.find(x => x.type === 'page').webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('no DevTools connection to Chrome')); });
+  wins.main = await attach('main', targets.find(x => x.type === 'page').webSocketDebuggerUrl);
+  let current = wins.main, turn = Promise.resolve();
+  const send = (method, params) => current.send(method, params);
 
-  let id = 0, loaded = () => {};
-  const pending = new Map();
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.method === 'Page.loadEventFired') loaded();
-    if (m.method === 'Runtime.exceptionThrown') state.consoleErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') state.consoleErrors.push(m.params.args.map(a => a.value ?? a.description ?? '').join(' '));
-    const call = pending.get(m.id);
-    if (!call) return;
-    pending.delete(m.id); clearTimeout(call.timer);
-    if (m.error) call.rej(new Error(call.method + ': ' + m.error.message)); else call.res(m.result);
-  };
-  const send = (method, params = {}) => new Promise((res, rej) => {
-    const timer = setTimeout(() => rej(new Error(method + ' had no answer within ' + WAIT + ' ms')), WAIT);
-    pending.set(++id, { res, rej, method, timer });
-    ws.send(JSON.stringify({ id, method, params }));
-  });
+  async function windowFor(name) {
+    if (wins[name]) return wins[name];
+    const spec = WINDOWS[name];
+    if (!spec || mobile) throw new Refusal('--window is main' + (mobile ? ': the mobile app has one window' : ' or ' + Object.keys(WINDOWS).join(', ')));
+    const target = await (await fetch('http://127.0.0.1:' + debugPort + '/json/new?about:blank', { method: 'PUT' })).json();
+    const win = wins[name] = await attach(name, target.webSocketDebuggerUrl);
+    await win.send('Emulation.setDeviceMetricsOverride', { width: spec.width, height: spec.height, deviceScaleFactor: 1, mobile: false });
+    await win.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }, { name: 'prefers-color-scheme', value: opts.theme }] });
+    await win.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    for (const domain of ['Page', 'Runtime', 'Accessibility']) await win.send(domain + '.enable');
+    await loadWindow(win, ['Page.navigate', { url: url + spec.page }]);
+    record('opened the ' + name + ' window (' + spec.page + ', ' + spec.width + ' x ' + spec.height + ' px), as ' + spec.opens + ' does');
+    return win;
+  }
+  async function loadWindow(win, how) {
+    const done = new Promise(res => { win.loaded = res; });
+    win.consoleErrors = [];
+    win.listeners = {};
+    await win.send(...how);
+    await Promise.race([done, sleep(WAIT)]);
+    const drawn = async () => (await win.send('Runtime.evaluate', { expression: WINDOWS[win.name].drawn, returnByValue: true })).result.value === true;
+    for (const end = Date.now() + WAIT; !(await drawn()); await sleep(20)) if (Date.now() > end) throw new Refusal('the ' + win.name + ' window loaded but did not draw within ' + WAIT + ' ms. Console: ' + (win.consoleErrors.join(' | ') || 'no errors'));
+  }
   const evaluate = async expression => {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error('in the page: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
@@ -498,7 +678,7 @@ async function daemon(launchFile) {
     for (const end = Date.now() + 3000; Date.now() < end; await sleep(20)) if (state.inFlight === 0 && Date.now() - state.lastCall > 60) return;
   }
   async function load(how) {
-    const done = new Promise(res => { loaded = res; });
+    const done = new Promise(res => { current.loaded = res; });
     await send(...how);
     await Promise.race([done, sleep(WAIT)]);
     if (mobile) {
@@ -622,9 +802,16 @@ async function daemon(launchFile) {
 
   class Refusal extends Error { constructor(message, code = 1) { super(message); this.code = code; } }
 
+  async function syncLine() {
+    const read = async file => { try { return JSON.parse(await fsp.readFile(file, 'utf8')); } catch { return null; } };
+    const device = await read(join(p.sync, 'device.json')), status = await read(statusFile);
+    return (device ? 'signed in as device ' + device.device : 'not signed in') + '; status ' + (status ? status.state + (status.message ? ' ' + JSON.stringify(status.message) : '') : 'none') +
+      '; server ' + opts.sync + '; this Mac is "' + opts.mac + '"';
+  }
+
   const control = {
     async info() {
-      return JSON.stringify({ daemonPid: process.pid, chosen: state.chosen, panel: state.panel, calls: state.calls, dock: state.dock, sidebar: await sidebar(), consoleErrors: state.consoleErrors.length });
+      return JSON.stringify({ daemonPid: process.pid, chosen: state.chosen, panel: state.panel, calls: state.calls, dock: state.dock, sidebar: await sidebar(), consoleErrors: wins.main.consoleErrors.length });
     },
     async click(flags) {
       const file = flags.screenshot === undefined ? null : evidence(flags.screenshot, '.png');
@@ -687,6 +874,8 @@ async function daemon(launchFile) {
       const tasksText = fs.existsSync(p.tasksFile) ? fs.readFileSync(p.tasksFile) : null;
       const trashText = fs.existsSync(p.trashFile) ? fs.readFileSync(p.trashFile) : null;
       const out = ['run: ' + opts.run, 'url: ' + url, 'build: ' + opts.build.sha, ...(mobile ? ['page: ' + describePage(mobile)] : []),
+        ...(current.name === 'main' ? [] : ['window: ' + current.name]),
+        ...(opts.sync ? ['sync: ' + await syncLine()] : []),
         'folder: ' + (state.chosen ? 'chosen ' + p.tasks + (fs.existsSync(p.tasks) ? '' : ' (gone)') : 'not chosen (the folder panel will ' + state.panel + ')'),
         'Inbox.md: ' + (inbox ? inbox.length + ' bytes, sha256 ' + sha(inbox).slice(0, 12) : 'absent'),
         'Tasks.md: ' + (tasksText ? tasksText.length + ' bytes, sha256 ' + sha(tasksText).slice(0, 12) : 'absent'),
@@ -695,7 +884,7 @@ async function daemon(launchFile) {
         'focus: ' + (focus ?? 'the document, no element'),
         'commands since load: ' + commands.map(c => c + ' ' + state.calls[c]).join(', '),
         'failing: ' + (Object.entries(state.fail).filter(([, message]) => message).map(([what, message]) => what + ' ' + JSON.stringify(message)).join(', ') || 'nothing'),
-        'console errors: ' + state.consoleErrors.length + state.consoleErrors.slice(-5).map(e => '\n  ' + e.split('\n')[0]).join(''),
+        'console errors: ' + current.consoleErrors.length + current.consoleErrors.slice(-5).map(e => '\n  ' + e.split('\n')[0]).join(''),
         '--- accessibility tree ---', ...lines].join('\n');
       if (file) fs.writeFileSync(file, out + '\n');
       return out + (file ? '\nsaved: ' + file : '');
@@ -705,12 +894,21 @@ async function daemon(launchFile) {
       fs.writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
       return 'saved: ' + file;
     },
+    async text(flags) {
+      const found = await find(flags);
+      if (!found.length) throw new Refusal('nothing visible matches ' + describe(flags));
+      const texts = [];
+      for (const target of found) texts.push(await on(target, function () { return this.tagName === 'INPUT' || this.tagName === 'TEXTAREA' ? this.value : this.innerText.trim().replace(/\s+/g, ' '); }));
+      return texts.join('\n');
+    },
     async file(flags) {
-      const source = flags.tasks ? p.tasksFile : flags.trash ? p.trashFile : p.inbox, name = flags.tasks ? 'Tasks.md' : flags.trash ? 'Trash.md' : 'Inbox.md';
+      if ([flags.tasks, flags.trash, flags.name].filter(given => given !== undefined).length > 1) throw new Refusal('file takes one of --tasks, --trash or --name <path>');
+      const { source, name } = fileOf(p, flags);
+      if (!source.startsWith(p.tasks + '/')) throw new Refusal('--name is a path inside the task folder, such as Work/Acme.md');
       if (flags.path) return source;
       if (!fs.existsSync(source)) throw new Refusal(name + ' is absent from ' + p.tasks, 3);
       if (flags.save === undefined) return '\0raw';   // the caller prints the bytes itself, unchanged
-      const file = evidence(flags.save, '.' + name);
+      const file = evidence(flags.save, '.' + name.replaceAll('/', '-'));
       fs.copyFileSync(source, file);
       return 'saved: ' + file + ' (' + fs.statSync(file).size + ' bytes, sha256 ' + sha(fs.readFileSync(file)).slice(0, 12) + ')';
     },
@@ -756,11 +954,12 @@ async function daemon(launchFile) {
       return 'turned the wheel ' + dy + ' px over the task list: it moved from ' + Math.round(at.top) + ' to ' + Math.round(top) + ' px';
     },
     async menu(_, [label]) {
+      if (current.name !== 'main') throw new Refusal('the task menu belongs to the main window');
       const choices = (state.menu ?? []).filter(Boolean);
       if (!choices.length) throw new Refusal('no task menu is open: right-click a row first, with click --right');
       const choice = choices.find(c => c.label === label);
       if (!choice) throw new Refusal('the menu has no "' + label + '". It has: ' + choices.map(c => c.label).join(', '));
-      const handler = state.listeners['task-menu'];
+      const handler = wins.main.listeners['task-menu'];
       if (handler === undefined) throw new Refusal('the page is not listening for the task menu');
       state.menu = null;
       await evaluate('window.__callbacks[' + handler + ']({ event: "task-menu", id: ' + handler + ', payload: ' + JSON.stringify(choice.id) + ' }), true');
@@ -774,6 +973,10 @@ async function daemon(launchFile) {
       return 'sent the window a blur event and a focus event';
     },
     async reload() {
+      if (current.name !== 'main') {
+        await loadWindow(current, ['Page.reload', { ignoreCache: true }]);
+        return 'loaded the ' + current.name + ' window again, as closing it and opening it does';
+      }
       if (!(await load(['Page.reload', { ignoreCache: true }]))) throw new Refusal('the page loaded but did not ' + (mobile ? 'draw its list' : 'call `ready`') + ' within ' + WAIT + ' ms');
       return 'reloaded ' + url;
     },
@@ -791,7 +994,7 @@ async function daemon(launchFile) {
   await send('Runtime.enable');
   await send('Accessibility.enable');
   record('launch ' + url + ' build ' + opts.build.sha + ' folder ' + p.tasks + (opts.chosen ? '' : ' (not chosen)'));
-  if (!(await load(['Page.navigate', { url }]))) giveUp('the page loaded but did not ' + (mobile ? 'draw its list' : 'call `ready`') + ' within ' + WAIT + ' ms. Console: ' + (state.consoleErrors.join(' | ') || 'no errors'));
+  if (!(await load(['Page.navigate', { url }]))) giveUp('the page loaded but did not ' + (mobile ? 'draw its list' : 'call `ready`') + ' within ' + WAIT + ' ms. Console: ' + (wins.main.consoleErrors.join(' | ') || 'no errors'));
   const idle = setTimeout(() => { record('stopped: no command for ' + Math.round(IDLE_STOP_MS / 1000) + ' s'); stop(0); }, IDLE_STOP_MS);
   fs.writeFileSync(p.runFile, JSON.stringify({ run: opts.run, url, port, debugPort, token, daemonPid: process.pid, chromePid: chrome.pid, build: opts.build, ...(mobile && { page: mobile }) }, null, 2));
 }
@@ -809,7 +1012,7 @@ if (process.argv[2] === '__daemon') {
     if (flags.from) flags.from = fs.readFileSync(resolve(flags.from)).toString('base64');   // read here: the path is relative to this process, and may be a pipe
     const { out, code } = await ask(run, command, flags, args);
     process.stdout.on('error', e => { if (e.code !== 'EPIPE') throw e; });   // `file | head` closes the pipe early
-    if (out === '\0raw') process.stdout.write(fs.readFileSync(flags.tasks ? paths(run).tasksFile : flags.trash ? paths(run).trashFile : paths(run).inbox));
+    if (out === '\0raw') process.stdout.write(fs.readFileSync(fileOf(paths(run), flags).source));
     else (code ? console.error : console.log)(out);
     process.exitCode = code;
   }

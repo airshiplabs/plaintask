@@ -63,6 +63,8 @@ A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock ba
 | The file is read-only or hard-linked | `chmod 444` or `ln` on the path `file --path` prints, then the edit |
 | The folder is moved away and back | `external --move-folder` / `--return-folder`, then `refocus`. A pick after the move puts it back |
 | The app is relaunched | `reload`; the folder stays chosen |
+| The Settings window | Add `--window settings` to `click`, `fill`, `type`, `press`, `wait`, `text`, `snapshot`, `screenshot`, `refocus` or `reload`. The first such command opens it, as `Settings…` does; `reload --window settings` is closing and opening it. Events between the two windows (`sync-account`, `sync-status`, `folder-changed`) are passed on |
+| Pro sync | `launch --sync <origin> --mac <name>` builds the page for that server and answers the sync commands from the run's own records. Load the `verify-sync` skill, which starts the server and two Macs |
 | The window regains focus | `refocus` (synthetic `blur`/`focus` on `window`: a field with the keyboard gets no `blur`, so leaving a field by switching apps is not covered) |
 
 ## The mobile app's page
@@ -71,7 +73,7 @@ A snapshot starts with state lines (files' sizes and hashes, sidebar and Dock ba
 
 ## What the page tier does not prove
 
-The helper, not the app, answers the Rust commands. Its file code is Node, not `src-tauri/src/inbox_file.rs`; its refusal texts are copied from Rust. A refusal seen here shows what the page does with it, not that the app refuses. It sends no `update-available` or `folder-changed` event, and it serves only the main window's page (the Settings page's stand-in is in `tests/desktop-app.test.mjs`).
+The helper, not the app, answers the Rust commands. Its file code is Node, not `src-tauri/src/inbox_file.rs`; its refusal texts are copied from Rust. A refusal seen here shows what the page does with it, not that the app refuses. It sends no `update-available` event, and the About window's page has no stand-in here. Without `--sync` the page never signs in to Pro sync.
 
 Not covered: WKWebView, the App Sandbox, the system folder panel, the remembered folder (security-scoped bookmark), window drag and traffic lights, the real Dock badge (only the requested count is recorded), the metadata a save keeps, and launch time.
 

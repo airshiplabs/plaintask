@@ -163,6 +163,7 @@ function launch(run, flags) {
   if (shared) {
     fs.mkdirSync(p.config, { recursive: true });
     fs.writeFileSync(join(p.config, 'app-folder'), tasks + '\n');
+    fs.symlinkSync(join(VERIFY, flags['folder-of'], 'scratch', 'config', 'plaintask', 'sync-status'), join(p.config, 'sync-status'));
     folderSaid = `${tasks} (the desktop run's, published as the app publishes it)`;
   } else if (!flags['no-folder']) {
     const saved = plaintask(p, info, ['folder', tasks]);
