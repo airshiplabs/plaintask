@@ -7,6 +7,8 @@ description: Check a change to the desktop app (apps/desktop) in its real macOS 
 
 `pnpm test` runs the page in headless Chrome. WKWebView, the App Sandbox, the folder panel, the remembered folder, window dragging and installing an update need the built app.
 
+The `verify-desktop-app` skill drives the built app with no screen control: use it first for the page in WKWebView, the files the Rust layer writes, and the Settings and About windows. Use this skill for what macOS itself draws or delivers: the folder panel, the pop-up menu, a drag, the Dock, an update.
+
 ## Before you start
 
 - This needs a Mac with an unlocked, awake screen; a locked Mac paints no new window. On another host, such as a Linux cloud container, say so once, write it as a plain bullet in the PR body, and leave the choice to merge without it to the user.

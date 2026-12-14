@@ -22,7 +22,8 @@ Use `exploratory-qa` instead to hunt for unnamed bugs; it has its own harness.
 | Tier | Runs | Use it for |
 | --- | --- | --- |
 | Page | The built page in headless Chrome, Rust commands answered by this helper | Everything it covers: the lists, adding, ticking, Undo, renaming, keys, notices, counts, the files' bytes |
-| Real window | The built, sandboxed app, by the `checking-desktop-app` skill | What the page tier cannot show (below) |
+| App | The built, sandboxed app, driven through its verification channel by the `verify-desktop-app` skill | WKWebView, the Rust commands and the files they write, the Settings and About windows. No person needed |
+| Real window | The same build under screen control, by the `checking-desktop-app` skill | What needs macOS itself: the folder panel, the pop-up menu, dragging, the Dock, an update |
 
 Use the page tier for every check it covers, and state which tier each proof came from.
 
@@ -78,6 +79,7 @@ The helper, not the app, answers the Rust commands. Its file code is Node, not `
 Not covered: WKWebView, the App Sandbox, the system folder panel, the remembered folder (security-scoped bookmark), window drag and traffic lights, the real Dock badge (only the requested count is recorded), the metadata a save keeps, and launch time.
 
 - The Rust file and folder layer: `pnpm --filter @plaintask/desktop check:rust`.
+- WKWebView, the App Sandbox and the metadata a save keeps: load the `verify-desktop-app` skill. It drives the built app with no person at the Mac.
 - Everything else on that list: load the `checking-desktop-app` skill. It builds under the test identifier, so it never touches the installed app or the person's task folder.
 
 The helper reads and writes only inside `.verify/` and `apps/desktop/dist`.

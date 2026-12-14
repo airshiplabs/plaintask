@@ -6,7 +6,7 @@ Pull requests from anyone are welcome. There is no CLA and no DCO sign-off: by o
 
 1. Open an issue first for a large change, so we can agree on the approach.
 2. Write each commit message, and the PR title, in [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). The `commit-msg` hook and the `Commit messages` check enforce it.
-3. Run `pnpm test` and `pnpm -r typecheck`. Run `pnpm --filter @plaintask/desktop check:rust` if you touched `apps/desktop/src-tauri`.
+3. Run `pnpm test` and `pnpm -r typecheck`. Run `pnpm --filter @plaintask/desktop check:rust` if you touched `apps/desktop/src-tauri`. `node .claude/skills/verify-change/scripts/verify.mjs gates` runs the ones your change needs; `AGENTS.md` (Verification) says how an agent proves a change end to end.
 4. For a user-facing change, add a line to `apps/desktop/CHANGELOG.md` under `[Unreleased]` (format in `.claude/skills/keep-a-changelog/FORMAT.md`).
 5. Show a UI change under `## Screenshots` in the pull request body. Before and after screenshots are required for any UI change, including a tweak to copy, spacing, or colour. An interaction or an animation also needs a short demo screencast. Attach the files in the pull request description. Never commit them to a branch. When nothing on screen changes, write a line starting `No UI evidence:` and the reason.
 
