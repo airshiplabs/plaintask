@@ -25,6 +25,7 @@ export const RUNS = {
   'tests/commit-msg-hook.test.mjs': ['.githooks/', '.claude/skills/conventional-commits/'],
   'tests/pre-commit-hook.test.mjs': ['.githooks/', '.claude/skills/conventional-commits/', '.claude/skills/keep-a-changelog/'],
   'tests/require-git-hooks.test.mjs': ['.claude/hooks/require-git-hooks.mjs'],
+  'tests/require-proof.test.mjs': ['.claude/hooks/require-proof.mjs'],
   'tests/desktop-app.test.mjs': ['apps/desktop/build.mjs'],
   'tests/cli.test.mjs': ['apps/cli/build.mjs'],
   'tests/mobile-app.test.mjs': ['apps/mobile/build.mjs'],
@@ -159,13 +160,13 @@ function checkEntriesExist(tracked) {
   for (const [key, entries] of [...Object.entries(RUNS), ...Object.entries(READS), [CHANGELOG_CHECK, CHANGELOG_CHECK_READS]]) {
     for (const path of [key, ...entries]) {
       const exists = path.endsWith('/') ? tracked.some(file => file.startsWith(path)) : tracked.includes(path);
-      if (!exists) fail(`${path}, named in scripts/select-tests.mjs, is not a tracked file or folder`);
+      if (!exists) fail(`${path}, named in scripts/select-tests.mjs, is not a file or folder of the repo`);
     }
   }
 }
 
 export function repoContext() {
-  const tracked = git('ls-files');
+  const tracked = git('ls-files', '--cached', '--others', '--exclude-standard');
   checkEntriesExist(tracked);
   const context = { tracked, packages: workspacePackages() };
   return { tests: testFiles(), depsOf: file => dependencies(file, context) };
