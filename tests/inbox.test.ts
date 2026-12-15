@@ -180,15 +180,20 @@ test('a repeating task writes its next copy without the completed task\'s claim'
   }
 });
 
-test('a repeating task keeps a second claim token in its title without giving it a hold', () => {
+test('a repeating task keeps literal claim and id tokens in its title without giving them a hold', () => {
   const firstClaim = 'ada@1700000000000.0/1700000900000';
   const titleClaim = 'bee@1700000000001.0/1700000900000';
-  const { doc, task } = first('- [ ] Water repeat:daily claimed:' + firstClaim + ' claimed:' + titleClaim + ' ^old123\n');
-  const next = tasks(complete(doc, task.id, TODAY, 'next01'))[1];
-  assert.equal(next?.title, task.title);
-  const claim = parseClaim(next?.claimed);
-  assert.ok(claim === null || !claimLive(claim, 1700000000002));
-  assert.equal(next?.ref, 'next01');
+  for (const line of [
+    '- [ ] Water repeat:daily claimed:' + firstClaim + ' claimed:' + titleClaim + ' ^old123\n',
+    '- [ ] Water repeat:daily ^bed-2 claimed:' + firstClaim + '\n',
+  ]) {
+    const { doc, task } = first(line);
+    const next = tasks(complete(doc, task.id, TODAY, 'next01'))[1];
+    assert.equal(next?.title, task.title);
+    const claim = parseClaim(next?.claimed);
+    assert.ok(claim === null || !claimLive(claim, 1700000000002));
+    assert.equal(next?.ref, 'next01');
+  }
 });
 
 test('completing a repeating task with an end counts its times down, and the last one closes with no copy', () => {
