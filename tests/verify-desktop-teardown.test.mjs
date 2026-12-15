@@ -71,3 +71,18 @@ test('a verify-desktop daemon publishes concurrent sync statuses as complete pri
   assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(config), ['sync-status'], 'a publish must leave no temporary files');
 });
+
+test('a failed sync status publish leaves no temporary files', { skip }, async t => {
+  const { dir, info } = await startDaemon(t);
+  const config = join(dir, 'scratch/config/plaintask');
+  mkdirSync(join(config, 'sync-status'), { recursive: true });
+  for (let i = 0; i < 3; i++) {
+    const response = await fetch(info.url + '__tauri/publish_sync_status', {
+      method: 'POST', body: JSON.stringify({ generation: 0, text: JSON.stringify({ v: 1, state: 'synced', updated: 1 }) }),
+    });
+    const answer = await response.json();
+    assert.equal(answer.ok, false);
+    assert.match(answer.error, /rename/);
+  }
+  assert.deepEqual(readdirSync(config), ['sync-status']);
+});
