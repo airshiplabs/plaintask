@@ -10,15 +10,17 @@ const two = (n: number) => String(n).padStart(2, '0');
 
 /** The date of this moment where the device is. */
 export function localDate(now: Date): string {
-  return now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
+  return String(now.getFullYear()).padStart(4, '0') + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
 }
 
 /** The milliseconds from this moment to the next local midnight. */
 export function untilMidnight(now: Date): number {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+  const next = new Date(now);
+  return next.setHours(24, 0, 0, 0) - now.getTime();
 }
 
-const utc = (date: string) => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
+const utcParts = (year: number, month: number, day: number) => new Date(0).setUTCFullYear(year, month, day);
+const utc = (date: string) => utcParts(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
 const daysFrom = (today: string, date: string) => Math.round((utc(date) - utc(today)) / DAY_MS);
 
 /** Whether a `when` field is a day on or before today: the person planned the task for today or earlier. */
@@ -33,8 +35,7 @@ export function plannedLater(when: string | undefined, today: string): boolean {
 
 /** The date after this one. */
 export function nextDay(date: string): string {
-  const at = new Date(utc(date) + DAY_MS);
-  return at.getUTCFullYear() + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+  return isoOf(utc(date) + DAY_MS);
 }
 
 /** Weekday words a new task's `when:` may use, Sunday first so the index matches `Date.getUTCDay`. */
@@ -54,8 +55,7 @@ export function dateOfWhenWord(word: string, today: string): string | null {
   if (wanted === undefined) return null;
   const delta = (wanted - new Date(utc(today)).getUTCDay() + 7) % 7;
   if (delta === 0) return today;
-  const at = new Date(utc(today) + delta * DAY_MS);
-  return at.getUTCFullYear() + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+  return isoOf(utc(today) + delta * DAY_MS);
 }
 
 /** Whether an open task belongs in Today: planned for today or earlier, or due today or earlier. */
@@ -117,7 +117,7 @@ export function upcomingGroup(date: string, today: string): { key: string; label
   if (monthOf(date) - monthOf(today) < UPCOMING_MONTHS) {
     return { key: date.slice(0, 7), label: MONTH_NAMES[at.getUTCMonth()]! + (sameYear ? '' : ' ' + year) };
   }
-  const lastMonthYear = String(Math.floor((monthOf(today) + UPCOMING_MONTHS - 1) / 12));
+  const lastMonthYear = String(Math.floor((monthOf(today) + UPCOMING_MONTHS - 1) / 12)).padStart(4, '0');
   return { key: year, label: year === lastMonthYear ? 'Later in ' + year : year };
 }
 
@@ -157,7 +157,7 @@ export function isDate(value: string): boolean {
   const match = DATE.exec(value);
   if (!match) return false;
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(utcParts(year, month, 0)).getUTCDate();
 }
 
 /** A rule's end, after `/` (docs/file-format.md 5.10): the last day a copy may be planned for, or how many times are
@@ -195,7 +195,11 @@ export function isRepeatRule(value: string): boolean {
   return !!year && MONTH_DAY.test(year[2]!);
 }
 
-const isoOf = (ms: number) => { const at = new Date(ms); return at.getUTCFullYear() + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate()); };
+const isoOf = (ms: number) => {
+  const at = new Date(ms), year = at.getUTCFullYear();
+  if (!(year >= 0 && year <= 9999)) throw new RangeError('The date must use a year from 0000 to 9999.');
+  return String(year).padStart(4, '0') + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+};
 
 /** A `YYYY-MM-DD` date plus `times` intervals of a repeat rule (docs/file-format.md 5.4). A month that lacks the day gives
     its last day, and the months are added to `date` itself, so 2026-01-31 plus two months is 2026-03-31. */
@@ -204,8 +208,8 @@ export function addInterval(date: string, rule: string, times: number): string {
   if (unit === 'd' || unit === 'w') return isoOf(utc(date) + n * (unit === 'w' ? 7 : 1) * DAY_MS);
   const months = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + (unit === 'y' ? 12 * n : n);
   const year = Math.floor(months / 12), month = months % 12;
-  const day = Math.min(Number(date.slice(8, 10)), new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
-  return isoOf(Date.UTC(year, month, day));
+  const day = Math.min(Number(date.slice(8, 10)), new Date(utcParts(year, month + 1, 0)).getUTCDate());
+  return isoOf(utcParts(year, month, day));
 }
 
 const dayOfWeek = (date: string) => (new Date(utc(date)).getUTCDay() + 6) % 7;   // Monday 0 to Sunday 6
@@ -220,12 +224,12 @@ function periodStart(date: string, unit: Interval['unit']): string {
 
 /** The day a month-day name (`15`, `last`, `2tue`, `lastfri`) falls on in a month. A number past the month's end is its last day. */
 function monthDay(year: number, month: number, name: string): string {
-  const match = MONTH_DAY.exec(name)!, last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const first = isoOf(Date.UTC(year, month, 1));
-  if (match[1]) return isoOf(Date.UTC(year, month, Math.min(Number(match[1]), last)));
-  if (!match[3]) return isoOf(Date.UTC(year, month, last));
+  const match = MONTH_DAY.exec(name)!, last = new Date(utcParts(year, month + 1, 0)).getUTCDate();
+  const first = isoOf(utcParts(year, month, 1));
+  if (match[1]) return isoOf(utcParts(year, month, Math.min(Number(match[1]), last)));
+  if (!match[3]) return isoOf(utcParts(year, month, last));
   const weekday = WEEKDAYS.indexOf(match[3]);
-  if (match[2] === 'last') { const end = isoOf(Date.UTC(year, month, last)); return plusDays(end, -((dayOfWeek(end) - weekday + 7) % 7)); }
+  if (match[2] === 'last') { const end = isoOf(utcParts(year, month, last)); return plusDays(end, -((dayOfWeek(end) - weekday + 7) % 7)); }
   return plusDays(first, (weekday - dayOfWeek(first) + 7) % 7 + 7 * (Number(match[2]) - 1));
 }
 

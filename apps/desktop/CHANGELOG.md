@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Dates before year 0100 keep their year in the day picker and repeats ([#280])
+
 ## [0.10.0] - 2026-12-15
 
 ### Added
@@ -249,6 +253,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
 [#260]: https://github.com/airshiplabs/plaintask/pull/260
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
+[#280]: https://github.com/airshiplabs/plaintask/pull/280
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
