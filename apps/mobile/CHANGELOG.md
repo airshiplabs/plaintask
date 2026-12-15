@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
+- Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
 - A read-only task file is left as it is, and the app says so ([#114])
 - A message about a save that failed shows whole, with no toast saying the change worked ([#114])
@@ -91,7 +92,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A confirmed date or repeat change is kept when a rename moves the task to another view ([#324])
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
 - Find stays in place while Today shows Saving… on a phone ([#328])
-- Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97

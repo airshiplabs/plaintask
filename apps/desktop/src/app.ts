@@ -1448,7 +1448,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.view, found.task); });
         const renamedAt = found?.view === shown ? listed.findIndex(other => rowKey(other) === rowKey(found.task)) : -1;
         const renamed = byKey ? rows.reveal(renamedAt) : rows.row(renamedAt);
-        if (byKey) { const focused = renamed ?? rows.reveal(at); if (focused) check(focused).focus({ preventScroll: true }); }
+        if (byKey) {
+          const focused = renamed ?? rows.reveal(Math.min(at, listed.length - 1));
+          if (focused) check(focused).focus({ preventScroll: true });
+        }
         return found && home ? { li: renamed, file: home, task: found.task } : undefined;
       } catch (e) {
         go('renameFailed');

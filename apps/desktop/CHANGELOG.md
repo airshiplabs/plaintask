@@ -15,12 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
+- Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 - The Pro sync sign-in hint in Settings now reads "Enter the email you used to buy Plaintask Pro." ([#294])
 - A confirmed date or repeat change is kept when a rename moves the task to another view ([#324])
 - Sync preserves literal claim words and task IDs while merging task files ([#278])
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
 - Sync keeps the renewed expiry when two copies hold the same task claim ([#275])
-- Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 
 ## [0.10.0] - 2026-12-15
 
@@ -272,7 +272,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
-[#279]: https://github.com/airshiplabs/plaintask/pull/279
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
