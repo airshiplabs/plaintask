@@ -143,6 +143,18 @@ test('a long name that is not a conflict copy is classified quickly', () => {
   assert.ok(ms < 2000, 'classifying long non-matches took ' + ms.toFixed(0) + ' ms');
 });
 
+test('view accepts the qualified names returned for projects with the same name', () => {
+  const entries = [dir('Home'), dir('Work'), file('Home/Launch.md', '- [ ] Home task\n'), file('Work/Launch.md', '- [ ] Work task\n')];
+  const ambiguous = projectMatch(entries, 'Launch');
+  assert.equal(ambiguous.kind, 'several');
+  if (ambiguous.kind !== 'several') return;
+  for (const project of ambiguous.projects) {
+    assert.deepEqual(projectMatch(entries, project.where), { kind: 'one', project });
+    assert.deepEqual(projectMatch(entries, '  ' + project.where.toUpperCase() + '  '), { kind: 'one', project });
+  }
+  assert.equal(projectMatch([...entries, file('Launch.md')], 'Launch').kind, 'several');
+});
+
 test('view names a project by its name, and a whole name wins', () => {
   const several = projectMatch(SAMPLE, 'ph');
   assert.equal(several.kind, 'several');
