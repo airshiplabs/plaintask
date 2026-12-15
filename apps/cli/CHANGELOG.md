@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Task commands reject blank title text instead of changing an unintended task ([#283])
 - View projects with the same name using their area and project names ([#273])
+- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 
 ## [0.6.0] - 2026-12-11
 
@@ -146,6 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#277]: https://github.com/airshiplabs/plaintask/pull/277
 [#280]: https://github.com/airshiplabs/plaintask/pull/280
+[#281]: https://github.com/airshiplabs/plaintask/pull/281
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
 [#291]: https://github.com/airshiplabs/plaintask/pull/291
 [#295]: https://github.com/airshiplabs/plaintask/pull/295

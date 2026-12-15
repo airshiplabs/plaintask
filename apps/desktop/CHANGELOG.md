@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
 - Sync keeps the renewed expiry when two copies hold the same task claim ([#275])
 - Dates before year 0100 keep their year in the day picker and repeats ([#280])
+### Fixed
+
+- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 
 ## [0.10.0] - 2026-12-15
 
@@ -274,6 +277,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
+[#281]: https://github.com/airshiplabs/plaintask/pull/281
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
