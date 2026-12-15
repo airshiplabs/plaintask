@@ -2,9 +2,10 @@
 //   node --experimental-strip-types --test tests/sync.test.ts
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { setImmediate as eventLoopTurn } from 'node:timers/promises';
 import { classify, type TreeEntry } from '../packages/core/src/catalog.ts';
 import { syncServer, type SocketMaker } from '../packages/core/src/sync-server.ts';
-import { DAY, fakeClock, memoryMac, memoryServer, offlineEdits, twoMacs, type MemoryServer } from './sync-memory.ts';
+import { DAY, fakeClock, memoryMac, memoryServer, offlineEdits, settle, trackedCrypto, twoMacs, type MemoryServer } from './sync-memory.ts';
 
 process.env.TZ = 'UTC';
 
@@ -22,6 +23,45 @@ async function syncedMac(clock: ReturnType<typeof fakeClock>, server: MemoryServ
 }
 
 const tree = (files: Record<string, string>): TreeEntry[] => Object.entries(files).map(([path, text]) => ({ path, kind: 'file', text }));
+
+describe('waiting for sync work', () => {
+  test('delayed crypto does not busy-poll the event loop and settles after it finishes', async t => {
+    let release!: (value: ArrayBuffer) => void;
+    const held = new Promise<ArrayBuffer>(resolve => { release = resolve; });
+    t.mock.method(globalThis.crypto.subtle, 'digest', () => held);
+    const immediate = t.mock.method(globalThis, 'setImmediate');
+    const work = trackedCrypto.subtle.digest('SHA-256', new Uint8Array());
+    let finished = false;
+    const waiting = settle().then(() => { finished = true; });
+    try {
+      for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
+      assert.equal(finished, false, 'settle returned while crypto was still pending');
+      assert.ok(immediate.mock.callCount() <= 3, 'waiting for pending crypto kept scheduling event-loop turns');
+    } finally {
+      release(new ArrayBuffer(0));
+      await work;
+      await waiting;
+    }
+    assert.equal(finished, true);
+  });
+
+  test('stuck work reaches a real deadline even when the sync clock is frozen', async t => {
+    fakeClock(t);
+    const frozen = Date.now();
+    let release!: (value: ArrayBuffer) => void;
+    const held = new Promise<ArrayBuffer>(resolve => { release = resolve; });
+    t.mock.method(globalThis.crypto.subtle, 'digest', () => held);
+    const work = trackedCrypto.subtle.digest('SHA-256', new Uint8Array());
+    try {
+      await assert.rejects(settle(10), /sync work did not settle within 10 ms/);
+      assert.equal(Date.now(), frozen);
+    } finally {
+      release(new ArrayBuffer(0));
+      await work;
+      await settle();
+    }
+  });
+});
 
 describe('one engine does what each decision-table row says', () => {
   test('unchanged | unchanged: nothing is written or uploaded', async t => {
