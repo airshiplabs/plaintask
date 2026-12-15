@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-15
+
 ### Added
 
 - Typing a task marks when:, due:, repeat: and #tags, and suggests days, rules and your tags ([#263])
@@ -18,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings lists each Mac on Pro sync and signs any out; a Mac signed out by another says so ([#260])
 - Pro sync sends a large folder in parts of at most 8 MiB, and syncs up to 10,000 files ([#260])
 - Settings asks for all 6 digits of a sign-in code before it sends it ([#260])
+- A typed when:, due: or repeat: value that Plaintask cannot read, such as due:tom, is underlined ([#263])
+- Pro sync encrypts file names and contents on your Mac, so the server cannot read your tasks ([#260])
+- Your first Mac on Pro sync shows a 24-word recovery key to write down; each later Mac asks for it ([#260])
+- Pro sync leaves out symbolic links, files over 4 MiB and files that are not UTF-8, and says so ([#260])
 
 ## [0.9.0] - 2026-12-11
 
@@ -185,7 +191,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Light and dark themes that follow the macOS appearance ([a7f6353])
 - The About window shows the build's git commit as its build number ([6c9119d])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.9.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.10.0...HEAD
+[0.10.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.9.0...desktop-v0.10.0
 [0.9.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.8.1...desktop-v0.9.0
 [0.8.1]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.8.0...desktop-v0.8.1
 [0.8.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.7.0...desktop-v0.8.0
