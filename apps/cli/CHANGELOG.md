@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Task commands reject blank title text instead of changing an unintended task ([#283])
 - View projects with the same name using their area and project names ([#273])
+- Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
 
 ## [0.6.0] - 2026-12-11
 
@@ -127,4 +128,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#260]: https://github.com/airshiplabs/plaintask/pull/260
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#273]: https://github.com/airshiplabs/plaintask/pull/273
+[#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
