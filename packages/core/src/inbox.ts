@@ -228,6 +228,34 @@ function dropField(content: string, key: FieldKey): string {
   return field ? dropToken(content, tokens, field) : content;
 }
 
+/** A task line without its claim and id. */
+export function bareTaskLine(line: string, trashed: boolean, matchedRef?: string): string {
+  const tokens = tokenize(line, trashed);
+  let bare = line;
+  for (const token of tokens.slice().reverse()) {
+    if (token.key === 'claimed' || token.kind === 'id') bare = dropToken(bare, tokens, token);
+  }
+  if (matchedRef !== undefined && tokens.at(-1)?.kind !== 'id') {
+    const remaining = tokenize(bare, trashed), last = remaining.at(-1);
+    if (last?.kind === 'id' && bare.slice(last.start, last.end) === '^' + matchedRef) bare = dropToken(bare, remaining, last);
+  }
+  return bare.trimEnd();
+}
+
+/** A merged task line with its claim and id. */
+export function claimedTaskLine(bare: string, claim: string | null, ref: string | undefined, trashed: boolean, expiredClaim?: string): string {
+  const tokens = tokenize(bare, trashed), duplicate = fieldOf(tokens, 'claimed');
+  const exposedRef = ref === undefined && tokens.at(-1)?.kind === 'id';
+  const protectsTitle = duplicate !== undefined || exposedRef;
+  const value = claim ?? (protectsTitle ? expiredClaim : undefined);
+  let line = bare;
+  if (value !== undefined && value !== null) {
+    const token = 'claimed:' + value;
+    line = duplicate ? bare.slice(0, duplicate.start) + token + ' ' + bare.slice(duplicate.start) : bare + ' ' + token;
+  }
+  return line + (ref === undefined ? '' : ' ^' + ref);
+}
+
 /** The first valid field of each key in `text`, and the token index of every valid field, a later copy of a key included.
     A reader keeps the first of a key and reads the rest as words (docs/file-format.md 5.4), so a rename drops those copies
     and writes the first value with setField, which replaces the line's field or adds one. */

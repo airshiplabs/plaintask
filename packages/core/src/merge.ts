@@ -3,13 +3,9 @@
 // title edit never drops a claim.
 import { claimLive, formatClaim, parseClaim, winningClaim, type HybridClock } from './claim.ts';
 import type { Texts } from './folder.ts';
-import { notesUnder, parse, serialize, taskSlots, withoutTasks, type Doc, type Line, type Task } from './inbox.ts';
-
-/** A claim token a writer added with a leading space. Only a value isClaim accepts, so a word that merely looks like one stays. */
-const CLAIM_TOKEN = / claimed:[A-Za-z0-9][A-Za-z0-9._-]{0,63}@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/(?:0|[1-9][0-9]*)/g;
+import { bareTaskLine, claimedTaskLine, notesUnder, parse, serialize, taskSlots, withoutTasks, type Doc, type Line, type Task } from './inbox.ts';
 
 const BOM = '\uFEFF';
-const ID = / \^[a-z0-9-]+$/;
 
 /** One task with the lines under it. `bare` is its line without the claim and the id, the part a merge compares. */
 export interface Block {
@@ -22,13 +18,9 @@ export interface Block {
 }
 
 /** A task's line without its claim and its id. */
-function bareOf(line: string): string {
+function bareOf(line: string, trashed: boolean, matchedRef?: string): string {
   const text = line.startsWith(BOM) ? line.slice(1) : line;
-  return text.replace(CLAIM_TOKEN, '').replace(ID, '');
-}
-
-function lineOf(bare: string, claim: string | null, ref: string | undefined): string {
-  return bare + (claim === null ? '' : ' claimed:' + claim) + (ref === undefined ? '' : ' ^' + ref);
+  return bareTaskLine(text, trashed, matchedRef);
 }
 
 /** One side's moves inside one file, by `moveKey`: the tasks that arrived from another file, and the base tasks that left. */
@@ -48,7 +40,7 @@ function blocksOf(doc: Doc, text: string, trashed: boolean): Block[] {
   return taskSlots(text, trashed).map(slot => {
     const notes = notesUnder(doc, slot.index);
     const end = slot.index + (notes === '' ? 0 : notes.split('\n').length);
-    return { task: slot.task, at: slot.index, end, bare: bareOf(slot.line), notes, under: doc.slice(slot.index + 1, end + 1) };
+    return { task: slot.task, at: slot.index, end, bare: bareOf(slot.line, trashed), notes, under: doc.slice(slot.index + 1, end + 1) };
   });
 }
 
@@ -150,9 +142,9 @@ export function mergeFile(local: string, remote: string, nowMs: number, base: st
   const added: Line[] = [];
   let lostLocal = false, lostRemote = false;
 
-  const keep = (block: Block, bare: string, claim: string | null, ref: string | undefined, under: readonly Line[]) => {
+  const keep = (block: Block, bare: string, claim: string | null, ref: string | undefined, under: readonly Line[], previous?: string) => {
     const first = localDoc[block.at]!;
-    const text = (block.at === 0 && first.text.startsWith(BOM) ? BOM : '') + lineOf(bare, claim, ref);
+    const text = (block.at === 0 && first.text.startsWith(BOM) ? BOM : '') + claimedTaskLine(bare, claim, ref, trashed, previous);
     const lines = [{ text, ending: first.ending }, ...under];
     const blockEnding = localDoc[block.end]!.ending;
     replaced.set(block.at, { end: block.end, lines: lines.map((line, i) => ({ text: line.text, ending: i === lines.length - 1 ? blockEnding : line.ending || eol })) });
@@ -161,24 +153,30 @@ export function mergeFile(local: string, remote: string, nowMs: number, base: st
   for (const unit of units) {
     const { base: was, local: here, remote: there } = unit;
     if (here && there) {
-      const line = partOf(was?.bare, here.bare, there.bare), notes = partOf(was?.notes, here.notes, there.notes);
-      if (was === undefined) lostRemote ||= here.bare !== there.bare || here.notes !== there.notes;
+      const ref = here.task.ref ?? there.task.ref;
+      const hereBare = here.task.ref === undefined && ref !== undefined ? bareOf(localDoc[here.at]!.text, trashed, ref) : here.bare;
+      const thereBare = there.task.ref === undefined && ref !== undefined ? bareOf(remoteDoc[there.at]!.text, trashed, ref) : there.bare;
+      const line = partOf(was?.bare, hereBare, thereBare), notes = partOf(was?.notes, here.notes, there.notes);
+      if (was === undefined) lostRemote ||= hereBare !== thereBare || here.notes !== there.notes;
       else lostRemote ||= line.lost || notes.lost;
       const winner = winningClaim([here.task.claimed, there.task.claimed], nowMs);
-      keep(here, line.text, winner ? formatClaim(winner) : null, here.task.ref ?? there.task.ref, notes.text === here.notes ? here.under : there.under);
+      const expiredClaim = [[hereBare, here.task.claimed], [thereBare, there.task.claimed]]
+        .flatMap(([bare, value]) => bare === line.text && value !== undefined ? [value] : []).sort()[0];
+      keep(here, line.text, winner ? formatClaim(winner) : null, ref, notes.text === here.notes ? here.under : there.under,
+        expiredClaim);
     } else if (here) {
       if (was !== undefined) {
         lostLocal ||= changed(here, was);
         replaced.set(here.at, { end: here.end, lines: [] });
       } else {
-        keep(here, here.bare, liveClaim(here, nowMs), here.task.ref, here.under);
+        keep(here, here.bare, liveClaim(here, nowMs), here.task.ref, here.under, here.task.claimed);
       }
     } else if (there) {
       if (was !== undefined) {
         lostRemote ||= changed(there, was);
       } else {
         const first = remoteDoc[there.at]!;
-        added.push({ text: lineOf(there.bare, liveClaim(there, nowMs), there.task.ref), ending: first.ending }, ...there.under);
+        added.push({ text: claimedTaskLine(there.bare, liveClaim(there, nowMs), there.task.ref, trashed, there.task.claimed), ending: first.ending }, ...there.under);
       }
     }
   }
