@@ -38,7 +38,7 @@ export interface SettingsSync {
 const P = window.Plaintask;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const BAD_EMAIL = 'This is not an email address. Use the email you paid for Plaintask Pro with.';
+const BAD_EMAIL = 'This is not an email address. Enter the email you used to buy Plaintask Pro.';
 const BAD_CODE = 'A sign-in code has 6 digits. Check the code in the email.';
 const minutes = (seconds: number) => { const n = Math.max(1, Math.ceil(seconds / 60)); return n + (n === 1 ? ' minute' : ' minutes'); };
 
@@ -245,7 +245,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
 
   const askEmail = () => {
     showStep(stepForm(field('sync-email', 'Email', '<input class="pt-input" id="sync-email" name="email" type="email" autocomplete="email">'),
-      'Send code', 'Use the email you paid for Plaintask Pro with.'));
+      'Send code', 'Enter the email you used to buy Plaintask Pro.'));
     onSubmit(async form => {
       const email = inputOf(form, 'input');
       if (!email.includes('@')) throw new Error(BAD_EMAIL);
