@@ -3362,3 +3362,14 @@ test('renaming to an existing title keeps the card action on that task', { timeo
   assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk #second\n');
   assert.match(await page.evaluate('window.__disk.trash'), /#first/);
 });
+
+test('Return keeps focus on the previous row when the last task leaves Inbox', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+  await page.poll(ROWS, rows => rows.length === 2);
+  await page.evaluate(doubleClick('[data-list] li:last-child .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo(`Call the tiler when:${TODAY}`));
+  await page.evaluate(press('Enter'));
+  await page.poll(EDITING, editing => !editing);
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Complete: Buy milk');
+});
