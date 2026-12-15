@@ -266,7 +266,10 @@ export async function readTree(folder: string): Promise<TreeEntry[] | null> {
       if (hidden && !(dirent.name === '.plaintask' && dirent.isDirectory() && dir === folder)) continue;
       const abs = join(dir, dirent.name);
       const path = posix(relative(folder, abs));
-      if (isIgnoredPath(path, skipped)) continue;
+      if (isIgnoredPath(path, skipped)) {
+        if (dirent.isFile() && dirent.name.toLowerCase().endsWith('.md')) entries.push({ path, kind: 'file' });
+        continue;
+      }
       if (dirent.isDirectory()) {
         if (dirent.name === '.plaintask') { await walk(abs, true); continue; }
         entries.push({ path, kind: 'dir' });

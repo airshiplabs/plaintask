@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fsStorage, readTree } from '../apps/cli/src/storage.ts';
+import { findLines, projectLines } from '../packages/core/src/catalog.ts';
 import type { FileId, Storage } from '../packages/core/src/folder.ts';
 
 interface Made { readonly storage: Storage; remove(): Promise<void> }
@@ -170,7 +171,7 @@ test('ignored files and folders are skipped before their contents are read', asy
   await writeFile(join(folder, 'Private.md'), Buffer.from([0xff]));
   await writeFile(join(folder, 'Launch 2.md'), '- [ ] Ship\n');
   const entries = await readTree(folder);
-  assert.deepEqual(entries?.map(entry => entry.path).sort(), ['.plaintask/ignore', 'Launch 2.md']);
+  assert.deepEqual(entries?.map(entry => entry.path).sort(), ['.plaintask/ignore', 'Launch 2.md', 'Private.md']);
   assert.equal(entries?.find(entry => entry.path === 'Launch 2.md')?.text, '- [ ] Ship\n');
 });
 
@@ -187,4 +188,17 @@ test('reading ignore rules leaves symbolic links and a file named .plaintask alo
     await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
     assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }], kind);
   }
+});
+
+test('ignored originals still hide their conflict copies from projects and find', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, '.plaintask'));
+  await writeFile(join(folder, '.plaintask', 'ignore'), 'Private.md\n');
+  await writeFile(join(folder, 'Private.md'), Buffer.from([0xff]));
+  await writeFile(join(folder, 'Private 2.md'), '- [ ] Search secret\n');
+  await writeFile(join(folder, 'Public.md'), '- [ ] Search public\n');
+  const entries = await readTree(folder);
+  assert.ok(entries);
+  assert.deepEqual(projectLines(entries), ['Public']);
+  assert.deepEqual(findLines(entries, 'secret', '2026-12-15'), []);
 });
