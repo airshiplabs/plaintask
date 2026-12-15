@@ -33,6 +33,7 @@ Compare the stamps already stored on the claims. Do not read either device's clo
 1. The smaller `millis` wins.
 2. The same `millis`: the smaller `counter` wins.
 3. The same stamp: the agent id that sorts first, byte by byte, wins.
+4. The same stamp and agent id: the later `expires` wins, preserving a renewal.
 
 A claim whose `expires` is not after the reader's now is absent. The task is open, and a new claim may take it. Two expired claims leave the task with no claim. A live claim beats an expired one. An equal instant has expired. The stamp is not part of that decision: a renewal keeps the original stamp, and the hold lasts until the new end.
 
