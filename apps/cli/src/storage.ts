@@ -226,7 +226,7 @@ export async function readTree(folder: string): Promise<TreeEntry[] | null> {
   }
   const entryAt = (path: string) => lstat(path).catch(e => {
     if (code(e) === 'ENOENT') return null;
-    throw e;
+    throw new Error('Could not read ' + path + ': ' + reason(e));
   });
   const metadata = await entryAt(join(folder, '.plaintask'));
   const ignorePath = join(folder, '.plaintask', 'ignore');
