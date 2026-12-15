@@ -1,9 +1,9 @@
 // storage.ts - the task folder on disk, as the Storage that @plaintask/core reads and saves through.
 import type { Stats } from 'node:fs';
-import { chmod, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
-import { AGENT, FILE_NAME, FolderGone, type Storage, type TreeEntry } from '@plaintask/core';
+import { AGENT, FILE_NAME, FolderGone, ignoredPaths, isIgnoredPath, type Storage, type TreeEntry } from '@plaintask/core';
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -224,6 +224,14 @@ export async function readTree(folder: string): Promise<TreeEntry[] | null> {
     if (code(e) === 'ENOENT' || code(e) === 'ENOTDIR') return null;
     throw new Error('Could not read ' + folder + ': ' + reason(e));
   }
+  const entryAt = (path: string) => lstat(path).catch(e => {
+    if (code(e) === 'ENOENT') return null;
+    throw e;
+  });
+  const metadata = await entryAt(join(folder, '.plaintask'));
+  const ignorePath = join(folder, '.plaintask', 'ignore');
+  const ignore = metadata?.isDirectory() ? await entryAt(ignorePath) : null;
+  const skipped = ignoredPaths(ignore?.isFile() ? await readText(ignorePath) : undefined);
   const entries: TreeEntry[] = [];
   const walk = async (dir: string, insideDot: boolean): Promise<void> => {
     let names;
@@ -238,6 +246,7 @@ export async function readTree(folder: string): Promise<TreeEntry[] | null> {
       if (hidden && !(dirent.name === '.plaintask' && dirent.isDirectory() && !insideDot)) continue;
       const abs = join(dir, dirent.name);
       const path = posix(relative(folder, abs));
+      if (isIgnoredPath(path, skipped)) continue;
       if (dirent.isDirectory()) {
         if (dirent.name === '.plaintask') { await walk(abs, true); continue; }
         entries.push({ path, kind: 'dir' });
