@@ -17,10 +17,8 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - name: card-identity
-            ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
-          - name: driver-private-cleanup
-            ref: d4db98cdf1d4c3d8ec08d7eec3448b11915af4ef
+          - name: early-years
+            ref: e70d200a9058b538163ab408570ae483568d50ff
     steps:
       - uses: actions/checkout@v7
         with:
