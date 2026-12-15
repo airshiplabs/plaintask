@@ -66,7 +66,7 @@ test('the built app adds a task, keeps the file\'s attribute and mode, and opens
     assert.equal(spawnSync('xattr', ['-p', 'com.example.verify', file], { encoding: 'utf8' }).stdout, 'kept\n');
     assert.equal(spawnSync('stat', ['-f', '%Lp', file], { encoding: 'utf8' }).stdout, '640\n');
 
-    assert.match(ok('menu', 'settings'), /settings "Settings" 520 x 472 pt/);
+    assert.match(ok('menu', 'settings'), /settings "Settings" 520 x 720 pt/);
     assert.equal(ok('text', '--selector', 'main p', '--nth', '1', '--window', 'settings').split('\n')[0], file.replace(/\/Inbox\.md$/, ''));
     assert.match(ok('menu', 'about'), /about "About Plaintask" 300 x 320 pt/);
     assert.match(ok('screenshot', 'main'), /main\.png \(\d+ x \d+ px/);

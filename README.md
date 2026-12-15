@@ -21,7 +21,7 @@ The `plaintask` command needs Node 22 or later: `npm install --global plaintask`
 | Path | What |
 | --- | --- |
 | `apps/desktop` | The desktop app (Tauri 2, macOS first). Build, test and release commands are in its [README](apps/desktop/README.md) |
-| `apps/cli` | The `plaintask` command, for people and agents, and `plaintask mcp`, its MCP server for agent apps. Commands and tools are in its [README](apps/cli/README.md) |
+| `apps/cli` | The `plaintask` command, for people and agents, and `plaintask-mcp`, its MCP server for agent apps. Commands and tools are in its [README](apps/cli/README.md) |
 | `apps/mobile` | The iPhone and iPad app (Tauri 2). A test build; see its [README](apps/mobile/README.md) |
 | `packages/core` | The task rules every app shares: what the files mean, which view a task is in, how a change is saved. |
 | `packages/design-system` | Tokens and components the apps draw with |

@@ -37,7 +37,7 @@ export const RUNS = {
   'tests/mobile-rust-target.test.mjs': ['apps/mobile/check-rust-target.mjs'],
   'tests/mobile-companions.test.mjs': ['apps/mobile/build.mjs'],
   'apps/mobile/build.mjs': ['apps/mobile/src/main.ts', 'apps/mobile/native/rules.ts'],
-  'apps/cli/build.mjs': ['apps/cli/src/main.ts'],
+  'apps/cli/build.mjs': ['apps/cli/src/main.ts', 'apps/cli/src/plaintask-mcp.mjs'],
   'apps/desktop/build.mjs': ['apps/desktop/src/main.ts', 'apps/desktop/src/about-main.ts', 'apps/desktop/src/settings-main.ts'],
   '.claude/skills/conventional-commits/conventional-commits.test.mjs': ['.claude/skills/conventional-commits/validate.mjs'],
   '.claude/skills/keep-a-changelog/changelog.test.mjs': ['.claude/skills/keep-a-changelog/add.mjs', '.claude/skills/keep-a-changelog/release.mjs', '.claude/skills/keep-a-changelog/validate.mjs'],
@@ -48,6 +48,7 @@ export const RUNS = {
 export const READS = {
   'tests/pre-commit-hook.test.mjs': ['apps/desktop/CHANGELOG.md', 'apps/desktop/moved-tags.json'],
   'tests/design-system.test.mjs': ['packages/design-system/'],
+  'tests/desktop-app.test.mjs': ['apps/desktop/src-tauri/src/settings.rs'],
   'tests/feature-map-commands.test.mjs': ['docs/feature-map/', 'apps/cli/src/cli.ts'],
   'tests/repo-rules.test.mjs': ['docs/cli-principles.md', 'apps/cli/src/', 'packages/core/src/', 'packages/design-system/components/', 'apps/desktop/src/', 'specs/'],
   'tests/stand-in-commands.test.mjs': ['apps/desktop/src-tauri/src/main.rs', 'apps/desktop/src/main.ts', 'apps/desktop/src/about-main.ts', 'apps/desktop/src/settings-main.ts', 'tests/', '.claude/skills/verify-desktop/scripts/control-desktop.mjs', '.claude/skills/exploratory-qa/scripts/harness.mjs', 'apps/mobile/src-tauri/src/lib.rs', 'apps/mobile/src/main.ts'],

@@ -2,7 +2,7 @@
 // docs/cli-principles.md holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  ACTIONS, addTask, changeTask, emptyTrashIn, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
+  ACTIONS, addTask, AGENT_APP_CONFIG, changeTask, CODEX_CONFIG, emptyTrashIn, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
   taskLine, titleOf, valueOf,
   type Action, type Among, type ViewId, type Match, type ProjectRef, type Storage, type Task,
 } from '@plaintask/core';
@@ -38,7 +38,7 @@ Usage:
   plaintask projects                       Show the areas and projects, with their deadlines
   plaintask find <words>                   Find tasks by words in the task line or notes, #tags, when: and due:
   plaintask sync-status                    Print where Pro sync stands, as the app shows it
-  plaintask mcp                            Serve these commands to an agent app over MCP (stdio)
+  plaintask connect [codex]                Print the MCP config that connects an agent app, or Codex
 
 Views: inbox, today, upcoming, anytime, trash.
 Rules: daily, weekly, monthly, yearly, 2w, weekly@mon,thu, monthly@1,lastfri, yearly@may-25, after-10d
@@ -187,6 +187,11 @@ export async function run(argv: readonly string[], env: Env, now: Date, stdio?: 
       if (args.length) return misused('link takes no arguments, and got ' + args.length + '.');
       if (values.folder !== undefined) return misused('--folder does not work with link, which links the folder set with: plaintask folder <path>');
       return await link(env);
+    }
+    if (name === 'connect') {
+      if (values.folder !== undefined || values.to !== undefined || values.json) return misused('connect takes no flags.');
+      if (args.length > 1 || (args.length === 1 && args[0] !== 'codex')) return misused('connect takes nothing, or codex for a Codex config.');
+      return done(args[0] === 'codex' ? CODEX_CONFIG : AGENT_APP_CONFIG);
     }
     if (name === 'mcp') {
       if (args.length) return misused('mcp takes no arguments, and got ' + args.length + '.');

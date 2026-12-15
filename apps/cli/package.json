@@ -20,13 +20,15 @@
     "directory": "apps/cli"
   },
   "files": [
-    "dist/plaintask.mjs"
+    "dist/plaintask.mjs",
+    "dist/plaintask-mcp.mjs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "bin": {
-    "plaintask": "./dist/plaintask.mjs"
+    "plaintask": "./dist/plaintask.mjs",
+    "plaintask-mcp": "./dist/plaintask-mcp.mjs"
   },
   "engines": {
     "node": ">=22"

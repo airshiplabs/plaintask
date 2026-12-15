@@ -24,3 +24,12 @@ body { background: var(--surface); overflow: hidden; cursor: default; user-selec
 .settings__mac-note { color: var(--muted); }
 .settings__words-field { resize: none; font-family: var(--font-mono); }
 .settings__words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1) var(--space-4); margin: 0; padding-left: var(--space-5); font-family: var(--font-mono); color: var(--ink); user-select: text; -webkit-user-select: text; cursor: text; }
+
+.settings__guide { grid-column: 1 / -1; display: grid; gap: var(--space-3); margin: 0; padding-left: var(--space-5); color: var(--ink); }
+.settings__guide li::marker { color: var(--muted); }
+.settings__guide p { margin: 0; }
+.settings__guide code { font-family: var(--font-mono); font-size: var(--text-tag); }
+.settings__choices { display: grid; gap: var(--space-2); }
+.settings__choices .pt-btn { width: 100%; justify-content: center; }
+.settings__copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
+.settings__code { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink); font: var(--text-tag)/1.4 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }

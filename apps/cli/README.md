@@ -58,6 +58,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Give up a claim this command holds | `plaintask release tiler` | `Released: Call the tiler` |
 | Delete every task in the Trash forever | `plaintask empty-trash` | `Trash is empty` |
 | See where Pro sync stands | `plaintask sync-status` | `Synced at 2026-12-10 14:02.` |
+| Connect an agent app | `plaintask connect`, or `plaintask connect codex` | The MCP config to paste |
 
 The views are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `view trash` prints the deleted tasks, the day deleted last first, each with `deleted:<day>`. A task cannot be captured to `trash`.
 
@@ -73,17 +74,28 @@ The views are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `view trash` 
 
 ## Use with an agent (MCP)
 
-`plaintask mcp` is the same commands as tools for an agent app, over the Model Context Protocol. The agent app starts it in the background and stops it on quit; you never run it yourself. Add it once to your agent app's MCP servers, in the shape most of them use:
+`plaintask-mcp` is the same commands as tools for an agent app, over the Model Context Protocol. `npm install --global plaintask` installs it beside `plaintask`. The agent app starts it in the background and stops it on quit; you never run it yourself. Add it once to your agent app's MCP config, such as `.mcp.json` in your project for Claude Code or `~/.cursor/mcp.json` for Cursor, then restart the agent app:
 
 ```json
 {
   "mcpServers": {
-    "plaintask": { "command": "npx", "args": ["-y", "plaintask", "mcp"] }
+    "plaintask": {
+      "command": "plaintask-mcp"
+    }
   }
 }
 ```
 
-With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup. The task folder is not a tool. Set it with `plaintask folder` or in the app before the agent connects. A server started with `--folder` or `$PLAINTASK_ROOT` uses that folder.
+For Codex, put this in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.plaintask]
+command = "plaintask-mcp"
+```
+
+`plaintask connect` prints the first and `plaintask connect codex` the second. The desktop app shows both in Settings (`⌘,`), under `Connect an agent`. A config that runs `plaintask mcp` or `npx -y plaintask mcp` keeps working.
+
+The server finds the task folder on each call, as each command does, so the desktop app's folder works with no setup. The task folder is not a tool. Set it with `plaintask folder` or in the app before the agent connects. To fix the folder for one agent app, add `"args": ["--folder", "/path/to/Tasks"]` beside `"command"`. A server started with `--folder` or `$PLAINTASK_ROOT` uses that folder.
 
 | Tool | Does | Command |
 | --- | --- | --- |
@@ -114,9 +126,10 @@ Each answer is the line the command prints. A call that cannot be done changes n
 
 | Path | Holds |
 | --- | --- |
-| `src/main.ts` | The only file that touches `process` |
+| `src/main.ts` | The only file that touches `process`, besides `src/plaintask-mcp.mjs` |
 | `src/cli.ts` | Every command: `run(argv, env, now, stdio)` returns the exit code and what to print |
-| `src/mcp.ts` | `plaintask mcp`: the tools, and JSON-RPC on stdin and stdout |
+| `src/mcp.ts` | The MCP server: the tools, and JSON-RPC on stdin and stdout |
+| `src/plaintask-mcp.mjs` | The `plaintask-mcp` command: starts `dist/plaintask.mjs` as the MCP server |
 | `src/storage.ts` | The task folder on disk: read a file, replace a file through a temporary file and a rename |
 | `src/config.ts` | Which folder to use, where the choice is saved, the desktop app's folder, and opening the app on a folder |
 | `build.mjs` | Bundles `src/main.ts` and `packages/core` into `dist/plaintask.mjs` |

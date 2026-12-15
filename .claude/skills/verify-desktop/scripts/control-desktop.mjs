@@ -78,7 +78,7 @@ const USAGE = `control-desktop.mjs <command> [--run <id>]     run id: letters, d
   add --nth <n> (from 1) when several elements match
 
   --window settings on click, fill, type, press, wait, text, snapshot, screenshot, refocus or reload acts on the Settings window
-  (settings.html, 520 x 472 px). The first such command opens it, as Settings… in the app menu does; it stays open.`;
+  (settings.html, 520 x 720 px). The first such command opens it, as Settings… in the app menu does; it stays open.`;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -329,7 +329,7 @@ async function daemon(launchFile) {
   const transcript = join(p.evidence, 'transcript.log');
   const record = line => fs.appendFileSync(transcript, new Date().toISOString() + '  ' + line + '\n');
   const wins = {};
-  const WINDOWS = { settings: { page: 'settings.html', width: 520, height: 472, opens: 'Settings… in the app menu', drawn: '(document.querySelector(\'[data-row="sync"] [data-value]\')?.textContent ?? "") !== ""' } };
+  const WINDOWS = { settings: { page: 'settings.html', width: 520, height: 720, opens: 'Settings… in the app menu', drawn: '(document.querySelector(\'[data-row="sync"] [data-value]\')?.textContent ?? "") !== ""' } };
   const deliver = (name, event, payload) => {
     const win = wins[name], handler = win?.listeners[event];
     if (handler === undefined) return;

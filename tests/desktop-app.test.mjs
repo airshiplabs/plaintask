@@ -1,6 +1,6 @@
 // Tauri's page-side API calls window.__TAURI_INTERNALS__.invoke(command, args); the stand-in below answers the same commands src-tauri/src/main.rs does.
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUPS } from '../apps/desktop/src/shortcuts.ts';
@@ -2219,8 +2219,8 @@ const SHOWN = values => values[0] !== '';
 test('Settings shows the task folder and the folder the plaintask command uses, each with one button', { timeout: 60000 }, async t => {
   const page = await openSettings(t, { cliFolder: '/Users/test/Other' });
   assert.deepEqual(await page.poll(SETTINGS, SHOWN), ['/Users/test/Tasks', '/Users/test/Other']);
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("h2")].map(h => h.textContent)'), ['Task folder', 'Command line', 'Pro sync']);
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-btn")].map(b => b.textContent)'), ['Change…', 'Link', 'Sign in…']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("h2")].map(h => h.textContent)'), ['Task folder', 'Command line', 'Connect an agent', 'Pro sync']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".pt-btn")].map(b => b.textContent)'), ['Change…', 'Link', 'Copy command', 'Copy configuration', 'I\'m using Codex', 'Sign in…']);
   assert.deepEqual([await page.evaluate(SETTINGS_CALLS('choose_folder')), await page.evaluate(SETTINGS_CALLS('link_cli'))], [0, 0], 'opening Settings should change nothing');
 
   const none = await openSettings(t, { folder: null });
@@ -2309,6 +2309,62 @@ test('Settings wraps paths and a refusal too long for its window, and scrolls do
   assert.ok(await page.evaluate(LAST_LINE) > height, 'precondition: the refusal fits, so nothing needs to scroll');
   await page.evaluate('document.querySelector("[data-settings]").scrollTo(0, 100000)');
   assert.ok(await page.evaluate(LAST_LINE) <= height, 'the last line should be reachable by scrolling');
+});
+
+/** Keeps what the page copies in `window.__copied`; `refuse` makes each copy fail, as WebKit does without a click. */
+const CLIPBOARD = refuse => `window.__copied = []; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => {
+  if (${refuse}) throw new DOMException('The request is not allowed.', 'NotAllowedError');
+  window.__copied.push(text);
+} } })`;
+const AGENT = part => `document.querySelector('[data-row="agent"] ${part}')`;
+const AGENT_SAID = said => said !== '';
+
+test('Settings shows how to connect an agent app, and copies the command and the config as shown', { timeout: 60000 }, async t => {
+  const page = await openSettings(t);
+  assert.ok((await page.poll(SETTINGS, SHOWN))[0], 'precondition: the folders did not show');
+  await page.evaluate(CLIPBOARD(false));
+  const json = '{\n  "mcpServers": {\n    "plaintask": {\n      "command": "plaintask-mcp"\n    }\n  }\n}';
+  const codex = '[mcp_servers.plaintask]\ncommand = "plaintask-mcp"';
+  assert.equal(await page.evaluate(AGENT('[data-install]') + '.textContent'), 'npm install --global plaintask');
+  assert.equal(await page.evaluate(AGENT('[data-config]') + '.textContent'), json);
+  assert.match(await page.evaluate(AGENT('[data-where]') + '.textContent'), /\.mcp\.json in your project for Claude Code or ~\/\.cursor\/mcp\.json for Cursor/);
+
+  await page.evaluate(click('[data-row="agent"] [data-copy-install] .pt-btn'));
+  assert.equal(await page.poll(SETTING('agent', 'status'), AGENT_SAID), 'Copied.');
+  await page.evaluate(click('[data-row="agent"] [data-switch] .pt-btn'));
+  assert.equal(await page.evaluate(SETTING('agent', 'status')), '', 'a new config is not copied yet');
+  assert.equal(await page.evaluate(AGENT('[data-config]') + '.textContent'), codex);
+  assert.match(await page.evaluate(AGENT('[data-where]') + '.textContent'), /~\/\.codex\/config\.toml/);
+  assert.equal(await page.evaluate(AGENT('[data-switch]') + '.textContent'), 'I\'m using another app');
+  await page.evaluate(click('[data-row="agent"] [data-copy-config] .pt-btn'));
+  assert.equal(await page.poll(SETTING('agent', 'status'), AGENT_SAID), 'Copied.');
+  await page.evaluate(click('[data-row="agent"] [data-switch] .pt-btn'));
+  assert.equal(await page.evaluate(AGENT('[data-config]') + '.textContent'), json);
+  await page.evaluate(click('[data-row="agent"] [data-copy-config] .pt-btn'));
+  assert.equal(await page.poll(SETTING('agent', 'status'), AGENT_SAID), 'Copied.');
+  assert.deepEqual(await page.evaluate('window.__copied'), ['npm install --global plaintask', codex, json]);
+});
+
+test('a copy in Settings that fails says to select the text', { timeout: 60000 }, async t => {
+  const page = await openSettings(t);
+  assert.ok((await page.poll(SETTINGS, SHOWN))[0], 'precondition: the folders did not show');
+  await page.evaluate(CLIPBOARD(true));
+  await page.evaluate(click('[data-row="agent"] [data-copy-config] .pt-btn'));
+  assert.equal(await page.poll(SETTING('agent', 'status'), AGENT_SAID), 'Could not copy. Select the text and press ⌘C.');
+  assert.equal(await page.evaluate(`getComputedStyle(${AGENT('[data-config]')}).userSelect`), 'text');
+});
+
+const WINDOW_HEIGHT = Number(/inner_size\(520\.0, (\d+)\.0\)/.exec(readFileSync(new URL('../apps/desktop/src-tauri/src/settings.rs', import.meta.url), 'utf8'))[1]) - 32;
+
+test('the Settings window shows every row without scrolling when Pro sync is off', { timeout: 60000 }, async t => {
+  const page = await openSettings(t, { folder: '/Users/test/Documents/Plaintask/My tasks', cliFolder: '/Users/test/Tasks' });
+  assert.ok((await page.poll(SETTINGS, SHOWN))[0], 'precondition: the folders did not show');
+  assert.equal(await page.poll(SETTING('sync', 'value'), value => value === 'Off'), 'Off', 'precondition: Settings did not show Pro sync as Off');
+  await page.evaluate(CLIPBOARD(false));
+  await page.evaluate(click('[data-row="agent"] [data-copy-config] .pt-btn'));
+  assert.equal(await page.poll(SETTING('agent', 'status'), AGENT_SAID), 'Copied.');
+  const needed = await page.evaluate('document.querySelector("[data-settings]").scrollHeight');
+  assert.ok(needed <= WINDOW_HEIGHT, `Settings needs ${needed}px and its window gives the page ${WINDOW_HEIGHT}px: change inner_size in settings.rs`);
 });
 
 const ACCOUNT_KEY = 'AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA';

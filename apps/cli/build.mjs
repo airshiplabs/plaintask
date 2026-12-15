@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // build.mjs - the CLI as one file: src/main.ts and @plaintask/core bundled into dist/plaintask.mjs.
+// src/plaintask-mcp.mjs, which starts that file as the MCP server, is copied beside it.
 // The flock binding stays outside the bundle and is imported only when a save takes the lock.
 // esbuild cannot inline the native module. --help, --version and a read do not load it.
 // The version in package.json is written into the file: it is what `plaintask --version` prints.
 // An <outfile> builds there instead and leaves dist/ alone, so test files that run at once each build their own.
 //   node apps/cli/build.mjs [<outfile>]
 import { build } from 'esbuild';
-import { chmod, readFile, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { chmod, copyFile, readFile, rm } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
@@ -27,4 +28,6 @@ await build({
   external: ['@deepseek-ai/node-addon-system', '@deepseek-ai/node-addon-system/flock'],
   logLevel: 'warning',
 });
-await chmod(outfile, 0o755);
+const mcp = join(dirname(outfile), 'plaintask-mcp.mjs');
+await copyFile(path('src/plaintask-mcp.mjs'), mcp);
+for (const command of [outfile, mcp]) await chmod(command, 0o755);
