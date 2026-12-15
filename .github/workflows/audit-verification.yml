@@ -17,30 +17,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - name: baseline
-            ref: 085fbdc4257b68b4c200b789be00dc0b75a3a6a5
-          - name: qualified-project
-            ref: a26c1b60e038242d347002406d3720c1ee37c16d
-          - name: hidden-task-paths
-            ref: 3263829056ce144421cfbf30a05dc875a2cf2b79
-          - name: ignored-task-paths
-            ref: 43f96126db43ec127a8eb44b607a7ebcfc0c8ab8
-          - name: empty-task-selector
-            ref: ccab44bf86ae1e9cfb9a86d494f57fdfa36e22b1
-          - name: claim-renewal
-            ref: 7bb95e4980fda25b453b611da83c68ba18af35c5
-          - name: weekday-word
-            ref: cf5bd031f413a439e589e427acd6eefbb2a16370
-          - name: merge-tokens
-            ref: ff9f72c0308e08b5ab28e90eded60fca4d87be92
-          - name: repeat-claim
-            ref: 1cb61a0362d5355d0a236b9ca653686a96827766
-          - name: card-identity
-            ref: 81db5cb218e6648a78da1ba2669efcffa73191b2
-          - name: early-years
-            ref: 1904915f022311fe859ee992f15e71997fa2f4d4
-          - name: browser-cleanup
-            ref: 3cb51ddb115a8adfe45174fe0db00bb695ae96c8
+          - name: sync-settle
+            ref: 11c00ab98cebcae6e1888545a0e5745bbae1dada
+          - name: driver-status-write
+            ref: cecc576bf65ae30949863dd726c3c55a81a9b6ad
     steps:
       - uses: actions/checkout@v7
         with:
