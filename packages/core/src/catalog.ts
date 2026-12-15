@@ -137,18 +137,21 @@ function withoutTrailingSlashes(line: string): string {
   return end === line.length ? line : line.slice(0, end);
 }
 
+/** Paths excluded by `.plaintask/ignore`, without comments or conflict-copy keep rules. */
+export function ignoredPaths(text: string | undefined): readonly string[] {
+  return linesOf(text).filter(line => !line.startsWith('!')).map(withoutTrailingSlashes);
+}
+
 function rulesOf(entries: readonly TreeEntry[]): { readonly skip: readonly string[]; readonly keep: ReadonlySet<string>; readonly order: readonly string[] } {
   const file = (path: string) => entries.find(entry => entry.kind === 'file' && entry.path === path)?.text;
-  const skip: string[] = [], keep: string[] = [];
+  const skip = ignoredPaths(file('.plaintask/ignore')), keep: string[] = [];
   for (const line of linesOf(file('.plaintask/ignore'))) {
-    if (line.startsWith('!keep ')) { keep.push(line.slice('!keep '.length).trim()); continue; }
-    if (line.startsWith('!')) continue;
-    skip.push(withoutTrailingSlashes(line));
+    if (line.startsWith('!keep ')) keep.push(line.slice('!keep '.length).trim());
   }
   return { skip, keep: new Set(keep), order: linesOf(file('.plaintask/order')) };
 }
 
-const covered = (path: string, skip: readonly string[]) => skip.some(rule => path === rule || path.startsWith(rule + '/'));
+export const isIgnoredPath = (path: string, skip: readonly string[]) => skip.some(rule => path === rule || path.startsWith(rule + '/'));
 
 function sorted<T extends { readonly key: string; readonly name: string }>(items: readonly T[], order: readonly string[]): T[] {
   const rank = (key: string) => { const at = order.indexOf(key); return at === -1 ? Number.POSITIVE_INFINITY : at; };
@@ -180,7 +183,7 @@ export function classify(entries: readonly TreeEntry[]): Classified {
   const projects: { readonly key: string; readonly name: string; readonly project: ProjectRef; readonly area: string | null; readonly deadline?: string }[] = [];
   for (const entry of entries) {
     if (entry.kind !== 'file' || !entry.path.toLowerCase().endsWith('.md')) continue;
-    if (covered(entry.path, skip) || conflict(entry.path)) continue;
+    if (isIgnoredPath(entry.path, skip) || conflict(entry.path)) continue;
     if (!entry.path.includes('/') && root.has(base(entry.path).toLowerCase())) continue;
     const bits = entry.path.split('/');
     bits.pop();
@@ -195,7 +198,7 @@ export function classify(entries: readonly TreeEntry[]): Classified {
     });
   }
   const areas = sorted(
-    entries.filter(entry => entry.kind === 'dir' && !entry.path.includes('/') && !covered(entry.path, skip))
+    entries.filter(entry => entry.kind === 'dir' && !entry.path.includes('/') && !isIgnoredPath(entry.path, skip))
       .map(entry => ({ key: entry.path + '/', name: entry.path })),
     order,
   );

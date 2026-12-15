@@ -160,3 +160,31 @@ test('a .plaintask folder inside an area stays hidden', async () => {
   await writeFile(join(folder, 'Work', '.plaintask', 'Secret.md'), '- [ ] Private task\n');
   assert.deepEqual(await readTree(folder), [{ path: 'Work', kind: 'dir' }]);
 });
+
+test('ignored files and folders are skipped before their contents are read', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, '.plaintask'));
+  await mkdir(join(folder, 'Archive'));
+  await writeFile(join(folder, '.plaintask', 'ignore'), '# Excluded\nArchive///\nPrivate.md\n!keep Launch 2.md\n');
+  await writeFile(join(folder, 'Archive', 'Legacy.md'), Buffer.from([0xff]));
+  await writeFile(join(folder, 'Private.md'), Buffer.from([0xff]));
+  await writeFile(join(folder, 'Launch 2.md'), '- [ ] Ship\n');
+  const entries = await readTree(folder);
+  assert.deepEqual(entries?.map(entry => entry.path).sort(), ['.plaintask/ignore', 'Launch 2.md']);
+  assert.equal(entries?.find(entry => entry.path === 'Launch 2.md')?.text, '- [ ] Ship\n');
+});
+
+test('reading ignore rules leaves symbolic links and a file named .plaintask alone', async () => {
+  const elsewhere = await tempFolder();
+  await writeFile(join(elsewhere, 'ignore'), Buffer.from([0xff]));
+  for (const kind of ['linked folder', 'linked ignore', 'file']) {
+    const folder = await tempFolder();
+    if (kind === 'linked folder') await symlink(elsewhere, join(folder, '.plaintask'));
+    else if (kind === 'linked ignore') {
+      await mkdir(join(folder, '.plaintask'));
+      await symlink(join(elsewhere, 'ignore'), join(folder, '.plaintask', 'ignore'));
+    } else await writeFile(join(folder, '.plaintask'), 'Not a directory\n');
+    await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+    assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }], kind);
+  }
+});
