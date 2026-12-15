@@ -65,7 +65,8 @@ export function claimLive(claim: Claim, nowMs: number): boolean {
 export function earlierClaim(a: Claim, b: Claim): Claim {
   if (a.ms !== b.ms) return a.ms < b.ms ? a : b;
   if (a.counter !== b.counter) return a.counter < b.counter ? a : b;
-  return a.agent <= b.agent ? a : b;
+  if (a.agent !== b.agent) return a.agent < b.agent ? a : b;
+  return a.expires >= b.expires ? a : b;
 }
 
 /** The live claim that wins among `values`, or null when every claim is missing or expired. */
