@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sync preserves literal claim words and task IDs while merging task files ([#278])
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
 - Sync keeps the renewed expiry when two copies hold the same task claim ([#275])
+- Dates before year 0100 keep their year in the day picker and repeats ([#280])
 
 ## [0.10.0] - 2026-12-15
 
@@ -39,10 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pro sync encrypts file names and contents on your Mac, so the server cannot read your tasks ([#260])
 - Your first Mac on Pro sync shows a 24-word recovery key to write down; each later Mac asks for it ([#260])
 - Pro sync leaves out symbolic links, files over 4 MiB and files that are not UTF-8, and says so ([#260])
-
-### Fixed
-
-- Dates before year 0100 keep their year in the day picker and repeats ([#280])
 
 ## [0.9.0] - 2026-12-11
 
