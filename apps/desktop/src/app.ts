@@ -696,9 +696,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** Moves the session on by one event, and returns it as it was. */
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
   let renamed: HTMLElement | null = null;   // the row whose title is a field or is saving, while s.rename is not 'none'
-  /** A card save. `row` is the row at the index the card opened on, which Move to Trash still uses.
-      `task` is the task a confirmed field edit applies to, in `file`. `li` is that task's row when it is still in the view. */
-  type CardSave = { row?: HTMLElement; li?: HTMLElement; file: FileId; task: Task };
+  /** A confirmed field edit follows the saved task. Its row exists only while the task stays in this view. */
+  type CardSave = { li?: HTMLElement; file: FileId; task: Task };
   /** The task's card open now, with its title field: drop() takes it away with no save, keep() puts the old title back,
       settle() saves the title as Return does and resolves with the task once the card is closed, or undefined while it stays
       or the person refuses a metadata change. A patch is a field the card's control is about to write, confirmed with the
@@ -1388,7 +1387,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     let settled = false, asking = false;   // asking: the overwrite dialog is up, so a blur must not save again
     const listening = new AbortController();
     /** The card's task as it was opened, still in the view, for a save that does not rename it. */
-    const asOpened = (): CardSave => ({ row: li, li, file, task });
+    const asOpened = (): CardSave => ({ li, file, task });
     /** Takes the card away and shows the title again. The shell shrinks back into the row after the field is gone. */
     const close = () => {
       closePicker();
@@ -1465,24 +1464,17 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
         close();
         if (!saved) return undefined;
-        showTasks(saved);
+        const listed = showTasks(saved);
         const home = file === 'inbox' && afterRename(saved, 'inbox', task, titleOf(title)) === undefined ? 'tasks' : file;
         const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the view the task moved to and marks its row.
         if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.view, found.task); });
-        const openedRow = byKey ? rows.reveal(at) : rows.row(at);
-        if (openedRow && byKey) check(openedRow).focus({ preventScroll: true });
-        // The row at the opened index is whoever is there now. A confirmed field edit follows the renamed task instead,
-        // including after it leaves this view. Move to Trash still uses that row.
         const target = savedTask(saved, task, titleOf(title), file);
-        if (target) {
-          const still = target.view === shown ? rows.byKey(rowKey(target.task)) : undefined;
-          return { row: openedRow, li: still, file: target.file, task: target.task };
-        }
-        const visible = openedRow ? rows.taskOf(openedRow) : undefined;
-        if (!visible) return undefined;
-        return { row: openedRow, li: openedRow, file: fileOf(shown), task: visible };
+        const renamedAt = target?.view === shown ? listed.findIndex(other => rowKey(other) === rowKey(target.task)) : -1;
+        const renamed = byKey ? rows.reveal(renamedAt) : rows.row(renamedAt);
+        if (byKey) { const focused = renamed ?? rows.reveal(at); if (focused) check(focused).focus({ preventScroll: true }); }
+        return target && { li: renamed, file: target.file, task: target.task };
       } catch (e) {
         go('renameFailed');
         renameEnded();
@@ -1510,13 +1502,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return true;
   }
 
-  /** A button on the open card that needs the row: saves the title as Return does, then acts on the row at the index
-      the card opened on. `patch` is confirmed together with the title, so the action does not ask a second time. */
-  async function fromCard(act: (li: HTMLElement, task: Task) => unknown, patch?: MetadataEdit) {
-    const saved = await field?.settle(patch);
-    const li = saved?.row;
-    const task = li ? rows.taskOf(li) : undefined;
-    if (li && task) act(li, task);
+  /** Move to Trash and the Repeat dialog need the saved task's row. Stop when it leaves this view. */
+  async function fromCard(act: (li: HTMLElement) => unknown) {
+    const saved = await field?.settle();
+    if (saved?.li) act(saved.li);
   }
   /** A confirmed When, Due or Repeat edit: saves the title as Return does, then applies the edit to that task
       even when the rename moved it out of the view. */
