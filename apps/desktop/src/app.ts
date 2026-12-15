@@ -1,7 +1,7 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
   add as addTask, added, cleanTitle, completion, findTasks, tagsOf, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, metadataEditOverwrites, movedDay, movedToast,
-  localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
+  localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, renameTaskIn, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, upcomingGroup, whenLabel,
   proSync, syncStatusLine, type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type ProSync, type RepeatMode, type RepeatUnit,
   type Storage, type SyncCrypto, type SyncFolder, type SyncServer, type SyncStatus, type SyncStore, type Task, type TaskId, type Texts, type TreeEntry,
@@ -1131,17 +1131,6 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     }
     return undefined;
   }
-  /** The task a rename left in `file`, found by its id when the words are unchanged, or by the new title when only one task there has it. */
-  function afterRename(docs: Docs, file: 'inbox' | 'tasks', before: Task, words: string): { list: OpenList; task: Task } | undefined {
-    if (before.ref !== undefined) {
-      const byRef = placed(docs, file, other => other.ref === before.ref);
-      if (byRef) return byRef;
-    }
-    if (words === before.title) return placed(docs, file, other => rowKey(other) === rowKey(before));
-    const lists = listsOf(docs, day);
-    const hits = LISTS_IN[file].flatMap(list => lists[list].filter(task => task.title === words).map(task => ({ list, task })));
-    return hits.length === 1 ? hits[0] : undefined;
-  }
   /** Opens `list` and marks the task's row, as Show on a move toast does. */
   function showMoved(list: ListId, task: Task) {
     picked[list] = rowKey(task);
@@ -1429,20 +1418,23 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     };
     const write = async (title: string, byKey: boolean, from: ListId): Promise<HTMLElement | undefined> => {
       try {
-        const saved = await edit(rename(file, id, title, day));
+        let target: ReturnType<typeof renameTaskIn> | undefined;
+        const saved = await edit(docs => { target = renameTaskIn(docs, file, id, title, day); return target.docs; });
         go('renameSaved');
         renameEnded();
         // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
         close();
         if (!saved) return undefined;
-        showTasks(saved);
-        const home = file === 'inbox' && afterRename(saved, 'inbox', task, titleOf(title)) === undefined ? 'tasks' : file;
-        const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
+        const listed = showTasks(saved);
+        const home = target?.file, renamedTask = target?.task;
+        const found = !renamedTask || !home || home === 'trash' ? undefined : placed(saved, home, other =>
+          renamedTask.ref !== undefined ? other.ref === renamedTask.ref : rowKey(other) === rowKey(renamedTask));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
         if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.list, found.task); });
-        const renamed = byKey ? rows.reveal(at) : rows.row(at);
-        if (renamed && byKey) check(renamed).focus({ preventScroll: true });
+        const renamedAt = found?.list === shown ? listed.findIndex(other => rowKey(other) === rowKey(found.task)) : -1;
+        const renamed = byKey ? rows.reveal(renamedAt) : rows.row(renamedAt);
+        if (byKey) { const focused = renamed ?? rows.reveal(Math.min(at, listed.length - 1)); if (focused) check(focused).focus({ preventScroll: true }); }
         return renamed;
       } catch (e) {
         go('renameFailed');
