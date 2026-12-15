@@ -47,7 +47,7 @@ test('a when word is a date, and a word this writer does not know is not', () =>
     ['sat', '2026-12-05'], ['sunday', '2026-12-06'], ['mon', '2026-12-07'], ['monday', '2026-12-07'],
   ];
   for (const [word, date] of known) assert.equal(dateOfWhenWord(word, today), date, word);
-  for (const word of ['nextweek', 'yesterday', 'tues', 'tomorrows', '2026-12-20', 'someday', '']) assert.equal(dateOfWhenWord(word, today), null, word);
+  for (const word of ['nextweek', 'yesterday', 'tues', 'tomorrows', '2026-12-20', 'someday', 'constructor', '__proto__', '']) assert.equal(dateOfWhenWord(word, today), null, word);
 });
 
 test('a when reads as a day relative to today within a week, then as a short date', () => {
