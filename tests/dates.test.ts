@@ -283,3 +283,9 @@ test('the dialog previews no date past a rule\'s end, and as many dates as it is
   assert.deepEqual(repeatPreview('2026-12-04', 'after-10d/1x', TODAY), [], 'the last time: it does not come back');
   assert.deepEqual(repeatPreview('2026-12-04', 'after-10d/until-2026-12-09', TODAY), []);
 });
+
+test('repeat calculations reject dates outside years 0000 to 9999 instead of looping', () => {
+  for (const [when, rule] of [['2026-12-14', '100000000d'], ['2026-12-14', '300000y'], ['0000-01-01', 'weekly@tue']]) {
+    assert.throws(() => nextDates({ when }, rule!, '2026-12-15'), RangeError);
+  }
+});
