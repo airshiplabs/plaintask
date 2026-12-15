@@ -194,7 +194,7 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
       if (match.kind === 'none') return refused(named('view', LISTS));
       if (match.kind === 'several') {
         return refused(match.projects.length + ' projects match "' + view + '". Nothing changed. Pass one of these names as view:\n'
-          + match.projects.map(project => '  ' + project.where).join('\n'));
+          + match.names.map(name => '  ' + name).join('\n'));
       }
       const tasks = openProjectTasks(match.project);
       return said(tasks.map(taskLine).join('\n'));
