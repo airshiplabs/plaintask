@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Pro sync sign-in hint in Settings now reads "Enter the email you used to buy Plaintask Pro." ([#294])
 - A confirmed date or repeat change is kept when a rename moves the task to another view ([#324])
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
+### Fixed
+
+- Sync keeps the renewed expiry when two copies hold the same task claim ([#275])
 
 ## [0.10.0] - 2026-12-15
 
@@ -264,6 +267,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
+[#275]: https://github.com/airshiplabs/plaintask/pull/275
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
