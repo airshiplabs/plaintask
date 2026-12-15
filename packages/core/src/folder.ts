@@ -232,15 +232,18 @@ export function reopen(file: FileId, id: TaskId): Change {
     date. An Inbox task the new title gives a new when leaves for the end of Tasks.md, as schedule() moves it. Throws
     NO_TITLE for a title with no words. */
 export function rename(file: FileId, id: TaskId, title: string, today: string): Change {
+  return docs => renameTaskIn(docs, file, id, title, today).docs;
+}
+
+/** Renames a task and returns its identity in the saved file, even when another task has the same title. */
+export function renameTaskIn(docs: Docs, file: FileId, id: TaskId, title: string, today: string): { readonly docs: Docs; readonly file: FileId; readonly task: Task } {
   const typed = resolveTypedWhen(cleanTitle(title), today);
-  return docs => {
-    const renamed = inFile(file, doc => renameTask(doc, id, typed))(docs);
-    if (file !== 'inbox') return renamed;
-    const before = tasks(docs.inbox), at = before.findIndex(task => task.id.title === id.title && task.id.occurrence === id.occurrence);
-    const task = tasks(renamed.inbox)[at];
-    if (!task || task.done || task.when === undefined || task.when === before[at]?.when) return renamed;
-    return schedule('inbox', task, { when: task.when }).apply(renamed);
-  };
+  const before = tasks(docs[file]), at = before.findIndex(task => task.id.title === id.title && task.id.occurrence === id.occurrence);
+  const renamed = inFile(file, doc => renameTask(doc, id, typed))(docs);
+  const task = tasks(renamed[file])[at]!;
+  if (file !== 'inbox' || task.done || task.when === undefined || task.when === before[at]?.when) return { docs: renamed, file, task };
+  const moved = schedule('inbox', task, { when: task.when }).apply(renamed);
+  return { docs: moved, file: 'tasks', task: tasks(moved.tasks).at(-1)! };
 }
 
 /** The folder with this task's claim set to `value`. A task with no id gets one, so a later merge can find it. */
