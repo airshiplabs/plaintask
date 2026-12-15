@@ -114,7 +114,14 @@ async function connect(url, onEvent = () => {}) {
 export async function openSite(t, site, width, height, { before, page = '', touch = false, motion = 'no-preference' } = {}) {
   await access(CHROME).catch(() => { throw new Error('Chrome not found at "' + CHROME + '": set the CHROME environment variable to a Chrome or Chromium binary'); });
   const undo = [];   // newest first
-  t.after(async () => { for (const step of undo) await step(); });
+  t.after(async () => {
+    const failures = [];
+    for (const step of undo) {
+      try { await step(); } catch (error) { failures.push(error); }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, 'Browser cleanup failed');
+  });
 
   const server = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), site, '0'], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
   undo.unshift(() => stop(server));
