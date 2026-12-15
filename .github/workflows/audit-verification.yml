@@ -17,10 +17,18 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - name: sync-settle
-            ref: 11c00ab98cebcae6e1888545a0e5745bbae1dada
-          - name: driver-status-write
-            ref: cecc576bf65ae30949863dd726c3c55a81a9b6ad
+          - name: qualified-project
+            ref: 685f3db784c2c60f5ac50fbe350e2eeeb8b43743
+          - name: ignored-task-paths
+            ref: d18fab7a51a6c80159d7c0f2b6a3d22d03fbea55
+          - name: hidden-task-paths
+            ref: 8ba47e2ae056d7d154aab6f0e1dc3ecda8e76b3d
+          - name: weekday-word
+            ref: 2ce1777a7642f4a65c373fea7174ee7c68c9ff71
+          - name: repeat-claim
+            ref: fd417d2ec8a38a7c3988c7aeee6525bb99a08858
+          - name: early-years
+            ref: 0a35515cce8893d655b59191b6933272e9f40041
     steps:
       - uses: actions/checkout@v7
         with:
