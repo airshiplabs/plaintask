@@ -1,0 +1,81 @@
+name: Audit full suites
+
+on:
+  push:
+    branches: [codex/audit-verification]
+
+permissions:
+  contents: read
+
+jobs:
+  full-suite:
+    name: Full suite (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - name: baseline
+            ref: 085fbdc4257b68b4c200b789be00dc0b75a3a6a5
+          - name: qualified-project
+            ref: a26c1b60e038242d347002406d3720c1ee37c16d
+          - name: hidden-task-paths
+            ref: 3263829056ce144421cfbf30a05dc875a2cf2b79
+          - name: ignored-task-paths
+            ref: 43f96126db43ec127a8eb44b607a7ebcfc0c8ab8
+          - name: empty-task-selector
+            ref: ccab44bf86ae1e9cfb9a86d494f57fdfa36e22b1
+          - name: claim-renewal
+            ref: 7bb95e4980fda25b453b611da83c68ba18af35c5
+          - name: weekday-word
+            ref: cf5bd031f413a439e589e427acd6eefbb2a16370
+          - name: merge-tokens
+            ref: ff9f72c0308e08b5ab28e90eded60fca4d87be92
+          - name: repeat-claim
+            ref: 1cb61a0362d5355d0a236b9ca653686a96827766
+          - name: card-identity
+            ref: 81db5cb218e6648a78da1ba2669efcffa73191b2
+          - name: early-years
+            ref: 1904915f022311fe859ee992f15e71997fa2f4d4
+          - name: browser-cleanup
+            ref: 3cb51ddb115a8adfe45174fe0db00bb695ae96c8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Confirm tested commit
+        env:
+          EXPECTED_COMMIT: ${{ matrix.ref }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          git log -1 --format='%H %s'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - name: All existing tests
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          node --input-type=module <<'JS'
+          import { spawnSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { testCommand, testFiles } from './scripts/select-tests.mjs';
+          const command = testCommand(JSON.parse(readFileSync('package.json', 'utf8')).scripts.test).command.split(' ');
+          const result = spawnSync(command[0], [...command.slice(1), '--test-concurrency=2', ...testFiles()], { stdio: 'inherit' });
+          if (result.error) throw result.error;
+          process.exit(result.status ?? 1);
+          JS
+      - run: pnpm -r typecheck
+      - run: pnpm check:specs
+      - run: node .claude/skills/keep-a-changelog/validate.mjs
