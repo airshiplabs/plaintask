@@ -61,11 +61,12 @@ export function claimLive(claim: Claim, nowMs: number): boolean {
   return claim.expires > nowMs && claim.expires <= nowMs + LEASE_MS + SKEW_MS;
 }
 
-/** The claim that wins. The smaller hybrid clock wins; the same clock yields to the agent id that sorts first. */
+/** The claim that wins: smaller hybrid clock, then agent id; the same stamp and agent keep the later lease end. */
 export function earlierClaim(a: Claim, b: Claim): Claim {
   if (a.ms !== b.ms) return a.ms < b.ms ? a : b;
   if (a.counter !== b.counter) return a.counter < b.counter ? a : b;
-  return a.agent <= b.agent ? a : b;
+  if (a.agent !== b.agent) return a.agent < b.agent ? a : b;
+  return a.expires >= b.expires ? a : b;
 }
 
 /** The live claim that wins among `values`, or null when every claim is missing or expired. */

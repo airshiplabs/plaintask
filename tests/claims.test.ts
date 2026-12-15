@@ -62,6 +62,18 @@ test('a clock inside one process never moves backward', () => {
   assert.deepEqual(clock.tick(2000), { ms: 2000, counter: 0 });
 });
 
+test('merging a renewed claim keeps its later lease end in either order', () => {
+  const renewedAt = NOW + LEASE_MS - RENEW_WITHIN_MS;
+  const original = 'ada@' + NOW + '.0/' + LIVE;
+  const renewed = 'ada@' + NOW + '.0/' + (renewedAt + LEASE_MS);
+  const before = texts('- [ ] Call the tiler claimed:' + original + ' ^abc123\n');
+  const after = texts('- [ ] Call the tiler claimed:' + renewed + ' ^abc123\n');
+  for (const [local, remote] of [[before, after], [after, before]] as const) {
+    assert.equal(mergeTexts(local, remote, renewedAt, before).inbox, after.inbox);
+  }
+  assert.equal(winningClaim([original, renewed], renewedAt)?.expires, renewedAt + LEASE_MS);
+});
+
 test('claims and task text merge independently, and the earliest live claim wins', () => {
   const base = texts('- [ ] Call the tiler\n');
   const renamed = texts('- [ ] Call the plumber\n');
