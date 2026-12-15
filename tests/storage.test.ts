@@ -213,3 +213,15 @@ test('ignoring metadata does not disable ordering or kept conflict copies', asyn
   assert.ok(entries);
   assert.deepEqual(projectLines(entries), ['Zed', 'Alpha', 'Phase', 'Phase 2']);
 });
+
+test('unreadable ignore metadata reports which path could not be read', async () => {
+  const folder = await tempFolder(), metadata = join(folder, '.plaintask');
+  await mkdir(metadata);
+  await chmod(metadata, 0);
+  try {
+    await assert.rejects(readTree(folder), error => error instanceof Error
+      && error.message.startsWith('Could not read ' + join(metadata, 'ignore') + ': ') && error.message.includes('EACCES'));
+  } finally {
+    await chmod(metadata, 0o700);
+  }
+});
