@@ -266,7 +266,8 @@ export async function readTree(folder: string): Promise<TreeEntry[] | null> {
       if (hidden && !(dirent.name === '.plaintask' && dirent.isDirectory() && dir === folder)) continue;
       const abs = join(dir, dirent.name);
       const path = posix(relative(folder, abs));
-      if (isIgnoredPath(path, skipped)) {
+      const metadataPath = path === '.plaintask' || path.startsWith('.plaintask/');
+      if (!metadataPath && isIgnoredPath(path, skipped)) {
         if (dirent.isFile() && dirent.name.toLowerCase().endsWith('.md')) entries.push({ path, kind: 'file' });
         continue;
       }
