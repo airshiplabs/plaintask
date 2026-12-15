@@ -35,8 +35,7 @@ export function plannedLater(when: string | undefined, today: string): boolean {
 
 /** The date after this one. */
 export function nextDay(date: string): string {
-  const at = new Date(utc(date) + DAY_MS);
-  return String(at.getUTCFullYear()).padStart(4, '0') + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+  return isoOf(utc(date) + DAY_MS);
 }
 
 /** Weekday words a new task's `when:` may use, Sunday first so the index matches `Date.getUTCDay`. */
@@ -56,8 +55,7 @@ export function dateOfWhenWord(word: string, today: string): string | null {
   if (wanted === undefined) return null;
   const delta = (wanted - new Date(utc(today)).getUTCDay() + 7) % 7;
   if (delta === 0) return today;
-  const at = new Date(utc(today) + delta * DAY_MS);
-  return String(at.getUTCFullYear()).padStart(4, '0') + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+  return isoOf(utc(today) + delta * DAY_MS);
 }
 
 /** Whether an open task belongs in Today: planned for today or earlier, or due today or earlier. */
@@ -197,7 +195,11 @@ export function isRepeatRule(value: string): boolean {
   return !!year && MONTH_DAY.test(year[2]!);
 }
 
-const isoOf = (ms: number) => { const at = new Date(ms); return String(at.getUTCFullYear()).padStart(4, '0') + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate()); };
+const isoOf = (ms: number) => {
+  const at = new Date(ms), year = at.getUTCFullYear();
+  if (!(year >= 0 && year <= 9999)) throw new RangeError('The date must use a year from 0000 to 9999.');
+  return String(year).padStart(4, '0') + '-' + two(at.getUTCMonth() + 1) + '-' + two(at.getUTCDate());
+};
 
 /** A `YYYY-MM-DD` date plus `times` intervals of a repeat rule (docs/file-format.md 5.4). A month that lacks the day gives
     its last day, and the months are added to `date` itself, so 2026-01-31 plus two months is 2026-03-31. */
