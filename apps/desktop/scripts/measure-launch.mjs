@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // measure-launch.mjs - how long the built app takes to start, from the start of "open" to two milestones:
 //   ready        the page has drawn itself and asked for its window
-//   first-frame  that page's first frame is painted on screen
+//   first-frame  that page's first frame is painted in its window
 //   node apps/desktop/scripts/measure-launch.mjs [runs]      (default 10; build first: pnpm --filter @plaintask/desktop app)
 // Each run opens the app through Launch Services ("open") with PLAINTASK_MEASURE_LAUNCH=1; the app prints the milestones and quits at the second.
+// Nothing shows: "open -g" starts it in the background, and the app then stays there with a transparent window (src-tauri/src/headless.rs).
 // Not a direct exec of the binary: a Developer ID signed, sandboxed build started that way never draws its page.
 // macOS paints no new window while the screen is locked or the display sleeps: "ready" is then the only number.
 // The disk cache is warm after the first run, so the first run is reported apart from the median of the rest.
@@ -30,7 +31,7 @@ const launch = () => new Promise((resolve, reject) => {
   writeFileSync(outFile, '');
   writeFileSync(errFile, '');
   const started = performance.now();
-  const child = spawn('open', ['-W', '-n', '--env', 'PLAINTASK_MEASURE_LAUNCH=1', '--stdout', outFile, '--stderr', errFile, APP], { stdio: 'ignore' });
+  const child = spawn('open', ['-g', '-W', '-n', '--env', 'PLAINTASK_MEASURE_LAUNCH=1', '--stdout', outFile, '--stderr', errFile, APP], { stdio: 'ignore' });
   let ready = null, timer, settled = false;
   // Stops the poll, the app if it still runs (it quits itself only after a painted frame) and "open", then deletes the log files: nothing reads them after this.
   const settle = () => { settled = true; clearInterval(poll); clearTimeout(timer); spawnSync('pkill', ['-f', BINARY]); child.kill(); rmSync(logs, { recursive: true, force: true }); };

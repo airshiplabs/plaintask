@@ -44,6 +44,7 @@ const ROOT = resolve(dirname(SELF), '../../../..');
 const VERIFY = join(ROOT, '.verify');
 const TEST_COPY = join(ROOT, '.claude/skills/checking-desktop-app/scripts/test-copy.mjs');
 const BUILT_APP = join(ROOT, 'apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app');
+const HEADLESS_PLIST = join(dirname(SELF), 'Headless.plist');
 const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the plants\n';
 const ANSWER_MS = 10000, START_MS = 30000;
 const WINDOWS = ['main', 'settings', 'about'];
@@ -235,7 +236,7 @@ const windowLine = w => w.label + ' "' + w.title + '" ' + Math.round(w.width / w
 const commands = {
   async build({ run }) {
     const identifier = identifierOf(run);
-    const built = spawnSync('pnpm', ['--filter', '@plaintask/desktop', 'app', '--features', 'verify', '--config', JSON.stringify({ identifier })], { cwd: ROOT, stdio: ['ignore', process.stderr, process.stderr] });
+    const built = spawnSync('pnpm', ['--filter', '@plaintask/desktop', 'app', '--features', 'verify', '--config', JSON.stringify({ identifier, bundle: { macOS: { infoPlist: HEADLESS_PLIST } } })], { cwd: ROOT, stdio: ['ignore', process.stderr, process.stderr] });
     if (built.status !== 0) throw new Refusal('the build failed with exit ' + built.status);
     const binary = fs.readFileSync(join(BUILT_APP, 'Contents/MacOS/plaintask'));
     if (!binary.includes(VERIFY_CHANNEL_MARK)) throw new Refusal('the build has no verification channel: ' + VERIFY_CHANNEL_MARK + ' is not in its binary');
@@ -251,6 +252,7 @@ const commands = {
     if (built !== identifier) throw new Refusal('the build in target/ is ' + (built ?? 'missing') + ', not ' + identifier + '. Run `build --run ' + run + '` first.');
     const binary = fs.readFileSync(join(BUILT_APP, 'Contents/MacOS/plaintask'));
     if (!binary.includes(VERIFY_CHANNEL_MARK)) throw new Refusal('the build in target/ has no verification channel. Run `build --run ' + run + '`.');
+    if (!/<key>LSBackgroundOnly<\/key>\s*<true\/>/.test(fs.readFileSync(plist, 'utf8'))) throw new Refusal('the build in target/ is not headless: it would open on the person\'s screen. Run `build --run ' + run + '`.');
     fs.mkdirSync(p.seed, { recursive: true });
     fs.mkdirSync(p.evidence, { recursive: true });
     fs.writeFileSync(join(p.seed, 'Inbox.md'), flags.inbox ? fs.readFileSync(resolve(flags.inbox)) : SEED);
@@ -277,6 +279,8 @@ const commands = {
     const check = (ok, text) => { lines.push((ok ? 'ok    ' : 'FAIL  ') + text); if (!ok) bad += 1; };
     const listed = spawnSync('lsappinfo', ['find', 'bundleid=' + info.identifier], { encoding: 'utf8' }).stdout.trim();
     check(listed !== '', 'an app runs under ' + info.identifier);
+    const type = spawnSync('lsappinfo', ['info', '-only', 'ApplicationType', '-app', info.identifier], { encoding: 'utf8' }).stdout.trim();
+    check(type.includes('"BackgroundOnly"'), 'the app is headless, and macOS lists it as ' + (type || 'nothing'));
     const open = await channel(p, { op: 'windows' }, 3000).catch(() => null);
     check(open !== null, 'the verification channel answers at ' + p.channel);
     check(Boolean(open?.some(w => w.label === 'main' && w.visible)), 'the main window is showing' + (open ? ': ' + open.map(windowLine).join('; ') : ''));

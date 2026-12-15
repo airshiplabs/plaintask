@@ -1,6 +1,6 @@
 ---
 name: checking-desktop-app
-description: Check a change to the desktop app (apps/desktop) in its real macOS window without touching the installed app or the person's task folder. Load this skill before you launch, click through or screenshot a built Plaintask app.
+description: Check a change to the desktop app (apps/desktop) in its real macOS window without touching the installed app or the person's task folder. It takes the person's screen, so run it only after they say yes; `verify-desktop-app` is the headless way. Load this skill before you launch, click through or screenshot a built Plaintask app.
 ---
 
 # Checking the desktop app in its real window
@@ -11,6 +11,7 @@ The `verify-desktop-app` skill drives the built app with no screen control: use 
 
 ## Before you start
 
+- This skill opens windows on the screen the person is using. Do every check `verify-desktop-app` can do there first. Then list what is left, say how many minutes it takes, and wait for a yes to this run. Without one, report those checks as not verified.
 - This needs a Mac with an unlocked, awake screen; a locked Mac paints no new window. On another host, such as a Linux cloud container, say so once, write it as a plain bullet in the PR body, and leave the choice to merge without it to the user.
 - Before you ask for control of the copy, tell the person which app you will ask for and what you will do in it: the system prompt they see has no other context.
 

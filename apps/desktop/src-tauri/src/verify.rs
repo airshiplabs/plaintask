@@ -2,17 +2,20 @@
 //! Compiled only with the cargo feature `verify`, which no release build sets, and started only when
 //! `PLAINTASK_VERIFY` names a folder and the build is not under the released identifier. A request is a JSON file in
 //! `<folder>/in`; its answer is the file of the same name in `<folder>/out`. The verify-desktop-app skill drives it.
+//! A build with the feature is headless (headless.rs).
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use block2::RcBlock;
-use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
-use objc2_foundation::NSData;
+use objc2::ffi::class_addMethod;
+use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+use objc2::{class, msg_send, sel};
+use objc2_foundation::{NSData, NSString};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Listener, Manager, WebviewWindow};
+use tauri::webview::PlatformWebview;
+use tauri::{App, AppHandle, Listener, Manager, WebviewWindow};
 
 const RELEASED: &str = "com.airshiplabs.plaintask";
 const VARIABLE: &str = "PLAINTASK_VERIFY";
@@ -28,6 +31,27 @@ struct Request {
     window: Option<String>,
     script: Option<String>,
     menu: Option<String>,
+}
+
+pub fn headless(app: App) -> App {
+    crate::headless::run_unseen(app, keep_window_key)
+}
+
+fn keep_window_key(webview: &PlatformWebview) {
+    let window = webview.ns_window().cast::<AnyObject>();
+    // SAFETY: `window` is this webview's live NSWindow, and run_unseen calls this on the main thread, where AppKit
+    // takes messages. `always_key` has the signature of isKeyWindow, which it overrides.
+    unsafe {
+        let window_class: *const AnyClass = (*window).class();
+        let always_key = std::mem::transmute::<extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool, Imp>(always_key);
+        class_addMethod(window_class.cast_mut(), sel!(isKeyWindow), always_key, c"B@:".as_ptr());
+        let notifications: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+        let _: () = msg_send![notifications, postNotificationName: &*NSString::from_str("NSWindowDidBecomeKeyNotification"), object: window];
+    }
+}
+
+extern "C-unwind" fn always_key(_window: *mut AnyObject, _selector: Sel) -> Bool {
+    Bool::YES
 }
 
 pub fn start(app: &AppHandle) {

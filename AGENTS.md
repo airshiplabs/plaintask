@@ -36,11 +36,13 @@ node $V proof    # after `down`: write the proof, or print what is missing
 | Surface | Skill | Runs |
 | --- | --- | --- |
 | Desktop page | `verify-desktop` | The page in headless Chrome, real mouse and keys, stand-in Rust commands |
-| Built Mac app | `verify-desktop-app` | The sandboxed app through its verification channel (cargo feature `verify`, never in a release) |
+| Built Mac app | `verify-desktop-app` | The sandboxed app, headless, through its verification channel (cargo feature `verify`, never in a release) |
 | Command and MCP | `verify-cli` | `plaintask` and `plaintask mcp`, alone or on a desktop run's task folder |
 | Pro sync | `verify-sync` | Two Macs and a local stand-in for the sync server |
 | iPhone and iPad | `verify-mobile` | The page on a touch screen, and the app in the iOS Simulator |
 
-What needs macOS itself (the folder panel, a drag, the Dock, an update) stays with `checking-desktop-app`, which needs a person at the Mac. Evidence stays under `.verify/` and is never committed.
+UI verification is headless: the person is using this Mac. Never open a window on their screen, bring an app to the front, or take the mouse or keyboard to verify a change. Every surface above runs without a visible window; don't open Simulator.app or a headed browser.
+
+What needs macOS itself (the folder panel, a drag, the Dock, an update) stays with `checking-desktop-app`, which takes the person's screen. List those checks as not verified, and run them only after the person says yes to that run. Evidence stays under `.verify/` and is never committed.
 
 A test file under `.claude/skills/<skill>/scripts/` runs only when the root `package.json` `test` script holds that folder's glob. A file a test runs or reads without importing takes a `RUNS` or `READS` row in `scripts/select-tests.mjs`. Each new row changes the expected lists in `tests/select-tests.test.mjs`: update them in the same commit.
