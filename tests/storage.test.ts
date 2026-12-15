@@ -182,3 +182,14 @@ test('ignored originals still hide their conflict copies from projects and find'
   assert.deepEqual(projectLines(entries), ['Public']);
   assert.deepEqual(findLines(entries, 'secret', '2026-12-15'), []);
 });
+
+test('ignoring metadata does not disable ordering or kept conflict copies', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, '.plaintask'));
+  await writeFile(join(folder, '.plaintask', 'ignore'), '.plaintask/\n!keep Phase 2.md\n');
+  await writeFile(join(folder, '.plaintask', 'order'), 'Zed.md\nAlpha.md\n');
+  for (const name of ['Zed', 'Alpha', 'Phase', 'Phase 2']) await writeFile(join(folder, name + '.md'), '- [ ] Work\n');
+  const entries = await readTree(folder);
+  assert.ok(entries);
+  assert.deepEqual(projectLines(entries), ['Zed', 'Alpha', 'Phase', 'Phase 2']);
+});
