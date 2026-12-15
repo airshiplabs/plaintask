@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Project queries leave hidden metadata folders out of projects ([#277])
+- Project queries skip ignored files before reading their contents ([#274])
 - when, done and the other edits find tasks in project files ([#325])
 - Unrecognized commands such as constructor now report an unknown-command error ([#296])
 
@@ -138,6 +139,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#260]: https://github.com/airshiplabs/plaintask/pull/260
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#273]: https://github.com/airshiplabs/plaintask/pull/273
+[#274]: https://github.com/airshiplabs/plaintask/pull/274
 [#277]: https://github.com/airshiplabs/plaintask/pull/277
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
