@@ -1435,14 +1435,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
         close();
         if (!saved) return undefined;
-        showTasks(saved);
+        const listed = showTasks(saved);
         const home = file === 'inbox' && afterRename(saved, 'inbox', task, titleOf(title)) === undefined ? 'tasks' : file;
         const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
         if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.list, found.task); });
-        const renamed = byKey ? rows.reveal(at) : rows.row(at);
-        if (renamed && byKey) check(renamed).focus({ preventScroll: true });
+        const renamedAt = found?.list === shown ? listed.findIndex(other => rowKey(other) === rowKey(found.task)) : -1;
+        const renamed = byKey ? rows.reveal(renamedAt) : rows.row(renamedAt);
+        if (byKey) { const focused = renamed ?? rows.reveal(at); if (focused) check(focused).focus({ preventScroll: true }); }
         return renamed;
       } catch (e) {
         go('renameFailed');
