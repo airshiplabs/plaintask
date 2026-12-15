@@ -17,8 +17,8 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - name: early-years
-            ref: e70d200a9058b538163ab408570ae483568d50ff
+          - name: driver-task-writes
+            ref: c332fd7eabd4d31b48f7b2fd82eb930534c9501c
     steps:
       - uses: actions/checkout@v7
         with:
