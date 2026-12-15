@@ -17,16 +17,12 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - name: review-project-selection
-            ref: 817b4d92d655176053470a82a1ddefeba9ba037f
-          - name: hidden-task-paths
-            ref: 41337be423c18b364ea59f939eeb5f1f5c1c15a0
-          - name: claim-renewal
-            ref: 7809465261981d2d40f144cf448de3c22df79384
-          - name: weekday-word
-            ref: ac3ce234859c0bd4003713871fd6f71e0257696b
-          - name: browser-cleanup
-            ref: dba073362b8e79fe4692891954bb4256afc7def5
+          - name: ignored-task-paths
+            ref: cfe32e92e935476461bc4ee3375c2829f2952b3b
+          - name: merge-tokens
+            ref: 57eafa416e0225f52783b0f30b80c47b5a383160
+          - name: repeat-claim
+            ref: 385d865d66544cc39e3ffbf1e40320724c53e23a
     steps:
       - uses: actions/checkout@v7
         with:
