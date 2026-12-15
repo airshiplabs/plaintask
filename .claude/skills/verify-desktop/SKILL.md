@@ -22,8 +22,8 @@ Use `exploratory-qa` instead to hunt for unnamed bugs; it has its own harness.
 | Tier | Runs | Use it for |
 | --- | --- | --- |
 | Page | The built page in headless Chrome, Rust commands answered by this helper | Everything it covers: the lists, adding, ticking, Undo, renaming, keys, notices, counts, the files' bytes |
-| App | The built, sandboxed app, driven through its verification channel by the `verify-desktop-app` skill | WKWebView, the Rust commands and the files they write, the Settings and About windows. No person needed |
-| Real window | The same build under screen control, by the `checking-desktop-app` skill | What needs macOS itself: the folder panel, the pop-up menu, dragging, the Dock, an update |
+| App | The built, sandboxed app, headless, driven through its verification channel by the `verify-desktop-app` skill | WKWebView, the Rust commands and the files they write, the Settings and About windows. No person needed |
+| Real window | A build under screen control, by the `checking-desktop-app` skill. It takes the person's screen: ask first | What needs macOS itself: the folder panel, the pop-up menu, dragging, the Dock, an update |
 
 Use the page tier for every check it covers, and state which tier each proof came from.
 

@@ -24,6 +24,8 @@ Per-feature recipes, handles and the baseline folder are in `docs/feature-map/mo
 
 Use the page tier for every check it covers: it starts in seconds and measures to the pixel. On it, capture the phone shell and the sidebar layout (`--viewport 1032x1376 --insets 32,0,20,0`), light and dark, and one capture at the largest text size.
 
+Both tiers are headless: `simctl` and `xcodebuild` run the simulator with no window. Never open Simulator.app.
+
 ## A run
 
 1. `launch --device <class> --run <id>`. It boots the simulator, builds the app and the driver when their sources changed, installs a fresh copy, writes the seed files into the app's task folder and launches; it is ready when it prints `ready:`. With a simulator to create and builds to make it takes minutes. On a Mac busy with other simulators raise `VERIFY_LAUNCH_WAIT` and `VERIFY_STEP_WAIT`. A failed `launch` removes what it started and keeps the driver's log in `evidence/`: run it again, since some failures (`the driver has stopped`, `Timed out waiting for AX loaded notification`, `Lost pending connection to the test runner`) pass on the next try.

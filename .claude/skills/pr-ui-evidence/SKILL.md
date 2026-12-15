@@ -44,7 +44,7 @@ BBC subtitles, 160–180 words per minute: https://www.bbc.co.uk/accessibility/f
 Dhakal et al., CHI 2018, 239 ms mean (KLM is 0.12–0.20 s per key): https://userinterfaces.aalto.fi/136Mkeystrokes
 Netflix timed text, at most 2 lines of 42 characters: https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements
 
-A change only the built app shows (WKWebView rendering, the sandbox, the folder panel, the Dock, the About window) is shot in the real window: the `checking-desktop-app` skill. With computer use, pass `save_to_disk: true` to the batch that zooms or screenshots the window; its result names each saved file.
+A change only WKWebView shows, and the Settings and About windows, are shot headless: `screenshot` in the `verify-desktop-app` skill. What macOS itself draws (the folder panel, the Dock, a title bar) is shot in the real window, which takes the person's screen: the `checking-desktop-app` skill, after they say yes. With computer use, pass `save_to_disk: true` to the batch that zooms or screenshots the window; its result names each saved file.
 
 ## Check every picture
 

@@ -922,7 +922,7 @@ function launchProbe(app) {
     writeFileSync(outFile, '');
     writeFileSync(errFile, '');
     const read = (file) => readFileSync(file, 'utf8').trim();
-    const child = spawn('open', ['-W', '-n', '--env', 'PLAINTASK_MEASURE_LAUNCH=1', '--stdout', outFile, '--stderr', errFile, app], { stdio: 'ignore' });
+    const child = spawn('open', ['-g', '-W', '-n', '--env', 'PLAINTASK_MEASURE_LAUNCH=1', '--stdout', outFile, '--stderr', errFile, app], { stdio: 'ignore' });
     let settled = false;
     const on = (event) => {
       // launchVerdict reads no log once settled: the lines below delete them, and `open` exits after that.

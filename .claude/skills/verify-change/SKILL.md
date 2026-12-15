@@ -41,7 +41,7 @@ This is the one time a driver runs beside the tests; record no claim during it.
 | `mobile-page` | `verify-mobile` (its page tier) | The mobile page on a touch screen in headless Chrome |
 | `cli` | `verify-cli` | The `plaintask` command and its MCP server on a disposable task folder, alone or on a desktop run's folder |
 | `sync` | `verify-sync` | Pro sync between two Macs through a local sync server |
-| `desktop-app` | `verify-desktop-app` | The built Mac app: WKWebView, the Rust file layer, the App Sandbox |
+| `desktop-app` | `verify-desktop-app` | The built Mac app, headless: WKWebView, the Rust file layer, the App Sandbox |
 | `mobile-simulator` | `verify-mobile` | The iPhone app in the iOS Simulator |
 
 A change to `packages/core` selects the app and the command: a feature is in the app, the CLI and MCP, or it is not done. A change to a driver selects the surface it drives. A change that touches no surface is proven by its gates.
