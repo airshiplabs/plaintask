@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,7 @@ async function startDaemon(t, env = {}) {
   assert.equal(info.error, undefined);
   chromePid = info.chromePid;
   assert.ok(commandOf(chromePid).includes(profile), 'Chrome ' + chromePid + ' does not use the run\'s profile');
-  return { daemon, chromePid };
+  return { daemon, chromePid, dir, info };
 }
 
 async function stillRunning(pids) {
@@ -51,4 +51,23 @@ test('a verify-desktop daemon that is killed takes its Chrome with it', { skip }
   daemon.kill('SIGKILL');
   await once(daemon, 'exit');
   assert.deepEqual(await stillRunning([chromePid]), []);
+});
+
+test('a verify-desktop daemon publishes concurrent sync statuses as complete private files', { skip }, async t => {
+  const { dir, info } = await startDaemon(t);
+  const statuses = [
+    JSON.stringify({ v: 1, state: 'syncing', message: 'a'.repeat(1024 * 1024), updated: 1 }),
+    JSON.stringify({ v: 1, state: 'synced', message: 'b'.repeat(1024 * 1024 + 32), updated: 2 }),
+  ];
+  const answers = await Promise.all(statuses.map(async text => {
+    const response = await fetch(info.url + '__tauri/publish_sync_status', {
+      method: 'POST', body: JSON.stringify({ generation: 0, text }),
+    });
+    return response.json();
+  }));
+  assert.deepEqual(answers, [{ ok: true, value: null }, { ok: true, value: null }], 'both status publishes must succeed');
+  const config = join(dir, 'scratch/config/plaintask'), file = join(config, 'sync-status');
+  assert.ok(statuses.includes(readFileSync(file, 'utf8')), 'the saved status must be one complete publish');
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.deepEqual(readdirSync(config), ['sync-status'], 'a publish must leave no temporary files');
 });
