@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addInterval, dateOfWhenWord, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, nextRule, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, upcomingGroup, whenLabel } from '../packages/core/src/dates.ts';
+import { addInterval, dateOfWhenWord, datesForRule, dueLabel, isRepeatRule, dueSoon, inToday, localDate, nextDates, nextDay, nextRule, plannedByToday, repeatChoice, repeatLabel, repeatPreview, repeatRule, shortDate, untilMidnight, upcomingGroup, whenLabel } from '../packages/core/src/dates.ts';
 
 const TODAY = '2026-11-30';   // a Monday
 
@@ -15,6 +15,22 @@ test('today\'s date is the device\'s own, not UTC\'s', () => {
 test('the next midnight is the start of the next local day', () => {
   assert.equal(untilMidnight(new Date(2026, 10, 30, 23, 59, 0)), 60000);
   assert.equal(untilMidnight(new Date(2026, 11, 31, 23, 0, 0)), 3600000, 'across a year end');
+});
+
+test('dates before 0100 keep their year through labels, day words and repeats', () => {
+  const local = new Date(0);
+  local.setFullYear(99, 11, 31);
+  local.setHours(23, 59, 0, 0);
+  assert.equal(localDate(local), '0099-12-31');
+  assert.equal(untilMidnight(local), 60000);
+  assert.equal(nextDay('0099-12-31'), '0100-01-01');
+  assert.equal(dateOfWhenWord('tuesday', '0001-01-01'), '0001-01-02');
+  assert.equal(shortDate('0001-01-01', TODAY), 'Mon 1 Jan 0001');
+  assert.equal(addInterval('0004-01-31', 'monthly', 1), '0004-02-29');
+  assert.equal(addInterval('0099-12-31', 'yearly', 1), '0100-12-31');
+  assert.deepEqual(nextDates({ when: '0001-01-01' }, 'weekly@tue', '0001-01-01'), { when: '0001-01-02' });
+  assert.deepEqual(nextDates({ when: '0001-01-01' }, 'monthly@1tue', '0001-01-01'), { when: '0001-01-02' });
+  assert.deepEqual(upcomingGroup('0099-11-01', '0098-11-30'), { key: '0099', label: 'Later in 0099' });
 });
 
 test('a task is in Today when it is planned for today or earlier, or due today or earlier', () => {

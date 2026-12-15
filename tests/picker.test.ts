@@ -9,3 +9,12 @@ test('days and months step across the ends of months and years', () => {
   assert.equal(addMonths('2026-12', 1), '2027-01');
   assert.equal(addMonths('2027-01', -1), '2026-12');
 });
+
+test('days and months preserve years before 0100 and their four digits', () => {
+  assert.equal(addDays('0001-01-01', 1), '0001-01-02');
+  assert.equal(addDays('0099-12-31', 1), '0100-01-01');
+  assert.equal(addDays('0100-01-01', -1), '0099-12-31');
+  assert.equal(addDays('0004-02-28', 1), '0004-02-29');
+  assert.equal(addMonths('0099-12', 1), '0100-01');
+  assert.equal(addMonths('0100-01', -1), '0099-12');
+});
