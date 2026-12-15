@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Project queries skip ignored files before reading their contents ([#274])
 - when, done and the other edits find tasks in project files ([#325])
 - Unrecognized commands such as constructor now report an unknown-command error ([#296])
+- Repeating tasks with dates before year 0100 keep their year ([#280])
 
 ## [0.7.0] - 2026-12-20
 
@@ -144,6 +145,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#274]: https://github.com/airshiplabs/plaintask/pull/274
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#277]: https://github.com/airshiplabs/plaintask/pull/277
+[#280]: https://github.com/airshiplabs/plaintask/pull/280
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
 [#291]: https://github.com/airshiplabs/plaintask/pull/291
 [#295]: https://github.com/airshiplabs/plaintask/pull/295

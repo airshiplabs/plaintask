@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A confirmed date or repeat change is kept when a rename moves the task to another view ([#324])
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
 - Find stays in place while Today shows Saving… on a phone ([#328])
+- Dates before year 0100 keep their year in the day picker and repeats ([#280])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
@@ -114,6 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#279]: https://github.com/airshiplabs/plaintask/pull/279
+[#280]: https://github.com/airshiplabs/plaintask/pull/280
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328

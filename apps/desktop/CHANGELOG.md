@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Your first Mac on Pro sync shows a 24-word recovery key to write down; each later Mac asks for it ([#260])
 - Pro sync leaves out symbolic links, files over 4 MiB and files that are not UTF-8, and says so ([#260])
 
+### Fixed
+
+- Dates before year 0100 keep their year in the day picker and repeats ([#280])
+
 ## [0.9.0] - 2026-12-11
 
 ### Added
@@ -268,6 +272,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#278]: https://github.com/airshiplabs/plaintask/pull/278
 [#279]: https://github.com/airshiplabs/plaintask/pull/279
+[#280]: https://github.com/airshiplabs/plaintask/pull/280
 [#294]: https://github.com/airshiplabs/plaintask/pull/294
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
