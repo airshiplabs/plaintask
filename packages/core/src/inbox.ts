@@ -228,7 +228,7 @@ function dropField(content: string, key: FieldKey): string {
   return field ? dropToken(content, tokens, field) : content;
 }
 
-/** A task line without its claim and id; other tokens, including a second claim read as title text, stay. */
+/** A task line without its claim and id. */
 export function bareTaskLine(line: string, trashed: boolean): string {
   const tokens = tokenize(line, trashed);
   let bare = line;
@@ -238,11 +238,12 @@ export function bareTaskLine(line: string, trashed: boolean): string {
   return bare.trimEnd();
 }
 
-/** Restores a merged task's claim and id. An expired claim stays only when removing it would promote a title token. */
-export function claimedTaskLine(bare: string, claim: string | null, ref: string | undefined, trashed: boolean, previous?: string): string {
+/** A merged task line with its claim and id. */
+export function claimedTaskLine(bare: string, claim: string | null, ref: string | undefined, trashed: boolean, expiredClaim?: string): string {
   const tokens = tokenize(bare, trashed), duplicate = fieldOf(tokens, 'claimed');
   const exposedRef = ref === undefined && tokens.at(-1)?.kind === 'id';
-  const value = claim ?? (duplicate || exposedRef ? previous : undefined);
+  const protectsTitle = duplicate !== undefined || exposedRef;
+  const value = claim ?? (protectsTitle ? expiredClaim : undefined);
   let line = bare;
   if (value !== undefined && value !== null) {
     const token = 'claimed:' + value;

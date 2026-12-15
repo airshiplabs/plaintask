@@ -52,6 +52,16 @@ test('an expired claim does not turn a title word into an id', () => {
   assert.equal(mergeFile(line, line, NOW, line, false).text, line);
 });
 
+test('an expired title-protecting claim is selected in a fixed order', () => {
+  const first = '- [ ] Keep ^w claimed:ada@1.0/2\n';
+  const second = '- [ ] Keep ^w claimed:ada@1.0/3\n';
+  for (const [local, remote] of [[first, second], [second, first]]) {
+    assert.deepEqual(mergeFile(local, remote, NOW, first, false), {
+      text: first, lost: { local: false, remote: false },
+    });
+  }
+});
+
 const NOW = 1_700_000_000_000;
 const LIVE = NOW + LEASE_MS;
 const LATER = NOW + 1_000;

@@ -157,8 +157,10 @@ export function mergeFile(local: string, remote: string, nowMs: number, base: st
       if (was === undefined) lostRemote ||= here.bare !== there.bare || here.notes !== there.notes;
       else lostRemote ||= line.lost || notes.lost;
       const winner = winningClaim([here.task.claimed, there.task.claimed], nowMs);
+      const expiredClaim = [here, there].filter(block => block.bare === line.text)
+        .flatMap(block => block.task.claimed === undefined ? [] : [block.task.claimed]).sort()[0];
       keep(here, line.text, winner ? formatClaim(winner) : null, here.task.ref ?? there.task.ref, notes.text === here.notes ? here.under : there.under,
-        (line.text === here.bare ? here : there).task.claimed);
+        expiredClaim);
     } else if (here) {
       if (was !== undefined) {
         lostLocal ||= changed(here, was);
