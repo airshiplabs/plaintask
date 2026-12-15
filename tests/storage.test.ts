@@ -175,19 +175,28 @@ test('ignored files and folders are skipped before their contents are read', asy
   assert.equal(entries?.find(entry => entry.path === 'Launch 2.md')?.text, '- [ ] Ship\n');
 });
 
-test('reading ignore rules leaves symbolic links and a file named .plaintask alone', async () => {
-  const elsewhere = await tempFolder();
+test('reading ignore rules leaves a symbolic link to the metadata folder alone', async () => {
+  const folder = await tempFolder(), elsewhere = await tempFolder();
   await writeFile(join(elsewhere, 'ignore'), Buffer.from([0xff]));
-  for (const kind of ['linked folder', 'linked ignore', 'file']) {
-    const folder = await tempFolder();
-    if (kind === 'linked folder') await symlink(elsewhere, join(folder, '.plaintask'));
-    else if (kind === 'linked ignore') {
-      await mkdir(join(folder, '.plaintask'));
-      await symlink(join(elsewhere, 'ignore'), join(folder, '.plaintask', 'ignore'));
-    } else await writeFile(join(folder, '.plaintask'), 'Not a directory\n');
-    await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
-    assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }], kind);
-  }
+  await symlink(elsewhere, join(folder, '.plaintask'));
+  await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
+});
+
+test('reading ignore rules leaves a symbolic link to the ignore file alone', async () => {
+  const folder = await tempFolder(), elsewhere = await tempFolder();
+  await writeFile(join(elsewhere, 'ignore'), Buffer.from([0xff]));
+  await mkdir(join(folder, '.plaintask'));
+  await symlink(join(elsewhere, 'ignore'), join(folder, '.plaintask', 'ignore'));
+  await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
+});
+
+test('reading ignore rules leaves a file named .plaintask alone', async () => {
+  const folder = await tempFolder();
+  await writeFile(join(folder, '.plaintask'), 'Not a directory\n');
+  await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
 });
 
 test('ignored originals still hide their conflict copies from projects and find', async () => {
