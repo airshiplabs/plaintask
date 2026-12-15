@@ -78,6 +78,10 @@ test('the built app adds a task, keeps the file\'s attribute and mode, and opens
     assert.match(ok('menu', 'settings'), /settings "Settings" 520 x 472 pt/);
     assert.equal(ok('text', '--selector', 'main p', '--nth', '1', '--window', 'settings').split('\n')[0], file.replace(/\/Inbox\.md$/, ''));
     assert.match(ok('menu', 'about'), /about "About Plaintask" 300 x 320 pt/);
+    assert.deepEqual(ok('windows').match(/^\w+(?=.*, focused$)/gm), ['about'], 'the window opened last should be the only one with the keyboard');
+    ok('click', '--role', 'button', '--name', 'New task N');
+    assert.deepEqual(ok('windows').match(/^\w+(?=.*, focused$)/gm), ['main'], 'a click should give its window the keyboard and take it from the others');
+    ok('press', 'Escape');
     const seen = onScreen(BUNDLE_ID + '.verify-' + run);
     assert.notEqual(seen.front, BUNDLE_ID + '.verify-' + run, 'the app came to the front');
     assert.deepEqual(seen.alphas, [0, 0, 0], 'the main, Settings and About windows should be on the screen and fully transparent');

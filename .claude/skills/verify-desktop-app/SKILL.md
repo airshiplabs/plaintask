@@ -19,7 +19,7 @@ No release build has the channel: `tests/verify-channel.test.mjs` fails when a r
 
 ## Why nothing shows
 
-A build with the feature is headless, and has no switch to turn that off. macOS runs it as a background-only app (`scripts/Headless.plist`, and the activation policy in `headless.rs`), so it has no Dock icon and never comes to the front. Its windows are fully transparent and take no clicks. `headless.rs` and `verify.rs` tell WebKit that each window is in view and in front, so focus and blur events, timers and animation frames run as they do for a person. `launch` refuses a build without `LSBackgroundOnly`, and `doctor` fails when macOS lists the app as anything but `BackgroundOnly`.
+A build with the feature is headless, and has no switch to turn that off. macOS runs it as a background-only app (`scripts/Headless.plist`, and the activation policy in `headless.rs`), so it has no Dock icon and never comes to the front. Its windows are fully transparent and take no clicks. `headless.rs` tells WebKit that each window is in view, so timers and animation frames run. `verify.rs` gives the keyboard to one window at a time: the last one opened, or the one a `click`, `fill`, `type`, `press` or `refocus` acts on. The window that had it gets a real blur. `wait`, `text` and `snapshot` move nothing. `launch` refuses a build without `LSBackgroundOnly`, and `doctor` fails when macOS lists the app as anything but `BackgroundOnly`.
 
 ## A run
 
@@ -43,7 +43,7 @@ After a change to the page only (`apps/desktop/src`), the app must be built agai
 ## What this does not prove
 
 - Input from macOS. `click`, `type` and `press` make the events inside the page; the page handles them as it handles a person's, but no click passed through the window server. Focus rings from the keyboard, drag and drop, and text input from an input method differ.
-- Which window is in front: every window reports `focused`, so a blur from switching windows or apps needs `refocus`.
+- Switching to another app: the app never loses the keyboard to one, so use `refocus` for the blur and focus that gives.
 - Native parts: the folder panel (`Change…`), the task pop-up menu, the menu bar's own items, window dragging and resizing, the Dock, Sparkle's update windows. `menu` calls the handler behind Settings… and About Plaintask and nothing else.
 - Accessibility as VoiceOver reads it. The outline in `snapshot` is worked out in the page.
 - Signing, notarization and the installed app's update: the build is ad-hoc signed under a test identifier.
