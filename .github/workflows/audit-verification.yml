@@ -1,4 +1,4 @@
-name: Audit full suites
+name: Audit Chrome startup comparison
 
 on:
   push:
@@ -8,17 +8,21 @@ permissions:
   contents: read
 
 jobs:
-  full-suite:
-    name: Full suite (${{ matrix.name }})
+  selected-tests:
+    name: Selected tests (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix:
         include:
-          - name: driver-task-writes
-            ref: c332fd7eabd4d31b48f7b2fd82eb930534c9501c
+          - name: serial
+            ref: d4db98cdf1d4c3d8ec08d7eec3448b11915af4ef
+            test_flags: --test-concurrency=1
+          - name: default-concurrency
+            ref: d4db98cdf1d4c3d8ec08d7eec3448b11915af4ef
+            test_flags: ''
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,24 +40,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
       - run: pnpm install --frozen-lockfile
-      - name: All existing tests
+      - name: Exact selected tests
         env:
           CHROME: /usr/bin/google-chrome
-        run: |
-          node --input-type=module <<'JS'
-          import { spawnSync } from 'node:child_process';
-          import { readFileSync } from 'node:fs';
-          import { testCommand, testFiles } from './scripts/select-tests.mjs';
-          const command = testCommand(JSON.parse(readFileSync('package.json', 'utf8')).scripts.test).command.split(' ');
-          const result = spawnSync(command[0], [...command.slice(1), '--test-concurrency=2', ...testFiles()], { stdio: 'inherit' });
-          if (result.error) throw result.error;
-          process.exit(result.status ?? 1);
-          JS
-      - run: pnpm -r typecheck
-      - run: pnpm check:specs
-      - run: node .claude/skills/keep-a-changelog/validate.mjs
+          TEST_FLAGS: ${{ matrix.test_flags }}
+        run: node --experimental-strip-types --test $TEST_FLAGS .claude/skills/verify-sync/scripts/control-sync.test.mjs tests/stand-in-commands.test.mjs tests/verify-desktop-teardown.test.mjs
