@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
+
 ## [0.10.0] - 2026-12-15
 
 ### Added
@@ -24,10 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pro sync encrypts file names and contents on your Mac, so the server cannot read your tasks ([#260])
 - Your first Mac on Pro sync shows a 24-word recovery key to write down; each later Mac asks for it ([#260])
 - Pro sync leaves out symbolic links, files over 4 MiB and files that are not UTF-8, and says so ([#260])
-
-### Fixed
-
-- Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 
 ## [0.9.0] - 2026-12-11
 
