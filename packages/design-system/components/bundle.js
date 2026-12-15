@@ -112,7 +112,11 @@
   var DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   function DayPicker(p) {
     var y = Number(p.month.slice(0, 4)), m = Number(p.month.slice(5, 7)) - 1;
-    var count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7;
+    var at = new Date(0);
+    at.setUTCFullYear(y, m + 1, 0);
+    var count = at.getUTCDate();
+    at.setUTCFullYear(y, m, 1);
+    var lead = (at.getUTCDay() + 6) % 7;
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
     var days = [];
     for (var d = 1; d <= count; d++) days.push(p.month + '-' + two(d));
