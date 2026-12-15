@@ -18,9 +18,9 @@ export interface Block {
 }
 
 /** A task's line without its claim and its id. */
-function bareOf(line: string, trashed: boolean): string {
+function bareOf(line: string, trashed: boolean, matchedRef?: string): string {
   const text = line.startsWith(BOM) ? line.slice(1) : line;
-  return bareTaskLine(text, trashed);
+  return bareTaskLine(text, trashed, matchedRef);
 }
 
 /** One side's moves inside one file, by `moveKey`: the tasks that arrived from another file, and the base tasks that left. */
@@ -153,13 +153,16 @@ export function mergeFile(local: string, remote: string, nowMs: number, base: st
   for (const unit of units) {
     const { base: was, local: here, remote: there } = unit;
     if (here && there) {
-      const line = partOf(was?.bare, here.bare, there.bare), notes = partOf(was?.notes, here.notes, there.notes);
-      if (was === undefined) lostRemote ||= here.bare !== there.bare || here.notes !== there.notes;
+      const ref = here.task.ref ?? there.task.ref;
+      const hereBare = here.task.ref === undefined && ref !== undefined ? bareOf(localDoc[here.at]!.text, trashed, ref) : here.bare;
+      const thereBare = there.task.ref === undefined && ref !== undefined ? bareOf(remoteDoc[there.at]!.text, trashed, ref) : there.bare;
+      const line = partOf(was?.bare, hereBare, thereBare), notes = partOf(was?.notes, here.notes, there.notes);
+      if (was === undefined) lostRemote ||= hereBare !== thereBare || here.notes !== there.notes;
       else lostRemote ||= line.lost || notes.lost;
       const winner = winningClaim([here.task.claimed, there.task.claimed], nowMs);
-      const expiredClaim = [here, there].filter(block => block.bare === line.text)
-        .flatMap(block => block.task.claimed === undefined ? [] : [block.task.claimed]).sort()[0];
-      keep(here, line.text, winner ? formatClaim(winner) : null, here.task.ref ?? there.task.ref, notes.text === here.notes ? here.under : there.under,
+      const expiredClaim = [[hereBare, here.task.claimed], [thereBare, there.task.claimed]]
+        .flatMap(([bare, value]) => bare === line.text && value !== undefined ? [value] : []).sort()[0];
+      keep(here, line.text, winner ? formatClaim(winner) : null, ref, notes.text === here.notes ? here.under : there.under,
         expiredClaim);
     } else if (here) {
       if (was !== undefined) {
