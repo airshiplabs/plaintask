@@ -3,6 +3,7 @@
 //   node --experimental-strip-types --test "tests/*.test.ts"      (pnpm test:perf runs the speed budget)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { claimLive, parseClaim } from '../packages/core/src/claim.ts';
 import { append, complete, metadataEditOverwrites, metadataOverwrites, parse, put, rename, reopen, resolveTypedWhen, serialize, setRef, setRepeat, setWhen, take, tasks, titleOf } from '../packages/core/src/inbox.ts';
 
 const titles = (text: string) => tasks(parse(text)).map(t => (t.done ? 'x ' : '. ') + t.title);
@@ -165,6 +166,29 @@ test('completing a repeating task closes it without its repeat and writes the ne
   assert.equal(done('\uFEFF- [ ] Water when:2026-11-30 repeat:weekly\r\n'), '\uFEFF- [x] Water when:2026-11-30 done:2026-11-30\r\n- [ ] Water when:2026-12-07 repeat:weekly ^next01\r\n');
   const { doc, task } = first('- [ ] Water repeat:weekly\n');
   assert.throws(() => complete(doc, task.id, TODAY), /id/, 'a repeating task needs an id for its next copy');
+});
+
+test('a repeating task writes its next copy without the completed task\'s claim', () => {
+  const claim = 'ada@1700000000000.0/1700000900000';
+  for (const field of ['claimed:' + claim, 'claimed:"' + claim + '"']) {
+    const { doc, task } = first('- [ ] Water repeat:daily ' + field + ' ^old123\n');
+    const [closed, next] = tasks(complete(doc, task.id, TODAY, 'next01'));
+    assert.equal(closed?.claimed, claim);
+    assert.equal(next?.ref, 'next01');
+    assert.equal(next?.claimed, undefined);
+    assert.equal(next?.repeat, 'daily');
+  }
+});
+
+test('a repeating task keeps a second claim token in its title without giving it a hold', () => {
+  const firstClaim = 'ada@1700000000000.0/1700000900000';
+  const titleClaim = 'bee@1700000000001.0/1700000900000';
+  const { doc, task } = first('- [ ] Water repeat:daily claimed:' + firstClaim + ' claimed:' + titleClaim + ' ^old123\n');
+  const next = tasks(complete(doc, task.id, TODAY, 'next01'))[1];
+  assert.equal(next?.title, task.title);
+  const claim = parseClaim(next?.claimed);
+  assert.ok(claim === null || !claimLive(claim, 1700000000002));
+  assert.equal(next?.ref, 'next01');
 });
 
 test('completing a repeating task with an end counts its times down, and the last one closes with no copy', () => {
