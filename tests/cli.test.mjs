@@ -107,6 +107,26 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
   assert.equal(run(['--help']).code, 0, 'the command the error names works');
 });
 
+test('a blank task selector refuses every change and leaves the files unchanged (11)', () => {
+  const { cli, bytes } = folder({
+    'Inbox.md': '- [ ] Pay rent\n- [x] Paid bill done:2026-01-01\n',
+    'Trash.md': '- [ ] Old receipt from:Inbox.md deleted:2026-01-01\n',
+  });
+  const before = bytes();
+  const actions = [
+    ['done'], ['reopen'], ['rename', 'New title'], ['plan'], ['unplan'],
+    ['when', '2027-01-15'], ['due', '2027-01-15'], ['repeat', 'weekly'],
+    ['delete'], ['restore'], ['claim'], ['release'],
+  ];
+  for (const selector of ['', ' \t ']) for (const [action, ...values] of actions) {
+    const result = cli(action, selector, ...values);
+    assert.equal(result.code, 2, action);
+    assert.equal(result.out, '', action);
+    assert.match(result.err, /needs text from the title of the task to change/, action);
+    assert.deepEqual(bytes(), before, action);
+  }
+});
+
 test('sync-status prints the line the app\'s status file gives', () => {
   const { tasks, home, run, bytes } = folder({ 'Inbox.md': INBOX });
   const statusFile = join(home, 'config', 'plaintask', 'sync-status');

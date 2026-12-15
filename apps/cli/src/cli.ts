@@ -141,6 +141,7 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
     return tasksOut(openProjectTasks(match.project), flags.json);
   }
   if (!isAction(name)) return misused('"' + name + '" is not a command.');
+  if (!first.trim()) return misused(name + ' needs text from the title of the task to change.');
   if (name === 'rename' && !titleOf(args[1]!)) return failed(NO_TITLE);
   let value: string | null = name === 'rename' ? args[1]! : null;
   if (name === 'when' || name === 'due' || name === 'repeat') {
