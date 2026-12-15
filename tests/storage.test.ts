@@ -2,11 +2,11 @@
 // (apps/cli/src/storage.ts) and against a Storage kept in memory, and what the one on disk refuses.
 //   node --experimental-strip-types --test tests/storage.test.ts
 import assert from 'node:assert/strict';
-import { chmod, link, lstat, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fsStorage } from '../apps/cli/src/storage.ts';
+import { fsStorage, readTree } from '../apps/cli/src/storage.ts';
 import type { FileId, Storage } from '../packages/core/src/folder.ts';
 
 interface Made { readonly storage: Storage; remove(): Promise<void> }
@@ -139,4 +139,24 @@ test('a read-only file is refused and left as it is', async () => {
   await assert.rejects(fsStorage(folder).write('inbox', '- [x] One\n'), /is read-only or locked, so Plaintask will not change it\.$/);
   assert.equal(await readFile(path, 'utf8'), '- [ ] One\n');
   assert.deepEqual(await readdir(folder), ['Inbox.md']);
+});
+
+test('a task folder reads only ignore and order inside its root .plaintask folder', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, '.plaintask', 'cache'), { recursive: true });
+  await writeFile(join(folder, '.plaintask', 'ignore'), 'Archive/\n');
+  await writeFile(join(folder, '.plaintask', 'order'), 'Work/\n');
+  await writeFile(join(folder, '.plaintask', 'private.md'), Buffer.from([0xff]));
+  await writeFile(join(folder, '.plaintask', 'cache', 'private.md'), Buffer.from([0xff]));
+  assert.deepEqual(await readTree(folder), [
+    { path: '.plaintask/ignore', kind: 'file', text: 'Archive/\n' },
+    { path: '.plaintask/order', kind: 'file', text: 'Work/\n' },
+  ]);
+});
+
+test('a .plaintask folder inside an area stays hidden', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, 'Work', '.plaintask'), { recursive: true });
+  await writeFile(join(folder, 'Work', '.plaintask', 'Secret.md'), '- [ ] Private task\n');
+  assert.deepEqual(await readTree(folder), [{ path: 'Work', kind: 'dir' }]);
 });
