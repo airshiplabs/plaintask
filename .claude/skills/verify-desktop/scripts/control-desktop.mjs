@@ -353,7 +353,7 @@ async function daemon(launchFile) {
   const textOf = file => fsp.readFile(file, 'utf8').catch(e => { if (e.code === 'ENOENT') return null; throw 'Could not read ' + file + ': ' + e.message; });
   async function writePrivate(file, text) {
     await fsp.mkdir(dirname(file), { recursive: true, mode: 0o700 });
-    const temp = join(dirname(file), '.' + basename(file) + '.' + process.pid + '.tmp');
+    const temp = join(dirname(file), '.' + basename(file) + '.' + process.pid + '.' + randomBytes(8).toString('hex') + '.tmp');
     await fsp.writeFile(temp, text, { mode: 0o600 });
     await fsp.rename(temp, file);
   }
