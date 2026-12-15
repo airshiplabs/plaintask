@@ -229,11 +229,15 @@ function dropField(content: string, key: FieldKey): string {
 }
 
 /** A task line without its claim and id. */
-export function bareTaskLine(line: string, trashed: boolean): string {
+export function bareTaskLine(line: string, trashed: boolean, matchedRef?: string): string {
   const tokens = tokenize(line, trashed);
   let bare = line;
   for (const token of tokens.slice().reverse()) {
     if (token.key === 'claimed' || token.kind === 'id') bare = dropToken(bare, tokens, token);
+  }
+  if (matchedRef !== undefined && tokens.at(-1)?.kind !== 'id') {
+    const remaining = tokenize(bare, trashed), last = remaining.at(-1);
+    if (last?.kind === 'id' && bare.slice(last.start, last.end) === '^' + matchedRef) bare = dropToken(bare, remaining, last);
   }
   return bare.trimEnd();
 }

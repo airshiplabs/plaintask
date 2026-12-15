@@ -55,9 +55,21 @@ test('an expired claim does not turn a title word into an id', () => {
 test('an expired title-protecting claim is selected in a fixed order', () => {
   const first = '- [ ] Keep ^w claimed:ada@1.0/2\n';
   const second = '- [ ] Keep ^w claimed:ada@1.0/3\n';
-  for (const [local, remote] of [[first, second], [second, first]]) {
+  for (const [local, remote] of [[first, second], [second, first]] as const) {
     assert.deepEqual(mergeFile(local, remote, NOW, first, false), {
       text: first, lost: { local: false, remote: false },
+    });
+  }
+});
+
+test('a claim after the matched task id keeps a concurrent rename without a conflict copy', () => {
+  const claim = 'ada@' + NOW + '.0/' + LIVE;
+  const base = '- [ ] Call ^abc123\n';
+  const claimed = '- [ ] Call ^abc123 claimed:' + claim + '\n';
+  const renamed = '- [ ] Call Bob ^abc123\n';
+  for (const [local, remote] of [[claimed, renamed], [renamed, claimed]] as const) {
+    assert.deepEqual(mergeFile(local, remote, NOW, base, false), {
+      text: '- [ ] Call Bob claimed:' + claim + ' ^abc123\n', lost: { local: false, remote: false },
     });
   }
 });
