@@ -235,7 +235,7 @@ export function bareTaskLine(line: string, trashed: boolean): string {
   for (const token of tokens.slice().reverse()) {
     if (token.key === 'claimed' || token.kind === 'id') bare = dropToken(bare, tokens, token);
   }
-  return bare;
+  return bare.trimEnd();
 }
 
 /** Restores a merged task's claim and id. An expired claim stays only when removing it would promote a title token. */
