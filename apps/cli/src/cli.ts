@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import {
   ACTIONS, addTask, changeTask, emptyTrashIn, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
   taskLine, titleOf, valueOf,
-  type Action, type Among, type ViewId, type Match, type ProjectRef, type Storage, type Task,
+  type Action, type Among, type ViewId, type Match, type Storage, type Task,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, syncStatusSaid, taskFolder, type Env } from './config.ts';
 import type { Stdio } from './mcp.ts';
@@ -106,9 +106,9 @@ async function treeOf(folder: string) {
   return tree;
 }
 
-function severalProjects(projects: readonly ProjectRef[], text: string): Result {
-  return failed(projects.length + ' projects match "' + text + '". Give more of the name:\n'
-    + projects.map(project => '  ' + project.where).join('\n'));
+function severalProjects(names: readonly string[], text: string): Result {
+  return failed(names.length + ' projects match "' + text + '". Give more of the name:\n'
+    + names.map(name => '  ' + name).join('\n'));
 }
 
 async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string, env: Env, folder: string): Promise<Result> {
@@ -136,7 +136,7 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
     if (isView(first)) return tasksOut(await viewTasks(storage, first, today), flags.json);
     const match = projectMatch(await treeOf(folder), first);
     if (match.kind === 'none') return misused(NOT_A_VIEW(first));
-    if (match.kind === 'several') return severalProjects(match.projects, first);
+    if (match.kind === 'several') return severalProjects(match.names, first);
     return tasksOut(openProjectTasks(match.project), flags.json);
   }
   if (!isAction(name)) return misused('"' + name + '" is not a command.');

@@ -405,6 +405,23 @@ test('projects, find and view of a project say what the CLI prints and write not
   await mcp.close();
 });
 
+test('project ambiguity gives distinct names accepted by both CLI and MCP (15)', async () => {
+  const { env, tasks, cli } = folder();
+  mkdirSync(join(tasks, 'Work'));
+  writeFileSync(join(tasks, 'Work/Launch.md'), '- [ ] Launch task\n');
+  writeFileSync(join(tasks, 'Work/Q1.md'), '---\ntitle: Launch\n---\n- [ ] Quarter task\n');
+  const mcp = await server(env, ['--folder', tasks]);
+  const ambiguous = cli('view', 'Work/Launch');
+  assert.equal(ambiguous.status, 1);
+  assert.match(ambiguous.stderr, /\n  Work\/Launch\.md\n  Work\/Q1\.md\n?$/);
+  const reply = await mcp.call('view', { view: 'Work/Launch' });
+  assert.equal(reply.isError, true);
+  assert.match(reply.text, /\n  Work\/Launch\.md\n  Work\/Q1\.md$/);
+  assert.equal(cli('view', 'Work/Launch.md').stdout, '- Launch task\n');
+  assert.deepEqual(await mcp.call('view', { view: 'Work/Q1.md' }), said('- Quarter task'));
+  await mcp.close();
+});
+
 test('done and plan change a task in a project file the same way as the command', async () => {
   const kitchen = '---\ntitle: Kitchen renovation\n---\n- [ ] Call the tiler\n- [ ] Order cabinets due:2027-01-20 #home\n';
   const { env, tasks, file } = folder({ 'Home/Kitchen renovation.md': kitchen });

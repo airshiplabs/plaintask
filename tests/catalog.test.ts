@@ -147,12 +147,39 @@ test('view accepts the qualified names returned for projects with the same name'
   const entries = [dir('Home'), dir('Work'), file('Home/Launch.md', '- [ ] Home task\n'), file('Work/Launch.md', '- [ ] Work task\n')];
   const ambiguous = projectMatch(entries, 'Launch');
   assert.equal(ambiguous.kind, 'several');
-  if (ambiguous.kind !== 'several') return;
-  for (const project of ambiguous.projects) {
-    assert.deepEqual(projectMatch(entries, project.where), { kind: 'one', project });
-    assert.deepEqual(projectMatch(entries, '  ' + project.where.toUpperCase() + '  '), { kind: 'one', project });
-  }
-  assert.equal(projectMatch([...entries, file('Launch.md')], 'Launch').kind, 'several');
+  const home = projectMatch(entries, 'Home/Launch');
+  assert.ok(home.kind === 'one');
+  assert.equal(home.project.path, 'Home/Launch.md');
+  const work = projectMatch(entries, '  WORK/LAUNCH  ');
+  assert.ok(work.kind === 'one');
+  assert.equal(work.project.path, 'Work/Launch.md');
+});
+
+test('view selects a root project before an area project with the same name', () => {
+  const entries = [file('Launch.md'), dir('Work'), file('Work/Launch.md')];
+  const root = projectMatch(entries, 'Launch');
+  assert.ok(root.kind === 'one');
+  assert.equal(root.project.path, 'Launch.md');
+});
+
+test('view gives distinct selectable paths when qualified project names collide', () => {
+  const entries = [dir('Work'), file('Work/Launch.md'), file('Work/Q1.md', '---\ntitle: Launch\n---\n')];
+  const ambiguous = projectMatch(entries, 'Work/Launch');
+  assert.ok(ambiguous.kind === 'several');
+  assert.deepEqual(ambiguous.names, ['Work/Launch.md', 'Work/Q1.md']);
+  const launch = projectMatch(entries, 'Work/Launch.md');
+  assert.ok(launch.kind === 'one');
+  assert.equal(launch.project.path, 'Work/Launch.md');
+  const quarter = projectMatch(entries, '  WORK/Q1.MD  ');
+  assert.ok(quarter.kind === 'one');
+  assert.equal(quarter.project.path, 'Work/Q1.md');
+});
+
+test('a qualified project name that is another project path has a selectable fallback', () => {
+  const entries = [dir('Work'), file('Work/Launch.md'), file('Work/Q1.md', '---\ntitle: Launch.md\n---\n')];
+  const ambiguous = projectMatch(entries, 'Laun');
+  assert.ok(ambiguous.kind === 'several');
+  assert.deepEqual(ambiguous.names, ['Work/Launch', 'Work/Q1.md']);
 });
 
 test('view names a project by its name, and a whole name wins', () => {
