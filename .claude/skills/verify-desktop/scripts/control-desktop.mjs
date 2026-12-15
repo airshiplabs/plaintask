@@ -501,7 +501,7 @@ async function daemon(launchFile) {
         throw e.code === 'EACCES' || e.code === 'EPERM' ? target + ' is read-only or locked, so Plaintask will not change it.' : 'Could not save ' + target + ': ' + e.message;
       }
     }
-    const temp = join(dirname(target), '.' + basename(file) + '.' + process.pid + '.tmp');
+    const temp = join(dirname(target), '.' + basename(file) + '.' + process.pid + '.' + randomBytes(8).toString('hex') + '.tmp');
     try {
       await fsp.writeFile(temp, text);
       if (existing) await fsp.chmod(temp, existing.mode & 0o7777);
@@ -521,7 +521,7 @@ async function daemon(launchFile) {
     }
     if (state.fail.write) throw state.fail.write;
     if (typeof args.text !== 'string') throw command + ' needs text';
-    const temp = join(p.tasks, '.' + name + '.plaintask-tmp'), made = !fs.existsSync(file);
+    const temp = join(p.tasks, '.' + name + '.' + randomBytes(8).toString('hex') + '.plaintask-tmp'), made = !fs.existsSync(file);
     try { await fsp.writeFile(temp, args.text); await fsp.rename(temp, file); } catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw 'Could not save ' + name + ': ' + e.message; }
     return made;
   }
