@@ -125,13 +125,13 @@
     for (var i = 0; i < lead; i++) cells.push('<span></span>');
     days.forEach(function (date, n) {
       var dow = DAY_NAMES[(lead + n + 1) % 7];
-      cells.push('<button type="button" class="pt-daypicker__day' + (date === p.today ? ' is-today' : '') + '" data-pick="' + date + '" aria-label="' + dow + ' ' + (n + 1) + ' ' + MONTH_NAMES[m] + ' ' + y + '"' +
+      cells.push('<button type="button" class="pt-daypicker__day' + (date === p.today ? ' is-today' : '') + '" data-pick="' + date + '" aria-label="' + dow + ' ' + (n + 1) + ' ' + MONTH_NAMES[m] + ' ' + p.month.slice(0, 4) + '"' +
         ' aria-pressed="' + (date === p.chosen) + '"' + (date === p.today ? ' aria-current="date"' : '') + ' tabindex="' + (date === tab ? 0 : -1) + '">' + (n + 1) + '</button>');
     });
     return '<div class="pt-daypicker" role="group" aria-label="' + esc(p.label) + '"><p class="pt-daypicker__head">' + esc(p.label) + '</p>' +
       '<button type="button" class="pt-daypicker__today" data-pick="' + esc(p.today) + '" aria-pressed="' + (p.chosen === p.today) + '">' + icon('today') + '<span>Today</span>' + (p.chosen === p.today ? icon('tick') : '') + '</button>' +
       '<div class="pt-daypicker__month"><button type="button" class="pt-daypicker__step" data-month-step="-1" aria-label="Previous month">' + icon('back') + '</button>' +
-      '<span aria-live="polite">' + MONTH_NAMES[m] + ' ' + y + '</span>' +
+      '<span aria-live="polite">' + MONTH_NAMES[m] + ' ' + p.month.slice(0, 4) + '</span>' +
       '<button type="button" class="pt-daypicker__step" data-month-step="1" aria-label="Next month">' + icon('chevron') + '</button></div>' +
       '<div class="pt-daypicker__grid">' + ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(function (n) { return '<span aria-hidden="true">' + n + '</span>'; }).join('') + cells.join('') + '</div></div>';
   }
