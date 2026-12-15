@@ -33,7 +33,8 @@ test('merging a quoted or tab-separated claim keeps one claim and one id', () =>
     '- [ ] Call claimed:' + claim + ' ^abc123  \n',
   ]) {
     const merged = mergeFile(line, line, NOW, line, false);
-    assert.equal(merged.text.trimEnd().replace(/[ \t]+/g, ' '), expected.trimEnd());
+    assert.equal(merged.text, expected);
+    assert.equal(mergeFile(merged.text, merged.text, NOW, merged.text, false).text, expected);
     assert.deepEqual(merged.lost, { local: false, remote: false });
   }
 });
