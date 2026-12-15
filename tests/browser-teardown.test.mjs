@@ -63,3 +63,15 @@ for (const [mode, ends] of [['--fail', 'fails'], ['--exit', 'exits before its af
     assert.deepEqual(await stillRunning(children), []);
   });
 }
+
+test('a failed browser context cleanup still stops Chrome and the server', { skip: process.platform === 'win32' }, async () => {
+  const { stdout, status, error } = spawnSync(process.execPath, [fixture, '--cleanup-fail'], {
+    cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, killSignal: 'SIGKILL',
+  });
+  const children = childrenIn(stdout);
+  assert.ok(children.length >= 2, 'the fixture reported no Chrome and server: ' + stdout);
+  assert.deepEqual(await stillRunning(children), []);
+  assert.equal(error, undefined, 'the fixture did not exit after cleanup failed: ' + stdout);
+  assert.equal(status, 1);
+  assert.match(stdout, /simulated context cleanup failure/);
+});
