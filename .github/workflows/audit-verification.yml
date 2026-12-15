@@ -17,12 +17,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - name: ignored-task-paths
-            ref: cfe32e92e935476461bc4ee3375c2829f2952b3b
-          - name: merge-tokens
-            ref: 57eafa416e0225f52783b0f30b80c47b5a383160
-          - name: repeat-claim
-            ref: 385d865d66544cc39e3ffbf1e40320724c53e23a
+          - name: card-identity
+            ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
+          - name: driver-private-cleanup
+            ref: d4db98cdf1d4c3d8ec08d7eec3448b11915af4ef
     steps:
       - uses: actions/checkout@v7
         with:
