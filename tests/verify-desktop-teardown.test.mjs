@@ -23,7 +23,12 @@ async function startDaemon(t, env = {}) {
   let chromePid = 0;
   t.after(async () => {
     if (daemon.exitCode === null && !daemon.signalCode) { daemon.kill('SIGKILL'); await once(daemon, 'exit'); }
-    if (chromePid && commandOf(chromePid).includes(profile)) process.kill(chromePid, 'SIGKILL');
+    const recordedPid = join(scratch, 'chrome.pid');
+    const ownedChrome = chromePid || (existsSync(recordedPid) ? Number(readFileSync(recordedPid, 'utf8')) : 0);
+    if (ownedChrome && commandOf(ownedChrome).includes(profile)) {
+      process.kill(ownedChrome, 'SIGKILL');
+      assert.deepEqual(await stillRunning([ownedChrome]), [], 'the owned Chrome must stop before its profile is removed');
+    }
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   const runFile = join(scratch, 'run.json');
