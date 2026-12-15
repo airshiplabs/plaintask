@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
 - Project choices in ambiguity errors select the intended project ([#291])
 - Project queries leave hidden metadata folders out of projects ([#277])
@@ -33,7 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Task commands reject blank title text instead of changing an unintended task ([#283])
 - View projects with the same name using their area and project names ([#273])
-- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 
 ## [0.6.0] - 2026-12-11
 

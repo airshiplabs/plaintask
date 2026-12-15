@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
 - Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
@@ -93,7 +94,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
 - Find stays in place while Today shows Saving… on a phone ([#328])
 - Dates before year 0100 keep their year in the day picker and repeats ([#280])
-- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
@@ -117,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#279]: https://github.com/airshiplabs/plaintask/pull/279
 [#280]: https://github.com/airshiplabs/plaintask/pull/280
+[#281]: https://github.com/airshiplabs/plaintask/pull/281
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
-[#281]: https://github.com/airshiplabs/plaintask/pull/281
