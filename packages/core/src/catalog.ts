@@ -225,7 +225,8 @@ export function projectMatch(entries: readonly TreeEntry[], text: string): Proje
   const wanted = text.trim().toLowerCase();
   if (!wanted) return { kind: 'none' };
   const projects = classify(entries).projects;
-  const whole = projects.filter(project => project.name.toLowerCase() === wanted);
+  const qualified = wanted.includes('/') ? projects.filter(project => project.where.toLowerCase() === wanted) : [];
+  const whole = qualified.length ? qualified : projects.filter(project => project.name.toLowerCase() === wanted);
   const found = whole.length ? whole : projects.filter(project => project.name.toLowerCase().includes(wanted));
   if (found.length > 1) return { kind: 'several', projects: found };
   if (found[0]) return { kind: 'one', project: found[0] };
