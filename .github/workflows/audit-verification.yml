@@ -1,4 +1,4 @@
-name: Audit Chrome startup measurement
+name: Audit full suites
 
 on:
   push:
@@ -8,14 +8,29 @@ permissions:
   contents: read
 
 jobs:
-  measure:
-    name: Raw Chrome startup
+  full-suite:
+    name: Full suite (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - name: driver-private-cleanup
+            ref: bd1d56c9fbd7de38a55118b01228242bb483180a
+          - name: driver-task-writes
+            ref: 1609187992dc70293ad2559f4a89726bb7d39afa
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: d4db98cdf1d4c3d8ec08d7eec3448b11915af4ef
+          ref: ${{ matrix.ref }}
+      - name: Confirm tested commit
+        env:
+          EXPECTED_COMMIT: ${{ matrix.ref }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          git log -1 --format='%H %s'
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           version: 10
@@ -23,67 +38,24 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
       - run: pnpm install --frozen-lockfile
-      - name: Measure exact driver flags with a fresh profile
+      - name: All existing tests
         env:
           CHROME: /usr/bin/google-chrome
         run: |
           node --input-type=module <<'JS'
-          import { spawn } from 'node:child_process';
-          import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-          import { join } from 'node:path';
-          import { setTimeout as sleep } from 'node:timers/promises';
-          const verify = join(process.cwd(), '.verify');
-          mkdirSync(verify, { recursive: true });
-          const owned = mkdtempSync(join(verify, 'chrome-startup-measure-'));
-          const profile = join(owned, 'scratch', 'chrome-profile');
-          mkdirSync(join(owned, 'scratch'), { recursive: true });
-          const args = ['--headless=new', '--user-data-dir=' + profile, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-            '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=880,620', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=MacAppCodeSignClone',
-            '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', 'about:blank'];
-          const started = performance.now();
-          const elapsed = () => Math.round(performance.now() - started);
-          const chrome = spawn(process.env.CHROME, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-          const observed = { pid: chrome.pid, firstStderrMs: null, stderrDevToolsMs: null, activePortMs: null, browser: null, exit: null };
-          let stderr = '', stopped = false;
-          const exited = new Promise(resolve => {
-            chrome.once('exit', (code, signal) => { stopped = true; observed.exit = { code, signal, atMs: elapsed() }; resolve(); });
-            chrome.once('error', error => { stopped = true; observed.exit = { error: error.message, atMs: elapsed() }; resolve(); });
-          });
-          chrome.stderr.on('data', data => {
-            observed.firstStderrMs ??= elapsed();
-            stderr += data;
-            if (observed.stderrDevToolsMs === null && /DevTools listening on ws:\/\/127\.0\.0\.1:\d+\//.test(stderr)) observed.stderrDevToolsMs = elapsed();
-          });
-          try {
-            while (elapsed() < 60000 && !stopped) {
-              try {
-                const value = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8');
-                const port = Number(value.split('\n')[0]);
-                if (port > 0 && port <= 65535) {
-                  observed.activePortMs ??= elapsed();
-                  const version = await fetch('http://127.0.0.1:' + port + '/json/version', { signal: AbortSignal.timeout(1000) });
-                  observed.browser = (await version.json()).Browser;
-                }
-              } catch (error) {
-                if (error.code !== 'ENOENT') console.log(JSON.stringify({ atMs: elapsed(), observationError: error.message }));
-              }
-              if (observed.activePortMs !== null && observed.stderrDevToolsMs !== null && observed.browser) break;
-              await sleep(50);
-            }
-            console.log(JSON.stringify({ observation: observed, finishedAtMs: elapsed(), originalDriverDeadlineMs: 15000, measurementDeadlineMs: 60000 }, null, 2));
-            console.log('Chrome stderr:\n' + stderr);
-            if (!observed.browser || observed.stderrDevToolsMs === null) process.exitCode = 1;
-          } finally {
-            if (!stopped) chrome.kill('SIGTERM');
-            await Promise.race([exited, sleep(5000)]);
-            if (!stopped) {
-              chrome.kill('SIGKILL');
-              await Promise.race([exited, sleep(5000)]);
-            }
-            console.log(JSON.stringify({ cleanup: observed.exit, ownedProcessStopped: stopped }));
-            if (!stopped) throw new Error('owned Chrome did not stop; preserving its profile');
-            rmSync(owned, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-            console.log('Owned profile removed after Chrome exited.');
-          }
+          import { spawnSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { testCommand, testFiles } from './scripts/select-tests.mjs';
+          const command = testCommand(JSON.parse(readFileSync('package.json', 'utf8')).scripts.test).command.split(' ');
+          const result = spawnSync(command[0], [...command.slice(1), '--test-concurrency=2', ...testFiles()], { stdio: 'inherit' });
+          if (result.error) throw result.error;
+          process.exit(result.status ?? 1);
           JS
+      - run: pnpm -r typecheck
+      - run: pnpm check:specs
+      - run: node .claude/skills/keep-a-changelog/validate.mjs
