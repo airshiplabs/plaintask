@@ -12,20 +12,35 @@ export const T0 = Date.parse('2026-12-10T12:00:00Z');
 export const DAY = '2026-12-10';
 export const FOLDER = '/Users/test/Tasks';
 
-let inflight = 0;
+const pending = new Set<Promise<unknown>>();
 function track<T>(promise: Promise<T>): Promise<T> {
-  inflight += 1;
-  return promise.finally(() => { inflight -= 1; });
+  const tracked = promise.finally(() => { pending.delete(tracked); });
+  pending.add(tracked);
+  return tracked;
 }
 
-export async function settle(): Promise<void> {
-  let quiet = 0;
-  for (let turn = 0; turn < 500000; turn++) {
-    await new Promise(resolve => setImmediate(resolve));
-    quiet = inflight === 0 ? quiet + 1 : 0;
-    if (quiet === 3) return;
+const realTimeout = setTimeout;
+const clearRealTimeout = clearTimeout;
+
+export async function settle(timeoutMs = 30000): Promise<void> {
+  let timer!: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = realTimeout(() => reject(new Error('sync work did not settle within ' + timeoutMs + ' ms')), timeoutMs);
+  });
+  try {
+    let quiet = 0;
+    while (quiet < 3) {
+      if (pending.size > 0) {
+        quiet = 0;
+        await Promise.race([Promise.allSettled([...pending]), deadline]);
+      } else {
+        await Promise.race([new Promise(resolve => setImmediate(resolve)), deadline]);
+        quiet = pending.size === 0 ? quiet + 1 : 0;
+      }
+    }
+  } finally {
+    clearRealTimeout(timer);
   }
-  throw new Error('the sync engine was still busy after 500000 turns of the event loop');
 }
 
 const subtle = globalThis.crypto.subtle;
