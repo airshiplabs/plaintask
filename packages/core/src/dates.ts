@@ -50,7 +50,7 @@ export function dateOfWhenWord(word: string, today: string): string | null {
   const key = word.toLowerCase();
   if (key === 'today') return today;
   if (key === 'tomorrow') return nextDay(today);
-  const wanted = WHEN_WEEKDAY[key];
+  const wanted = Object.hasOwn(WHEN_WEEKDAY, key) ? WHEN_WEEKDAY[key] : undefined;
   if (wanted === undefined) return null;
   const delta = (wanted - new Date(utc(today)).getUTCDay() + 7) % 7;
   if (delta === 0) return today;
