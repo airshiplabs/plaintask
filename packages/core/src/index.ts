@@ -8,7 +8,7 @@ export {
   type RepeatMode, type RepeatUnit,
 } from './dates.ts';
 export {
-  add, added, complete, completion, doneOf, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, VIEWS, viewOf, viewsOf, movedToast, parseAll, planForToday, readFiles, rename, reopen,
+  add, added, complete, completion, doneOf, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, VIEWS, viewOf, viewsOf, movedToast, parseAll, planForToday, readFiles, rename, renameTaskIn, reopen,
   repeatChange, restore, sameTexts, save, saveBundle, schedule, TITLE, trash, Unreadable,
   type BundleChange, type Change, type Completion, type Dates, type Deletion, type Docs, type FileId, type ViewId, type OpenView, type Plan, type ProjectText, type Schedule, type Storage, type Texts,
 } from './folder.ts';

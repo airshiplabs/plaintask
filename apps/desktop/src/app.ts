@@ -1,7 +1,7 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
   add as addTask, added, cleanTitle, completion, findTasks, tagsOf, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, VIEWS, viewOf, viewsOf, metadataEditOverwrites, movedDay, movedToast,
-  localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
+  localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, renameTaskIn, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, upcomingGroup, whenLabel,
   proSync, syncStatusLine, type Change, type Dates, type Docs, type FileId, type ViewId, type MetadataChange, type MetadataEdit, type MetaField, type OpenView, type ProSync, type RepeatMode, type RepeatUnit,
   type Storage, type SyncCrypto, type SyncFolder, type SyncServer, type SyncStatus, type SyncStore, type Task, type TaskId, type Texts, type TreeEntry,
@@ -1143,32 +1143,6 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     }
     return undefined;
   }
-  /** The task a rename left in `file`, found by its id when the words are unchanged, or by the new title when only one task there has it. */
-  function afterRename(docs: Docs, file: 'inbox' | 'tasks', before: Task, words: string): { view: OpenView; task: Task } | undefined {
-    if (before.ref !== undefined) {
-      const byRef = placed(docs, file, other => other.ref === before.ref);
-      if (byRef) return byRef;
-    }
-    if (words === before.title) return placed(docs, file, other => rowKey(other) === rowKey(before));
-    const views = viewsOf(docs, day);
-    const hits = VIEWS_IN[file].flatMap(view => views[view].filter(task => task.title === words).map(task => ({ view, task })));
-    return hits.length === 1 ? hits[0] : undefined;
-  }
-  /** The task a confirmed field edit follows after a rename. A task with a ^id is that task in whichever file it is in now,
-      including after an Inbox task moves to Tasks.md and another task takes its old place. A task with no ^id is the one
-      afterRename finds in the file the rename left it in. */
-  function savedTask(docs: Docs, before: Task, words: string, file: FileId): { file: 'inbox' | 'tasks'; view: OpenView; task: Task } | undefined {
-    if (before.ref !== undefined) {
-      for (const live of ['inbox', 'tasks'] as const) {
-        const hit = placed(docs, live, other => other.ref === before.ref);
-        if (hit) return { file: live, ...hit };
-      }
-    }
-    const home = file === 'inbox' && afterRename(docs, 'inbox', before, words) === undefined ? 'tasks' : file;
-    if (home === 'trash') return undefined;
-    const found = afterRename(docs, home, before, words);
-    return found ? { file: home, ...found } : undefined;
-  }
   /** Opens `view` and marks the task's row, as Show on a move toast does. */
   function showMoved(view: ViewId, task: Task) {
     picked[view] = rowKey(task);
@@ -1458,23 +1432,24 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     };
     const write = async (title: string, byKey: boolean, from: ViewId): Promise<CardSave | undefined> => {
       try {
-        const saved = await edit(rename(file, id, title, day));
+        let target: ReturnType<typeof renameTaskIn> | undefined;
+        const saved = await edit(docs => { target = renameTaskIn(docs, file, id, title, day); return target.docs; });
         go('renameSaved');
         renameEnded();
         // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
         close();
         if (!saved) return undefined;
         const listed = showTasks(saved);
-        const home = file === 'inbox' && afterRename(saved, 'inbox', task, titleOf(title)) === undefined ? 'tasks' : file;
-        const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
+        const home = target?.file, renamedTask = target?.task;
+        const found = !renamedTask || !home || home === 'trash' ? undefined : placed(saved, home, other =>
+          renamedTask.ref !== undefined ? other.ref === renamedTask.ref : rowKey(other) === rowKey(renamedTask));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the view the task moved to and marks its row.
         if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.view, found.task); });
-        const target = savedTask(saved, task, titleOf(title), file);
-        const renamedAt = target?.view === shown ? listed.findIndex(other => rowKey(other) === rowKey(target.task)) : -1;
+        const renamedAt = found?.view === shown ? listed.findIndex(other => rowKey(other) === rowKey(found.task)) : -1;
         const renamed = byKey ? rows.reveal(renamedAt) : rows.row(renamedAt);
         if (byKey) { const focused = renamed ?? rows.reveal(at); if (focused) check(focused).focus({ preventScroll: true }); }
-        return target && { li: renamed, file: target.file, task: target.task };
+        return found && home ? { li: renamed, file: home, task: found.task } : undefined;
       } catch (e) {
         go('renameFailed');
         renameEnded();

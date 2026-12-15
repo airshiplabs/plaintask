@@ -3456,3 +3456,27 @@ test('clearing repeat follows a title change that moves an Inbox task to Tasks',
   assert.equal(await page.poll('window.__disk.tasks', text => text === undone), undone, 'Undo restores the rule on the moved task');
   assert.equal(await page.evaluate('window.__disk.inbox'), neighbor);
 });
+
+test('a moved task with a duplicate title never trashes the other task', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk #first\n- [ ] Call the tiler\n- [ ] Buy milk #second\n' });
+  await page.poll(ROWS, rows => rows.length === 3);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo(`Buy milk #first when:${TODAY}`));
+  await page.evaluate(click(CARD + ' [data-card-trash]'));
+  await page.poll(EDITING, editing => !editing);
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Call the tiler\n- [ ] Buy milk #second\n');
+  assert.equal(await page.evaluate('window.__disk.trash'), '');
+});
+
+test('renaming to an existing title keeps the card action on that task', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Call the tiler #first\n- [ ] Buy milk #second\n' });
+  await page.poll(ROWS, rows => rows.length === 2);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo('Buy milk #first'));
+  await page.evaluate(click(CARD + ' [data-card-trash]'));
+  await page.poll(EDITING, editing => !editing);
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk #second\n');
+  assert.match(await page.evaluate('window.__disk.trash'), /#first/);
+});
