@@ -25,6 +25,15 @@ const scratch = mkdtempSync(join(tmpdir(), `plaintask-evidence-${number}-${phase
 const folder = join(scratch, 'tasks');
 const helper = join(root, '.claude/skills/exploratory-qa/scripts');
 const moduleURL = path => pathToFileURL(path).href;
+let harness = readFileSync(join(helper, 'harness.mjs'), 'utf8');
+const distAnchor = "const DIST = fileURLToPath(new URL('../../../../apps/desktop/dist/', import.meta.url));";
+const ipcAnchor = "      if (req.url === '/ipc') {";
+assert.equal(harness.split(distAnchor).length, 2);
+assert.equal(harness.split(ipcAnchor).length, 2);
+harness = harness.replace(distAnchor, `const DIST = ${JSON.stringify(join(root, 'apps/desktop/dist'))};`)
+  .replace(ipcAnchor, "      if (req.url === '/favicon.ico') { res.writeHead(204).end(); return; }\n" + ipcAnchor);
+const harnessFile = join(scratch, 'harness.mjs');
+writeFileSync(harnessFile, harness);
 
 // Only adapt the evidence recorder: dependency lookup, the explicit installed Chrome,
 // UTC dates, and a taller/wrapped evidence strip. The application build is untouched.
@@ -33,11 +42,17 @@ function replaceOnce(from, to) {
   assert.equal(session.split(from).length, 2, `recorder anchor must occur once: ${from}`);
   session = session.replace(from, to);
 }
-replaceOnce("from './harness.mjs'", `from ${JSON.stringify(moduleURL(join(helper, 'harness.mjs')))}`);
+replaceOnce("from './harness.mjs'", `from ${JSON.stringify(moduleURL(harnessFile))}`);
 replaceOnce('function playwright() {', 'function playwright() {\n  return createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE);');
 replaceOnce("await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))", 'await chromium.launch({ executablePath: process.env.CHROME })');
 replaceOnce('const STRIP = 150;', 'const STRIP = 240;');
 replaceOnce('browser.newContext({ viewport: size,', "browser.newContext({ timezoneId: 'UTC', locale: 'en-US', viewport: size,");
+// Chromium asks for a favicon, but the page harness ships none. Serve only that
+// browser decoration from the recorder; keep all app/network error assertions.
+replaceOnce('await page.goto(harness.url);', `page.on('response', response => {
+    if (response.status() >= 400) errors.push('HTTP ' + response.status() + ' ' + response.url());
+  });
+  await page.goto(harness.url);`);
 const sessionFile = join(scratch, 'session.mjs');
 writeFileSync(sessionFile, session);
 if (process.env.FFMPEG) {
@@ -57,7 +72,7 @@ const record = { pr: Number(number), phase, sha, now, initial, browser: process.
   scope: number === '278'
     ? 'Actual mergeFile output written to a disposable file; real desktop page rereads it. This is not a two-device sync recording.'
     : 'Real checkbox completion writes the next copy. Claim ownership is not rendered by the app; the evidence strip shows the actual file.',
-  recorderOnlyAdaptations: ['Playwright module lookup', 'explicit Chrome path', 'UTC locale', 'wrapped evidence strip', ...(process.env.FFMPEG ? ['explicit recorder ffmpeg path'] : [])],
+  recorderOnlyAdaptations: ['Playwright module lookup', 'explicit Chrome path', 'UTC locale', 'wrapped evidence strip', 'empty harness favicon response', 'failed-resource URL logging', ...(process.env.FFMPEG ? ['explicit recorder ffmpeg path'] : [])],
 };
 let app;
 async function waitForFile(predicate) {

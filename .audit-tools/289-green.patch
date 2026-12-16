@@ -1,7 +1,7 @@
-diff --git apps/desktop/src/app.ts apps/desktop/src/app.ts
+diff --git a/apps/desktop/src/app.ts b/apps/desktop/src/app.ts
 index decdc3f..96fcfba 100644
---- apps/desktop/src/app.ts
-+++ apps/desktop/src/app.ts
+--- a/apps/desktop/src/app.ts
++++ b/apps/desktop/src/app.ts
 @@ -451,7 +451,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
      repeatDialog.close();
      if (!li) return;
@@ -193,10 +193,10 @@ index decdc3f..96fcfba 100644
        else if (chip && e.target.closest('.pt-chip__clear')) clearField(chip.dataset.chip as CardKind);
        else if (chip && e.target.closest('.pt-chip__open')) openField(chip.dataset.chip as CardKind, $('.pt-chip__open', chip));
      }
-diff --git tests/desktop-app.test.mjs tests/desktop-app.test.mjs
+diff --git a/tests/desktop-app.test.mjs b/tests/desktop-app.test.mjs
 index 6940d7b..eed37ed 100644
---- tests/desktop-app.test.mjs
-+++ tests/desktop-app.test.mjs
+--- a/tests/desktop-app.test.mjs
++++ b/tests/desktop-app.test.mjs
 @@ -3373,3 +3373,80 @@ test('Return keeps focus on the previous row when the last task leaves Inbox', {
    await page.poll(EDITING, editing => !editing);
    assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Complete: Buy milk');
@@ -278,10 +278,10 @@ index 6940d7b..eed37ed 100644
 +  assert.equal(await page.poll('window.__disk.tasks', text => text === undone), undone, 'Undo restores the rule on the moved task');
 +  assert.equal(await page.evaluate('window.__disk.inbox'), neighbor);
 +});
-diff --git tests/mobile-app.test.mjs tests/mobile-app.test.mjs
+diff --git a/tests/mobile-app.test.mjs b/tests/mobile-app.test.mjs
 index b59db35..3867e1e 100644
---- tests/mobile-app.test.mjs
-+++ tests/mobile-app.test.mjs
+--- a/tests/mobile-app.test.mjs
++++ b/tests/mobile-app.test.mjs
 @@ -1551,3 +1551,34 @@ test('on a wide screen with space kept at its edges the sidebar\'s ground reache
    const main = await page.evaluate(BOX('.app__main')), head = await page.evaluate(BOX('[data-head] header')), list = await page.evaluate(BOX('[data-scroll]'));
    assert.deepEqual([main.left, main.right, head.top, list.bottom], [left + sidebar, width - right, top, height - bottom], 'the header and the list should fill the space inside the insets');

@@ -7,11 +7,17 @@ import { pathToFileURL } from 'node:url';
 const [checkout, out, mode] = process.argv.slice(2);
 const require = createRequire(join(process.env.PLAYWRIGHT_MODULE_DIR, 'package.json'));
 const { chromium } = require('playwright');
-const { registry } = require('playwright-core/lib/coreBundle');
+const { registry } = createRequire(require.resolve('playwright'))('playwright-core/lib/coreBundle');
 registry.registry.findExecutable('ffmpeg').executablePathOrDie = () => process.env.FFMPEG || '/usr/bin/ffmpeg';
 const launch = chromium.launch.bind(chromium);
 chromium.launch = options => launch({ ...options, executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
-const { openApp } = await import(pathToFileURL(join(checkout, '.claude/skills/exploratory-qa/scripts/session.mjs')));
+mkdirSync(out, { recursive: true });
+const helpers = join(checkout, '.claude/skills/exploratory-qa/scripts');
+const recorder = readFileSync(join(helpers, 'session.mjs'), 'utf8')
+  .replace("from './harness.mjs'", 'from ' + JSON.stringify(pathToFileURL(join(helpers, 'harness.mjs')).href))
+  .replace('await page.goto(harness.url);', "await page.route('**/favicon.ico', route => route.fulfill({ status: 204, body: '' }));\n  await page.goto(harness.url);");
+writeFileSync(join(out, 'recorder.mjs'), recorder);
+const { openApp } = await import(pathToFileURL(join(out, 'recorder.mjs')));
 const folder = join(out, 'tasks');
 mkdirSync(folder, { recursive: true });
 writeFileSync(join(folder, 'Tasks.md'), '');

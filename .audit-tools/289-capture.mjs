@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,12 +14,24 @@ for (const root of roots) {
   try { require = createRequire(root); playwright = require('playwright'); break; } catch { /* use the next installed runtime */ }
 }
 assert.ok(playwright, 'Install Playwright locally or through @playwright/cli before running the capture');
-if (process.env.FFMPEG) require('playwright-core/lib/coreBundle').registry.registry.findExecutable('ffmpeg').executablePathOrDie = () => process.env.FFMPEG;
+if (process.env.FFMPEG) createRequire(require.resolve('playwright'))('playwright-core/lib/coreBundle').registry.registry.findExecutable('ffmpeg').executablePathOrDie = () => process.env.FFMPEG;
 if (process.env.CHROME) {
   const launch = playwright.chromium.launch.bind(playwright.chromium);
   playwright.chromium.launch = options => launch({ ...options, executablePath: process.env.CHROME });
 }
-const { openApp } = await import(pathToFileURL(join(checkout, '.claude/skills/exploratory-qa/scripts/session.mjs')));
+const sessionPath = join(checkout, '.claude/skills/exploratory-qa/scripts/session.mjs');
+const sessionSource = readFileSync(sessionPath, 'utf8');
+const importLine = "import { serve } from './harness.mjs';";
+const navigateLine = '  await page.goto(harness.url);';
+assert.equal(sessionSource.split(importLine).length, 2);
+assert.equal(sessionSource.split(navigateLine).length, 2);
+mkdirSync(out, { recursive: true });
+const captureSession = join(out, 'capture-session.mjs');
+writeFileSync(captureSession, sessionSource.replace(importLine,
+  `import { serve } from ${JSON.stringify(pathToFileURL(join(checkout, '.claude/skills/exploratory-qa/scripts/harness.mjs')).href)};`)
+  .replace(navigateLine, "  await page.route('**/favicon.ico', route => route.fulfill({ status: 204, body: '' }));\n" + navigateLine));
+const { openApp } = await import(pathToFileURL(captureSession));
+rmSync(captureSession);
 const date = offset => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const today = date(0), next = date(7), due = date(14);
 const folder = join(out, mode + '-tasks'), dir = join(out, mode);
