@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [checkout, out, mode] = process.argv.slice(2);
+const require = createRequire(join(process.env.PLAYWRIGHT_MODULE_DIR, 'package.json'));
+const { chromium } = require('playwright');
+const { registry } = require('playwright-core/lib/coreBundle');
+registry.registry.findExecutable('ffmpeg').executablePathOrDie = () => process.env.FFMPEG || '/usr/bin/ffmpeg';
+const launch = chromium.launch.bind(chromium);
+chromium.launch = options => launch({ ...options, executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
+const { openApp } = await import(pathToFileURL(join(checkout, '.claude/skills/exploratory-qa/scripts/session.mjs')));
+const folder = join(out, 'tasks');
+mkdirSync(folder, { recursive: true });
+writeFileSync(join(folder, 'Tasks.md'), '');
+writeFileSync(join(folder, 'Trash.md'), '');
+const app = await openApp({ folder, inbox: '', evidence: { dir: out, ...(mode === 'after' && { video: 'unknown-date-word' }) } });
+try {
+  await app.say('Create a task with an unknown day word.');
+  await app.page.locator('[data-head]').getByRole('button', { name: 'New task', exact: true }).click();
+  await app.say('Type the word as part of the task.');
+  await app.type(app.page.getByRole('combobox', { name: 'Task', exact: true }), 'Keep when:constructor');
+  await app.page.keyboard.press('Enter');
+  const expected = mode === 'before' ? 'Keep when:NaN-NaN-NaN' : 'Keep when:constructor';
+  await app.page.locator('[data-list] .pt-task__title').filter({ hasText: expected }).waitFor();
+  const text = readFileSync(join(folder, 'Inbox.md'), 'utf8');
+  assert.equal(text.trim(), '- [ ] ' + expected);
+  await app.hold();
+  await app.say(mode === 'before' ? 'Before: an invalid date replaces the word.' : 'After: the unknown word stays unchanged.');
+  await app.shot(mode);
+  writeFileSync(join(out, 'state.json'), JSON.stringify(await app.state(), null, 2) + '\n');
+  writeFileSync(join(out, 'source.json'), JSON.stringify({ checkout, mode, expected }, null, 2) + '\n');
+} finally {
+  await app.close();
+}

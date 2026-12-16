@@ -8,24 +8,39 @@ permissions:
   contents: read
 
 jobs:
-  full-suite:
-    name: Full suite (${{ matrix.name }})
+  visual:
+    name: Visual evidence (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 3
       matrix:
         include:
-          - name: driver-private-cleanup
-            ref: bd1d56c9fbd7de38a55118b01228242bb483180a
-          - name: driver-task-writes
-            ref: 1609187992dc70293ad2559f4a89726bb7d39afa
+          - name: weekday-before
+            ref: 4e24d3c8d2693adec5cc0c288c51be8454fde7de
+            script: 276-capture.mjs
+            mode: before
+          - name: weekday-after
+            ref: ac3ce234859c0bd4003713871fd6f71e0257696b
+            script: 276-capture.mjs
+            mode: after
+          - name: card-metadata-before
+            ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
+            script: 289-capture.mjs
+            mode: before
+    defaults:
+      run:
+        working-directory: source
     steps:
       - uses: actions/checkout@v7
         with:
+          path: audit
+      - uses: actions/checkout@v7
+        with:
           ref: ${{ matrix.ref }}
-      - name: Confirm tested commit
+          path: source
+      - name: Confirm captured commit
         env:
           EXPECTED_COMMIT: ${{ matrix.ref }}
         run: |
@@ -38,24 +53,73 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
+          cache-dependency-path: source/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: All existing tests
+      - name: Prepare recorder
+        run: |
+          npm install --global playwright@1.63.0-alpha-2026-08-31
+          command -v ffmpeg
+          node apps/desktop/build.mjs
+      - name: Capture screenshots and demo
+        env:
+          CHROME: /usr/bin/google-chrome
+          FFMPEG: /usr/bin/ffmpeg
+          SCRIPT: ${{ matrix.script }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p ../evidence
+          export NODE_PATH="$(npm root -g)"
+          export PLAYWRIGHT_MODULE_DIR="$NODE_PATH"
+          node "../audit/.audit-tools/$SCRIPT" "$PWD" "$PWD/../evidence" "$MODE"
+          git rev-parse HEAD > ../evidence/source-sha.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: evidence
+          if-no-files-found: error
+  regression:
+    name: Card metadata red regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: audit
+      - uses: actions/checkout@v7
+        with:
+          ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
+          path: source
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: source/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Reproduce metadata failures
         env:
           CHROME: /usr/bin/google-chrome
         run: |
-          node --input-type=module <<'JS'
-          import { spawnSync } from 'node:child_process';
-          import { readFileSync } from 'node:fs';
-          import { testCommand, testFiles } from './scripts/select-tests.mjs';
-          const command = testCommand(JSON.parse(readFileSync('package.json', 'utf8')).scripts.test).command.split(' ');
-          const result = spawnSync(command[0], [...command.slice(1), '--test-concurrency=2', ...testFiles()], { stdio: 'inherit' });
-          if (result.error) throw result.error;
-          process.exit(result.status ?? 1);
-          JS
-      - run: pnpm -r typecheck
-      - run: pnpm check:specs
-      - run: node .claude/skills/keep-a-changelog/validate.mjs
+          git rev-parse HEAD
+          git apply ../audit/.audit-tools/289-regressions.patch
+          mkdir -p ../evidence
+          set +e
+          node --experimental-strip-types --test --test-concurrency=1 --test-name-pattern='confirmed card (metadata|fields)' tests/desktop-app.test.mjs tests/mobile-app.test.mjs > ../evidence/289-red.log 2>&1
+          status=$?
+          set -e
+          cat ../evidence/289-red.log
+          test "$status" = 1
+          grep -q ERR_ASSERTION ../evidence/289-red.log
+          if grep -E 'no answer|Chrome did not|TimeoutError' ../evidence/289-red.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: card-metadata-red
+          path: evidence
+          if-no-files-found: error
