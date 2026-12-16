@@ -234,8 +234,9 @@ export async function readTree(folder: string): Promise<TreeEntry[] | null> {
     }
     for (const dirent of names) {
       if (dirent.isSymbolicLink()) continue;
+      if (insideDot && (!dirent.isFile() || !['ignore', 'order'].includes(dirent.name))) continue;
       const hidden = dirent.name.startsWith('.');
-      if (hidden && !(dirent.name === '.plaintask' && dirent.isDirectory() && !insideDot)) continue;
+      if (hidden && !(dirent.name === '.plaintask' && dirent.isDirectory() && dir === folder)) continue;
       const abs = join(dir, dirent.name);
       const path = posix(relative(folder, abs));
       if (dirent.isDirectory()) {
