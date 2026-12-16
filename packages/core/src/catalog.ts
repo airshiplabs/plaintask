@@ -3,7 +3,7 @@
 // directly in the task folder. find matches words in a task line or the lines under it, and a query's #tags and fields.
 import { isDate } from './dates.ts';
 import { taskLine } from './commands.ts';
-import { doneOf, LISTS, listsOf, parseAll, TITLE, type FileId, type ListId } from './folder.ts';
+import { doneOf, VIEWS, viewsOf, parseAll, TITLE, type FileId, type ViewId } from './folder.ts';
 import { parse, taskBodies, typedTokens, type Task, type TypedKey } from './inbox.ts';
 
 /** One path the folder walk found. `path` is relative, with `/`, and no leading slash. A directory has no `text`. */
@@ -269,8 +269,8 @@ const matches = (body: TaskBody, query: Query) => {
     && query.fields.every(field => fieldHolds(body.task, field.key, field.value));
 };
 
-/** A task `find` found, where a person sees it, and its list when it is in one of the app's lists. */
-export interface Found { readonly where: string; readonly task: Task; readonly list?: ListId }
+/** A task `find` found, where a person sees it, and its view when it is in one of the app's views. */
+export interface Found { readonly where: string; readonly task: Task; readonly view?: ViewId }
 
 /** The tasks whose line or notes hold every word, that carry every `#tag`, and whose `when`, `due` and `repeat` are each
     field the query names. A `when:` or `due:` day word (today, tomorrow, mon) means its date. */
@@ -279,15 +279,15 @@ export function findTasks(entries: readonly TreeEntry[], query: string, today: s
   if (isEmpty(wanted)) return [];
   const texts = { inbox: rootText(entries, 'Inbox.md'), tasks: rootText(entries, 'Tasks.md'), trash: rootText(entries, 'Trash.md') };
   const docs = parseAll(texts);
-  const lists = listsOf(docs, today);
+  const views = viewsOf(docs, today);
   const bodies = new Map<FileId, TaskBody[]>(ROOT_FILES.map(file => [file.id, taskBodies(texts[file.id], file.id === 'trash')]));
   const bodyOf = (file: FileId, task: Task) => bodies.get(file)!.find(body => body.task.id.title === task.id.title && body.task.id.occurrence === task.id.occurrence);
   const found: Found[] = [];
-  const take = (where: string, file: FileId, task: Task, list?: ListId) => {
+  const take = (where: string, file: FileId, task: Task, view?: ViewId) => {
     const body = bodyOf(file, task);
-    if (body && matches(body, wanted)) found.push({ where, task, ...(list && { list }) });
+    if (body && matches(body, wanted)) found.push({ where, task, ...(view && { view }) });
   };
-  for (const list of LISTS) for (const task of lists[list]) take(TITLE[list], list === 'inbox' ? 'inbox' : list === 'trash' ? 'trash' : 'tasks', task, list);
+  for (const view of VIEWS) for (const task of views[view]) take(TITLE[view], view === 'inbox' ? 'inbox' : view === 'trash' ? 'trash' : 'tasks', task, view);
   for (const done of doneOf(docs)) take('Completed', done.file, done.task);
   for (const project of classify(entries).projects) {
     for (const body of project.tasks) if (matches(body, wanted)) found.push({ where: project.where, task: body.task });

@@ -61,7 +61,7 @@ Which view a task is in, which file holds it and how a move is saved are all in 
 
 ### 7. Define errors out of existence
 
-A missing `Inbox.md` is an empty Inbox. Extra spaces in a title are cleaned. An empty list prints nothing and exits 0.
+A missing `Inbox.md` is an empty Inbox. Extra spaces in a title are cleaned. An empty view prints nothing and exits 0.
 
 - Why: each error is a case every caller must handle. A case with one sensible result needs no error.
 - Check: every error message in the code names something the person must act on.

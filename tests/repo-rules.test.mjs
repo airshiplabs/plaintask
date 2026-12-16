@@ -12,7 +12,7 @@ import { USAGE } from '../apps/cli/src/cli.ts';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = rel => readFileSync(join(ROOT, rel), 'utf8');
 
-/** The commands `plaintask --help` lists, in order: `folder`, `link`, `list`, ... */
+/** The commands `plaintask --help` lists, in order: `folder`, `link`, `view`, ... */
 const commands = () => [...USAGE.matchAll(/^ {2}plaintask ([a-z][\w-]*)/gm)].map(m => m[1]);
 
 function parity() {

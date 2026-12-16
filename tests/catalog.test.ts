@@ -196,8 +196,8 @@ test('find reads #tags, when: and due: as filters: a tag is matched whole, a day
 
 test('findTasks names the app list each found task is in, so the app can show it', () => {
   const found = findTasks(SAMPLE, 'rent', TODAY);
-  assert.deepEqual(found.map(one => [one.where, one.list, one.task.title]), [['Today', 'today', 'Pay rent']]);
-  assert.equal(findTasks(SAMPLE, 'tiles', TODAY)[0]!.list, undefined);
+  assert.deepEqual(found.map(one => [one.where, one.view, one.task.title]), [['Today', 'today', 'Pay rent']]);
+  assert.equal(findTasks(SAMPLE, 'tiles', TODAY)[0]!.view, undefined);
 });
 
 test('tagsOf lists each tag once, in the case first written, and skips ignored files', () => {

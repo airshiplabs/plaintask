@@ -97,6 +97,8 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
     [['capture', 'x', '--to', 'trash'], 'plaintask: a task cannot be captured to trash. Capture it to inbox, today, upcoming or anytime.\n'],
     [['done', 'milk', '--json'], 'plaintask: --json works only with view.\n'],
     [['view', 'inbox', '--to', 'today'], 'plaintask: --to works only with capture.\n'],
+    [['list', 'inbox'], 'plaintask: "list" is not a command. Use view.\n'],
+    [['add', 'Milk'], 'plaintask: "add" is not a command. Use capture.\n'],
     [['sync-status', 'now'], 'plaintask: sync-status takes no arguments, and got 1.\n'],
   ];
   for (const [args, said] of wrong) {

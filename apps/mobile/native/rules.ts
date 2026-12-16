@@ -1,4 +1,4 @@
-import { addTask, complete, fileOf, listTasks, localDate, save, type FileId, type ListId, type Storage } from '@plaintask/core';
+import { addTask, complete, fileOf, viewTasks, localDate, save, type FileId, type ViewId, type Storage } from '@plaintask/core';
 
 interface DeviceFiles {
   read(file: FileId): string | null;
@@ -17,10 +17,10 @@ const storageOn = (files: DeviceFiles): Storage => ({
 const today = () => localDate(new Date());
 
 const rules = {
-  view: (files: DeviceFiles, view: ListId): Promise<Row[]> =>
-    listTasks(storageOn(files), view, today()).then(tasks => tasks.map(task => ({ title: task.title, occurrence: task.id.occurrence }))),
+  view: (files: DeviceFiles, view: ViewId): Promise<Row[]> =>
+    viewTasks(storageOn(files), view, today()).then(tasks => tasks.map(task => ({ title: task.title, occurrence: task.id.occurrence }))),
   capture: (files: DeviceFiles, title: string): Promise<string> => addTask(storageOn(files), 'inbox', title, today()),
-  done: (files: DeviceFiles, view: ListId, title: string, occurrence: number): Promise<string> =>
+  done: (files: DeviceFiles, view: ViewId, title: string, occurrence: number): Promise<string> =>
     save(storageOn(files), complete(fileOf(view), { title, occurrence }, today())).then(() => 'Completed: ' + title),
 };
 

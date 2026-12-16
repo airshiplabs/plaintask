@@ -1,13 +1,13 @@
-// folder.test.ts - the task folder's rules (packages/core/src/folder.ts): which list a task is in, what each change
+// folder.test.ts - the task folder's rules (packages/core/src/folder.ts): which view a task is in, what each change
 // writes to which file, and how a change is saved.
 //   node --experimental-strip-types --test tests/folder.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dayFromToday } from './clock.mjs';
 import {
-  add, added, complete, completion, doneOf, emptyTrash, FolderGone, listsOf, movedToast, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, schedule, trash,
+  add, added, complete, completion, doneOf, emptyTrash, FolderGone, viewsOf, movedToast, parseAll, planForToday, readFiles, rename, reopen, repeatChange, restore, save, schedule, trash,
   Unreadable,
-  type FileId, type ListId, type Storage, type Texts,
+  type FileId, type ViewId, type Storage, type Texts,
 } from '../packages/core/src/folder.ts';
 import { serialize } from '../packages/core/src/inbox.ts';
 
@@ -41,8 +41,8 @@ function memory(inbox = '', tasks = '', trashed = ''): Memory {
 const writes = (store: Memory) => store.log.filter(entry => entry.startsWith('write'));
 const docsOf = (inbox: string, tasks: string, trashed = '') => parseAll({ inbox, tasks, trash: trashed });
 const titles = (inbox: string, tasks: string, today = TODAY, trashed = '') => {
-  const lists = listsOf(docsOf(inbox, tasks, trashed), today);
-  return Object.fromEntries(Object.entries(lists).map(([list, found]) => [list, found.map(task => task.title)]));
+  const views = viewsOf(docsOf(inbox, tasks, trashed), today);
+  return Object.fromEntries(Object.entries(views).map(([view, found]) => [view, found.map(task => task.title)]));
 };
 
 test('an open task of Inbox.md is in the Inbox whatever its dates', () => {
@@ -72,7 +72,7 @@ test('Upcoming is in order of day, the other lists in file order', () => {
 });
 
 test('a task added to a list goes to that list\'s file with that list\'s when', async () => {
-  const wrote: Record<Exclude<ListId, 'trash'>, Texts> = {
+  const wrote: Record<Exclude<ViewId, 'trash'>, Texts> = {
     inbox: { inbox: '- [ ] Call the tiler\n', tasks: '', trash: '' },
     today: { inbox: '', tasks: '- [ ] Call the tiler when:2026-12-01\n', trash: '' },
     upcoming: { inbox: '', tasks: '- [ ] Call the tiler when:2026-12-02\n', trash: '' },
@@ -82,7 +82,7 @@ test('a task added to a list goes to that list\'s file with that list\'s when', 
     const store = memory();
     const out = await save(store, add(list, '  Call the tiler ', TODAY));
     assert.deepEqual(out, wrote[list], list);
-    assert.deepEqual(added(parseAll(out), list, 'Call the tiler', TODAY)?.list, list);
+    assert.deepEqual(added(parseAll(out), list, 'Call the tiler', TODAY)?.view, list);
   }
 });
 
@@ -91,7 +91,7 @@ test('a when typed in the title wins, and added() names the list the task landed
   const out = await save(store, add('today', 'Renew passport when:2026-12-20', TODAY));
   assert.equal(out.tasks, '- [ ] Renew passport when:2026-12-20\n');
   const landed = added(parseAll(out), 'today', 'Renew passport when:2026-12-20', TODAY);
-  assert.equal(landed?.list, 'upcoming');
+  assert.equal(landed?.view, 'upcoming');
   assert.equal(landed?.task.title, 'Renew passport');
 });
 
@@ -104,46 +104,46 @@ test('a new Inbox task with a when leaves the Inbox for the list that day belong
   assert.equal(out.inbox, inbox, 'the Inbox file is not written: the task was never saved there');
   assert.match(out.tasks, new RegExp('^- \\[ \\] Already when:' + later + '\\n- \\[ \\] Renew passport when:' + later + ' #trip \\^[a-z0-9]{6}\\n$'));
   const landed = added(parseAll(out), 'inbox', titled('Renew passport', later) + ' #trip', today);
-  assert.equal(landed?.list, 'upcoming');
+  assert.equal(landed?.view, 'upcoming');
   assert.equal(landed?.task.title, 'Renew passport');
   assert.equal(movedToast('inbox', 'tasks', landed!.task, today), movedToast('inbox', 'tasks', { when: later }, today));
   assert.deepEqual(writes(store), ['write tasks']);
 
   const todayTask = await save(store, add('inbox', titled('Call the tiler', today), today));
-  assert.equal(added(parseAll(todayTask), 'inbox', titled('Call the tiler', today), today)?.list, 'today');
+  assert.equal(added(parseAll(todayTask), 'inbox', titled('Call the tiler', today), today)?.view, 'today');
   assert.equal(movedToast('inbox', 'tasks', { when: today }, today), 'Moved to Today');
   const pastTask = await save(store, add('inbox', titled('File the papers', past), today));
-  assert.equal(added(parseAll(pastTask), 'inbox', titled('File the papers', past), today)?.list, 'today', 'a past when is Today');
+  assert.equal(added(parseAll(pastTask), 'inbox', titled('File the papers', past), today)?.view, 'today', 'a past when is Today');
   const timed = await save(store, add('inbox', titled('Meet the tiler', later + 'T09:30'), today));
-  assert.equal(added(parseAll(timed), 'inbox', titled('Meet the tiler', later + 'T09:30'), today)?.list, 'upcoming', 'a time is not part of the day');
+  assert.equal(added(parseAll(timed), 'inbox', titled('Meet the tiler', later + 'T09:30'), today)?.view, 'upcoming', 'a time is not part of the day');
   const someday = await save(store, add('inbox', 'Learn to sail when:someday', today));
-  assert.equal(added(parseAll(someday), 'inbox', 'Learn to sail when:someday', today)?.list, 'anytime');
+  assert.equal(added(parseAll(someday), 'inbox', 'Learn to sail when:someday', today)?.view, 'anytime');
   const dueWins = await save(store, add('inbox', 'Return the book when:' + later + ' due:' + today, today));
-  assert.equal(added(parseAll(dueWins), 'inbox', 'Return the book when:' + later + ' due:' + today, today)?.list, 'today', 'a due day of today wins over a later when');
+  assert.equal(added(parseAll(dueWins), 'inbox', 'Return the book when:' + later + ' due:' + today, today)?.view, 'today', 'a due day of today wins over a later when');
   assert.equal(movedToast('inbox', 'tasks', { when: later, due: today }, today), 'Moved to Today');
 
   const dueOnly = await save(store, add('inbox', 'Pay rent due:' + today, today));
   assert.match(dueOnly.inbox, new RegExp('^- \\[ \\] Buy milk\\n- \\[ \\] Pay rent due:' + today + '\\n$'), 'a due alone stays in the Inbox');
-  assert.equal(added(parseAll(dueOnly), 'inbox', 'Pay rent due:' + today, today)?.list, 'inbox');
+  assert.equal(added(parseAll(dueOnly), 'inbox', 'Pay rent due:' + today, today)?.view, 'inbox');
   const words = await save(store, add('inbox', 'Water plants when:notaday', today));
   assert.match(words.inbox, /Water plants when:notaday\n$/, 'a when this writer does not know stays words in the Inbox');
-  assert.equal(added(parseAll(words), 'inbox', 'Water plants when:notaday', today)?.list, 'inbox');
+  assert.equal(added(parseAll(words), 'inbox', 'Water plants when:notaday', today)?.view, 'inbox');
 
   await save(store, add('inbox', titled('Book flights', soon), today));
   const both = await save(store, add('inbox', titled('See the dentist', after), today));
   assert.match(both.tasks, new RegExp('Book flights when:' + soon + ' \\^[a-z0-9]{6}\\n- \\[ \\] See the dentist when:' + after + ' \\^[a-z0-9]{6}\\n$'));
-  assert.equal(added(parseAll(both), 'inbox', titled('See the dentist', after), today)?.list, 'upcoming');
+  assert.equal(added(parseAll(both), 'inbox', titled('See the dentist', after), today)?.view, 'upcoming');
   assert.equal(both.inbox, words.inbox, 'the later adds still leave the Inbox file as it was');
 
   const fromToday = await save(store, add('today', titled('Order the cake', later), today));
-  assert.equal(added(parseAll(fromToday), 'today', titled('Order the cake', later), today)?.list, 'upcoming');
+  assert.equal(added(parseAll(fromToday), 'today', titled('Order the cake', later), today)?.view, 'upcoming');
   assert.equal(movedToast('today', 'tasks', { when: later }, today) !== null, true);
   assert.equal(movedToast('today', 'tasks', { when: today }, today), null, 'a when of today leaves a task added in Today where it is');
   const staying = await save(store, add('upcoming', titled('Paint the fence', after), today));
-  assert.equal(added(parseAll(staying), 'upcoming', titled('Paint the fence', after), today)?.list, 'upcoming');
+  assert.equal(added(parseAll(staying), 'upcoming', titled('Paint the fence', after), today)?.view, 'upcoming');
   assert.equal(movedToast('upcoming', 'tasks', { when: after }, today), null, 'another later day stays in Upcoming, so no toast');
   const toToday = await save(store, add('upcoming', titled('Mow the lawn', today), today));
-  assert.equal(added(parseAll(toToday), 'upcoming', titled('Mow the lawn', today), today)?.list, 'today');
+  assert.equal(added(parseAll(toToday), 'upcoming', titled('Mow the lawn', today), today)?.view, 'today');
 });
 
 test('a when word in a new task is that day, and the token leaves the title', async () => {
@@ -176,7 +176,7 @@ test('a when word in a new task is that day, and the token leaves the title', as
   for (const [list, title, lands, name, when] of cases) {
     const out = await save(memory('- [ ] Buy milk\n'), add(list, title, today));
     const found = added(parseAll(out), list, title, today);
-    assert.equal(found?.list, lands, title + ' from ' + list);
+    assert.equal(found?.view, lands, title + ' from ' + list);
     assert.equal(found?.task.title, name, title + ' from ' + list);
     assert.equal(found?.task.when, when, title + ' from ' + list);
   }
@@ -195,8 +195,8 @@ test('a when word in a new task is that day, and the token leaves the title', as
   const unknown = await save(memory(), add('upcoming', 'Mend the gate when:nextweek', today));
   assert.equal(unknown.tasks, '- [ ] Mend the gate when:nextweek when:2026-12-02\n');
   const kept = parseAll({ inbox: '- [ ] Water plants when:tomorrow\n', tasks: '', trash: '' });
-  assert.equal(listsOf(kept, today).inbox[0]!.title, 'Water plants when:tomorrow', 'a file that already says when:tomorrow is not rewritten on read');
-  assert.equal(listsOf(kept, today).inbox[0]!.when, undefined);
+  assert.equal(viewsOf(kept, today).inbox[0]!.title, 'Water plants when:tomorrow', 'a file that already says when:tomorrow is not rewritten on read');
+  assert.equal(viewsOf(kept, today).inbox[0]!.when, undefined);
 
   for (const title of ['when:tomorrow', '  when:Monday  ', 'when:today #home', 'when:tomorrow when:today', 'when:tomorrow   when:today', 'when:today when:tomorrow when:monday', '  when:mon   when:today   when:friday  ']) {
     const store = memory('- [ ] Buy milk\n');
@@ -220,7 +220,7 @@ test('a title with no words is refused and nothing is written', async () => {
 
 test('a save reads the files again, and writes only the file the change alters', async () => {
   const store = memory('- [ ] One\n', '- [ ] Two\n');
-  const one = listsOf(parseAll(store.files!), TODAY).inbox[0]!;
+  const one = viewsOf(parseAll(store.files!), TODAY).inbox[0]!;
   store.files!.inbox = '- [ ] Zero\n- [ ] One\n';
   const out = await save(store, complete('inbox', one.id, TODAY));
   assert.equal(out.inbox, '- [ ] Zero\n- [x] One done:2026-12-01\n', 'the line another editor added is kept');
@@ -239,7 +239,7 @@ test('a due word is that date in a new task and in a renamed one', async () => {
   const added = await save(memory(), add('inbox', 'CAB $150 check due:today', TODAY));
   assert.equal(added.inbox, '- [ ] CAB $150 check due:2026-12-01\n');
   const store = memory('- [ ] Pay rent due:2026-12-20\n- [ ] Call the tiler\n');
-  const lists = listsOf(parseAll(store.files!), TODAY);
+  const lists = viewsOf(parseAll(store.files!), TODAY);
   await save(store, rename('inbox', lists.inbox[0]!.id, 'Pay rent due:tomorrow', TODAY));
   await save(store, rename('inbox', lists.inbox[1]!.id, 'Call the tiler due:fri', TODAY));
   assert.equal(store.files!.inbox, '- [ ] Pay rent due:2026-12-02\n- [ ] Call the tiler due:2026-12-04\n');
@@ -247,7 +247,7 @@ test('a due word is that date in a new task and in a renamed one', async () => {
 
 test('complete, reopen and rename change one task of one file', async () => {
   const store = memory('- [ ] One #a\n- [ ] Two\n', '- [ ] Three when:2026-12-01 ^abc123\n');
-  const lists = listsOf(parseAll(store.files!), TODAY);
+  const lists = viewsOf(parseAll(store.files!), TODAY);
   await save(store, complete('tasks', lists.today[0]!.id, TODAY));
   assert.equal(store.files!.tasks, '- [x] Three when:2026-12-01 done:2026-12-01 ^abc123\n');
   const done = doneOf(parseAll(store.files!));
@@ -261,7 +261,7 @@ test('complete, reopen and rename change one task of one file', async () => {
 test('completing a repeating task writes its next copy, and its undo reopens it and removes the copy', async () => {
   const before = '- [ ] Gym when:2026-11-30 repeat:weekly@mon,thu\n';
   const store = memory('', before);
-  const gym = listsOf(parseAll(store.files!), TODAY).today[0]!;
+  const gym = viewsOf(parseAll(store.files!), TODAY).today[0]!;
   const done = completion('tasks', gym, TODAY);
   await save(store, done.apply);
   assert.match(store.files!.tasks, /^- \[x\] Gym when:2026-11-30 done:2026-12-01\n- \[ \] Gym when:2026-12-03 repeat:weekly@mon,thu \^[a-z0-9]{6}\n$/);
@@ -278,7 +278,7 @@ test('completing a task on its last time writes no copy, and each undo puts the 
     ['- [ ] Pill when:2026-11-30 repeat:daily/2x\n', /^- \[x\] Pill when:2026-11-30 done:2026-12-01\n- \[ \] Pill when:2026-12-02 repeat:daily\/1x \^[a-z0-9]{6}\n$/],
   ] as const) {
     const store = memory('', before);
-    const pill = listsOf(parseAll(store.files!), TODAY).today[0]!;
+    const pill = viewsOf(parseAll(store.files!), TODAY).today[0]!;
     const done = completion('tasks', pill, TODAY);
     await save(store, done.apply);
     assert.match(store.files!.tasks, after, before);
@@ -292,7 +292,7 @@ test('completing a task on its last time writes no copy, and each undo puts the 
 test('setting a repeat may move when and due, and its undo puts the rule, when and due back', async () => {
   const before = '- [ ] Gym when:2026-12-01 due:2026-12-02 repeat:daily\n';
   const store = memory('', before);
-  const gym = listsOf(parseAll(store.files!), TODAY).today[0]!;
+  const gym = viewsOf(parseAll(store.files!), TODAY).today[0]!;
   const change = repeatChange('tasks', gym, 'weekly@thu');
   await save(store, change.apply);
   assert.equal(store.files!.tasks, '- [ ] Gym when:2026-12-03 due:2026-12-04 repeat:weekly@thu\n');
@@ -308,7 +308,7 @@ test('a task that is no longer in the file is refused by name and nothing is wri
 
 test('planning an Inbox task moves its lines to the end of Tasks.md with when:<today> and a 6-character id', async () => {
   const store = memory('- [ ] One\n- [ ] Two #b\n  a note\n- [ ] Three\n', '- [ ] Old\n');
-  const two = listsOf(parseAll(store.files!), TODAY).inbox[1]!;
+  const two = viewsOf(parseAll(store.files!), TODAY).inbox[1]!;
   const plan = planForToday('inbox', two, TODAY);
   assert.equal(plan.removes, false);
   const out = await save(store, plan.apply);
@@ -324,7 +324,7 @@ test('planning an Inbox task moves its lines to the end of Tasks.md with when:<t
 
 test('a when on an Inbox task moves its lines to Tasks.md as planning does; a due alone leaves it in the Inbox', async () => {
   const store = memory('- [ ] One\n- [ ] Two #b\n  a note\n- [ ] Three\n', '- [ ] Old\n');
-  const two = listsOf(parseAll(store.files!), TODAY).inbox[1]!;
+  const two = viewsOf(parseAll(store.files!), TODAY).inbox[1]!;
   const later = schedule('inbox', two, { when: '2026-12-09', due: '2026-12-20' });
   let out = await save(store, later.apply);
   assert.equal(out.inbox, '- [ ] One\n- [ ] Three\n');
@@ -335,7 +335,7 @@ test('a when on an Inbox task moves its lines to Tasks.md as planning does; a du
   assert.match(out.inbox, /^- \[ \] One\n- \[ \] Two #b \^[a-z0-9]{6}\n  a note\n- \[ \] Three\n$/, 'back where it was, without the dates, keeping its id');
   assert.equal(out.tasks, '- [ ] Old\n');
 
-  const one = listsOf(parseAll(store.files!), TODAY).inbox[0]!;
+  const one = viewsOf(parseAll(store.files!), TODAY).inbox[0]!;
   const due = schedule('inbox', one, { due: '2026-11-30' });
   out = await save(store, due.apply);
   assert.match(out.inbox, /^- \[ \] One due:2026-11-30\n/);
@@ -346,7 +346,7 @@ test('a when on an Inbox task moves its lines to Tasks.md as planning does; a du
 
 test('dates on a Tasks.md task are set in place, null removes them, and the task lands in the list they put it in', async () => {
   const store = memory('', '- [ ] Later when:2026-12-09T18:00 due:2026-12-20\n- [ ] Free\n');
-  const lists = listsOf(parseAll(store.files!), TODAY);
+  const lists = viewsOf(parseAll(store.files!), TODAY);
   const cleared = schedule('tasks', lists.upcoming[0]!, { when: null });
   let out = await save(store, cleared.apply);
   assert.equal(out.tasks, '- [ ] Later due:2026-12-20\n- [ ] Free\n');
@@ -361,13 +361,13 @@ test('dates on a Tasks.md task are set in place, null removes them, and the task
 
 test('a task that has an id keeps it when it moves', async () => {
   const store = memory('- [ ] One ^keepme\n');
-  const out = await save(store, planForToday('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply);
+  const out = await save(store, planForToday('inbox', viewsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply);
   assert.equal(out.tasks, '- [ ] One when:2026-12-01 ^keepme\n');
 });
 
 test('planning a Tasks.md task sets its when, and a task planned by today loses its plan', async () => {
   const store = memory('', '- [ ] Later when:2026-12-09\n- [ ] Free\n- [ ] Planned when:2026-11-28\n');
-  const lists = listsOf(parseAll(store.files!), TODAY);
+  const lists = viewsOf(parseAll(store.files!), TODAY);
 
   const later = planForToday('tasks', lists.upcoming[0]!, TODAY);
   assert.equal(later.removes, false);
@@ -394,7 +394,7 @@ test('planning a Tasks.md task sets its when, and a task planned by today loses 
 test('a move whose second write fails puts the first file back and rejects with that write\'s reason', async () => {
   const store = memory('- [ ] One\n', '- [ ] Old\n');
   store.failWrite = (file, nth) => (file === 'inbox' && nth === 2 ? 'Inbox.md is read-only.' : null);
-  const plan = planForToday('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY);
+  const plan = planForToday('inbox', viewsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY);
   await assert.rejects(save(store, plan.apply), { message: 'Inbox.md is read-only.' });
   assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '- [ ] Old\n', trash: '' });
   assert.deepEqual(writes(store), ['write tasks', 'write inbox', 'write tasks']);
@@ -425,7 +425,7 @@ test('a task planned for tomorrow is in Today once tomorrow comes', () => {
 
 test('deleting a task moves its lines to the end of Trash.md with from, deleted and a 6-character id', async () => {
   const store = memory('- [ ] One\n- [ ] Two #b\n  a note\n- [ ] Three\n', '- [ ] Old\n', '- [ ] Gone from:Tasks.md deleted:2026-11-20 ^aaaaaa\n');
-  const two = listsOf(parseAll(store.files!), TODAY).inbox[1]!;
+  const two = viewsOf(parseAll(store.files!), TODAY).inbox[1]!;
   const deleted = trash('inbox', two, TODAY);
   const out = await save(store, deleted.apply);
   assert.equal(out.inbox, '- [ ] One\n- [ ] Three\n');
@@ -440,7 +440,7 @@ test('deleting a task moves its lines to the end of Trash.md with from, deleted 
 
 test('a deleted Tasks.md task keeps its fields and its id, and a repeating one gets no next copy', async () => {
   const store = memory('', '- [ ] Gym when:2026-11-30 repeat:weekly ^keepme\n');
-  const out = await save(store, trash('tasks', listsOf(parseAll(store.files!), TODAY).today[0]!, TODAY).apply);
+  const out = await save(store, trash('tasks', viewsOf(parseAll(store.files!), TODAY).today[0]!, TODAY).apply);
   assert.deepEqual(out, { inbox: '', tasks: '', trash: '- [ ] Gym when:2026-11-30 repeat:weekly from:Tasks.md deleted:2026-12-01 ^keepme\n' });
 });
 
@@ -448,7 +448,7 @@ test('a deleted task is in Trash and in no other list, newest deleted first, and
   const trashed = '- [ ] Old from:Inbox.md deleted:2026-11-20 ^aaaaaa\n- [x] Ticked done:2026-11-01 from:Tasks.md deleted:2026-12-01 ^bbbbbb\n'
     + '- [ ] Planned when:2026-12-01 from:Tasks.md deleted:2026-11-25 ^cccccc\n- [ ] No day\n';
   const docs = docsOf('- [ ] Kept\n', '', trashed);
-  const lists = listsOf(docs, TODAY);
+  const lists = viewsOf(docs, TODAY);
   assert.deepEqual(lists.trash.map(task => [task.title, task.deleted, task.from]), [
     ['Ticked', '2026-12-01', 'Tasks.md'], ['Planned', '2026-11-25', 'Tasks.md'], ['Old', '2026-11-20', 'Inbox.md'], ['No day', undefined, undefined],
   ]);
@@ -459,11 +459,11 @@ test('a deleted task is in Trash and in no other list, newest deleted first, and
 test('from and deleted are fields only in Trash.md: elsewhere they are words of the title', async () => {
   const before = '- [ ] Refund from:amazon deleted:2026-01-01\n';
   const store = memory(before);
-  const task = listsOf(parseAll(store.files!), TODAY).inbox[0]!;
+  const task = viewsOf(parseAll(store.files!), TODAY).inbox[0]!;
   assert.equal(task.title, 'Refund from:amazon deleted:2026-01-01');
   const deleted = trash('inbox', task, TODAY);
   const out = await save(store, deleted.apply);
-  const found = listsOf(parseAll(out), TODAY).trash[0]!;
+  const found = viewsOf(parseAll(out), TODAY).trash[0]!;
   assert.deepEqual([found.title, found.from, found.deleted], ['Refund from:amazon deleted:2026-01-01', 'Inbox.md', '2026-12-01']);
   const back = await save(store, restore(found));
   assert.match(back.inbox, /^- \[ \] Refund from:amazon deleted:2026-01-01 \^[a-z0-9]{6}\n$/);
@@ -473,7 +473,7 @@ test('from and deleted are fields only in Trash.md: elsewhere they are words of 
 test('restoring a task moves its lines to the end of the list it was deleted from, without from and deleted', async () => {
   const trashed = '# Trash\n- [ ] Two #b from:Tasks.md deleted:2026-11-30 ^abc123\n  a note\n- [ ] Other from:Inbox.md deleted:2026-11-30 ^def456\n';
   const store = memory('- [ ] One\n', '- [ ] Old\n', trashed);
-  const two = listsOf(parseAll(store.files!), TODAY).trash[0]!;
+  const two = viewsOf(parseAll(store.files!), TODAY).trash[0]!;
   const out = await save(store, restore(two));
   assert.deepEqual(out, {
     inbox: '- [ ] One\n', tasks: '- [ ] Old\n- [ ] Two #b ^abc123\n  a note\n', trash: '# Trash\n- [ ] Other from:Inbox.md deleted:2026-11-30 ^def456\n',
@@ -483,7 +483,7 @@ test('restoring a task moves its lines to the end of the list it was deleted fro
 
 test('a task whose from names no list the app has, or that has no from, is restored to the Inbox', async () => {
   const store = memory('- [ ] One\n', '', '- [ ] Filed from:"Work/Q1 launch.md" deleted:2026-11-30 ^abc123\n- [ ] Bare\n');
-  const [filed, bare] = listsOf(parseAll(store.files!), TODAY).trash;
+  const [filed, bare] = viewsOf(parseAll(store.files!), TODAY).trash;
   assert.equal(filed!.from, 'Work/Q1 launch.md');
   await save(store, restore(filed!));
   const out = await save(store, restore(bare!));
@@ -493,7 +493,7 @@ test('a task whose from names no list the app has, or that has no from, is resto
 test('a delete whose second write fails puts Trash.md back and rejects with that write\'s reason', async () => {
   const store = memory('- [ ] One\n');
   store.failWrite = (file, nth) => (file === 'inbox' && nth === 2 ? 'Inbox.md is read-only.' : null);
-  await assert.rejects(save(store, trash('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply), { message: 'Inbox.md is read-only.' });
+  await assert.rejects(save(store, trash('inbox', viewsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply), { message: 'Inbox.md is read-only.' });
   assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '', trash: '' });
 });
 
@@ -501,7 +501,7 @@ test('a delete whose second write fails removes the Trash.md its first write mad
   const store = memory('- [ ] One\n');
   store.absent = new Set(['tasks', 'trash']);
   store.failWrite = (file, nth) => (file === 'inbox' && nth === 2 ? 'Inbox.md is read-only.' : null);
-  await assert.rejects(save(store, trash('inbox', listsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply), { message: 'Inbox.md is read-only.' });
+  await assert.rejects(save(store, trash('inbox', viewsOf(parseAll(store.files!), TODAY).inbox[0]!, TODAY).apply), { message: 'Inbox.md is read-only.' });
   assert.deepEqual(store.files, { inbox: '- [ ] One\n', tasks: '', trash: '' });
   assert.deepEqual([...store.absent].sort(), ['tasks', 'trash'], 'the folder should have no Trash.md again');
   assert.deepEqual(store.log.filter(entry => !entry.startsWith('read')), ['write trash', 'write inbox', 'remove trash']);
@@ -509,10 +509,10 @@ test('a delete whose second write fails removes the Trash.md its first write mad
 
 test('a task no longer where it was is refused by name: deleting a deleted task, restoring a restored one', async () => {
   const store = memory('- [ ] One\n');
-  const one = listsOf(parseAll(store.files!), TODAY).inbox[0]!;
+  const one = viewsOf(parseAll(store.files!), TODAY).inbox[0]!;
   await save(store, trash('inbox', one, TODAY).apply);
   await assert.rejects(save(store, trash('inbox', one, TODAY).apply), { message: '"One" is no longer in the file.' });
-  const gone = listsOf(parseAll(store.files!), TODAY).trash[0]!;
+  const gone = viewsOf(parseAll(store.files!), TODAY).trash[0]!;
   await save(store, restore(gone));
   await assert.rejects(save(store, restore(gone)), { message: '"One" is no longer in the file.' });
 });
@@ -523,7 +523,7 @@ test('emptying the Trash removes every task of Trash.md with the lines that belo
   const store = memory('- [ ] One\n', '- [ ] Two\n', trashed);
   const out = await save(store, emptyTrash());
   assert.deepEqual(out, { inbox: '- [ ] One\n', tasks: '- [ ] Two\n', trash: '---\nnote: kept\n---\n# Trash\n\nA line of prose\n- [ ] from:only deleted:2026-11-28\n' });
-  assert.deepEqual(listsOf(parseAll(out), TODAY).trash, []);
+  assert.deepEqual(viewsOf(parseAll(out), TODAY).trash, []);
   assert.deepEqual(writes(store), ['write trash']);
 });
 
@@ -543,12 +543,12 @@ test('a when typed into a title replaces the one the task has, and the move toas
   const today = '2026-12-08';
   const apply = (text: string, typed: string) => {
     const before = docsOf('', text);
-    const open = listsOf(before, today);
+    const open = viewsOf(before, today);
     const task = open.today[0] ?? open.upcoming[0] ?? open.anytime[0]!;
     return rename('tasks', task.id, typed, today)(before);
   };
   const later = apply(`- [ ] Renew passport when:${today} #trip\n`, 'Renew passport when:2026-12-15 #trip');
-  const moved = listsOf(later, today).upcoming[0]!;
+  const moved = viewsOf(later, today).upcoming[0]!;
   assert.equal(later.tasks[0]!.text, '- [ ] Renew passport when:2026-12-15 #trip');
   assert.equal(moved.title, 'Renew passport');
   assert.equal(moved.when, '2026-12-15');
@@ -556,39 +556,39 @@ test('a when typed into a title replaces the one the task has, and the move toas
 
   const added = apply('- [ ] Sort the shed\n', 'Sort the shed when:2026-12-15');
   assert.equal(added.tasks[0]!.text, '- [ ] Sort the shed when:2026-12-15');
-  assert.equal(movedToast('anytime', 'tasks', listsOf(added, today).upcoming[0]!, today), 'Moved to Upcoming · Tue, Dec 15');
+  assert.equal(movedToast('anytime', 'tasks', viewsOf(added, today).upcoming[0]!, today), 'Moved to Upcoming · Tue, Dec 15');
 
   const someday = apply(`- [ ] Renew passport when:${today}\n`, 'Renew passport when:someday');
   assert.equal(someday.tasks[0]!.text, '- [ ] Renew passport when:someday');
-  assert.equal(movedToast('today', 'tasks', listsOf(someday, today).anytime[0]!, today), 'Moved to Anytime');
+  assert.equal(movedToast('today', 'tasks', viewsOf(someday, today).anytime[0]!, today), 'Moved to Anytime');
 
   const back = apply('- [ ] Renew passport when:2026-12-15\n', `Renew passport when:${today}`);
   assert.equal(back.tasks[0]!.text, `- [ ] Renew passport when:${today}`);
-  assert.equal(movedToast('upcoming', 'tasks', listsOf(back, today).today[0]!, today), 'Moved to Today');
+  assert.equal(movedToast('upcoming', 'tasks', viewsOf(back, today).today[0]!, today), 'Moved to Today');
 
   const same = apply(`- [ ] Renew passport when:${today}\n`, `Renew passport when:${today}`);
   assert.equal(same.tasks[0]!.text, `- [ ] Renew passport when:${today}`);
-  assert.equal(movedToast('today', 'tasks', listsOf(same, today).today[0]!, today), null, 'the same day leaves the task in Today, so no toast');
+  assert.equal(movedToast('today', 'tasks', viewsOf(same, today).today[0]!, today), null, 'the same day leaves the task in Today, so no toast');
 
   const due = apply('- [ ] Pay rent\n', `Pay rent due:${today}`);
   assert.equal(due.tasks[0]!.text, `- [ ] Pay rent due:${today}`);
-  assert.equal(movedToast('anytime', 'tasks', listsOf(due, today).today[0]!, today), 'Moved to Today', 'a typed due that puts the task in Today fires the same toast');
+  assert.equal(movedToast('anytime', 'tasks', viewsOf(due, today).today[0]!, today), 'Moved to Today', 'a typed due that puts the task in Today fires the same toast');
 });
 
 test('a day word typed into a title is written as its date, and an Inbox task with a when moves to Tasks.md', () => {
   const today = '2026-12-08';
   const anytime = docsOf('', '- [ ] Sort the shed\n');
-  const scheduled = rename('tasks', listsOf(anytime, today).anytime[0]!.id, 'Sort the garage when:tomorrow', today)(anytime);
+  const scheduled = rename('tasks', viewsOf(anytime, today).anytime[0]!.id, 'Sort the garage when:tomorrow', today)(anytime);
   assert.equal(scheduled.tasks[0]!.text, '- [ ] Sort the garage when:2026-12-09');
-  assert.equal(listsOf(scheduled, today).upcoming[0]!.title, 'Sort the garage');
+  assert.equal(viewsOf(scheduled, today).upcoming[0]!.title, 'Sort the garage');
 
   const inbox = docsOf('- [ ] Call mum\n- [ ] Stay\n', '');
-  const moved = rename('inbox', listsOf(inbox, today).inbox[0]!.id, 'Call mum when:tomorrow #family', today)(inbox);
+  const moved = rename('inbox', viewsOf(inbox, today).inbox[0]!.id, 'Call mum when:tomorrow #family', today)(inbox);
   assert.equal(serialize(moved.inbox), '- [ ] Stay\n');
   assert.match(serialize(moved.tasks), /^- \[ \] Call mum #family when:2026-12-09 \^[a-z0-9]+\n$/);
-  assert.equal(listsOf(moved, today).upcoming[0]!.title, 'Call mum');
+  assert.equal(viewsOf(moved, today).upcoming[0]!.title, 'Call mum');
 
-  const kept = rename('inbox', listsOf(inbox, today).inbox[0]!.id, 'Call mum #family', today)(inbox);
+  const kept = rename('inbox', viewsOf(inbox, today).inbox[0]!.id, 'Call mum #family', today)(inbox);
   assert.equal(serialize(kept.inbox), '- [ ] Call mum #family\n- [ ] Stay\n', 'a rename with no when stays in the Inbox');
 });
 

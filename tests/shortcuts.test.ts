@@ -5,7 +5,7 @@ import { GROUPS, matchShortcuts } from '../apps/desktop/src/shortcuts.ts';
 const does = (query: string) => matchShortcuts(query).flatMap(group => group.shortcuts.map(shortcut => shortcut.does));
 const titles = (query: string) => matchShortcuts(query).map(group => group.title);
 
-test('an empty search shows every shortcut in its group', () => {
+test('an empty find shows every shortcut in its group', () => {
   assert.deepEqual(matchShortcuts(''), GROUPS);
   assert.deepEqual(matchShortcuts('   '), GROUPS);
 });
@@ -15,23 +15,23 @@ test('"today" finds the shortcuts that name Today', () => {
 });
 
 test('a group with no match is left out', () => {
-  assert.deepEqual(titles('today'), ['On the focused task', 'Lists']);
+  assert.deepEqual(titles('today'), ['On the focused task', 'Views']);
 });
 
-test('a search ignores case', () => {
+test('a find ignores case', () => {
   assert.deepEqual(does('TODAY'), does('today'));
 });
 
-test('a search finds a shortcut by its key', () => {
+test('a find matches a shortcut by its key', () => {
   assert.deepEqual(does('space'), ['Mark done']);
   assert.deepEqual(does('?'), ['Show keyboard shortcuts']);
 });
 
-test('a search finds a group\'s shortcuts by the group\'s title', () => {
-  assert.deepEqual(does('lists'), ['Show Inbox', 'Show Today', 'Show Upcoming', 'Show Anytime', 'Show Trash']);
+test('a find matches a group\'s shortcuts by the group\'s title', () => {
+  assert.deepEqual(does('views'), ['Show Inbox', 'Show Today', 'Show Upcoming', 'Show Anytime', 'Show Trash']);
 });
 
-test('every word of a search must be in the shortcut', () => {
+test('every word of a find must be in the shortcut', () => {
   assert.deepEqual(does('rename return'), ['Open to rename']);
   assert.deepEqual(does('rename today'), []);
 });

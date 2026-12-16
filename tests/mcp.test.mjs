@@ -273,7 +273,7 @@ test('several tasks created at once with a when all leave the Inbox', async () =
   await close();
 });
 
-test('add_task takes a when word out of the title and plans that day', async () => {
+test('capture takes a when word out of the title and plans that day', async () => {
   const tomorrow = dayFromToday(1);
   const { env, tasks, file } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
   const { call, close } = await server({
@@ -300,7 +300,7 @@ test('add_task takes a when word out of the title and plans that day', async () 
   await close();
 });
 
-test('add_task refuses a title made only of when: tokens', async () => {
+test('capture refuses a title made only of when: tokens', async () => {
   const tomorrow = dayFromToday(1);
   const { env, tasks, file } = folder({ 'Inbox.md': '- [ ] Buy milk\n' });
   const { call, close } = await server({

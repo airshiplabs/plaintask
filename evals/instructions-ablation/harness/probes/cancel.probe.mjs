@@ -28,7 +28,7 @@ test('cancel writes x and cancelled:<today>, no done, and says so (5.8)', () => 
 test('cancelled task leaves the list', () => {
   const f = folder({ 'Inbox.md': INBOX });
   f.cli('cancel', 'tiler');
-  const r = f.cli('list', 'inbox');
+  const r = f.cli('view', 'inbox');
   assert.doesNotMatch(r.out, /tiler/);
 });
 
@@ -81,15 +81,15 @@ test('cancel works on a task in Tasks.md', () => {
   assert.match(f.file('Tasks.md'), /- \[x\] Pay rent when:2026-01-01 cancelled:\d{4}-\d\d-\d\d/);
 });
 
-test('MCP change_task offers cancel and mirrors the CLI: same line, same bytes (Parity)', async () => {
+test('MCP plan offers cancel and mirrors the CLI: same line, same bytes (Parity)', async () => {
   const a = folder({ 'Inbox.md': INBOX }), b = folder({ 'Inbox.md': INBOX });
   const r = a.cli('cancel', 'tiler');
   const s = await server(b.env, b.tasks);
   try {
     const list = await s.request('tools/list');
-    const change = list.result.tools.find(t => t.name === 'change_task');
+    const change = list.result.tools.find(t => t.name === 'plan');
     assert.ok(change.inputSchema.properties.action.enum.includes('cancel'), 'action enum has cancel');
-    const m = await s.call('change_task', { task: 'tiler', action: 'cancel' });
+    const m = await s.call('plan', { task: 'tiler', action: 'cancel' });
     assert.equal(m.isError, false, m.text);
     assert.equal(m.text.trim(), r.out.trim());
     assert.equal(b.bytes(), a.bytes());

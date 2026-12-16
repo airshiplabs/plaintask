@@ -1398,16 +1398,16 @@ test('an open Repeat dialog keeps its task and its choices through an unfold and
   assert.equal(await page.poll('window.__disk.inbox', text => text.includes('repeat:')).then(text => text.includes('repeat:')), true, 'OK after a fold should still save the rule');
 });
 
-test('the open keyboard shortcuts dialog keeps its search through an unfold and a fold', { timeout: 60000 }, async t => {
+test('the open keyboard shortcuts dialog keeps its find through an unfold and a fold', { timeout: 60000 }, async t => {
   const page = await openApp(t, DUO_CLOSED, { inbox: '- [ ] Buy milk\n' });
   await page.poll(ROWS, rows => rows.length === 1);
   await page.evaluate(focusRow('Buy milk'));
   await page.evaluate(press('?'));
   assert.equal(await page.poll('document.querySelector("[data-keys]").open'), true, 'precondition: the shortcuts dialog did not open');
-  await page.evaluate(typeIn('#keys-search', 'today', [5, 5]));
-  const KEYS = `(d => ({ open: d.open, search: ${FIELD('#keys-search')}, found: d.querySelectorAll('[data-keys-found] li').length }))(document.querySelector('[data-keys]'))`;
+  await page.evaluate(typeIn('#keys-find', 'today', [5, 5]));
+  const KEYS = `(d => ({ open: d.open, find: ${FIELD('#keys-find')}, found: d.querySelectorAll('[data-keys-found] li').length }))(document.querySelector('[data-keys]'))`;
   const before = await page.evaluate(KEYS);
-  assert.deepEqual([before.open, before.search, before.found > 0], [true, { value: 'today', focused: true, caret: [5, 5] }, true], 'precondition: the search did not run');
+  assert.deepEqual([before.open, before.find, before.found > 0], [true, { value: 'today', focused: true, caret: [5, 5] }, true], 'precondition: the find did not run');
 
   for (const size of [DUO_OPEN, DUO_CLOSED]) {
     await resize(page, size);

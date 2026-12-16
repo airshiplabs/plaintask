@@ -1,9 +1,9 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, findTasks, tagsOf, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, metadataEditOverwrites, movedDay, movedToast,
+  add as addTask, added, cleanTitle, completion, findTasks, tagsOf, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, VIEWS, viewOf, viewsOf, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, rename, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, upcomingGroup, whenLabel,
-  proSync, syncStatusLine, type Change, type Dates, type Docs, type FileId, type ListId, type MetadataChange, type MetadataEdit, type MetaField, type OpenList, type ProSync, type RepeatMode, type RepeatUnit,
+  proSync, syncStatusLine, type Change, type Dates, type Docs, type FileId, type ViewId, type MetadataChange, type MetadataEdit, type MetaField, type OpenView, type ProSync, type RepeatMode, type RepeatUnit,
   type Storage, type SyncCrypto, type SyncFolder, type SyncServer, type SyncStatus, type SyncStore, type Task, type TaskId, type Texts, type TreeEntry,
   type Found,
 } from '@plaintask/core';
@@ -105,7 +105,7 @@ const COMPOSER =
 
 const KEYS =
   '<div class="app__keys-body"><div class="app__keys-head"><h2>Keyboard shortcuts</h2>' +
-  P.Button({ label: 'Close', variant: 'ghost', icon: 'close', iconOnly: true }) + '</div>' + P.Field({ id: 'keys-search', name: 'search', label: 'Search shortcuts', placeholder: 'e.g. today' }) +
+  P.Button({ label: 'Close', variant: 'ghost', icon: 'close', iconOnly: true }) + '</div>' + P.Field({ id: 'keys-find', name: 'shortcuts', label: 'Find shortcuts', placeholder: 'e.g. today' }) +
   '<div class="app__keys-found" aria-live="polite" data-keys-found></div></div>';
 const doesHTML = ({ does, hint }: Shortcut) => {
   const at = hint ? does.indexOf(hint) : -1;
@@ -125,7 +125,7 @@ const FIND =
   '<div class="app__keys-body app__find-body"><div class="app__keys-head"><h2>Find</h2>' +
   P.Button({ label: 'Close', variant: 'ghost', icon: 'close', iconOnly: true }) + '</div>' + P.Field({ id: 'find-words', name: 'find', label: 'Find tasks' }) +
   '<div class="app__find-found" aria-live="polite" data-find-found></div></div>';
-const FIND_OPENER = '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__find-open" data-find-open aria-label="Find" title="Find">' + P.icon('search') + '</button>';
+const FIND_OPENER = '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__find-open" data-find-open aria-label="Find" title="Find">' + P.icon('find') + '</button>';
 const entriesOf = (texts: Texts): TreeEntry[] => [
   { path: 'Inbox.md', kind: 'file', text: texts.inbox }, { path: 'Tasks.md', kind: 'file', text: texts.tasks }, { path: 'Trash.md', kind: 'file', text: texts.trash },
 ];
@@ -216,8 +216,8 @@ const cardHTML = (fields: readonly CardField[]) =>
 
 const folderGone = (button: string | null) => notice(FOLDER_GONE, 'It may have been moved, renamed or deleted, or its disk is not connected.', button);
 
-const isList = (id: string | undefined): id is ListId => LISTS.includes(id as ListId);
-const EMPTY: Record<ListId, string> = {
+const isView = (id: string | undefined): id is ViewId => VIEWS.includes(id as ViewId);
+const EMPTY: Record<ViewId, string> = {
   inbox: P.EmptyState({ title: 'Inbox zero', body: 'New tasks you capture land here first.' }),
   today: P.EmptyState({ title: 'All clear for today', body: 'Nothing left on Today. Enjoy the evening.' }),
   upcoming: P.EmptyState({ title: 'Nothing coming up', body: 'Tasks planned for a later day show here.' }),
@@ -227,13 +227,13 @@ const EMPTY: Record<ListId, string> = {
 
 const TABS = [{ id: 'inbox', label: 'Inbox', icon: 'inbox' }, { id: 'today', label: 'Today', icon: 'today' },
   { id: 'upcoming', label: 'Upcoming', icon: 'upcoming' }, { id: 'browse', label: 'Browse', icon: 'folder' }] as const;
-/** The lists Browse opens. Each shows a "‹ Browse" back button over its title. */
-const BROWSED: readonly ListId[] = ['anytime', 'trash'];
+/** The views Browse opens. Each shows a "‹ Browse" back button over its title. */
+const BROWSED: readonly ViewId[] = ['anytime', 'trash'];
 
 /** Draws the window and resolves once it shows the folder's Inbox, or the request to choose a folder. */
 export async function mount(backend: Backend, phone?: PhoneShell): Promise<void> {
   const list = $('[data-list]'), head = $('[data-head]'), toasts = $('[data-toasts]'), scroll = $('[data-scroll]');
-  let shown: ListId = 'inbox';
+  let shown: ViewId = 'inbox';
   /** On a phone: the Browse screen shows in place of the list. */
   let browsing = false;
   const narrow = () => phone?.narrow.matches ?? false;
@@ -256,7 +256,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     scroll.hidden = browsing;
     shell.fab.hidden = browsing || shown === 'trash' || text === null;
   }
-  const picked: Partial<Record<ListId, string>> = {};
+  const picked: Partial<Record<ViewId, string>> = {};
   let day = localDate(new Date());   // the day the list and the header are drawn for
   /** In Trash and Upcoming: the heading over the first row of each group, by that row's key. */
   let headings = new Map<string, string>();
@@ -296,14 +296,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return found;
   }
   const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, () => EMPTY[shown]);
-  $('[data-side]').innerHTML = P.Sidebar({ items: LISTS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) }) +
+  $('[data-side]').innerHTML = P.Sidebar({ items: VIEWS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) }) +
     (backend.sync ? '<p class="app__sync" role="status" data-sync-status></p>' : '');
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
   const badgesOf = (counted: string) => [...document.querySelectorAll<HTMLElement>('[data-badge="' + counted + '"]')];
   const badges = { inbox: badgesOf('inbox'), today: badgesOf('today') };
-  type Counted = keyof typeof badges;   // the lists the sidebar counts
-  const NONE: Record<OpenList, number> = { inbox: 0, today: 0, upcoming: 0, anytime: 0 };   // Trash has no count
+  type Counted = keyof typeof badges;   // the views the sidebar counts
+  const NONE: Record<OpenView, number> = { inbox: 0, today: 0, upcoming: 0, anytime: 0 };   // Trash has no count
   let counts = NONE;
 
   const composer = $('[data-composer]');
@@ -324,15 +324,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   const keys = $<HTMLDialogElement>('[data-keys]');
   keys.innerHTML = KEYS;
-  const search = $<HTMLInputElement>('input', keys), found = $('[data-keys-found]', keys);
-  const showShortcuts = () => { found.innerHTML = shortcutsHTML(search.value); };
+  const keysField = $<HTMLInputElement>('input', keys), found = $('[data-keys-found]', keys);
+  const showShortcuts = () => { found.innerHTML = shortcutsHTML(keysField.value); };
   function openKeys() {
-    search.value = '';
+    keysField.value = '';
     showShortcuts();
     keys.showModal();
-    search.focus();
+    keysField.focus();
   }
-  search.addEventListener('input', showShortcuts);
+  keysField.addEventListener('input', showShortcuts);
   $('.app__keys-head button', keys).addEventListener('click', () => keys.close());
 
   const repeatDialog = $<HTMLDialogElement>('[data-repeat]');
@@ -503,8 +503,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!task || change.field !== 'when' || change.to !== null || shown === 'trash') return null;
     const dueChange = changes.find(other => other.field === 'due');
     const due = dueChange ? dueChange.to ?? undefined : task.due;
-    const list = listOf(fileOf(shown) === 'inbox' ? 'inbox' : 'tasks', { due }, day);
-    return list === 'anytime' && list !== shown ? TITLE.anytime : null;
+    const view = viewOf(fileOf(shown) === 'inbox' ? 'inbox' : 'tasks', { due }, day);
+    return view === 'anytime' && view !== shown ? TITLE.anytime : null;
   }
   /** Asks before a save replaces or clears a field that already has a value. Confirm applies it, and Return does when
       Confirm has the keyboard. Return on Cancel, Cancel, and Escape keep the old value. No changes resolves without a
@@ -610,7 +610,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   let findings: Found[] = [];
   function showFound() {
     const today = localDate(new Date());
-    findings = text === null ? [] : findTasks(entriesOf(text), findField.value, today).filter(one => one.list);
+    findings = text === null ? [] : findTasks(entriesOf(text), findField.value, today).filter(one => one.view);
     findFound.innerHTML = foundHTML(findings, findField.value, today);
   }
   function openFind() {
@@ -624,9 +624,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
   function openFound(at: number) {
     const one = findings[at];
-    if (!one?.list) return;
+    if (!one?.view) return;
     finder.close();
-    showMoved(one.list, one.task);
+    showMoved(one.view, one.task);
   }
   const foundButtons = () => [...findFound.querySelectorAll<HTMLElement>('[data-find-at]')];
   findField.addEventListener('input', showFound);
@@ -650,7 +650,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** The day a field shows for a `when` or `due`: a date-time shows its day, `someday` shows none. */
   const dayOf = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
   /** The file a task is in once `dates` are saved. An Inbox task given a `when` moves to Tasks.md; any other change stays in its file. */
-  function fileAfter(from: ListId, dates: Dates): 'inbox' | 'tasks' {
+  function fileAfter(from: ViewId, dates: Dates): 'inbox' | 'tasks' {
     return from === 'inbox' && typeof dates.when !== 'string' ? 'inbox' : 'tasks';
   }
   /** The task's dates once `dates` are saved: a date sets the field, null removes it, and a field left out stays. */
@@ -746,8 +746,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** The control of a row that takes the keyboard: its checkbox, or its Restore button in Trash. */
   const check = (li: Element) => $('.pt-check, .pt-restore', li);
   const showDockCount = (count: number) => { backend.badge(count).catch((e: unknown) => console.error('Dock badge:', reason(e))); };
-  function showBadge(list: Counted, count: number, animate: boolean): boolean {
-    const label = count ? String(count) : '', stale = badges[list].filter(badge => badge.textContent !== label);
+  function showBadge(view: Counted, count: number, animate: boolean): boolean {
+    const label = count ? String(count) : '', stale = badges[view].filter(badge => badge.textContent !== label);
     for (const badge of stale) {
       badge.textContent = label;
       if (animate) P.bump(badge);
@@ -755,7 +755,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return stale.length > 0;
   }
   /** The Dock icon counts the Inbox and Today together. */
-  function showCounts(next: Record<OpenList, number>, animate: boolean) {
+  function showCounts(next: Record<OpenView, number>, animate: boolean) {
     const total = next.inbox + next.today;
     if (total !== counts.inbox + counts.today) showDockCount(total);
     counts = next;
@@ -763,19 +763,19 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showBadge('today', next.today, animate);
   }
 
-  /** Draws the shown list from the files and counts the lists. Returns the tasks it lists. */
+  /** Draws the shown view from the files and counts the views. Returns the tasks it draws. */
   function showTasks(docs: Docs, animate = true): Task[] {
-    const lists = listsOf(docs, day), listed = lists[shown];
+    const views = viewsOf(docs, day), listed = views[shown];
     if (shown === 'trash') { headings = trashHeadingsOf(listed); rows.clear(''); }   // a heading belongs to its day's first row, so every row is drawn again
     if (shown === 'upcoming') {
       const next = upcomingHeadingsOf(listed);
       if (next.size !== headings.size || [...next].some(([id, html]) => headings.get(id) !== html)) { headings = next; rows.clear(''); }
     }
-    const count = lists.trash.length, changed = count !== trashed;
+    const count = views.trash.length, changed = count !== trashed;
     trashed = count;
     if (shown === 'trash' && changed) showHeader(true);   // Empty Trash shows only while Trash holds a task, and its question names how many
     rows.show(listed);
-    showCounts({ inbox: lists.inbox.length, today: lists.today.length, upcoming: lists.upcoming.length, anytime: lists.anytime.length }, animate);
+    showCounts({ inbox: views.inbox.length, today: views.today.length, upcoming: views.upcoming.length, anytime: views.anytime.length }, animate);
     if (s.rename === 'editing' && !renamed?.isConnected) field?.keep();   // drawn again without the row being renamed
     return listed;
   }
@@ -984,19 +984,19 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       performance.measure('plaintask:add', { start: started });
       return;
     }
-    if (saved.list === shown) {
+    if (saved.view === shown) {
       const row = rows.reveal(listed.findIndex(other => rowKey(other) === rowKey(saved.task)));
       if (row) P.enter($('.pt-task', row));
     }
     // The same toast as a when that moves a task already on screen. Typed into the new task, so Show opens that list,
     // as a when typed into a title does. A when that leaves the task in the list on screen says nothing.
-    const where = movedToast(to, saved.list === 'inbox' ? 'inbox' : 'tasks', saved.task, day);
-    if (where) P.toast(toasts, where, 'Show', () => { showMoved(saved.list, saved.task); });
+    const where = movedToast(to, saved.view === 'inbox' ? 'inbox' : 'tasks', saved.task, day);
+    if (where) P.toast(toasts, where, 'Show', () => { showMoved(saved.view, saved.task); });
     performance.measure('plaintask:add', { start: started });
   }
 
   /** Marks a row as leaving its list and lowers that list's count. Returns what to run once the row has folded away. */
-  function leave(li: HTMLElement, from: OpenList): () => void {
+  function leave(li: HTMLElement, from: OpenView): () => void {
     const hadFocus = li.contains(document.activeElement);
     rows.leave(li);
     showCounts({ ...counts, [from]: counts[from] - 1 }, true);
@@ -1121,36 +1121,36 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     showHeader(text !== null);
   }
 
-  const LISTS_IN = { inbox: ['inbox'], tasks: ['today', 'upcoming', 'anytime'] } as const;
-  /** An open task `match` finds in `file`, and the list it is in. A task of the other file with the same title is not it. */
-  function placed(docs: Docs, file: 'inbox' | 'tasks', match: (task: Task) => boolean): { list: OpenList; task: Task } | undefined {
-    const lists = listsOf(docs, day);
-    for (const list of LISTS_IN[file]) {
-      const found = lists[list].find(match);
-      if (found) return { list, task: found };
+  const VIEWS_IN = { inbox: ['inbox'], tasks: ['today', 'upcoming', 'anytime'] } as const;
+  /** An open task `match` finds in `file`, and the view it is in. A task of the other file with the same title is not it. */
+  function placed(docs: Docs, file: 'inbox' | 'tasks', match: (task: Task) => boolean): { view: OpenView; task: Task } | undefined {
+    const views = viewsOf(docs, day);
+    for (const view of VIEWS_IN[file]) {
+      const found = views[view].find(match);
+      if (found) return { view, task: found };
     }
     return undefined;
   }
   /** The task a rename left in `file`, found by its id when the words are unchanged, or by the new title when only one task there has it. */
-  function afterRename(docs: Docs, file: 'inbox' | 'tasks', before: Task, words: string): { list: OpenList; task: Task } | undefined {
+  function afterRename(docs: Docs, file: 'inbox' | 'tasks', before: Task, words: string): { view: OpenView; task: Task } | undefined {
     if (before.ref !== undefined) {
       const byRef = placed(docs, file, other => other.ref === before.ref);
       if (byRef) return byRef;
     }
     if (words === before.title) return placed(docs, file, other => rowKey(other) === rowKey(before));
-    const lists = listsOf(docs, day);
-    const hits = LISTS_IN[file].flatMap(list => lists[list].filter(task => task.title === words).map(task => ({ list, task })));
+    const views = viewsOf(docs, day);
+    const hits = VIEWS_IN[file].flatMap(view => views[view].filter(task => task.title === words).map(task => ({ view, task })));
     return hits.length === 1 ? hits[0] : undefined;
   }
-  /** Opens `list` and marks the task's row, as Show on a move toast does. */
-  function showMoved(list: ListId, task: Task) {
-    picked[list] = rowKey(task);
-    select(list);
+  /** Opens `view` and marks the task's row, as Show on a move toast does. */
+  function showMoved(view: ViewId, task: Task) {
+    picked[view] = rowKey(task);
+    select(view);
     const li = rowOf(document.activeElement, '.pt-check');
     if (li) P.enter($('.pt-task', li));
   }
 
-  function select(next: ListId) {
+  function select(next: ViewId) {
     const fromBrowse = browsing;
     browsing = false;
     if (next === shown && !fromBrowse) return;
@@ -1427,7 +1427,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       titleSaving = written;
       return written;
     };
-    const write = async (title: string, byKey: boolean, from: ListId): Promise<HTMLElement | undefined> => {
+    const write = async (title: string, byKey: boolean, from: ViewId): Promise<HTMLElement | undefined> => {
       try {
         const saved = await edit(rename(file, id, title, day));
         go('renameSaved');
@@ -1440,7 +1440,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
-        if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.list, found.task); });
+        if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.view, found.task); });
         const renamed = byKey ? rows.reveal(at) : rows.row(at);
         if (renamed && byKey) check(renamed).focus({ preventScroll: true });
         return renamed;
@@ -1680,7 +1680,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       if (!phone && e.detail > 1) startRename(li);
       else tapRow(li);
     }
-    else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isList(view)) select(view); else if (view === 'browse') openBrowse(); }
+    else if (e.target.closest('[data-view]')) { const view = e.target.closest<HTMLElement>('[data-view]')?.dataset.view; if (isView(view)) select(view); else if (view === 'browse') openBrowse(); }
     else if (e.target.closest('[data-head] .pt-back')) openBrowse();
     else if (e.target.closest('[data-find-open]')) openFind();
     else if (e.target.closest('[data-tabs] .pt-fab')) { if (s.composer === 'open') closeComposer(); else openComposer(); }
@@ -1786,7 +1786,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if ((e.key === 'f' || e.key === 'F') && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openFind(); return; }
     if (e.key === 'Escape' && s.composer === 'open') { e.preventDefault(); closeComposer(); return; }
     if (e.key === 'Escape' && confirming) { e.preventDefault(); confirmEmpty(false); return; }
-    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const list = LISTS[Number(e.key) - 1]; if (list) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(list); } return; }
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { const view = VIEWS[Number(e.key) - 1]; if (view) { e.preventDefault(); if (e.target instanceof HTMLInputElement) e.target.blur(); select(view); } return; }
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || s.view !== 'inbox' || s.composer === 'open') return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openComposer(); return; }
     const focused = rowOf(e.target, '.pt-check');

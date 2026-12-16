@@ -21,7 +21,7 @@ The app shows one of five views read from a folder the person picks: Inbox is th
 - [Delete a task and Undo](./delete-task.md): Delete, Backspace, the row's menu and the card's button, `Trash.md`, Undo.
 - [View Trash and restore](./view-trash.md): day headings, Restore, Empty Trash.
 - [Keyboard navigation](./keyboard-navigation.md): `j`, `k`, the arrows, Command-1 to Command-5, and the full key table.
-- [Keyboard shortcuts list](./keyboard-shortcuts-help.md): the `?` dialog and its search.
+- [Keyboard shortcuts list](./keyboard-shortcuts-help.md): the `?` dialog and its find.
 - [Link the command line](./link-cli.md): Settings → `Link`, folders opened with the app, the `plaintask` command's side.
 - [Pro sync](./pro-sync.md): Settings → `Sign in…`, the sign-in code, the recovery key, the re-read after a sync write.
 - [Check for updates](./check-for-updates.md): the update toast, About, a real install with Sparkle.

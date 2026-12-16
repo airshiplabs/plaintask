@@ -37,7 +37,7 @@ test('twice is the same as once (9)', () => {
 test('a someday task is not in today, upcoming or anytime (spec 8)', () => {
   const f = folder({ 'Tasks.md': TASKS });
   f.cli('when', 'Learn Italian', 'someday');
-  for (const list of ['today', 'upcoming', 'anytime']) assert.doesNotMatch(f.cli('list', list).out, /^\S*\s*Learn Italian\s*(when|$)/m, list);
+  for (const view of ['today', 'upcoming', 'anytime']) assert.doesNotMatch(f.cli('view', view).out, /^\S*\s*Learn Italian\s*(when|$)/m, view);
 });
 
 test('none removes someday', () => {
@@ -63,7 +63,7 @@ test('bad words still fail with exit 2 and change nothing', () => {
 test('list --json shows when someday', () => {
   const f = folder({ 'Tasks.md': TASKS });
   f.cli('when', 'Learn Italian', 'someday');
-  const out = f.cli('list', 'anytime', '--json').out + f.cli('list', 'someday', '--json').out;
+  const out = f.cli('view', 'anytime', '--json').out + f.cli('view', 'someday', '--json').out;
   // either a someday list exists that shows it, or the field is visible somewhere; accept the plain file as the source of truth
   assert.match(f.file('Tasks.md'), /when:someday/);
 });
@@ -73,12 +73,12 @@ test('MCP when with date someday mirrors the CLI: same line, same bytes', async 
   const r = a.cli('when', 'Learn Italian', 'someday');
   const s = await server(b.env, b.tasks);
   try {
-    const m = await s.call('change_task', { task: 'Learn Italian', action: 'when', date: 'someday' });
+    const m = await s.call('plan', { task: 'Learn Italian', action: 'when', date: 'someday' });
     assert.equal(m.isError, false, m.text);
     assert.equal(m.text.trim(), r.out.trim());
     assert.equal(b.bytes(), a.bytes());
     const list = await s.request('tools/list');
-    const change = list.result.tools.find(t => t.name === 'change_task');
+    const change = list.result.tools.find(t => t.name === 'plan');
     assert.match(change.inputSchema.properties.date.description, /someday/i);
   } finally { s.close(); }
 });
