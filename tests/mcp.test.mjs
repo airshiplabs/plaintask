@@ -52,8 +52,8 @@ function folder(files = FILES) {
 
 /** A running `plaintask mcp`, initialized. `request` resolves with the answer to one request; `call` with a tool's
     result as { text, isError }. `lines` is every line it wrote to stdout. */
-async function server(env, args = []) {
-  const child = spawn(command[0], [...command.slice(1), 'mcp', ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+async function server(env, args = [], start = [...command, 'mcp']) {
+  const child = spawn(start[0], [...start.slice(1), ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   servers.push(child);
   const waiting = new Map(), lines = [];
   let next = 1, stderr = '';
@@ -408,5 +408,42 @@ test('mcp takes only --folder (11)', () => {
   assert.match(extra.stderr, /^plaintask: mcp takes no arguments, and got 1\./);
   const json = spawnSync(command[0], [...command.slice(1), 'mcp', '--json'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   assert.equal(json.status, 2);
-  assert.equal(cli('--help').stdout.includes('plaintask mcp '), true);
+  assert.equal(cli('--help').stdout.includes('plaintask connect '), true);
+});
+
+/** `plaintask-mcp` as npm installs it: a symlink in a bin folder to the file in the package. */
+function installedMcp(root) {
+  const bin = join(root, 'plaintask-mcp');
+  symlinkSync(join(built, 'plaintask-mcp.mjs'), bin);
+  return bin;
+}
+const npmOnly = process.env.PLAINTASK_BIN ? 'PLAINTASK_BIN is one executable, with no plaintask-mcp beside it' : false;
+
+test('plaintask-mcp with no arguments is the MCP server, so an agent app config is one command', { skip: npmOnly }, async () => {
+  const { root, env, tasks, file } = folder();
+  const bin = installedMcp(root);
+  const { init, call, close } = await server({ ...env, PLAINTASK_ROOT: tasks }, [], [bin]);
+  assert.equal(init.result.serverInfo.name, 'plaintask');
+  assert.deepEqual(await call('capture', { title: 'Feed the cat' }), said('Added to Inbox: Feed the cat'));
+  assert.match(file('Inbox.md'), /^- \[ \] Feed the cat$/m);
+  assert.deepEqual(await close(), { code: 0, stderr: '' });
+});
+
+test('plaintask-mcp starts the bundle it was built with, whatever that file is called', { skip: npmOnly }, () => {
+  const { root } = folder();
+  const bundle = join(root, 'other.mjs');
+  execFileSync(process.execPath, [path('../apps/cli/build.mjs'), bundle]);
+  const said = spawnSync(process.execPath, [join(root, 'plaintask-mcp.mjs'), '--version'], { encoding: 'utf8' });
+  assert.deepEqual([said.status, said.stderr], [0, '']);
+});
+
+test('plaintask-mcp takes only --folder, as plaintask mcp does (11)', { skip: npmOnly }, async () => {
+  const { root, env, tasks } = folder();
+  const bin = installedMcp(root);
+  const { call, close } = await server(env, ['--folder', tasks], [bin]);
+  assert.match((await call('view', { view: 'inbox' })).text, /Buy milk/);
+  assert.equal((await close()).code, 0);
+  const extra = spawnSync(bin, ['now'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.equal(extra.status, 2);
+  assert.match(extra.stderr, /^plaintask: mcp takes no arguments, and got 1\./);
 });

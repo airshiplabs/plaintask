@@ -89,7 +89,7 @@ test('--folder-of works on a desktop run\'s task folder with no folder saved, --
   assert.match(control('launch', '--folder-of', 'no-such-run').err, /desktop run "no-such-run" is not launched/);
   const launched = control('launch', '--folder-of', desktop, '--now', '2026-12-10T12:00:00Z', '--packed');
   assert.equal(launched.code, 0, launched.err);
-  assert.match(launched.out, /packed as plaintask-\d+\.\d+\.\d+\.tgz: README\.md, dist\/plaintask\.mjs, package\.json/);
+  assert.match(launched.out, /packed as plaintask-\d+\.\d+\.\d+\.tgz: README\.md, dist\/plaintask-mcp\.mjs, dist\/plaintask\.mjs, package\.json/);
   assert.equal(control('run', '--', 'folder').out.trim(), tasks);
   assert.equal(control('run', '--', 'capture', 'Pay rent', '--to', 'today').code, 0);
   assert.equal(readFileSync(join(tasks, 'Tasks.md'), 'utf8'), '- [ ] Pay rent when:2026-12-10\n');

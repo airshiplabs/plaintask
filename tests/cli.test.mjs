@@ -69,7 +69,7 @@ test('--help is the whole CLI on one screen: every command, the rule for naming 
   const help = run(['--help']);
   assert.equal(help.code, 0);
   assert.equal(help.err, '');
-  for (const command of ['folder', 'link', 'view', 'capture', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'projects', 'find', 'sync-status']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
+  for (const command of ['folder', 'link', 'view', 'capture', 'done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release', 'empty-trash', 'projects', 'find', 'sync-status', 'connect']) assert.match(help.out, new RegExp('^  plaintask ' + command + ' ', 'm'), command);
   assert.match(help.out, /any part of its title, case ignored/);
   assert.match(help.out, /Exit codes: 0 done, 1 could not do it, 2 wrong usage\./);
   assert.ok(help.out.trimEnd().split('\n').length <= 40, 'at most 40 lines');
@@ -729,4 +729,28 @@ test('output has no colour and no prompt, with no terminal attached (12)', () =>
     const ran = cli(...args);
     assert.doesNotMatch(ran.out + ran.err, /\u001b/, args.join(' '));
   }
+});
+
+test('connect prints the config for an agent app and nothing else, with no task folder set (1, 12, 14)', () => {
+  const { run } = folder();
+  const json = run(['connect']);
+  assert.deepEqual(json, ok('{\n  "mcpServers": {\n    "plaintask": {\n      "command": "plaintask-mcp"\n    }\n  }\n}\n'));
+  assert.deepEqual(JSON.parse(json.out), { mcpServers: { plaintask: { command: 'plaintask-mcp' } } });
+  assert.deepEqual(run(['connect', 'codex']), ok('[mcp_servers.plaintask]\ncommand = "plaintask-mcp"\n'));
+});
+
+test('connect refuses any other argument and every flag (10, 11)', () => {
+  const { run, tasks } = folder();
+  const refused = said => ({ code: 2, out: '', err: 'plaintask: ' + said + '\nSee every command with: plaintask --help\n' });
+  const words = 'connect takes nothing, or codex for a Codex config.';
+  for (const args of [['connect', 'cursor'], ['connect', 'codex', 'now']]) assert.deepEqual(run(args), refused(words), args.join(' '));
+  for (const flags of [['--folder', tasks], ['--json'], ['--to', 'today']]) assert.deepEqual(run(['connect', ...flags]), refused('connect takes no flags.'), flags.join(' '));
+});
+
+test('the npm package installs the command that connect names', () => {
+  const { bin, files } = JSON.parse(readFileSync(path('../apps/cli/package.json'), 'utf8'));
+  const { run } = folder();
+  const { command } = JSON.parse(run(['connect']).out).mcpServers.plaintask;
+  assert.equal(bin[command], './dist/plaintask-mcp.mjs');
+  assert.ok(files.includes('dist/plaintask-mcp.mjs'));
 });

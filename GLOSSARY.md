@@ -85,7 +85,9 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **claim** | An agent's hold on a task, so two agents don't do the same task. A claim lasts 15 minutes after it is made or last renewed. A person does not claim. | `claimed:<agent>@<millis>.<counter>/<expires>` on the task line; `plaintask claim`; `docs/task-claims.md` | lock, reserve, assign |
 | **release** | Give up this agent's claim. | `plaintask release`; `plan`, action `release` | unlock |
 | **lease** | How long a claim holds before it ends. | The `expires` part of `claimed` (`docs/task-claims.md`) | timeout, TTL |
-| **MCP server** | `plaintask mcp`, which serves the CLI's jobs to an agent app as tools. | `apps/cli`; `plaintask mcp` | plugin |
+| **agent app** | An app that runs a person's agent and starts MCP servers for it, such as Claude Code, Codex or Cursor. | Settings → `Connect an agent`; `plaintask connect` | client, host |
+| **connect** | Give an agent app the MCP config that starts the MCP server. | Settings → `Connect an agent`; `plaintask connect` | link (that is the task folder), install, integrate |
+| **MCP server** | `plaintask-mcp`, which serves the CLI's jobs to an agent app as tools. Configs saved earlier run `plaintask mcp`, the same server. | `apps/cli`; `plaintask-mcp` | plugin |
 | **agent log** | A record of every tool call against the task folder, with Undo for each. *Planned (#184).* | Not built yet | audit log, history |
 
 ### Pro sync
@@ -145,5 +147,6 @@ The MCP surface is exactly these seven tools. Choosing and linking the task fold
 | `plaintask projects` | Show the areas and projects |
 | `plaintask find <words>` | Find tasks by words |
 | `plaintask sync-status` | Say where Pro sync stands on this Mac |
+| `plaintask connect [codex]` | Print the MCP config that connects an agent app |
 
 `plaintask done` stays. The other commands (`when`, `due`, `plan`, `unplan`, `rename`, `repeat`, `delete`, `restore`, `reopen`, `claim`, `release`, `empty-trash`, `folder`, `link`) already use domain words or specific action names and stay.

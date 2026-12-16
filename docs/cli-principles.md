@@ -32,6 +32,8 @@ The method is from John Ousterhout's *A Philosophy of Software Design*: an inter
 
 No aliases. No short and long form of one command. No flag that repeats a command.
 
+One exception: `plaintask-mcp` and `plaintask mcp` both start the MCP server. `plaintask-mcp` is the one Settings, `plaintask connect` and the documentation give, because an agent app config then needs no arguments. `plaintask mcp` stays because configs people saved before it run that.
+
 - Why: two spellings of one job are two things to learn, document, test and keep working.
 - Tested: `tests/repo-rules.test.mjs` (3, 4).
 
@@ -157,6 +159,7 @@ Three more ways in on iOS use the same rules as the rows below. The Inbox and To
 | See the task folder in use | Settings (`⌘,`), `Task folder` | None: the app keeps its files on the device and iOS has no command line | `plaintask folder` | None: the server uses the folder already set |
 | Use the other one's task folder with no setup | First launch offers the CLI's folder: `Use this folder`, then Open | None: the app keeps its files on the device and iOS has no command line | Automatic: the app's folder is used when none is set | Automatic, as in the CLI |
 | Make the two use one folder when they differ | Settings (`⌘,`), `Link` | None: the app keeps its files on the device and iOS has no command line | `plaintask link` | None: link the folder in the app or with `plaintask link` |
+| Connect an agent app | Settings (`⌘,`), `Connect an agent`: the install command and the config, each with a copy button; `I'm using Codex` shows the config for Codex | None: an agent app on the Mac cannot reach files on the device | `plaintask connect`, or `plaintask connect codex` | None: an agent app is connected before it can call a tool |
 | See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | Tabs `Inbox`, `Today` and `Upcoming`, and `Browse` then `Anytime`; the sidebar on an iPad; `⌘1` to `⌘4` | `plaintask view <view>` | `view` |
 | See the Trash | Sidebar, `⌘5` | `Browse` then `Trash`; the sidebar on an iPad; `⌘5` | `plaintask view trash` | `view` `trash` |
 | See a project's tasks | None: the app has no project view yet (#180) | None: the app has no project view yet (#180) | `plaintask view <project>` | `view`, a project's name |
@@ -196,7 +199,7 @@ Only in the CLI: `plaintask --version`. The desktop app shows its own version in
 
 ## The MCP server
 
-`plaintask mcp` serves the CLI's jobs to an agent app over MCP, on stdin and stdout. The agent app starts it; a person never runs it. Every principle above holds for its tools, with a tool for a command:
+`plaintask-mcp` serves the CLI's jobs to an agent app over MCP, on stdin and stdout. The agent app starts it; a person never runs it. Every principle above holds for its tools, with a tool for a command:
 
 - Seven tools, so an agent app sends few definitions with each turn: `view`, `capture`, `plan` (one `action` for each edit that does not tick a task off), `done`, `projects`, `find` and `sync_status`. `tests/mcp.test.mjs` holds their size to a budget. The task folder is not a tool: it is set with `plaintask folder` or in the app before the agent connects.
 - A tool that worked says the line the CLI prints, and leaves the same bytes. An empty view says the app's empty state, such as `Inbox zero`.

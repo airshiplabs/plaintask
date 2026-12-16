@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `plaintask sync-status` and the MCP tool `sync_status` say where Pro sync stands, signed out too ([#260])
+- Connect an agent app with one command, `plaintask-mcp`; `plaintask connect` prints the config. ([#299])
 
 ### Changed
 
@@ -130,3 +131,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#273]: https://github.com/airshiplabs/plaintask/pull/273
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
+[#299]: https://github.com/airshiplabs/plaintask/pull/299
