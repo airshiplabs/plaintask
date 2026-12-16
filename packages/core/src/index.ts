@@ -15,7 +15,7 @@ export {
 export { AGENT, agentId, claimLive, earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, winningClaim, type Claim, type HybridClock, type HybridStamp } from './claim.ts';
 export { mergeTexts } from './merge.ts';
 export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';
-export { findLines, findTasks, openProjectTasks, projectLines, projectMatch, tagsOf, type Found, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
+export { findLines, findTasks, ignoredPaths, isIgnoredPath, openProjectTasks, projectLines, projectMatch, tagsOf, type Found, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
 export { accept, suggestions, type Suggestion, type Suggestions } from './suggest.ts';
 export {
   deviceRecord, deviceRecordText, isSyncedPath, proSync, type ProSync, type SyncDeps, type SyncDevice, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore, type SyncTimers,

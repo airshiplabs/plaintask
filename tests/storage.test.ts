@@ -2,11 +2,12 @@
 // (apps/cli/src/storage.ts) and against a Storage kept in memory, and what the one on disk refuses.
 //   node --experimental-strip-types --test tests/storage.test.ts
 import assert from 'node:assert/strict';
-import { chmod, link, lstat, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fsStorage } from '../apps/cli/src/storage.ts';
+import { fsStorage, readTree } from '../apps/cli/src/storage.ts';
+import { findLines, projectLines } from '../packages/core/src/catalog.ts';
 import type { FileId, Storage } from '../packages/core/src/folder.ts';
 
 interface Made { readonly storage: Storage; remove(): Promise<void> }
@@ -139,4 +140,77 @@ test('a read-only file is refused and left as it is', async () => {
   await assert.rejects(fsStorage(folder).write('inbox', '- [x] One\n'), /is read-only or locked, so Plaintask will not change it\.$/);
   assert.equal(await readFile(path, 'utf8'), '- [ ] One\n');
   assert.deepEqual(await readdir(folder), ['Inbox.md']);
+});
+
+test('ignored files and folders are skipped before their contents are read', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, '.plaintask'));
+  await mkdir(join(folder, 'Archive'));
+  await writeFile(join(folder, '.plaintask', 'ignore'), '# Excluded\nArchive///\nPrivate.md\n!keep Launch 2.md\n');
+  await writeFile(join(folder, 'Archive', 'Legacy.md'), Buffer.from([0xff]));
+  await writeFile(join(folder, 'Private.md'), Buffer.from([0xff]));
+  await writeFile(join(folder, 'Launch 2.md'), '- [ ] Ship\n');
+  const entries = await readTree(folder);
+  assert.deepEqual(entries?.map(entry => entry.path).sort(), ['.plaintask/ignore', 'Launch 2.md', 'Private.md']);
+  assert.equal(entries?.find(entry => entry.path === 'Launch 2.md')?.text, '- [ ] Ship\n');
+});
+
+test('reading ignore rules leaves a symbolic link to the metadata folder alone', async () => {
+  const folder = await tempFolder(), elsewhere = await tempFolder();
+  await writeFile(join(elsewhere, 'ignore'), Buffer.from([0xff]));
+  await symlink(elsewhere, join(folder, '.plaintask'));
+  await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
+});
+
+test('reading ignore rules leaves a symbolic link to the ignore file alone', async () => {
+  const folder = await tempFolder(), elsewhere = await tempFolder();
+  await writeFile(join(elsewhere, 'ignore'), Buffer.from([0xff]));
+  await mkdir(join(folder, '.plaintask'));
+  await symlink(join(elsewhere, 'ignore'), join(folder, '.plaintask', 'ignore'));
+  await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
+});
+
+test('reading ignore rules leaves a file named .plaintask alone', async () => {
+  const folder = await tempFolder();
+  await writeFile(join(folder, '.plaintask'), 'Not a directory\n');
+  await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
+});
+
+test('ignored originals still hide their conflict copies from projects and find', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, '.plaintask'));
+  await writeFile(join(folder, '.plaintask', 'ignore'), 'Private.md\n');
+  await writeFile(join(folder, 'Private.md'), Buffer.from([0xff]));
+  await writeFile(join(folder, 'Private 2.md'), '- [ ] Search secret\n');
+  await writeFile(join(folder, 'Public.md'), '- [ ] Search public\n');
+  const entries = await readTree(folder);
+  assert.ok(entries);
+  assert.deepEqual(projectLines(entries), ['Public']);
+  assert.deepEqual(findLines(entries, 'secret', '2026-12-15'), []);
+});
+
+test('ignoring metadata does not disable ordering or kept conflict copies', async () => {
+  const folder = await tempFolder();
+  await mkdir(join(folder, '.plaintask'));
+  await writeFile(join(folder, '.plaintask', 'ignore'), '.plaintask/\n!keep Phase 2.md\n');
+  await writeFile(join(folder, '.plaintask', 'order'), 'Zed.md\nAlpha.md\n');
+  for (const name of ['Zed', 'Alpha', 'Phase', 'Phase 2']) await writeFile(join(folder, name + '.md'), '- [ ] Work\n');
+  const entries = await readTree(folder);
+  assert.ok(entries);
+  assert.deepEqual(projectLines(entries), ['Zed', 'Alpha', 'Phase', 'Phase 2']);
+});
+
+test('unreadable ignore metadata reports which path could not be read', async () => {
+  const folder = await tempFolder(), metadata = join(folder, '.plaintask');
+  await mkdir(metadata);
+  await chmod(metadata, 0);
+  try {
+    await assert.rejects(readTree(folder), error => error instanceof Error
+      && error.message.startsWith('Could not read ' + join(metadata, 'ignore') + ': ') && error.message.includes('EACCES'));
+  } finally {
+    await chmod(metadata, 0o700);
+  }
 });
