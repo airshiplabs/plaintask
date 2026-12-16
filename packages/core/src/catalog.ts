@@ -27,7 +27,7 @@ export interface ProjectRef {
 export type ProjectMatch =
   | { readonly kind: 'none' }
   | { readonly kind: 'one'; readonly project: ProjectRef }
-  | { readonly kind: 'several'; readonly projects: readonly ProjectRef[] };
+  | { readonly kind: 'several'; readonly projects: readonly ProjectRef[]; readonly names: readonly string[] };
 
 const ROOT_FILES: readonly { readonly id: FileId; readonly name: string }[] = [
   { id: 'inbox', name: 'Inbox.md' }, { id: 'tasks', name: 'Tasks.md' }, { id: 'trash', name: 'Trash.md' },
@@ -220,15 +220,21 @@ export function projectLines(entries: readonly TreeEntry[]): string[] {
   return [...classify(entries).lines];
 }
 
-/** The project `text` names: a whole name wins over one that only contains it. Case is ignored. */
+/** Match a path, then a whole qualified name, then a whole name, then part of a name. Case is ignored. */
 export function projectMatch(entries: readonly TreeEntry[], text: string): ProjectMatch {
   const wanted = text.trim().toLowerCase();
   if (!wanted) return { kind: 'none' };
   const projects = classify(entries).projects;
-  const qualified = wanted.includes('/') ? projects.filter(project => project.where.toLowerCase() === wanted) : [];
+  const paths = projects.filter(project => project.path.toLowerCase() === wanted);
+  const qualified = paths.length ? paths : projects.filter(project => project.where.toLowerCase() === wanted);
   const whole = qualified.length ? qualified : projects.filter(project => project.name.toLowerCase() === wanted);
   const found = whole.length ? whole : projects.filter(project => project.name.toLowerCase().includes(wanted));
-  if (found.length > 1) return { kind: 'several', projects: found };
+  if (found.length > 1) {
+    const names = found.map(project => found.filter(other => other.where.toLowerCase() === project.where.toLowerCase()).length > 1
+      || projects.some(other => other.path.toLowerCase() === project.where.toLowerCase())
+      ? project.path : project.where);
+    return { kind: 'several', projects: found, names };
+  }
   if (found[0]) return { kind: 'one', project: found[0] };
   return { kind: 'none' };
 }
