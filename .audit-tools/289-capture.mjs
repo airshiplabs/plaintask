@@ -69,6 +69,9 @@ try {
   assert.equal(await app.page.locator('[data-chip="due"]').count(), mode === 'before' ? 1 : 0);
   await app.say(mode === 'before' ? 'Before: the confirmed due removal is lost.' : 'After: the due day is removed.');
   await app.hold();
+  await app.page.evaluate(() => Promise.all(document.getAnimations()
+    .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .map(animation => animation.finished.catch(() => {}))));
   console.log(await app.shot(mode));
   const state = await app.state();
   assert.deepEqual(state.errors, []);

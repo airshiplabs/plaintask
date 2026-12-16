@@ -25,29 +25,13 @@ jobs:
             ref: ac3ce234859c0bd4003713871fd6f71e0257696b
             script: 276-capture.mjs
             mode: after
-          - name: card-metadata-before
+          - name: card-fields-before
             ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
             script: 289-capture.mjs
             mode: before
-          - name: merge-before
-            ref: 4e24d3c8d2693adec5cc0c288c51be8454fde7de
-            script: capture-core.mjs
-            case: '278'
-            mode: before
-          - name: merge-after
-            ref: 57eafa416e0225f52783b0f30b80c47b5a383160
-            script: capture-core.mjs
-            case: '278'
-            mode: after
-          - name: repeat-before
-            ref: 4e24d3c8d2693adec5cc0c288c51be8454fde7de
-            script: capture-core.mjs
-            case: '281'
-            mode: before
-          - name: repeat-after
-            ref: 385d865d66544cc39e3ffbf1e40320724c53e23a
-            script: capture-core.mjs
-            case: '281'
+          - name: card-fields-after
+            ref: d8fd652a6283c8aa8486e89479d1a8274cb44f8d
+            script: 289-capture.mjs
             mode: after
     defaults:
       run:
@@ -106,21 +90,27 @@ jobs:
           name: ${{ matrix.name }}
           path: evidence
           if-no-files-found: error
-  card-green:
-    name: Card fields focused verification
+  full-suite:
+    name: Full suite (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: source
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - name: card-fields
+            ref: d8fd652a6283c8aa8486e89479d1a8274cb44f8d
     steps:
       - uses: actions/checkout@v7
         with:
-          path: audit
-      - uses: actions/checkout@v7
-        with:
-          ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
-          path: source
+          ref: ${{ matrix.ref }}
+      - name: Confirm tested commit
+        env:
+          EXPECTED_COMMIT: ${{ matrix.ref }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          git log -1 --format='%H %s'
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           version: 10
@@ -128,15 +118,24 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: source/pnpm-lock.yaml
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
       - run: pnpm install --frozen-lockfile
-      - name: Verify confirmed card fields
+      - name: All existing tests
         env:
           CHROME: /usr/bin/google-chrome
         run: |
-          git rev-parse HEAD
-          sha256sum ../audit/.audit-tools/289-green.patch
-          git apply ../audit/.audit-tools/289-green.patch
-          node --experimental-strip-types --test --test-concurrency=1 --test-name-pattern='confirmed card (metadata|fields)|card action|last task' tests/desktop-app.test.mjs tests/mobile-app.test.mjs
-      - run: pnpm --filter @plaintask/desktop typecheck
-      - run: pnpm --filter @plaintask/mobile typecheck
+          node --input-type=module <<'JS'
+          import { spawnSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { testCommand, testFiles } from './scripts/select-tests.mjs';
+          const command = testCommand(JSON.parse(readFileSync('package.json', 'utf8')).scripts.test).command.split(' ');
+          const result = spawnSync(command[0], [...command.slice(1), '--test-concurrency=2', ...testFiles()], { stdio: 'inherit' });
+          if (result.error) throw result.error;
+          process.exit(result.status ?? 1);
+          JS
+      - run: pnpm -r typecheck
+      - run: pnpm check:specs
+      - run: node .claude/skills/keep-a-changelog/validate.mjs

@@ -25,7 +25,7 @@ writeFileSync(join(folder, 'Trash.md'), '');
 const app = await openApp({ folder, inbox: '', evidence: { dir: out, ...(mode === 'after' && { video: 'unknown-date-word' }) } });
 try {
   await app.say('Create a task with an unknown day word.');
-  await app.page.locator('[data-head]').getByRole('button', { name: 'New task', exact: true }).click();
+  await app.page.keyboard.press('n');
   await app.say('Type the word as part of the task.');
   await app.type(app.page.getByRole('combobox', { name: 'Task', exact: true }), 'Keep when:constructor');
   await app.page.keyboard.press('Enter');
@@ -35,6 +35,9 @@ try {
   assert.equal(text.trim(), '- [ ] ' + expected);
   await app.hold();
   await app.say(mode === 'before' ? 'Before: an invalid date replaces the word.' : 'After: the unknown word stays unchanged.');
+  await app.page.evaluate(() => Promise.all(document.getAnimations()
+    .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .map(animation => animation.finished.catch(() => {}))));
   await app.shot(mode);
   writeFileSync(join(out, 'state.json'), JSON.stringify(await app.state(), null, 2) + '\n');
   writeFileSync(join(out, 'source.json'), JSON.stringify({ checkout, mode, expected }, null, 2) + '\n');
