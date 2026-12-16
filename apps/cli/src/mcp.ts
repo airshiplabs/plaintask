@@ -3,9 +3,9 @@
 // Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles.md holds the rules.
 import { createInterface } from 'node:readline';
 import {
-  ACTIONS, addTask, changeTask, cleanTitle, findLines, FolderGone, LISTS, listTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
+  ACTIONS, addTask, changeTask, cleanTitle, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
   resolveTypedWhen, SyncStatusUnreadable, taskLine, titleOf, VALUE_WORDS, valueOf,
-  type Action, type Among, type ListId, type OpenList, type Storage,
+  type Action, type Among, type ViewId, type OpenView, type Storage,
 } from '@plaintask/core';
 import { syncStatusSaid, taskFolder, type Env } from './config.ts';
 import { FileBusy, fsStorage, readTree } from './storage.ts';
@@ -22,7 +22,7 @@ const INSTRUCTIONS = 'Plaintask keeps a person\'s tasks in Markdown files that t
   + 'When several match, nothing changes and the matching titles are listed: pass one back. '
   + 'Running a change again is safe.';
 
-const OPEN_LISTS = LISTS.filter(list => list !== 'trash');
+const OPEN_VIEWS = VIEWS.filter(view => view !== 'trash');
 const PLAN_ACTIONS = ACTIONS.filter(action => action !== 'done');
 const string = (description: string) => ({ type: 'string', description });
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -45,7 +45,7 @@ const TOOLS = [
     description: 'Use to capture a new task. It goes to the Inbox unless view names inbox, today, upcoming or anytime. when:today, when:tomorrow and when:monday (or when:mon) are that day and leave the title; due: takes the same words.',
     inputSchema: {
       type: 'object',
-      properties: { title: { type: 'string' }, view: { type: 'string', enum: OPEN_LISTS, default: 'inbox' } },
+      properties: { title: { type: 'string' }, view: { type: 'string', enum: OPEN_VIEWS, default: 'inbox' } },
       required: ['title'], additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -97,7 +97,7 @@ const TOOLS = [
   },
 ];
 
-const EMPTY: Readonly<Record<ListId, string>> = {
+const EMPTY: Readonly<Record<ViewId, string>> = {
   inbox: 'Inbox zero', today: 'All clear for today', upcoming: 'Nothing coming up', anytime: 'Nothing waiting', trash: 'Trash is empty',
 };
 
@@ -183,15 +183,15 @@ async function changeTool(args: Args, storage: Storage, today: string, env: Env,
 async function callTool(name: unknown, args: Args, flag: string | undefined, env: Env): Promise<ToolResult> {
   if (name === 'view') {
     const view = field(args, 'view');
-    if (oneOf<ListId>(view, LISTS)) {
+    if (oneOf<ViewId>(view, VIEWS)) {
       return withFolder(flag, env, async (_folder, storage, today) => {
-        const tasks = await listTasks(storage, view, today);
+        const tasks = await viewTasks(storage, view, today);
         return said(tasks.length ? tasks.map(taskLine).join('\n') : EMPTY[view]);
       });
     }
     return withFolder(flag, env, async (folder) => {
       const match = projectMatch(await treeIn(folder), view ?? '');
-      if (match.kind === 'none') return refused(named('view', LISTS));
+      if (match.kind === 'none') return refused(named('view', VIEWS));
       if (match.kind === 'several') {
         return refused(match.projects.length + ' projects match "' + view + '". Nothing changed. Pass one of these names as view:\n'
           + match.projects.map(project => '  ' + project.where).join('\n'));
@@ -202,7 +202,7 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
   }
   if (name === 'capture') {
     const title = field(args, 'title'), view = field(args, 'view') ?? 'inbox';
-    if (!oneOf<OpenList>(view, OPEN_LISTS)) return refused(named('view', OPEN_LISTS));
+    if (!oneOf<OpenView>(view, OPEN_VIEWS)) return refused(named('view', OPEN_VIEWS));
     if (!title || !titleOf(title)) return refused('title: ' + NO_TITLE);
     return withFolder(flag, env, async (_folder, storage, today) => {
       if (!titleOf(resolveTypedWhen(cleanTitle(title), today))) return refused('title: ' + NO_TITLE);

@@ -32,7 +32,7 @@ export const GROUPS: readonly ShortcutGroup[] = [
     { keys: ['R'], does: 'Repeat', hint: 'Repeat', click: '.app__card [data-card-open="repeat"]' },
     { keys: ['Delete'], does: 'Move to Trash', click: '.app__card [data-card-trash]' },
   ] },
-  { title: 'Lists', shortcuts: [
+  { title: 'Views', shortcuts: [
     { keys: ['⌘1'], does: 'Show Inbox', click: '[data-view="inbox"]' },
     { keys: ['⌘2'], does: 'Show Today', click: '[data-view="today"]' },
     { keys: ['⌘3'], does: 'Show Upcoming', click: '[data-view="upcoming"]' },
@@ -41,11 +41,11 @@ export const GROUPS: readonly ShortcutGroup[] = [
   ] },
 ];
 
-const searchable = (group: ShortcutGroup, shortcut: Shortcut) => [group.title, ...shortcut.keys, shortcut.does].join(' ').toLowerCase();
+const findable = (group: ShortcutGroup, shortcut: Shortcut) => [group.title, ...shortcut.keys, shortcut.does].join(' ').toLowerCase();
 
 export function matchShortcuts(query: string): readonly ShortcutGroup[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return GROUPS
-    .map(group => ({ title: group.title, shortcuts: group.shortcuts.filter(shortcut => { const text = searchable(group, shortcut); return words.every(word => text.includes(word)); }) }))
+    .map(group => ({ title: group.title, shortcuts: group.shortcuts.filter(shortcut => { const text = findable(group, shortcut); return words.every(word => text.includes(word)); }) }))
     .filter(group => group.shortcuts.length > 0);
 }

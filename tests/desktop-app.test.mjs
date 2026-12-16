@@ -1593,19 +1593,19 @@ test('Upcoming shows one heading per day for a week, then per month, then per ye
 });
 
 /** Opens the app on the two files above and waits for the Inbox. */
-async function openLists(t, options = {}) {
+async function openViews(t, options = {}) {
   const page = await openApp(t, { inbox: INBOX, tasks: TASKS, ...options });
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), INBOX_TITLES, 'precondition: the Inbox did not show');
   return page;
 }
-/** Shows a list and waits for its rows. */
-async function open(page, list, titles) {
-  await page.evaluate(show(list));
-  assert.deepEqual(await page.poll(ROWS, rows => rows.length === titles.length && rows[0] === titles[0]), titles, 'precondition: ' + list + ' did not show');
+/** Shows a view and waits for its rows. */
+async function open(page, view, titles) {
+  await page.evaluate(show(view));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === titles.length && rows[0] === titles[0]), titles, 'precondition: ' + view + ' did not show');
 }
 
 test('the Inbox is Inbox.md line for line, and Today, Upcoming and Anytime are the tasks of Tasks.md', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   assert.deepEqual(await page.evaluate(SIDES), [['Buy milk', '', ''], ['Book flights', '', 'Tomorrow'], ['Typed for today', '', 'Today']],
     'a line of Inbox.md is in the Inbox whatever its dates say');
   assert.deepEqual(await page.evaluate(BADGES), ['3', '3'], 'the sidebar counts the Inbox and Today');
@@ -1655,7 +1655,7 @@ test('each list with nothing in it shows its own empty state, and choosing a lis
 });
 
 test('Command-1 to Command-5 show the Inbox, Today, Upcoming, Anytime and Trash, and no other number or modifier does', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   assert.equal(await page.evaluate(pressCommand('2')), false, 'Command-2 should be taken by the app');
   assert.deepEqual(await page.poll(ROWS, rows => rows[0] === TODAY_TITLES[0]), TODAY_TITLES);
   assert.deepEqual(await page.evaluate(CURRENT), ['today']);
@@ -1685,7 +1685,7 @@ test('Command-1 to Command-5 show the Inbox, Today, Upcoming, Anytime and Trash,
 });
 
 test('Command-2 with the new-task form open closes the form, and from a rename field it saves the title as a click on the sidebar does', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await page.evaluate(press('n'));
   assert.equal(await page.poll(COMPOSER_OPEN), true, 'precondition: N did not open the form');
   await page.evaluate(pressCommand('2'));
@@ -1713,7 +1713,7 @@ const shown = hints => hints.every(([, key, count]) => key === 'visible' && coun
 const hidden = hints => hints.every(([, key, count]) => key === 'hidden' && count === 'visible');
 
 test('holding Command shows each list\'s key in the sidebar in place of its count, and letting go puts the counts back', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   const keys = await page.evaluate('[1, 2, 3, 4, 5].map(n => window.Plaintask.shortcut(String(n)))');
   assert.deepEqual((await page.evaluate(HINTS)).map(([text]) => text), keys, 'each sidebar item should carry its key');
   assert.ok(hidden(await page.evaluate(HINTS)), 'the keys should be hidden until Command is held');
@@ -1738,7 +1738,7 @@ test('holding Command shows each list\'s key in the sidebar in place of its coun
 });
 
 test('T on an Inbox row moves its lines to the end of Tasks.md with when:<today> and an id, and Undo puts them back where they were', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await page.evaluate(press('j'));
   assert.equal(await page.evaluate(press('t')), false, 'T on a row should be taken by the app');
   assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Book flights', 'Typed for today'], 'the task should leave the Inbox');
@@ -1770,7 +1770,7 @@ test('T on an Inbox row moves its lines to the end of Tasks.md with when:<today>
 });
 
 test('a move whose second save fails puts the first file back, says why, and leaves the task in the Inbox', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { inboxWriteError: 'Inbox.md is read-only or locked, so Plaintask will not change it.' });
+  const page = await openViews(t, { inboxWriteError: 'Inbox.md is read-only or locked, so Plaintask will not change it.' });
   await page.evaluate(press('j'));
   await page.evaluate(press('t'));
   assert.deepEqual(await page.poll(TOAST, toasts => toasts.length > 0), ['Inbox.md is read-only or locked, so Plaintask will not change it.']);
@@ -1780,7 +1780,7 @@ test('a move whose second save fails puts the first file back, says why, and lea
 });
 
 test('T in Today takes a plan away, T in Upcoming and Anytime plans for today, and each move has Undo', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
   for (let i = 0; i < 3; i++) await page.evaluate(press('j'));
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Renew passport', 'precondition: the third Today row does not have the keyboard');
@@ -1824,7 +1824,7 @@ test('T in Today takes a plan away, T in Upcoming and Anytime plans for today, a
 });
 
 test('a task is added to the file of the list that shows, with that list\'s day, and one that belongs in another list goes there with a toast', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   const add = async title => { await page.evaluate(press('n')); await page.evaluate(type(title)); await page.evaluate(RETURN); };
   await add('Feed the cat');
   assert.deepEqual(await page.poll(WRITES, w => w.length === 1), [INBOX + '- [ ] Feed the cat\n'], 'from the Inbox: the end of Inbox.md, with no when');
@@ -2025,7 +2025,7 @@ test('a when word is taken out of a new task\'s name', { timeout: 60000 }, async
 });
 
 test('ticking a task in Today completes it in Tasks.md, lowers the Today and Dock counts, and Undo brings it back', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(click('[data-list] .pt-check'));
   assert.deepEqual(await page.evaluate(BADGES), ['3', '2'], 'the Today count should drop at once, and the Inbox count stay');
@@ -2039,7 +2039,7 @@ test('ticking a task in Today completes it in Tasks.md, lowers the Today and Doc
 });
 
 test('renaming a task keeps its dates and tags, in the file its list is read from', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await page.evaluate(press('j'));
   await page.evaluate(press('j'));
   await page.evaluate(press('Enter'));
@@ -2594,7 +2594,7 @@ test('Settings lists each Mac and signs one out', { timeout: 120000 }, async t =
 const KEYS_OPEN = 'document.querySelector("[data-keys]").open';
 const KEYS_SHOWN = '[...document.querySelectorAll("[data-keys] li")].map(li => li.querySelector("span + span").textContent)';
 const KEY_GROUPS = '[...document.querySelectorAll("[data-keys] h3")].map(h => h.textContent)';
-const search = text => `(() => { const field = document.querySelector('[data-keys] input'); field.value = ${js(text)}; field.dispatchEvent(new Event('input', { bubbles: true })); })()`;
+const narrowKeys = text => `(() => { const field = document.querySelector('[data-keys] input'); field.value = ${js(text)}; field.dispatchEvent(new Event('input', { bubbles: true })); })()`;
 
 /** Keys that move the keyboard itself, so a pointer has nothing to match: every other shortcut names its control. */
 const KEYBOARD_ONLY = ['Show keyboard shortcuts', 'Next task', 'Previous task'];
@@ -2617,7 +2617,7 @@ test('each keyboard shortcut has a control that does the same with a pointer, on
   }
 });
 
-test('? opens the keyboard shortcuts, a search narrows them, and Escape closes them', { timeout: 60000 }, async t => {
+test('? opens the keyboard shortcuts, a find narrows them, and Escape closes them', { timeout: 60000 }, async t => {
   const page = await openApp(t, { inbox: THREE });
   assert.equal((await page.poll(ROWS, rows => rows.length === 3)).length, 3, 'precondition: the three tasks did not show');
   await page.evaluate(press('j'));
@@ -2625,25 +2625,25 @@ test('? opens the keyboard shortcuts, a search narrows them, and Escape closes t
 
   assert.equal(await page.evaluate(press('?')), false, '? should be taken by the app');
   assert.equal(await page.evaluate(KEYS_OPEN), true);
-  assert.equal(await page.evaluate(FOCUS), 'INPUT[search]', 'the search field should have the keyboard');
-  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 17, 'every shortcut should show before a search');
+  assert.equal(await page.evaluate(FOCUS), 'INPUT[shortcuts]', 'the find field should have the keyboard');
+  assert.equal((await page.evaluate(KEYS_SHOWN)).length, 17, 'every shortcut should show before a find');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-keys] .app__keys-hint")].map(e => e.textContent)'), ['New', 'Find', 'Today', 'Plan', 'due', 'Repeat'],
     'the word each letter stands for is marked');
-  assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Lists']);
+  assert.deepEqual(await page.evaluate(KEY_GROUPS), ['General', 'Moving between tasks', 'On the focused task', 'Views']);
 
-  await page.evaluate(search('today'));
+  await page.evaluate(narrowKeys('today'));
   assert.deepEqual(await page.evaluate(KEYS_SHOWN), ['Plan for Today', 'Show Today']);
-  assert.deepEqual(await page.evaluate(KEY_GROUPS), ['On the focused task', 'Lists'], 'a group with no match should not show');
-  await page.evaluate(search('zzzz'));
+  assert.deepEqual(await page.evaluate(KEY_GROUPS), ['On the focused task', 'Views'], 'a group with no match should not show');
+  await page.evaluate(narrowKeys('zzzz'));
   assert.equal(await page.evaluate(TEXT('[data-keys] [role="status"]')), 'No shortcuts match "zzzz"');
 
-  assert.equal(await page.evaluate(press('?')), true, '? typed in the search field should be left to the field');
+  assert.equal(await page.evaluate(press('?')), true, '? typed in the find field should be left to the field');
   await page.evaluate(press('Escape'));
   assert.equal(await page.evaluate(KEYS_OPEN), false, 'Escape should close the shortcuts');
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'the keyboard should go back to the row it was on');
 
   await page.evaluate(press('?'));
-  assert.equal(await page.evaluate('document.querySelector("[data-keys] input").value'), '', 'the search should be empty when the shortcuts open again');
+  assert.equal(await page.evaluate('document.querySelector("[data-keys] input").value'), '', 'the find should be empty when the shortcuts open again');
   assert.equal((await page.evaluate(KEYS_SHOWN)).length, 17);
 });
 
@@ -2696,7 +2696,7 @@ const setRepeat = (mode, count, unit) => `(() => { const f = document.querySelec
 const REPEAT_OK = `(() => { document.querySelector("[data-repeat-form]").requestSubmit(); ${ACCEPT_OVERWRITE}; })()`;
 
 test('R on a row opens the repeat dialog, its mode and count write repeat to the task, and Undo takes it back', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(press('j'));
   assert.equal(await page.evaluate(press('r')), false, 'R on a row should be taken by the app');
@@ -2761,7 +2761,7 @@ const rightClickRow = title => `[...document.querySelectorAll("[data-list] li[da
 const openFromMenu = (title, id) => `(() => { if (${PICKER_OPEN}) return true; if (!document.querySelector(${js(CARD)})) { ${rightClickRow(title)}; ${chooseFromMenu(id)}; } return ${PICKER_OPEN}; })()`;
 
 test('When… and Due… in a row\'s menu open the task\'s card with that day picker; a When day moves an Inbox task out of the Inbox, a Due day leaves it, and Undo takes each back', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   assert.equal(await page.evaluate(rightClickRow('Buy milk')), false, 'the right-click is the app\'s, not the web page menu');
   assert.equal(await page.evaluate(`document.querySelector(${js(CARD)})`), null, 'the right-click opens the menu, not the card');
   await page.evaluate(chooseFromMenu('when'));
@@ -2801,7 +2801,7 @@ test('When… and Due… in a row\'s menu open the task\'s card with that day pi
 });
 
 test('P and D on a row open its card with the When or Due day picker, and a day picked there is written to that task', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(press('j'));
   assert.equal(await page.evaluate(press('p')), false, 'P on a row should be taken by the app');
@@ -2858,7 +2858,7 @@ test('a day from the card or the menu, and a title from the card, that cannot be
 const setEnds = (ends, value) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.ends.value = ${js(ends)}; f.ends.dispatchEvent(new Event("change", { bubbles: true })); const field = f[${js(ends)}]; if (field) { field.value = ${js(value ?? '')}; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`;
 
 test('the repeat dialog ends a rule on a date or after a number of times, and opens on the end a task has', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(press('j'));
   await page.evaluate(press('r'));
@@ -2904,7 +2904,7 @@ test('in the smallest window the app allows, the repeat dialog stays inside the 
   const DIALOG = `(() => { const d = document.querySelector("[data-repeat]").getBoundingClientRect(), ok = document.querySelector("[data-repeat-form] .pt-btn--primary"), r = ok.getBoundingClientRect();
     return { top: Math.round(d.top), bottom: Math.round(d.bottom), window: innerHeight, ok: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], okInReach: ok.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }; })()`;
   for (const rule of ['after-10d/3x', 'weekly@mon,thu/3x', 'monthly@1,15,lastfri/until-2999-01-01']) {
-    const page = await openLists(t, { tasks: TASKS.replace('#call', '#call repeat:' + rule), width: 640, height: 400 });
+    const page = await openViews(t, { tasks: TASKS.replace('#call', '#call repeat:' + rule), width: 640, height: 400 });
     await open(page, 'today', TODAY_TITLES);
     await page.evaluate(press('j'));
     await page.evaluate(press('r'));
@@ -2914,7 +2914,7 @@ test('in the smallest window the app allows, the repeat dialog stays inside the 
     await page.mouse.click(...at.ok);
     assert.equal(await page.poll(REPEAT_OPEN, open => !open), false, rule + ': a click on OK closes the dialog');
   }
-  const page = await openLists(t, { tasks: TASKS.replace('#call', '#call repeat:weekly/3x') });
+  const page = await openViews(t, { tasks: TASKS.replace('#call', '#call repeat:weekly/3x') });
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(press('j'));
   await page.evaluate(press('r'));
@@ -2923,7 +2923,7 @@ test('in the smallest window the app allows, the repeat dialog stays inside the 
 
 test('ticking a repeating task on its last time closes it with no copy, and Undo puts its rule back', { timeout: 60000 }, async t => {
   const tasks = TASKS.replace('#call', '#call repeat:weekly/2x');
-  const page = await openLists(t, { tasks });
+  const page = await openViews(t, { tasks });
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(tick(0));
   const counted = await page.poll('window.__disk.tasks', text => text !== tasks);
@@ -2932,7 +2932,7 @@ test('ticking a repeating task on its last time closes it with no copy, and Undo
   assert.equal(await page.poll('window.__disk.tasks', text => !text.includes('^')), tasks);
 
   const last = TASKS.replace('#call', '#call repeat:weekly/1x');
-  const lastPage = await openLists(t, { tasks: last });
+  const lastPage = await openViews(t, { tasks: last });
   await open(lastPage, 'today', TODAY_TITLES);
   await lastPage.evaluate(tick(0));
   assert.equal(await lastPage.poll('window.__disk.tasks', text => text !== last), last.replace('- [ ] Call the tiler', '- [x] Call the tiler').replace('#call repeat:weekly/1x', '#call done:' + TODAY), 'the last time: closed, no copy');
@@ -2942,7 +2942,7 @@ test('ticking a repeating task on its last time closes it with no copy, and Undo
 
 test('ticking a repeating task writes its next copy under it, which shows in its list, and Undo removes the copy', { timeout: 60000 }, async t => {
   const tasks = TASKS.replace('#call', '#call repeat:weekly');
-  const page = await openLists(t, { tasks });
+  const page = await openViews(t, { tasks });
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(tick(0));
   const written = await page.poll('window.__disk.tasks', text => text !== tasks);
@@ -2955,7 +2955,7 @@ test('ticking a repeating task writes its next copy under it, which shows in its
 
 test('Undo clicked before a repeating tick is saved still removes the next copy', { timeout: 60000 }, async t => {
   const tasks = TASKS.replace('#call', '#call repeat:weekly');
-  const page = await openLists(t, { tasks });
+  const page = await openViews(t, { tasks });
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(`${tick(0)}; ${LAST_TOAST_BUTTON}`);
   await page.poll(TASK_WRITES, writes => writes.length === 2);
@@ -2963,7 +2963,7 @@ test('Undo clicked before a repeating tick is saved still removes the next copy'
 });
 
 test('the repeat dialog names days: weekday toggles, "on the" lines for months, and one line with a month for years', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
   await page.evaluate(press('j'));
   await page.evaluate(press('r'));
@@ -3012,7 +3012,7 @@ const ASKS = 'document.querySelector("[data-confirm] span")?.textContent ?? null
 const TOASTS = '[...document.querySelectorAll("[data-toasts] .pt-toast:not(.is-leaving)")].map(e => e.innerText.replace(/\\s+/g, " ").trim())';
 
 test('Delete on a row moves its lines to the end of Trash.md with from, deleted and an id, and Undo puts them back where they were', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { trash: TRASH });
+  const page = await openViews(t, { trash: TRASH });
   await page.evaluate(press('j'));
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'precondition: the first row did not get the keyboard');
   assert.equal(await page.evaluate(press('Delete')), false, 'Delete on a row should be taken by the app');
@@ -3036,7 +3036,7 @@ test('Delete on a row moves its lines to the end of Trash.md with from, deleted 
 });
 
 test('Backspace and the card\'s Move to Trash button delete a task of Tasks.md, and a deleted task leaves every list', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
   assert.equal(await page.evaluate('document.querySelectorAll("[data-list] .pt-trash-btn, [data-list] [data-card-trash]").length'), 0, 'a row shows no trash button');
   await page.evaluate(doubleClick('[data-list] .pt-task__title'));
@@ -3058,7 +3058,7 @@ test('Backspace and the card\'s Move to Trash button delete a task of Tasks.md, 
 });
 
 test('Trash shows the deleted tasks under one heading per day, newest first, with Restore and no checkbox, count or New task', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { trash: TRASH });
+  const page = await openViews(t, { trash: TRASH });
   assert.equal(await page.evaluate(TEXT('[data-view="trash"]')), 'Trash', 'the sidebar item should carry no count');
   await open(page, 'trash', TRASH_TITLES);
   assert.deepEqual(await page.evaluate(HEADER), ['Trash', null]);
@@ -3082,7 +3082,7 @@ test('Trash shows the deleted tasks under one heading per day, newest first, wit
 });
 
 test('Restore moves a task to the end of the list it was deleted from, without from and deleted', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { trash: TRASH });
+  const page = await openViews(t, { trash: TRASH });
   await open(page, 'trash', TRASH_TITLES);
   await page.evaluate(press('j'));
   await page.evaluate(press('j'));
@@ -3103,7 +3103,7 @@ test('Restore moves a task to the end of the list it was deleted from, without f
 });
 
 test('a delete that cannot be saved says why, puts the row back and leaves the files as they were', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { inboxWriteError: 'Could not save /Users/test/Tasks/Inbox.md: Permission denied' });
+  const page = await openViews(t, { inboxWriteError: 'Could not save /Users/test/Tasks/Inbox.md: Permission denied' });
   await page.evaluate(press('j'));
   await page.evaluate(press('Delete'));
   assert.deepEqual(await page.poll(TOASTS, toasts => toasts.length === 1 && !toasts[0].startsWith('Moved to Trash')), ['Could not save /Users/test/Tasks/Inbox.md: Permission denied'], 'the toast that said the delete worked should go, with its Undo');
@@ -3113,7 +3113,7 @@ test('a delete that cannot be saved says why, puts the row back and leaves the f
 });
 
 test('Empty Trash asks in the header first, Cancel and Escape take the question away, and Delete forever removes every task and keeps the other lines', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { trash: TRASH });
+  const page = await openViews(t, { trash: TRASH });
   await open(page, 'trash', TRASH_TITLES);
   assert.deepEqual(await page.evaluate(HEAD_BUTTONS), ['Empty Trash']);
   assert.equal(await page.evaluate('document.querySelector("[data-head] .pt-btn").className'), 'pt-btn pt-btn--ghost');
@@ -3150,7 +3150,7 @@ test('Empty Trash asks in the header first, Cancel and Escape take the question 
 });
 
 test('the Empty Trash question counts the tasks as they are now, and goes with the last one', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { trash: `- [ ] One from:Inbox.md deleted:${TODAY} ^aaaaaa\n- [ ] Two from:Inbox.md deleted:${TODAY} ^bbbbbb\n` });
+  const page = await openViews(t, { trash: `- [ ] One from:Inbox.md deleted:${TODAY} ^aaaaaa\n- [ ] Two from:Inbox.md deleted:${TODAY} ^bbbbbb\n` });
   await open(page, 'trash', ['One', 'Two']);
   await page.evaluate(headButton('Empty Trash'));
   assert.equal(await page.evaluate(ASKS), 'Delete 2 tasks forever?');
@@ -3160,14 +3160,14 @@ test('the Empty Trash question counts the tasks as they are now, and goes with t
   assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'Trash is empty');
   assert.deepEqual([await page.evaluate(ASKS), await page.evaluate(HEAD_BUTTONS)], [null, []]);
 
-  const none = await openLists(t);
+  const none = await openViews(t);
   await none.evaluate(show('trash'));
   assert.equal(await none.poll(TEXT('[data-list] .pt-empty strong')), 'Trash is empty');
   assert.deepEqual(await none.evaluate(HEAD_BUTTONS), [], 'a folder with no Trash.md has no Empty Trash button');
 });
 
 test('an Empty Trash that cannot be saved says why and keeps the tasks', { timeout: 60000 }, async t => {
-  const page = await openLists(t, { trash: TRASH, writeError: 'Could not save /Users/test/Tasks/Trash.md: Permission denied' });
+  const page = await openViews(t, { trash: TRASH, writeError: 'Could not save /Users/test/Tasks/Trash.md: Permission denied' });
   await open(page, 'trash', TRASH_TITLES);
   await page.evaluate(headButton('Empty Trash'));
   await page.evaluate(headButton('Delete forever'));
@@ -3178,7 +3178,7 @@ test('an Empty Trash that cannot be saved says why and keeps the tasks', { timeo
 });
 
 test('a right-click on a row opens the task\'s menu, and each choice does what its key or button does', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   assert.equal(await page.evaluate(rightClickRow('Buy milk')), false, 'the web page menu should not open');
   assert.deepEqual(await page.poll(MENU_LABELS), ['When…', 'Due…', 'Repeat…', '-', 'Rename', 'Complete', '-', 'Move to Trash']);
   assert.equal(await page.evaluate(FOCUSED_ROW), 'Buy milk', 'the keyboard moves to the row the menu is for');
@@ -3213,7 +3213,7 @@ test('a right-click on a row opens the task\'s menu, and each choice does what i
 });
 
 test('a day picker opened from the task menu while an Undo toast is leaving stays open', { timeout: 60000 }, async t => {
-  const page = await openLists(t);
+  const page = await openViews(t);
   await page.poll(openFromMenu('Book flights', 'due'));
   await page.evaluate(pickDay(IN_A_WEEK));
   await page.poll(TOAST, toasts => toasts.at(-1)?.startsWith('Due'));

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - find and the MCP find tool match a #tag whole and take when: or due: with a day word ([#263])
+- list and add say to use view and capture, and help names the desktop app's folder ([#295])
 
 ### Fixed
 
@@ -128,3 +129,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#273]: https://github.com/airshiplabs/plaintask/pull/273
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
+[#295]: https://github.com/airshiplabs/plaintask/pull/295

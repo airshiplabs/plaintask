@@ -3,9 +3,9 @@
 import { agentId, claimLive, formatClaim, hybridClock, LEASE_MS, parseClaim, RENEW_WITHIN_MS, type HybridClock } from './claim.ts';
 import { isDate, isRepeatRule, repeatLabel, shortDate } from './dates.ts';
 import {
-  add as addChange, added, claimOn, clearClaim, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, listsOf, LISTS, parseAll, planForToday, readFiles,
+  add as addChange, added, claimOn, clearClaim, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, viewsOf, VIEWS, parseAll, planForToday, readFiles,
   rename, reopen, repeatChange, restore, sameTexts, save, schedule, TITLE, trash,
-  type Change, type Docs, type FileId, type ListId, type OpenList, type Storage, type Texts,
+  type Change, type Docs, type FileId, type ViewId, type OpenView, type Storage, type Texts,
 } from './folder.ts';
 import { cleanTitle, resolveTypedWhen, serialize, tasks, titleOf, type Task } from './inbox.ts';
 
@@ -39,7 +39,7 @@ export function scheduledLine(field: 'when' | 'due', date: string | null, today:
 /** Where an action looks for the task it takes: open tasks, completed ones, the Trash, or the tasks planned for today. */
 export type Among = 'open' | 'completed' | 'trash' | 'planned';
 
-/** A task the text named, and where a person sees it: a list's title, or `Completed`. */
+/** A task the text named, and where a person sees it: a view's title, or `Completed`. */
 export interface Match { readonly where: string; readonly title: string }
 
 /** `done`: the line to say, such as `Completed: Call the tiler`, the same when nothing needed to change.
@@ -68,10 +68,10 @@ interface Found extends Match { readonly file: FileId; readonly task: Task }
 const found = (file: FileId, task: Task, where: string): Found => ({ file, task, where, title: task.title });
 
 function openIn(docs: Docs, today: string): Found[] {
-  const lists = listsOf(docs, today);
-  return LISTS.filter(list => list !== 'trash').flatMap(list => lists[list].map(task => found(fileOf(list), task, TITLE[list])));
+  const views = viewsOf(docs, today);
+  return VIEWS.filter(view => view !== 'trash').flatMap(view => views[view].map(task => found(fileOf(view), task, TITLE[view])));
 }
-const trashedIn = (docs: Docs, today: string): Found[] => listsOf(docs, today).trash.map(task => found('trash', task, TITLE.trash));
+const trashedIn = (docs: Docs, today: string): Found[] => viewsOf(docs, today).trash.map(task => found('trash', task, TITLE.trash));
 const completedIn = (docs: Docs): Found[] => doneOf(docs).map(done => found(done.file, done.task, 'Completed'));
 
 /** The tasks `text` names: those whose whole title is the text, else those whose title contains it. Case is ignored. */
@@ -119,9 +119,9 @@ async function docsOf(storage: Storage): Promise<Docs> {
   return parseAll(texts);
 }
 
-/** The tasks of a list, as listsOf() orders them. Rejects with FolderGone when the folder is gone. */
-export async function listTasks(storage: Storage, list: ListId, today: string): Promise<Task[]> {
-  return listsOf(await docsOf(storage), today)[list];
+/** The tasks of a view, as viewsOf() orders them. Rejects with FolderGone when the folder is gone. */
+export async function viewTasks(storage: Storage, view: ViewId, today: string): Promise<Task[]> {
+  return viewsOf(await docsOf(storage), today)[view];
 }
 
 /** A task as one line, its fields and tags written as in the file: `- Call the tiler when:2026-12-01 #home`. */
@@ -131,18 +131,18 @@ export function taskLine(task: Task): string {
     + (task.deleted === undefined ? '' : ' deleted:' + task.deleted) + task.tags.map(tag => ' #' + tag).join('');
 }
 
-/** Adds a task and resolves with the line to say, such as `Added to Today: Pay rent`, naming the list the task shows in.
+/** Adds a task and resolves with the line to say, such as `Added to Today: Pay rent`, naming the view the task shows in.
     Rejects with NO_TITLE for a title with no words, and when the line would be saved but not read as a task. */
-export async function addTask(storage: Storage, list: OpenList, title: string, today: string): Promise<string> {
-  const write = addChange(list, title, today);
+export async function addTask(storage: Storage, view: OpenView, title: string, today: string): Promise<string> {
+  const write = addChange(view, title, today);
   let landed: ReturnType<typeof added> = null;
   await save(storage, docs => {
     const next = write(docs);
-    landed = added(next, list, title, today);
+    landed = added(next, view, title, today);
     if (!landed) throw new Error('"' + cleanTitle(title) + '" would be saved but not read as a task. Use a title of plain words on one line.');
     return next;
   });
-  return 'Added to ' + TITLE[landed!.list] + ': ' + landed!.task.title;
+  return 'Added to ' + TITLE[landed!.view] + ': ' + landed!.task.title;
 }
 
 /** Empties the Trash. Nothing brings its tasks back. */

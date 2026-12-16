@@ -49,7 +49,7 @@ Every text in the app follows the iOS text size setting (Dynamic Type), from `ex
 - `launch --text-size` sets the simulator's setting, and it stays set: the next run on that simulator starts at it unless its `launch` names a size.
 - An open day picker stays open through a text size change and moves to stay under its button, as through a turn.
 - At the largest size on a closed iPhone Duo the tab bar takes 202 of 678 points: scroll to reach a row. `control-mobile tap` does not scroll.
-- The keyboard shortcuts dialog focuses its search field. Below 16 points of text iOS zooms the page in, and it stays zoomed after the dialog closes: open it last, or relaunch after it.
+- The keyboard shortcuts dialog focuses its find field. Below 16 points of text iOS zooms the page in, and it stays zoomed after the dialog closes: open it last, or relaunch after it.
 - WKWebView gives a date field a least width that grows with the text size; Chrome does not. Check the `on date` field in the simulator.
 - With a hardware keyboard attached, iOS draws a bar over the bottom of the window while a field has focus, and `visualViewport` reports the full height.
 - A script cannot see a cut letter: read each screenshot.

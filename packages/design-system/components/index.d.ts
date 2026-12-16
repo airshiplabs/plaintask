@@ -1,5 +1,5 @@
 // Plaintask components: each returns an HTML string; behaviours act on the elements those strings made.
-export type IconName = 'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday' | 'completed' | 'plus' | 'folder' | 'chevron' | 'back' | 'repeat' | 'close' | 'search' | 'tick' | 'arrow-back' | 'trash' | 'restore';
+export type IconName = 'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday' | 'completed' | 'plus' | 'folder' | 'chevron' | 'back' | 'repeat' | 'close' | 'find' | 'tick' | 'arrow-back' | 'trash' | 'restore';
 export type Platform = 'macos' | 'windows' | 'linux' | 'ios' | 'android';
 
 export interface ButtonProps { label: string; variant?: 'primary' | 'ghost' | 'danger'; icon?: IconName; iconOnly?: boolean; kbd?: string; type?: 'button' | 'submit' }

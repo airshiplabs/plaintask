@@ -8,13 +8,13 @@ export {
   type RepeatMode, type RepeatUnit,
 } from './dates.ts';
 export {
-  add, added, complete, completion, doneOf, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, LISTS, listOf, listsOf, movedToast, parseAll, planForToday, readFiles, rename, reopen,
+  add, added, complete, completion, doneOf, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, VIEWS, viewOf, viewsOf, movedToast, parseAll, planForToday, readFiles, rename, reopen,
   repeatChange, restore, sameTexts, save, schedule, TITLE, trash, Unreadable,
-  type Change, type Completion, type Dates, type Deletion, type Docs, type FileId, type ListId, type OpenList, type Plan, type Schedule, type Storage, type Texts,
+  type Change, type Completion, type Dates, type Deletion, type Docs, type FileId, type ViewId, type OpenView, type Plan, type Schedule, type Storage, type Texts,
 } from './folder.ts';
 export { AGENT, agentId, claimLive, earlierClaim, formatClaim, hybridClock, isClaim, LEASE_MS, parseClaim, RENEW_WITHIN_MS, winningClaim, type Claim, type HybridClock, type HybridStamp } from './claim.ts';
 export { mergeTexts } from './merge.ts';
-export { ACTIONS, addTask, changeTask, emptyTrashIn, listTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';
+export { ACTIONS, addTask, changeTask, emptyTrashIn, viewTasks, scheduledLine, taskLine, VALUE_WORDS, valueOf, type Action, type Among, type ClaimOptions, type ClaimSync, type Match, type Outcome } from './commands.ts';
 export { findLines, findTasks, openProjectTasks, projectLines, projectMatch, tagsOf, type Found, type ProjectMatch, type ProjectRef, type TreeEntry } from './catalog.ts';
 export { accept, suggestions, type Suggestion, type Suggestions } from './suggest.ts';
 export {

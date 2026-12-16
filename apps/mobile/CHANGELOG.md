@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Under 600 points wide or 500 tall, Repeat is a full-height sheet with its title and buttons in view ([#115])
 - Clearing a When that moves the task to Anytime says so when it asks first ([#115])
 - Swipe a task left, or tap Move to Trash on the open task, to delete it; rows show no bin ([#235])
+- The shortcuts field says Find shortcuts, and the sidebar says Views ([#295])
 
 ### Fixed
 
@@ -105,3 +106,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#244]: https://github.com/airshiplabs/plaintask/pull/244
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
+[#295]: https://github.com/airshiplabs/plaintask/pull/295

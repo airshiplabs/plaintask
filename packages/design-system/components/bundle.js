@@ -15,7 +15,7 @@
     back: '<path d="M12 5l-5 5 5 5"/>',
     repeat: '<path d="M4 8a5 5 0 0 1 9-2.5L15 7M16 12a5 5 0 0 1-9 2.5L5 13"/><path d="M15 3.5V7h-3.5M5 16.5V13h3.5"/>',
     close: '<path d="M5 5l10 10M15 5L5 15"/>',
-    search: '<circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/>',
+    find: '<circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/>',
     tick: '<path d="M5.5 10.5l3 3 6-7"/>',
     'arrow-back': '<path d="M16 10H4M9 5l-5 5 5 5"/>',
     trash: '<path d="M3.5 5.5h13M8 5.5v-2h4v2M5 5.5l.8 11a1 1 0 0 0 1 .9h6.4a1 1 0 0 0 1-.9l.8-11M8.5 9v5M11.5 9v5"/>',
@@ -68,7 +68,7 @@
   // items: [{ id, label, icon, count?, current?, kbd? }], sections: [{ label, items }]
   function Sidebar(p) {
     var item = function (it) { return '<button type="button" class="pt-nav-item" data-view="' + esc(it.id) + '" aria-current="' + !!it.current + '">' + icon(it.icon || 'folder') + '<span>' + esc(it.label) + '</span>' + Badge(it.count, it.id) + (it.kbd ? '<kbd class="pt-kbd pt-nav-kbd" aria-hidden="true">' + esc(it.kbd) + '</kbd>' : '') + '</button>'; };
-    return '<nav class="pt-sidebar" aria-label="Lists"><div class="pt-nav"><span class="pt-nav__ind" aria-hidden="true"></span>' + p.items.map(item).join('') +
+    return '<nav class="pt-sidebar" aria-label="Views"><div class="pt-nav"><span class="pt-nav__ind" aria-hidden="true"></span>' + p.items.map(item).join('') +
       (p.sections || []).map(function (s) { return '<h3 class="pt-nav-h">' + esc(s.label) + '</h3>' + s.items.map(item).join(''); }).join('') + '</div></nav>';
   }
   function TabBar(p) {

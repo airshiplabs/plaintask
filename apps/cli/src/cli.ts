@@ -2,9 +2,9 @@
 // docs/cli-principles.md holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  ACTIONS, addTask, changeTask, emptyTrashIn, findLines, FolderGone, LISTS, listTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
+  ACTIONS, addTask, changeTask, emptyTrashIn, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
   taskLine, titleOf, valueOf,
-  type Action, type Among, type ListId, type Match, type ProjectRef, type Storage, type Task,
+  type Action, type Among, type ViewId, type Match, type ProjectRef, type Storage, type Task,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, syncStatusSaid, taskFolder, type Env } from './config.ts';
 import type { Stdio } from './mcp.ts';
@@ -53,7 +53,7 @@ Options:
   --help            Print this text
   --version         Print the version of this command
 
-The task folder is --folder, else $PLAINTASK_ROOT, else plaintask folder <path>, else the desktop app's
+The task folder is --folder, else $PLAINTASK_ROOT, else plaintask folder <path>, else the desktop app's folder.
 Exit codes: 0 done, 1 could not do it, 2 wrong usage.
 `;
 
@@ -61,8 +61,8 @@ const done = (line: string): Result => ({ code: 0, out: line + '\n', err: '' });
 const failed = (why: string): Result => ({ code: 1, out: '', err: 'plaintask: ' + why + '\n' });
 const misused = (why: string): Result => ({ code: 2, out: '', err: 'plaintask: ' + why + '\nSee every command with: plaintask --help\n' });
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const isList = (name: string | undefined): name is ListId => LISTS.includes(name as ListId);
-const NOT_A_VIEW = (name: string) => '"' + name + '" is not a view. The views are ' + LISTS.join(', ') + '.';
+const isView = (name: string | undefined): name is ViewId => VIEWS.includes(name as ViewId);
+const NOT_A_VIEW = (name: string) => '"' + name + '" is not a view. The views are ' + VIEWS.join(', ') + '.';
 
 function several(matches: readonly Match[], text: string): Result {
   return failed(matches.length + ' tasks match "' + text + '". Give more of the title:\n'
@@ -129,12 +129,12 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
   }
   if (name === 'capture') {
     const view = flags.to ?? 'inbox';
-    if (!isList(view)) return misused(NOT_A_VIEW(view));
+    if (!isView(view)) return misused(NOT_A_VIEW(view));
     if (view === 'trash') return misused('a task cannot be captured to trash. Capture it to inbox, today, upcoming or anytime.');
     return done(await addTask(storage, view, first, today));
   }
   if (name === 'view') {
-    if (isList(first)) return tasksOut(await listTasks(storage, first, today), flags.json);
+    if (isView(first)) return tasksOut(await viewTasks(storage, first, today), flags.json);
     const match = projectMatch(await treeOf(folder), first);
     if (match.kind === 'none') return misused(NOT_A_VIEW(first));
     if (match.kind === 'several') return severalProjects(match.projects, first);
@@ -175,6 +175,8 @@ export async function run(argv: readonly string[], env: Env, now: Date, stdio?: 
   if (values.version) return done(PLAINTASK_VERSION);
   const [name, ...args] = positionals;
   if (name === undefined) return { code: 2, out: '', err: USAGE };
+  if (name === 'list') return misused('"list" is not a command. Use view.');
+  if (name === 'add') return misused('"add" is not a command. Use capture.');
 
   try {
     if (name === 'folder') {

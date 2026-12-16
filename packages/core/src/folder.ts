@@ -1,4 +1,4 @@
-// folder.ts - the task folder: which list each task of Inbox.md, Tasks.md and Trash.md is in, each change a person can make, and
+// folder.ts - the task folder: which view each task of Inbox.md, Tasks.md and Trash.md is in, each change a person can make, and
 // how a change is saved. It reaches the files only through the Storage it is given.
 import { inToday, movedDay, nextDay, plannedByToday, plannedLater } from './dates.ts';
 import {
@@ -17,17 +17,17 @@ type LiveFile = Exclude<FileId, 'trash'>;
 const LIVE: readonly LiveFile[] = ['inbox', 'tasks'];
 export const FILE_NAME: Readonly<Record<FileId, string>> = { inbox: 'Inbox.md', tasks: 'Tasks.md', trash: 'Trash.md' };
 
-export type ListId = 'inbox' | 'today' | 'upcoming' | 'anytime' | 'trash';
-/** A list a task can be added to: every list but Trash. */
-export type OpenList = Exclude<ListId, 'trash'>;
-export const LISTS: readonly ListId[] = ['inbox', 'today', 'upcoming', 'anytime', 'trash'];
-export const TITLE: Readonly<Record<ListId, string>> = { inbox: 'Inbox', today: 'Today', upcoming: 'Upcoming', anytime: 'Anytime', trash: 'Trash' };
-const FILE: Readonly<Record<ListId, FileId>> = { inbox: 'inbox', today: 'tasks', upcoming: 'tasks', anytime: 'tasks', trash: 'trash' };
+export type ViewId = 'inbox' | 'today' | 'upcoming' | 'anytime' | 'trash';
+/** A view a task can be captured into: every view but Trash. */
+export type OpenView = Exclude<ViewId, 'trash'>;
+export const VIEWS: readonly ViewId[] = ['inbox', 'today', 'upcoming', 'anytime', 'trash'];
+export const TITLE: Readonly<Record<ViewId, string>> = { inbox: 'Inbox', today: 'Today', upcoming: 'Upcoming', anytime: 'Anytime', trash: 'Trash' };
+const FILE: Readonly<Record<ViewId, FileId>> = { inbox: 'inbox', today: 'tasks', upcoming: 'tasks', anytime: 'tasks', trash: 'trash' };
 
 /** The file that holds a view's tasks. The Inbox view is Inbox.md and Trash is Trash.md, line for line. The other views
     are computed from Tasks.md. */
-export function fileOf(list: ListId): FileId {
-  return FILE[list];
+export function fileOf(view: ViewId): FileId {
+  return FILE[view];
 }
 
 export interface Storage {
@@ -76,31 +76,31 @@ type Dated = { readonly when?: string; readonly due?: string };
 /** The view an open task belongs to. An Inbox.md task is in the Inbox whatever its dates. A Tasks.md task is in Today
     when it is planned or due by today, in Upcoming when it is planned for a later day, and in Anytime otherwise,
     including `when:someday`. This is the one rule the views and a move toast both use. */
-export function listOf(file: LiveFile, task: Dated, today: string): OpenList {
+export function viewOf(file: LiveFile, task: Dated, today: string): OpenView {
   return file === 'inbox' ? 'inbox' : inToday(task, today) ? 'today' : plannedLater(task.when, today) ? 'upcoming' : 'anytime';
 }
 
-/** What to say when a task leaves the list on screen, or null when it stays there, so a change that leaves the task
+/** What to say when a task leaves the view on screen, or null when it stays there, so a change that leaves the task
     in view shows no toast. A later day is named: "Moved to Upcoming · Fri, Dec 12". Today, Anytime and the Inbox
-    are named alone. `when:someday` is Anytime, the list the app shows it in. `file` is the file the task is in after
+    are named alone. `when:someday` is Anytime, the view the app shows it in. `file` is the file the task is in after
     the change: an Inbox task given a `when` is then in Tasks.md. */
-export function movedToast(viewing: ListId, file: LiveFile, task: Dated, today: string): string | null {
-  const list = listOf(file, task, today);
-  if (list === viewing) return null;
-  const day = list === 'upcoming' && task.when !== undefined && task.when !== 'someday' ? task.when.slice(0, 10) : '';
-  return 'Moved to ' + TITLE[list] + (day ? ' · ' + movedDay(day, today) : '');
+export function movedToast(viewing: ViewId, file: LiveFile, task: Dated, today: string): string | null {
+  const view = viewOf(file, task, today);
+  if (view === viewing) return null;
+  const day = view === 'upcoming' && task.when !== undefined && task.when !== 'someday' ? task.when.slice(0, 10) : '';
+  return 'Moved to ' + TITLE[view] + (day ? ' · ' + movedDay(day, today) : '');
 }
 
 /** The open tasks by view, in file order; Upcoming is in order of day. Every open task of Inbox.md is in the Inbox,
     whatever its dates. A task of Tasks.md is in Today when it is planned or due by today, in Upcoming when it is planned
     for a later day, and in Anytime otherwise. Trash is every task of Trash.md, open or done, and in no other view: the
     day deleted last comes first, and a task with no `deleted` comes after the rest. */
-export function listsOf(docs: Docs, today: string): Record<ListId, Task[]> {
-  const lists: Record<ListId, Task[]> = { inbox: [], today: [], upcoming: [], anytime: [], trash: tasks(docs.trash, true) };
-  for (const file of LIVE) for (const task of openTasks(docs[file])) lists[listOf(file, task, today)].push(task);
-  lists.upcoming.sort((a, b) => (a.when! < b.when! ? -1 : a.when! > b.when! ? 1 : 0));
-  lists.trash.sort((a, b) => ((a.deleted ?? '') > (b.deleted ?? '') ? -1 : (a.deleted ?? '') < (b.deleted ?? '') ? 1 : 0));
-  return lists;
+export function viewsOf(docs: Docs, today: string): Record<ViewId, Task[]> {
+  const views: Record<ViewId, Task[]> = { inbox: [], today: [], upcoming: [], anytime: [], trash: tasks(docs.trash, true) };
+  for (const file of LIVE) for (const task of openTasks(docs[file])) views[viewOf(file, task, today)].push(task);
+  views.upcoming.sort((a, b) => (a.when! < b.when! ? -1 : a.when! > b.when! ? 1 : 0));
+  views.trash.sort((a, b) => ((a.deleted ?? '') > (b.deleted ?? '') ? -1 : (a.deleted ?? '') < (b.deleted ?? '') ? 1 : 0));
+  return views;
 }
 
 /** The done tasks of Inbox.md and Tasks.md with the file each is in: Inbox.md first, each in file order. */
@@ -155,11 +155,11 @@ async function saveUnlocked(storage: Storage, change: Change): Promise<Texts> {
     Inbox whose title already says when is not saved in Inbox.md: it leaves for the end of Tasks.md with an id, the
     same move as giving an Inbox task a when (docs/file-format.md 6.1). A due alone does not. Throws NO_TITLE for a
     title with no words, including one made only of `when:` tokens. */
-export function add(list: OpenList, title: string, today: string): Change {
+export function add(view: OpenView, title: string, today: string): Change {
   const typed = resolveTypedWhen(cleanTitle(title), today);
-  const when = list === 'today' ? today : list === 'upcoming' ? nextDay(today) : undefined;
+  const when = view === 'today' ? today : view === 'upcoming' ? nextDay(today) : undefined;
   return docs => {
-    const home: LiveFile = list === 'inbox' ? 'inbox' : 'tasks';
+    const home: LiveFile = view === 'inbox' ? 'inbox' : 'tasks';
     const drafted = { ...docs, [home]: append(docs[home], typed, when) };
     const open = openTasks(drafted[home]);
     const task = open.at(-1);
@@ -170,19 +170,19 @@ export function add(list: OpenList, title: string, today: string): Change {
   };
 }
 
-/** The task add() wrote and the list it shows in. A when in the title can put it in another list, and a when on a
+/** The task add() wrote and the view it shows in. A when in the title can put it in another view, and a when on a
     new Inbox task puts it in Tasks.md. Null when the line is saved but the file's last open task is not it. */
-export function added(docs: Docs, list: OpenList, title: string, today: string): { readonly list: ListId; readonly task: Task } | null {
+export function added(docs: Docs, view: OpenView, title: string, today: string): { readonly view: ViewId; readonly task: Task } | null {
   const typed = resolveTypedWhen(cleanTitle(title), today);
   const words = titleOf(typed);
   if (!words) return null;
-  const preset = list === 'today' ? today : list === 'upcoming' ? nextDay(today) : undefined;
+  const preset = view === 'today' ? today : view === 'upcoming' ? nextDay(today) : undefined;
   const drafted = tasks(append([], typed, preset)).at(-1);
   if (!drafted) return null;
-  const file: LiveFile = list === 'inbox' && drafted.when !== undefined ? 'tasks' : list === 'inbox' ? 'inbox' : 'tasks';
+  const file: LiveFile = view === 'inbox' && drafted.when !== undefined ? 'tasks' : view === 'inbox' ? 'inbox' : 'tasks';
   const task = openTasks(docs[file]).at(-1);
   if (!task || task.title !== drafted.title || task.when !== drafted.when || task.due !== drafted.due) return null;
-  return { list: listOf(file, task, today), task };
+  return { view: viewOf(file, task, today), task };
 }
 
 /** Completes an open task. A done task is left as it is. A repeating task's next copy is written under it with a new
@@ -264,8 +264,8 @@ export interface Plan {
   readonly undo: Change;
   /** True for a Tasks.md task already planned for today or earlier: `apply` takes that plan away. */
   readonly removes: boolean;
-  /** The list the task is in once `apply` is saved. */
-  lands(docs: Docs, today: string): ListId;
+  /** The view the task is in once `apply` is saved. */
+  lands(docs: Docs, today: string): ViewId;
 }
 
 /** The plan-for-today change for an open task of `file`, as the task is now. */
@@ -286,10 +286,10 @@ export function planForToday(file: FileId, task: Task, today: string): Plan {
     const taken = take(setWhen(docs.tasks, moved.id, task.when ?? null), moved.id);
     return { ...docs, inbox: put(docs.inbox, taken.lines, place), tasks: taken.doc };
   };
-  const lands = (docs: Docs, day: string): ListId => {
+  const lands = (docs: Docs, day: string): ViewId => {
     const changed = file === 'inbox' ? undefined
       : openTasks(docs.tasks).find(other => other.id.title === task.id.title && other.id.occurrence === task.id.occurrence);
-    return changed ? listOf('tasks', changed, day) : 'today';
+    return changed ? viewOf('tasks', changed, day) : 'today';
   };
   return { apply, undo, removes, lands };
 }
@@ -304,8 +304,8 @@ export interface Schedule {
   /** Takes `apply` back: a moved task returns to the lines it left, and the task gets its old `when` and `due`. Use it
       only after `apply` has run. */
   readonly undo: Change;
-  /** The list the task is in once `apply` is saved. */
-  lands(docs: Docs, today: string): ListId;
+  /** The view the task is in once `apply` is saved. */
+  lands(docs: Docs, today: string): ViewId;
 }
 
 /** Setting the `when` and `due` of an open task of `file`, as the task is now. */
@@ -331,11 +331,11 @@ export function schedule(file: FileId, task: Task, dates: Dates): Schedule {
     const taken = take(set(docs.tasks, moved.id, old), moved.id);
     return { ...docs, inbox: put(docs.inbox, taken.lines, place), tasks: taken.doc };
   };
-  const lands = (docs: Docs, day: string): ListId => {
+  const lands = (docs: Docs, day: string): ViewId => {
     const home: LiveFile = moves || file === 'tasks' ? 'tasks' : 'inbox';
     const changed = moves ? openTasks(docs.tasks).find(other => other.ref === ref)
       : openTasks(docs[home]).find(other => other.id.title === task.id.title && other.id.occurrence === task.id.occurrence);
-    return changed ? listOf(home, changed, day) : home === 'inbox' ? 'inbox' : 'anytime';
+    return changed ? viewOf(home, changed, day) : home === 'inbox' ? 'inbox' : 'anytime';
   };
   return { apply, undo, lands };
 }
