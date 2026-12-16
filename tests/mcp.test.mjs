@@ -429,6 +429,14 @@ test('plaintask-mcp with no arguments is the MCP server, so an agent app config 
   assert.deepEqual(await close(), { code: 0, stderr: '' });
 });
 
+test('plaintask-mcp starts the bundle it was built with, whatever that file is called', { skip: npmOnly }, () => {
+  const { root } = folder();
+  const bundle = join(root, 'other.mjs');
+  execFileSync(process.execPath, [path('../apps/cli/build.mjs'), bundle]);
+  const said = spawnSync(process.execPath, [join(root, 'plaintask-mcp.mjs'), '--version'], { encoding: 'utf8' });
+  assert.deepEqual([said.status, said.stderr], [0, '']);
+});
+
 test('plaintask-mcp takes only --folder, as plaintask mcp does (11)', { skip: npmOnly }, async () => {
   const { root, env, tasks } = folder();
   const bin = installedMcp(root);
