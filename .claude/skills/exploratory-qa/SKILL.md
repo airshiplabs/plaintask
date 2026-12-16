@@ -27,7 +27,7 @@ Keep every temporary file (task folders, evidence, built probes) outside the rep
 
 - The page on the harness (`scripts/session.mjs`, `scripts/harness.mjs`): everything `app.ts` and `inbox.ts` do, from keys and clicks to the file's text.
 - The write probe (`scripts/write-probe.rs`): what a save does to the file itself: extended attributes, dates, links, permissions.
-- The built app's window (the `checking-desktop-app` skill): WKWebView, the App Sandbox, the folder panel, the remembered folder, window dragging, menus, the Dock badge.
+- The built app's window (the `checking-desktop-app` skill, which takes the person's screen: ask first): WKWebView, the App Sandbox, the folder panel, the remembered folder, window dragging, menus, the Dock badge.
 
 Start with the first two. They need no access to the screen. The built window needs the person to grant control of the test copy; if they decline, do not drive the window another way, and list its rows under "not covered" in the summary.
 

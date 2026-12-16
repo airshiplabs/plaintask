@@ -44,6 +44,7 @@ const ROOT = resolve(dirname(SELF), '../../../..');
 const VERIFY = join(ROOT, '.verify');
 const TEST_COPY = join(ROOT, '.claude/skills/checking-desktop-app/scripts/test-copy.mjs');
 const BUILT_APP = join(ROOT, 'apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app');
+const HEADLESS_PLIST = join(dirname(SELF), 'Headless.plist');
 const SEED = '# Inbox\n\n- [ ] Buy milk\n- [ ] Call the tiler\n- [x] Water the plants\n';
 const ANSWER_MS = 10000, START_MS = 30000;
 const WINDOWS = ['main', 'settings', 'about'];
@@ -213,6 +214,8 @@ async function channel(p, request, limit = ANSWER_MS) {
   throw new Refusal(/no window named/.test(read.error) ? read.error + '. Open it with `menu ' + (request.window ?? 'settings') + '` first.' : 'in the app: ' + read.error);
 }
 const page = (p, flags, body) => channel(p, { op: 'eval', window: flags.window ?? 'main', script: PAGE + body });
+const HAS_KEY = 'while (!document.hasFocus()) await new Promise(done => setTimeout(done, 5)); ';
+const input = (p, flags, body) => channel(p, { op: 'eval', takes_key: true, window: flags.window ?? 'main', script: PAGE + HAS_KEY + body });
 const DRAWN = 'return document.querySelectorAll("body *").length;';
 const windowWord = flags => (flags.window && flags.window !== 'main' ? ' in the ' + flags.window + ' window' : '');
 
@@ -235,7 +238,7 @@ const windowLine = w => w.label + ' "' + w.title + '" ' + Math.round(w.width / w
 const commands = {
   async build({ run }) {
     const identifier = identifierOf(run);
-    const built = spawnSync('pnpm', ['--filter', '@plaintask/desktop', 'app', '--features', 'verify', '--config', JSON.stringify({ identifier })], { cwd: ROOT, stdio: ['ignore', process.stderr, process.stderr] });
+    const built = spawnSync('pnpm', ['--filter', '@plaintask/desktop', 'app', '--features', 'verify', '--config', JSON.stringify({ identifier, bundle: { macOS: { infoPlist: HEADLESS_PLIST } } })], { cwd: ROOT, stdio: ['ignore', process.stderr, process.stderr] });
     if (built.status !== 0) throw new Refusal('the build failed with exit ' + built.status);
     const binary = fs.readFileSync(join(BUILT_APP, 'Contents/MacOS/plaintask'));
     if (!binary.includes(VERIFY_CHANNEL_MARK)) throw new Refusal('the build has no verification channel: ' + VERIFY_CHANNEL_MARK + ' is not in its binary');
@@ -251,6 +254,7 @@ const commands = {
     if (built !== identifier) throw new Refusal('the build in target/ is ' + (built ?? 'missing') + ', not ' + identifier + '. Run `build --run ' + run + '` first.');
     const binary = fs.readFileSync(join(BUILT_APP, 'Contents/MacOS/plaintask'));
     if (!binary.includes(VERIFY_CHANNEL_MARK)) throw new Refusal('the build in target/ has no verification channel. Run `build --run ' + run + '`.');
+    if (!/<key>LSBackgroundOnly<\/key>\s*<true\/>/.test(fs.readFileSync(plist, 'utf8'))) throw new Refusal('the build in target/ is not headless: it would open on the person\'s screen. Run `build --run ' + run + '`.');
     fs.mkdirSync(p.seed, { recursive: true });
     fs.mkdirSync(p.evidence, { recursive: true });
     fs.writeFileSync(join(p.seed, 'Inbox.md'), flags.inbox ? fs.readFileSync(resolve(flags.inbox)) : SEED);
@@ -277,6 +281,8 @@ const commands = {
     const check = (ok, text) => { lines.push((ok ? 'ok    ' : 'FAIL  ') + text); if (!ok) bad += 1; };
     const listed = spawnSync('lsappinfo', ['find', 'bundleid=' + info.identifier], { encoding: 'utf8' }).stdout.trim();
     check(listed !== '', 'an app runs under ' + info.identifier);
+    const type = spawnSync('lsappinfo', ['info', '-only', 'ApplicationType', '-app', info.identifier], { encoding: 'utf8' }).stdout.trim();
+    check(type.includes('"BackgroundOnly"'), 'the app is headless, and macOS lists it as ' + (type || 'nothing'));
     const open = await channel(p, { op: 'windows' }, 3000).catch(() => null);
     check(open !== null, 'the verification channel answers at ' + p.channel);
     check(Boolean(open?.some(w => w.label === 'main' && w.visible)), 'the main window is showing' + (open ? ': ' + open.map(windowLine).join('; ') : ''));
@@ -307,25 +313,25 @@ const commands = {
 
   async click({ flags }, p) {
     const target = targetOf(flags);
-    const at = await page(p, flags, 'return press(one(' + JSON.stringify(target) + '), ' + (flags.double ? 2 : 1) + ');');
+    const at = await input(p, flags, 'return press(one(' + JSON.stringify(target) + '), ' + (flags.double ? 2 : 1) + ');');
     return (flags.double ? 'double-clicked ' : 'clicked ') + describe(target) + ' at ' + at + windowWord(flags);
   },
   async fill({ flags }, p) {
     if (flags.value === undefined) throw usage('fill needs --value <text>');
     const target = targetOf(flags);
-    await page(p, flags, 'const el = one(' + JSON.stringify(target) + '); press(el, 1); if (document.activeElement !== el || !editable(el)) throw new Error("REFUSED " + say(el) + " did not take the keyboard when clicked, so it is not a field a person can type in");' +
+    await input(p, flags, 'const el = one(' + JSON.stringify(target) + '); press(el, 1); if (document.activeElement !== el || !editable(el)) throw new Error("REFUSED " + say(el) + " did not take the keyboard when clicked, so it is not a field a person can type in");' +
       ' if (el.select) el.select(); else document.execCommand("selectAll"); document.execCommand(' + (flags.value ? '"insertText", false, ' + JSON.stringify(flags.value) : '"delete"') + '); return true;');
     return 'filled ' + describe(target) + ' with ' + JSON.stringify(flags.value) + windowWord(flags);
   },
   async type({ flags, args: [text] }, p) {
-    const into = await page(p, flags, 'const into = say(document.activeElement || document.body); for (const char of ' + JSON.stringify([...text]) + ') key(char, []); return into;');
+    const into = await input(p, flags, 'const into = say(document.activeElement || document.body); for (const char of ' + JSON.stringify([...text]) + ') key(char, []); return into;');
     return 'typed ' + JSON.stringify(text) + ' with the keyboard in ' + into + windowWord(flags);
   },
   async press({ flags, args: [name] }, p) {
     const mods = (flags.mod ?? '').split(',').filter(Boolean);
     for (const mod of mods) if (!['meta', 'ctrl', 'alt', 'shift'].includes(mod)) throw usage('unknown modifier "' + mod + '". Use meta, ctrl, alt or shift.');
     if (!KEYS[name] && [...name].length !== 1) throw usage('unknown key "' + name + '". Use ' + Object.keys(KEYS).join(', ') + ', or one character.');
-    const into = await page(p, flags, 'return key(' + JSON.stringify(name) + ', ' + JSON.stringify(mods) + ');');
+    const into = await input(p, flags, 'return key(' + JSON.stringify(name) + ', ' + JSON.stringify(mods) + ');');
     return 'pressed ' + (mods.length ? mods.join('+') + '+' : '') + name + ' with the keyboard in ' + into + windowWord(flags);
   },
   async wait({ flags }, p) {
@@ -355,7 +361,7 @@ const commands = {
     }
   },
   async refocus({ flags }, p) {
-    await page(p, flags, 'window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); return true;');
+    await input(p, flags, 'window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); return true;');
     return 'sent blur and focus' + windowWord(flags);
   },
   async windows(_, p) {

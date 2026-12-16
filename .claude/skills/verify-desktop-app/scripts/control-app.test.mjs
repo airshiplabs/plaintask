@@ -1,6 +1,6 @@
 // control-app.test.mjs - control-app.mjs. What it refuses is checked everywhere. The end-to-end run needs a build with
 // the verification channel in apps/desktop/src-tauri/target (`control-app.mjs build --run <id>`, minutes), and is
-// skipped without one: it opens that build's window on this Mac, in a sandbox container of its own, and removes it.
+// skipped without one: it runs that build headless on this Mac, in a sandbox container of its own, and removes it.
 //   node --test .claude/skills/verify-desktop-app/scripts/control-app.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -15,6 +15,14 @@ const APP = fileURLToPath(new URL('./control-app.mjs', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const BUILT = join(ROOT, 'apps/desktop/src-tauri/target/release/bundle/macos/Plaintask.app');
 const app = (...args) => spawnSync(process.execPath, [APP, ...args], { encoding: 'utf8' });
+
+const ON_SCREEN = `ObjC.import('AppKit'); ObjC.import('CoreGraphics');
+function run([identifier]) {
+  const pids = ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier(identifier)).map(app => app.processIdentifier);
+  const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
+  return JSON.stringify({ front: ObjC.unwrap($.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier) ?? null, alphas: windows.filter(w => pids.includes(w.kCGWindowOwnerPID)).map(w => w.kCGWindowAlpha) });
+}`;
+const onScreen = identifier => JSON.parse(spawnSync('osascript', ['-l', 'JavaScript', '-e', ON_SCREEN, identifier], { encoding: 'utf8' }).stdout);
 
 function builtRun() {
   const plist = join(BUILT, 'Contents/Info.plist');
@@ -53,6 +61,7 @@ test('the built app adds a task, keeps the file\'s attribute and mode, and opens
   try {
     assert.match(ok('launch'), /ready: the main window is showing its page/);
     assert.match(ok('doctor'), /ok {4}the copy is signed with the App Sandbox[\s\S]*\nhealthy/);
+    assert.match(ok('doctor'), /ok {4}the app is headless, and macOS lists it as "ApplicationType"="BackgroundOnly"/);
     const file = ok('file', '--path').trim();
     assert.match(file, new RegExp('/Library/Containers/' + BUNDLE_ID.replaceAll('.', '\\.') + '\\.verify-' + run + '/Data/tmp/tasks/Inbox\\.md$'));
     assert.equal(spawnSync('xattr', ['-w', 'com.example.verify', 'kept', file]).status, 0);
@@ -69,6 +78,13 @@ test('the built app adds a task, keeps the file\'s attribute and mode, and opens
     assert.match(ok('menu', 'settings'), /settings "Settings" 520 x 472 pt/);
     assert.equal(ok('text', '--selector', 'main p', '--nth', '1', '--window', 'settings').split('\n')[0], file.replace(/\/Inbox\.md$/, ''));
     assert.match(ok('menu', 'about'), /about "About Plaintask" 300 x 320 pt/);
+    assert.deepEqual(ok('windows').match(/^\w+(?=.*, focused$)/gm), ['about'], 'the window opened last should be the only one with the keyboard');
+    ok('click', '--role', 'button', '--name', 'New task N');
+    assert.deepEqual(ok('windows').match(/^\w+(?=.*, focused$)/gm), ['main'], 'a click should give its window the keyboard and take it from the others');
+    ok('press', 'Escape');
+    const seen = onScreen(BUNDLE_ID + '.verify-' + run);
+    assert.notEqual(seen.front, BUNDLE_ID + '.verify-' + run, 'the app came to the front');
+    assert.deepEqual(seen.alphas, [0, 0, 0], 'the main, Settings and About windows should be on the screen and fully transparent');
     assert.match(ok('screenshot', 'main'), /main\.png \(\d+ x \d+ px/);
     assert.equal(readFileSync(join(ROOT, '.verify', run, 'evidence/main.png')).readUInt32BE(0), 0x89504e47);
 
