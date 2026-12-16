@@ -23,7 +23,12 @@ async function startDaemon(t, env = {}) {
   let chromePid = 0;
   t.after(async () => {
     if (daemon.exitCode === null && !daemon.signalCode) { daemon.kill('SIGKILL'); await once(daemon, 'exit'); }
-    if (chromePid && commandOf(chromePid).includes(profile)) process.kill(chromePid, 'SIGKILL');
+    const recordedPid = join(scratch, 'chrome.pid');
+    const ownedChrome = chromePid || (existsSync(recordedPid) ? Number(readFileSync(recordedPid, 'utf8')) : 0);
+    if (ownedChrome && commandOf(ownedChrome).includes(profile)) {
+      process.kill(ownedChrome, 'SIGKILL');
+      assert.deepEqual(await stillRunning([ownedChrome]), [], 'the owned Chrome must stop before its profile is removed');
+    }
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   const runFile = join(scratch, 'run.json');
@@ -70,4 +75,19 @@ test('a verify-desktop daemon publishes concurrent sync statuses as complete pri
   assert.ok(statuses.includes(readFileSync(file, 'utf8')), 'the saved status must be one complete publish');
   assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(config), ['sync-status'], 'a publish must leave no temporary files');
+});
+
+test('a failed sync status publish leaves no temporary files', { skip }, async t => {
+  const { dir, info } = await startDaemon(t);
+  const config = join(dir, 'scratch/config/plaintask');
+  mkdirSync(join(config, 'sync-status'), { recursive: true });
+  for (let i = 0; i < 3; i++) {
+    const response = await fetch(info.url + '__tauri/publish_sync_status', {
+      method: 'POST', body: JSON.stringify({ generation: 0, text: JSON.stringify({ v: 1, state: 'synced', updated: 1 }) }),
+    });
+    const answer = await response.json();
+    assert.equal(answer.ok, false);
+    assert.match(answer.error, /rename/);
+  }
+  assert.deepEqual(readdirSync(config), ['sync-status']);
 });
