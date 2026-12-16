@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The shortcuts field says Find shortcuts, and the sidebar and shortcut group say Views ([#295])
+
 ### Fixed
 
 - The Pro sync sign-in hint in Settings now reads "Enter the email you used to buy Plaintask Pro." ([#294])
@@ -254,6 +258,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#260]: https://github.com/airshiplabs/plaintask/pull/260
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#294]: https://github.com/airshiplabs/plaintask/pull/294
+[#295]: https://github.com/airshiplabs/plaintask/pull/295
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
