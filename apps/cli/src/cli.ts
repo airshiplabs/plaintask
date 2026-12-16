@@ -114,7 +114,7 @@ function severalProjects(projects: readonly ProjectRef[], text: string): Result 
 
 async function command(name: string, args: readonly string[], flags: { to?: string; json?: boolean }, storage: Storage, today: string, env: Env, folder: string): Promise<Result> {
   const arity: Record<string, number> = { view: 1, capture: 1, done: 1, reopen: 1, rename: 2, plan: 1, unplan: 1, when: 2, due: 2, repeat: 2, delete: 1, restore: 1, claim: 1, release: 1, 'empty-trash': 0, projects: 0, find: 1 };
-  if (!(name in arity)) return misused('"' + name + '" is not a command.');
+  if (!Object.hasOwn(arity, name)) return misused('"' + name + '" is not a command.');
   if (args.length !== arity[name] && arity[name] === 0) return misused(name + ' takes no arguments, and got ' + args.length + '.');
   if (args.length !== arity[name]) return misused(name + ' takes ' + arity[name] + (arity[name] === 1 ? ' argument' : ' arguments') + ', and got ' + args.length + '. Put a title with spaces in quotes.');
   if (flags.to !== undefined && name !== 'capture') return misused('--to works only with capture.');
