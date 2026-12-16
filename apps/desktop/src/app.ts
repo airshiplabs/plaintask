@@ -451,7 +451,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     repeatDialog.close();
     if (!li) return;
     if (li.isConnected) check(li).focus({ preventScroll: true });
-    if (rule !== undefined) void saveRepeat(li, rule);
+    if (rule !== undefined) void saveRepeat(rows.taskOf(li), rule);
   }
   repeatForm.addEventListener('input', showRepeat);
   repeatForm.addEventListener('change', e => {
@@ -578,11 +578,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
   /** R on a row, then a choice. Writes the task's `repeat` field, or removes it for null; Undo puts the old field, `when` and `due` back.
       A rule that moves the task out of the list on screen says where it went, instead of how it repeats. */
-  async function saveRepeat(li: HTMLElement, rule: string | null) {
-    const task = rows.taskOf(li);
+  async function saveRepeat(task: Task | undefined, rule: string | null, file: FileId = fileOf(shown)) {
     if (!task || rule === (task.repeat ?? null)) return;
     const from = shown;
-    const change = repeatChange(fileOf(from), task, rule);
+    const change = repeatChange(file, task, rule);
     const run = async (edited: Change) => {
       const saved = await edit(edited);
       if (!saved) return null;
@@ -594,7 +593,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     try {
       const saved = await run(change.apply);
       if (!saved) return;
-      const home = fileOf(from) === 'inbox' ? 'inbox' : 'tasks';
+      const home = file === 'inbox' ? 'inbox' : 'tasks';
       const next = placed(saved, home, other => (other.ref !== undefined && other.ref === task.ref) || rowKey(other) === rowKey(task));
       const where = next ? movedToast(from, home, next.task, day) : null;
       const said = where ?? (rule === null ? 'Stopped repeating' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()));
@@ -650,7 +649,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** The day a field shows for a `when` or `due`: a date-time shows its day, `someday` shows none. */
   const dayOf = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
   /** The file a task is in once `dates` are saved. An Inbox task given a `when` moves to Tasks.md; any other change stays in its file. */
-  function fileAfter(from: ListId, dates: Dates): 'inbox' | 'tasks' {
+  function fileAfter(from: FileId, dates: Dates): 'inbox' | 'tasks' {
     return from === 'inbox' && typeof dates.when !== 'string' ? 'inbox' : 'tasks';
   }
   /** The task's dates once `dates` are saved: a date sets the field, null removes it, and a field left out stays. */
@@ -662,9 +661,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
   /** Writes the task's new `when` and `due`. An Inbox task given a `when` moves to Tasks.md, as T does; Undo puts it back.
       A change that leaves the task in the list on screen says nothing when it is a `when`, and says the due day when it is only a `due`. */
-  async function saveDates(li: HTMLElement, task: Task, dates: Dates) {
-    const from = shown, at = rows.indexOf(li), today = localDate(new Date());
-    const change = schedule(fileOf(from), task, dates);
+  async function saveDates(li: HTMLElement | undefined, task: Task, dates: Dates, file: FileId) {
+    const from = shown, at = li ? rows.indexOf(li) : -1, today = localDate(new Date());
+    const change = schedule(file, task, dates);
     const run = async (edited: Change) => { const saved = await edit(edited); return saved && { docs: saved, listed: showTasks(saved) }; };
     try {
       const done = await run(change.apply);
@@ -675,7 +674,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         const next = rows.reveal(index);
         if (next) check(next).focus({ preventScroll: true });
       }
-      const where = movedToast(from, fileAfter(from, dates), dated(task, dates), day);
+      const where = movedToast(from, fileAfter(file, dates), dated(task, dates), day);
       const said = where ?? (dates.when !== undefined ? null : scheduledLine('due', dates.due ?? null, today).replace(/: $/, ''));
       if (said) P.toast(toasts, said, 'Undo', () => { run(change.undo).catch(failed); });
     } catch (e) { await failed(e); }
@@ -686,11 +685,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** Moves the session on by one event, and returns it as it was. */
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
   let renamed: HTMLElement | null = null;   // the row whose title is a field or is saving, while s.rename is not 'none'
+  type CardTask = { li?: HTMLElement; file: FileId; task: Task };
   /** The task's card open now, with its title field: drop() takes it away with no save, keep() puts the old title back,
-      settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays
+      settle() saves the title as Return does and resolves with the task and its file once the card is closed, or undefined while it stays
       or the person refuses a metadata change. A patch is a field the card's control is about to write, confirmed with the
       title in one dialog. leave() saves it as the keyboard leaving the card does. */
-  let field: { drop(): void; keep(): void; settle(patch?: MetadataEdit): Promise<HTMLElement | undefined>; leave(): void; input: HTMLInputElement; tapped: boolean } | null = null;
+  let field: { drop(): void; keep(): void; settle(patch?: MetadataEdit): Promise<CardTask | undefined>; leave(): void; input: HTMLInputElement; tapped: boolean } | null = null;
   let titleSaving: Promise<unknown> = Promise.resolve();
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
@@ -1382,7 +1382,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       renameEnded();
       if (returnFocus) check(li).focus({ preventScroll: true });
     };
-    const save = async (byKey: boolean, patch?: MetadataEdit): Promise<HTMLElement | undefined> => {
+    const save = async (byKey: boolean, patch?: MetadataEdit): Promise<CardTask | undefined> => {
       if (settled || asking) return undefined;
       const title = resolveTypedWhen(cleanTitle(input.value), day);
       const named = titleOf(title) !== '';
@@ -1394,10 +1394,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         input.focus();
         return undefined;
       }
-      if (!named) { keep(byKey); return li; }
+      if (!named) { keep(byKey); return { li, file, task }; }
       const titleChanged = title !== opened;
       const hasPatch = patch !== undefined && (patch.when !== undefined || patch.due !== undefined || patch.repeat !== undefined);
-      if (!titleChanged && !hasPatch) { keep(byKey); return li; }
+      if (!titleChanged && !hasPatch) { keep(byKey); return { li, file, task }; }
       const changes = overwritesFor(id, { ...(titleChanged && { title }), ...patch });
       if (changes.length) {
         asking = true;
@@ -1406,7 +1406,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         if (settled) return undefined;
         if (!ok) { input.focus(); return undefined; }
       }
-      if (!titleChanged) { keep(byKey); return li; }
+      if (!titleChanged) { keep(byKey); return { li, file, task }; }
       settled = true;
       field = null;
       listening.abort();
@@ -1416,7 +1416,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       titleSaving = written;
       return written;
     };
-    const write = async (title: string, byKey: boolean, from: ListId): Promise<HTMLElement | undefined> => {
+    const write = async (title: string, byKey: boolean, from: ListId): Promise<CardTask | undefined> => {
       try {
         let target: ReturnType<typeof renameTaskIn> | undefined;
         const saved = await edit(docs => { target = renameTaskIn(docs, file, id, title, day); return target.docs; });
@@ -1424,10 +1424,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         renameEnded();
         // A redraw replaces the row, card and all, unless the row draws the same, as when only a tag moved before the words.
         close();
-        if (!saved) return undefined;
+        if (!saved || !target) return undefined;
         const listed = showTasks(saved);
-        const home = target?.file, renamedTask = target?.task;
-        const found = !renamedTask || !home || home === 'trash' ? undefined : placed(saved, home, other =>
+        const home = target.file, renamedTask = target.task;
+        const found = home === 'trash' ? undefined : placed(saved, home, other =>
           renamedTask.ref !== undefined ? other.ref === renamedTask.ref : rowKey(other) === rowKey(renamedTask));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
         // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
@@ -1435,7 +1435,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         const renamedAt = found?.list === shown ? listed.findIndex(other => rowKey(other) === rowKey(found.task)) : -1;
         const renamed = byKey ? rows.reveal(renamedAt) : rows.row(renamedAt);
         if (byKey) { const focused = renamed ?? rows.reveal(Math.min(at, listed.length - 1)); if (focused) check(focused).focus({ preventScroll: true }); }
-        return renamed;
+        return { li: renamed, file: home, task: found?.task ?? renamedTask };
       } catch (e) {
         go('renameFailed');
         renameEnded();
@@ -1463,24 +1463,23 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return true;
   }
 
-  /** A button on the open card: saves the title as Return does, then acts on the task's row once the card is closed.
+  /** A button on the open card: saves the title as Return does, then acts on that task even if it left the view.
       `patch` is confirmed together with the title, so the action does not ask a second time. */
-  async function fromCard(act: (li: HTMLElement, task: Task) => unknown, patch?: MetadataEdit) {
-    const li = await field?.settle(patch);
-    const task = li && rows.taskOf(li);
-    if (li && task) act(li, task);
+  async function fromCard(act: (target: CardTask) => unknown, patch?: MetadataEdit) {
+    const target = await field?.settle(patch);
+    if (target) act(target);
   }
   /** A chip or icon on the card: When and Due open the day picker, Repeat the Repeat dialog. */
   function openField(kind: CardKind, opener: HTMLElement) {
-    if (kind === 'repeat') void fromCard(li => openRepeat(li));
+    if (kind === 'repeat') void fromCard(({ li }) => { if (li) openRepeat(li); });
     else if (picking?.opener === opener) closePicker(true);
     else if (renamed) openPicker(kind, opener, renamed);
   }
   /** A chip's ×: takes the field off the task. Clearing a set field asks first; Cancel leaves the card and the field. */
   function clearField(kind: CardKind) {
     const patch: MetadataEdit = { [kind]: null };
-    if (kind === 'repeat') void fromCard(li => saveRepeat(li, null), patch);
-    else void fromCard((li, task) => saveDates(li, task, { [kind]: null }), patch);
+    if (kind === 'repeat') void fromCard(({ task, file }) => saveRepeat(task, null, file), patch);
+    else void fromCard(({ li, task, file }) => saveDates(li, task, { [kind]: null }, file), patch);
   }
 
   /** When… or Due… in a row's menu: opens the task's card with that field's day picker open. */
@@ -1543,7 +1542,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!kind) return;
     closePicker();
     const patch: MetadataEdit = { [kind]: date };
-    void fromCard((li, task) => { if (dayOf(task[kind]) !== date) void saveDates(li, task, { [kind]: date }); }, patch);
+    void fromCard(({ li, task, file }) => { if (dayOf(task[kind]) !== date) void saveDates(li, task, { [kind]: date }, file); }, patch);
   }
   picker.addEventListener('mousedown', e => { e.preventDefault(); });   // WebKit gives a clicked button no focus: keep the keyboard where it is
   picker.addEventListener('click', e => {
@@ -1659,7 +1658,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     else if (e.target.closest('.app__card')) {
       const tool = e.target.closest<HTMLElement>('[data-card-open]'), chip = e.target.closest<HTMLElement>('[data-chip]');
       if (tool) openField(tool.dataset.cardOpen as CardKind, tool);
-      else if (e.target.closest('[data-card-trash]')) void fromCard(li => moveToTrash(li));
+      else if (e.target.closest('[data-card-trash]')) void fromCard(({ li }) => { if (li) moveToTrash(li); });
       else if (chip && e.target.closest('.pt-chip__clear')) clearField(chip.dataset.chip as CardKind);
       else if (chip && e.target.closest('.pt-chip__open')) openField(chip.dataset.chip as CardKind, $('.pt-chip__open', chip));
     }
