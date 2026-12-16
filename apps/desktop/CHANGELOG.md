@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
+- Confirmed date and repeat changes are saved when renaming moves a task to another view ([#297])
 
 ## [0.10.0] - 2026-12-15
 
@@ -254,6 +255,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#260]: https://github.com/airshiplabs/plaintask/pull/260
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#279]: https://github.com/airshiplabs/plaintask/pull/279
+[#297]: https://github.com/airshiplabs/plaintask/pull/297
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85
 [06546ee]: https://github.com/airshiplabs/plaintask/commit/06546ee
 [10274cb]: https://github.com/airshiplabs/plaintask/commit/10274cb
