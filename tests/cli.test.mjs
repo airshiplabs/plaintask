@@ -113,6 +113,19 @@ test('wrong usage exits 2, says what is wrong and how to see the commands, and c
   assert.equal(run(['--help']).code, 0, 'the command the error names works');
 });
 
+test('inherited property names are unknown commands and leave task files unchanged (11, 15)', async t => {
+  for (const name of ['constructor', 'toString', '__proto__']) await t.test(name, () => {
+    const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS, 'Trash.md': TRASH });
+    const before = bytes();
+    for (const args of [[], ['Buy milk']]) {
+      assert.deepEqual(cli(name, ...args), {
+        code: 2, out: '', err: 'plaintask: "' + name + '" is not a command.\nSee every command with: plaintask --help\n',
+      });
+      assert.deepEqual(bytes(), before);
+    }
+  });
+});
+
 test('a blank task selector refuses every change and leaves the files unchanged (11)', () => {
   const { cli, bytes } = folder({
     'Inbox.md': '- [ ] Pay rent\n- [x] Paid bill done:2026-01-01\n',
