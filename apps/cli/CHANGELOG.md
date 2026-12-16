@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Task commands reject blank title text instead of changing an unintended task ([#283])
 - View projects with the same name using their area and project names ([#273])
+- Unrecognized commands such as constructor now report an unknown-command error ([#296])
 
 ## [0.6.0] - 2026-12-11
 
@@ -128,3 +129,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#273]: https://github.com/airshiplabs/plaintask/pull/273
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
+[#296]: https://github.com/airshiplabs/plaintask/pull/296
