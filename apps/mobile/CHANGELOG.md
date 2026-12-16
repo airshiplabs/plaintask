@@ -86,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - At a large text size, tasks are no longer cut short after the iPad window changes width ([#115])
 - With a keyboard, Tab reaches the weekday buttons, Cancel and OK of Repeat, and Return applies it ([#115])
 - Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
+- Confirmed date and repeat changes are saved when renaming moves a task to another view ([#297])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
@@ -107,3 +108,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#279]: https://github.com/airshiplabs/plaintask/pull/279
+[#297]: https://github.com/airshiplabs/plaintask/pull/297
