@@ -17,20 +17,36 @@ jobs:
       max-parallel: 3
       matrix:
         include:
+          - name: weekday-before
+            ref: 4e24d3c8d2693adec5cc0c288c51be8454fde7de
+            script: 276-capture.mjs
+            mode: before
+          - name: weekday-after
+            ref: ac3ce234859c0bd4003713871fd6f71e0257696b
+            script: 276-capture.mjs
+            mode: after
+          - name: card-metadata-before
+            ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
+            script: 289-capture.mjs
+            mode: before
           - name: merge-before
             ref: 4e24d3c8d2693adec5cc0c288c51be8454fde7de
+            script: capture-core.mjs
             case: '278'
             mode: before
           - name: merge-after
             ref: 57eafa416e0225f52783b0f30b80c47b5a383160
+            script: capture-core.mjs
             case: '278'
             mode: after
           - name: repeat-before
             ref: 4e24d3c8d2693adec5cc0c288c51be8454fde7de
+            script: capture-core.mjs
             case: '281'
             mode: before
           - name: repeat-after
             ref: 385d865d66544cc39e3ffbf1e40320724c53e23a
+            script: capture-core.mjs
             case: '281'
             mode: after
     defaults:
@@ -62,6 +78,8 @@ jobs:
       - name: Prepare recorder
         run: |
           npm install --global playwright@1.63.0-alpha-2026-08-31
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           command -v ffmpeg
           node apps/desktop/build.mjs
       - name: Capture screenshots and demo
@@ -69,12 +87,18 @@ jobs:
           CHROME: /usr/bin/google-chrome
           FFMPEG: /usr/bin/ffmpeg
           CASE: ${{ matrix.case }}
+          SCRIPT: ${{ matrix.script }}
           MODE: ${{ matrix.mode }}
         run: |
           mkdir -p ../evidence
           export NODE_PATH="$(npm root -g)"
           export PLAYWRIGHT_MODULE="$NODE_PATH/playwright/index.js"
-          node --experimental-strip-types ../audit/.audit-tools/capture-core.mjs "$CASE" "$MODE" "$PWD/../evidence"
+          export PLAYWRIGHT_MODULE_DIR="$NODE_PATH"
+          if [ "$SCRIPT" = capture-core.mjs ]; then
+            node --experimental-strip-types ../audit/.audit-tools/capture-core.mjs "$CASE" "$MODE" "$PWD/../evidence"
+          else
+            node "../audit/.audit-tools/$SCRIPT" "$PWD" "$PWD/../evidence" "$MODE"
+          fi
           git rev-parse HEAD > ../evidence/source-sha.txt
       - uses: actions/upload-artifact@v4
         if: always()
@@ -82,29 +106,21 @@ jobs:
           name: ${{ matrix.name }}
           path: evidence
           if-no-files-found: error
-  full-suite:
-    name: Full suite (${{ matrix.name }})
+  card-green:
+    name: Card fields focused verification
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        include:
-          - name: inherited-commands
-            ref: f14df4e2bf1341e80ac7742be0d8678c2222e218
-          - name: baseline-main
-            ref: 4e24d3c8d2693adec5cc0c288c51be8454fde7de
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: source
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.ref }}
-      - name: Confirm tested commit
-        env:
-          EXPECTED_COMMIT: ${{ matrix.ref }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
-          git log -1 --format='%H %s'
+          path: audit
+      - uses: actions/checkout@v7
+        with:
+          ref: f6ba61fadabfdb4cb42fed0d7f5789885914497c
+          path: source
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           version: 10
@@ -112,24 +128,15 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
+          cache-dependency-path: source/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: All existing tests
+      - name: Verify confirmed card fields
         env:
           CHROME: /usr/bin/google-chrome
         run: |
-          node --input-type=module <<'JS'
-          import { spawnSync } from 'node:child_process';
-          import { readFileSync } from 'node:fs';
-          import { testCommand, testFiles } from './scripts/select-tests.mjs';
-          const command = testCommand(JSON.parse(readFileSync('package.json', 'utf8')).scripts.test).command.split(' ');
-          const result = spawnSync(command[0], [...command.slice(1), '--test-concurrency=2', ...testFiles()], { stdio: 'inherit' });
-          if (result.error) throw result.error;
-          process.exit(result.status ?? 1);
-          JS
-      - run: pnpm -r typecheck
-      - run: pnpm check:specs
-      - run: node .claude/skills/keep-a-changelog/validate.mjs
+          git rev-parse HEAD
+          sha256sum ../audit/.audit-tools/289-green.patch
+          git apply ../audit/.audit-tools/289-green.patch
+          node --experimental-strip-types --test --test-concurrency=1 --test-name-pattern='confirmed card (metadata|fields)|card action|last task' tests/desktop-app.test.mjs tests/mobile-app.test.mjs
+      - run: pnpm --filter @plaintask/desktop typecheck
+      - run: pnpm --filter @plaintask/mobile typecheck
