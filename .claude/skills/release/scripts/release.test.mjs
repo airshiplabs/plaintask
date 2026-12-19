@@ -815,7 +815,7 @@ test('CLI stage and publish never mark the release latest, and publish has CI pu
   assert.ok(!dry.stderr.includes('--latest\n') && !/--latest(?!=false)/.test(dry.stderr), 'never --latest');
 
   const already = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: `${INTEGRITY}\n` } });
-  assert.ok(!already.stderr.includes('gh workflow run'), 'npm already holds these bytes: publish only the GitHub release');
+  assert.match(already.stderr, /would run: gh workflow run publish-cli\.yml --repo airshiplabs\/plaintask --ref cli-v0\.1\.0 --raw-field sha256=/);
   const other = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: 'sha512-other\n' } });
   assert.equal(other.status, 1);
   assert.match(other.stderr, /A version on npm cannot be replaced/);
@@ -828,21 +828,56 @@ test('CLI stage and publish never mark the release latest, and publish has CI pu
   assert.ok(!failed.log.some((line) => line.startsWith('gh release edit')), 'the GitHub release stays a draft until npm has the version');
 
   const running = { stdout: [{ databaseId: 8, status: 'in_progress', conclusion: '', url: 'https://github.com/airshiplabs/plaintask/actions/runs/8' }] };
+  const resumedOk = { stdout: [{ databaseId: 8, status: 'completed', conclusion: 'success', url: 'https://github.com/airshiplabs/plaintask/actions/runs/8' }] };
   const resumed = repo.cli(['publish', ...CLI, '--version', VERSION], {
-    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }], 'npm view': [notOnNpm, notOnNpm, { stdout: `${INTEGRITY}\n` }], 'gh run list': running, 'gh release edit': {},
+    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }], 'npm view': [notOnNpm, { stdout: `${INTEGRITY}\n` }], 'gh run list': [running, running, resumedOk], 'gh release edit': {},
   });
   assert.ok(!resumed.log.some((line) => line.startsWith('gh workflow run')), 'a run in progress is waited for, not dispatched again');
   assert.ok(resumed.log.includes('gh release edit cli-v0.1.0 --draft=false --latest=false'), 'the draft is published once npm has the verified bytes');
   assert.equal(resumed.status, 1);
   assert.match(resumed.stderr, /GitHub marks cli-v0\.1\.0 as the latest release/);
 
+  const dispatchedOk = { stdout: [{ databaseId: 10, status: 'completed', conclusion: 'success', url: 'https://github.com/airshiplabs/plaintask/actions/runs/10' }] };
   const dispatched = repo.cli(['publish', ...CLI, '--version', VERSION], {
-    'gh release view': cliRelease(true), 'npm view': [notOnNpm, notOnNpm, { stdout: 'sha512-other\n' }], 'gh run list': { stdout: [] }, 'gh workflow run': {},
+    'gh release view': cliRelease(true), 'npm view': [notOnNpm, { stdout: 'sha512-other\n' }], 'gh run list': [{ stdout: [] }, dispatchedOk], 'gh workflow run': {},
   });
   assert.ok(dispatched.log.includes(`gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0 --raw-field sha256=${sha256(TARBALL_BYTES)}`));
   assert.equal(dispatched.status, 1);
   assert.match(dispatched.stderr, /npm has plaintask@0\.1\.0 with integrity sha512-other; the verified build has/);
   assert.ok(!dispatched.log.some((line) => line.startsWith('gh release edit')));
+});
+
+test('CLI publish starts Publish CLI when npm already holds the version', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const sha = landCliRelease(repo);
+  fakeCliBuild(repo, sha);
+  repo.git('tag', '--annotate', CLI_TAG, sha, '--message', 'Plaintask CLI 0.1.0');
+  repo.git('push', '--quiet', 'origin', CLI_TAG);
+  const already = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: `${INTEGRITY}\n` } });
+  assert.equal(already.status, 0, already.stderr);
+  assert.match(already.stderr, /would run: gh workflow run publish-cli\.yml --repo airshiplabs\/plaintask --ref cli-v0\.1\.0 --raw-field sha256=/);
+});
+
+test('CLI publish waits until Publish CLI succeeds', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const sha = landCliRelease(repo);
+  fakeCliBuild(repo, sha);
+  repo.git('tag', '--annotate', CLI_TAG, sha, '--message', 'Plaintask CLI 0.1.0');
+  repo.git('push', '--quiet', 'origin', CLI_TAG);
+  const inProgress = { stdout: [{ databaseId: 9, status: 'in_progress', conclusion: '', url: 'https://github.com/airshiplabs/plaintask/actions/runs/9' }] };
+  const succeeded = { stdout: [{ databaseId: 9, status: 'completed', conclusion: 'success', url: 'https://github.com/airshiplabs/plaintask/actions/runs/9' }] };
+  const published = repo.cli(['publish', ...CLI, '--version', VERSION], {
+    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }],
+    'npm view': { stdout: `${INTEGRITY}\n` },
+    'gh run list': [{ stdout: [] }, inProgress, succeeded],
+    'gh workflow run': {},
+    'gh release edit': {},
+  });
+  const runLists = published.log.filter((line) => line.startsWith('gh run list'));
+  assert.ok(runLists.length >= 2, 'wait keeps polling Publish CLI until conclusion is success');
+  assert.ok(published.log.some((line) => line.startsWith('gh workflow run publish-cli.yml')), 'matching npm integrity still starts Publish CLI');
 });
 
 const WORKFLOW_STATE = 'gh api repos/airshiplabs/plaintask/actions/workflows/publish-cli.yml --jq .state';

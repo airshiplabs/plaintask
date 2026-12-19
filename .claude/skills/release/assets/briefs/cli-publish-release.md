@@ -9,7 +9,7 @@ The person approved publishing this version. One command has the `publish-cli.ym
 
 ## Steps
 
-From the repo root, allow 15 minutes: `node .claude/skills/release/scripts/release.mjs publish --component cli --version <version>`.
+From the repo root, allow 30 minutes: `node .claude/skills/release/scripts/release.mjs publish --component cli --version <version>`.
 
 Exit 0: `ok`. Exit 1: `failed` with the last lines of stderr; a checksum mismatch or `GitHub marks cli-v<version> as the latest release` is urgent, so say so first. Exit 2: `blocked` with the last lines of stderr. Exit 3: the workflow is still running; run the same command again, once.
 
