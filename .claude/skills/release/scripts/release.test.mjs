@@ -637,15 +637,18 @@ test('CLI verify package check allows only the pinned lock runtime dependency', 
 
 const CLI_CHANGELOG = 'apps/cli/CHANGELOG.md';
 const CLI_MANIFEST = 'apps/cli/package.json';
+const CLI_SERVER = 'apps/cli/server.json';
 const CLI_TAG = `cli-v${VERSION}`;
 const CLI_TARBALL = `plaintask-${VERSION}.tgz`;
 const CLI_OUT = `dist/release/cli-v${VERSION}`;
 const CLI = ['--component', 'cli'];
+const SERVER_JSON_TEXT = '{\n  "name": "io.github.airshiplabs/plaintask",\n  "version": "0.0.0",\n  "packages": [\n    {\n      "identifier": "plaintask",\n      "version": "0.0.0"\n    }\n  ]\n}\n';
 
-/** Adds the CLI to the repo: its manifest, an empty changelog, and one source file. */
+/** Adds the CLI to the repo: its manifests, an empty changelog, and one source file. */
 function addCli(repo) {
   return repo.commit({
     [CLI_MANIFEST]: '{\n  "name": "plaintask",\n  "version": "0.0.0"\n}\n',
+    [CLI_SERVER]: '{\n  "name": "io.github.airshiplabs/plaintask",\n  "version": "0.0.0",\n  "packages": [{ "identifier": "plaintask", "version": "0.0.0" }]\n}\n',
     [CLI_CHANGELOG]: EMPTY_CHANGELOG.replace('commits/HEAD/apps/desktop', 'commits/HEAD/apps/cli'),
     'apps/cli/src/cli.ts': 'x',
   }, 'feat(cli): add the command (#5)');
@@ -730,7 +733,7 @@ test('a CLI release has its own changelog, manifest, tag, branch and first versi
   const dry = repo.cli(['pr', ...CLI, '--version', VERSION, '--entries', repo.entries, '--dry-run']);
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stderr, /would run: git switch --force-create chore--release-cli-v0-1-0 origin\/main/);
-  assert.match(dry.stderr, /would write: apps\/cli\/CHANGELOG\.md and apps\/cli\/package\.json\n/);
+  assert.match(dry.stderr, /would write: apps\/cli\/CHANGELOG\.md and apps\/cli\/package\.json, apps\/cli\/server\.json\n/);
   assert.match(dry.stderr, /would run: git commit --message chore\(cli\): release 0\.1\.0/);
 
   const cut = repo.cli(['cut', ...CLI, '--version', VERSION, '--entries', repo.entries, '--date', '2026-12-01']);
@@ -738,9 +741,24 @@ test('a CLI release has its own changelog, manifest, tag, branch and first versi
   assert.ok(!cut.log.some((line) => line.startsWith('cargo')), 'no cargo for the CLI');
   assert.match(readFileSync(join(repo.work, CLI_MANIFEST), 'utf8'), /"version": "0\.1\.0"/);
   assert.match(readFileSync(join(repo.work, CLI_CHANGELOG), 'utf8'), /\[Unreleased\]: https:\/\/github\.com\/airshiplabs\/plaintask\/compare\/cli-v0\.1\.0\.\.\.HEAD/);
-  assert.equal(repo.git('status', '--porcelain'), ` M ${CLI_CHANGELOG}\n M ${CLI_MANIFEST}`.trim());
+  assert.equal(repo.git('status', '--porcelain'), ` M ${CLI_CHANGELOG}\n M ${CLI_MANIFEST}\n M ${CLI_SERVER}`.trim());
   assert.equal(repo.cli(['check', ...CLI, '--version', VERSION]).status, 0);
   assert.equal(repo.cli(['check', '--version', VERSION]).status, 1, 'the desktop app is not at 0.1.0');
+});
+
+test('CLI cut writes server.json versions with the package', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  repo.commit({ [CLI_SERVER]: SERVER_JSON_TEXT }, 'chore(cli): add the listing fixture (#12)');
+  const cut = repo.cli(['cut', ...CLI, '--version', VERSION, '--entries', repo.entries, '--date', '2026-12-01']);
+  assert.equal(cut.status, 0, cut.stderr);
+  assert.equal(existsSync(join(repo.work, CLI_SERVER)), true, 'apps/cli/server.json must exist after cut');
+  const pkg = JSON.parse(readFileSync(join(repo.work, CLI_MANIFEST), 'utf8'));
+  const server = JSON.parse(readFileSync(join(repo.work, CLI_SERVER), 'utf8'));
+  assert.equal(pkg.version, VERSION);
+  assert.equal(server.version, pkg.version);
+  assert.equal(server.packages[0].version, pkg.version);
+  assert.match(repo.git('status', '--porcelain'), /apps\/cli\/server\.json/);
 });
 
 test('a CLI release goes from verify to stage with no QA, and status reads dist/release/cli-v<V>', (t) => {

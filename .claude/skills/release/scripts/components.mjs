@@ -42,7 +42,10 @@ export const COMPONENTS = Object.freeze({
   cli: Object.freeze({
     id: 'cli',
     changelog: `${CLI_DIR}/CHANGELOG.md`,
-    manifests: Object.freeze([{ kind: 'package.json', path: `${CLI_DIR}/package.json` }]),
+    manifests: Object.freeze([
+      { kind: 'package.json', path: `${CLI_DIR}/package.json` },
+      { kind: 'server.json', path: `${CLI_DIR}/server.json` },
+    ]),
     // build.mjs bundles the core. The lock file is left out: the CLI has no runtime dependency.
     paths: Object.freeze([CLI_DIR, 'packages/core']),
     title: (version) => `Plaintask CLI ${version}`,

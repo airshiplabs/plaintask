@@ -102,6 +102,21 @@ test('setManifestVersion changes only the app version', () => {
   }
 });
 
+const SERVER_JSON = '{\n  "name": "io.github.airshiplabs/plaintask",\n  "version": "0.1.0",\n  "packages": [\n    {\n      "identifier": "plaintask",\n      "version": "0.1.0"\n    }\n  ],\n  "other": { "version": "9.9.9" }\n}\n';
+
+test('server.json kind updates both version fields', () => {
+  let updated;
+  assert.doesNotThrow(() => {
+    updated = setManifestVersion('server.json', SERVER_JSON, '0.12.3');
+  }, 'setManifestVersion must accept the server.json kind');
+  const parsed = JSON.parse(updated);
+  assert.equal(parsed.version, '0.12.3');
+  assert.equal(parsed.packages[0].version, '0.12.3');
+  assert.equal(parsed.other.version, '9.9.9', 'only the two listing version fields change');
+  assert.equal(parsed.name, 'io.github.airshiplabs/plaintask');
+  assert.equal(setManifestVersion('server.json', updated, '0.1.0'), SERVER_JSON, 'server.json round trip');
+});
+
 test('manifest functions fail loud on a missing version, a bad version, and an unknown kind', () => {
   assert.throws(() => readManifestVersion('package.json', '{\n  "name": "x"\n}\n'), /no app version/);
   assert.throws(() => readManifestVersion('Cargo.toml', '[dependencies]\nversion = "1.0.0"\n'), /no app version/);
