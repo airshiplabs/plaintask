@@ -2,7 +2,7 @@
 //   node --test tests/mcp-registry.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -104,8 +104,15 @@ test('listing names and versions agree', () => {
 test('packed CLI tarball keeps mcpName', () => {
   const packed = mkdtempSync(join(tmpdir(), 'plaintask-mcp-pack-'));
   try {
-    execFileSync(process.execPath, [path('../apps/cli/build.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const listed = JSON.parse(execFileSync('pnpm', ['pack', '--json', '--pack-destination', packed], { cwd: CLI_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+    // Pack a copy: apps/cli/build.mjs with no outfile deletes apps/cli/dist, and other tests pack that folder.
+    const pkg = join(packed, 'cli');
+    mkdirSync(join(pkg, 'dist'), { recursive: true });
+    copyFileSync(PACKAGE_JSON, join(pkg, 'package.json'));
+    copyFileSync(join(CLI_DIR, 'README.md'), join(pkg, 'README.md'));
+    copyFileSync(path('../LICENSE'), join(pkg, 'LICENSE'));
+    symlinkSync(join(CLI_DIR, 'node_modules'), join(pkg, 'node_modules'), 'dir');
+    execFileSync(process.execPath, [path('../apps/cli/build.mjs'), join(pkg, 'dist', 'plaintask.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const listed = JSON.parse(execFileSync('pnpm', ['pack', '--json', '--pack-destination', packed], { cwd: pkg, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
     const filename = listed.filename ?? listed[0]?.filename;
     execFileSync('tar', ['-xzf', filename, '-C', packed]);
     const files = execFileSync('tar', ['-tzf', filename], { encoding: 'utf8' }).split('\n').filter(Boolean).sort();
