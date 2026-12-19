@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.airshiplabs/plaintask",
+  "description": "Agents and people share a Markdown task list",
+  "version": "0.6.0",
+  "websiteUrl": "https://plaintask.ai",
+  "repository": {
+    "url": "https://github.com/airshiplabs/plaintask",
+    "source": "github",
+    "subfolder": "apps/cli"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "plaintask",
+      "version": "0.6.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-y"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "named",
+          "name": "--folder",
+          "description": "Task folder to use",
+          "format": "filepath",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

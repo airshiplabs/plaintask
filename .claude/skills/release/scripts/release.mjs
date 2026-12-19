@@ -1244,7 +1244,7 @@ function gatherCliChecks(record, tarball, version) {
       check('tarball-sha256', sha256Of(tarball) === record.sha256, sha256Of(tarball)),
       check('tarball-files', JSON.stringify(listed) === JSON.stringify(CLI_TARBALL_FILES), listed.join(', ')),
       check('install', installed.status === 0, installed.status === 0 ? 'npm install --global' : installed.stderr.trim()),
-      check('package', manifest.name === CLI_PACKAGE && manifest.version === version && manifest.private !== true && badDependency === null,
+      check('package', manifest.name === CLI_PACKAGE && manifest.version === version && manifest.private !== true && badDependency === null && manifest.mcpName === 'io.github.airshiplabs/plaintask',
         badDependency ?? `${manifest.name}@${manifest.version}`),
       check('file-sha256', existsSync(join(packageDir, 'dist', CLI_FILE)) && sha256Of(join(packageDir, 'dist', CLI_FILE)) === record.fileSha256, record.fileSha256),
       check('version', printedVersion.status === 0 && printedVersion.stdout === `${version}\n`, printedVersion.stdout.trim() || printedVersion.stderr.trim()),
