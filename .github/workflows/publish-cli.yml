@@ -6,6 +6,10 @@ on:
       sha256:
         description: SHA-256 of the verified plaintask-<version>.tgz, from the release's build.json
         required: true
+      tag:
+        description: Release tag to publish (cli-v<version>) when dispatching on main, for a tag whose own workflow file cannot publish it. Empty means the dispatched tag.
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -13,10 +17,11 @@ permissions:
 
 jobs:
   publish:
-    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'cli-v')
+    if: (github.ref_type == 'tag' && startsWith(github.ref_name, 'cli-v')) || (github.ref == 'refs/heads/main' && inputs.tag != '')
     runs-on: ubuntu-latest
     environment: npm
     env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       MCP_PUBLISHER_VERSION: v1.8.41
     steps:
       - uses: actions/setup-node@v7
@@ -26,18 +31,23 @@ jobs:
       - name: Download the tarball from the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "plaintask-${TAG#cli-v}.tgz"
+      - name: Check the release tag
+        env:
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          [[ "$TAG" =~ ^cli-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
       - name: Check the tarball is the verified build
         env:
           EXPECTED: ${{ inputs.sha256 }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
         run: |
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
           echo "$EXPECTED  plaintask-${TAG#cli-v}.tgz" | sha256sum --check --strict
       - name: Publish to npm
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
           version="${TAG#cli-v}"
@@ -57,7 +67,7 @@ jobs:
           fi
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
       - name: Install cosign
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
@@ -80,7 +90,7 @@ jobs:
       - name: Wait for the npm version
         timeout-minutes: 10
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
           version="${TAG#cli-v}"
@@ -103,4 +113,4 @@ jobs:
       - name: Authenticate to MCP Registry
         run: ./mcp-publisher login github-oidc
       - name: Publish server to MCP Registry
-        run: ./mcp-publisher publish apps/cli/server.json --skip-existing
+        run: ./mcp-publisher publish --skip-existing apps/cli/server.json
