@@ -86,7 +86,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **release** | Give up this agent's claim. | `plaintask release`; `plan`, action `release` | unlock |
 | **lease** | How long a claim holds before it ends. | The `expires` part of `claimed` (`docs/task-claims.md`) | timeout, TTL |
 | **MCP server** | `plaintask mcp`, which serves the CLI's jobs to an agent app as tools. | `apps/cli`; `plaintask mcp` | plugin |
-| **MCP Registry** | The official catalog of MCP servers. This server is listed as `io.github.airshiplabs/plaintask`. | `apps/cli/server.json`; `https://registry.modelcontextprotocol.io` | plugin store, marketplace |
+| **MCP Registry** | The official catalog of MCP servers. This server is named `io.github.airshiplabs/plaintask`; the listing appears after the next CLI release publishes it. | `apps/cli/server.json`; `https://registry.modelcontextprotocol.io` | plugin store, marketplace |
 | **agent log** | A record of every tool call against the task folder, with Undo for each. *Planned (#184).* | Not built yet | audit log, history |
 
 ### Pro sync

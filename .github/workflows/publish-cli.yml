@@ -39,15 +39,26 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           version="${TAG#cli-v}"
-          if npm view "plaintask@${version}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
-            echo "npm already holds plaintask@${version}"
+          tarball="plaintask-${version}.tgz"
+          spec="plaintask@${version}"
+          expected="$(node --input-type=module -e 'import { createHash } from "node:crypto"; import { readFileSync } from "node:fs"; process.stdout.write("sha512-" + createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"));' "$tarball")"
+          echo "TARBALL_INTEGRITY=${expected}" >> "$GITHUB_ENV"
+          if npm view "$spec" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            actual="$(npm view "$spec" dist.integrity --registry=https://registry.npmjs.org | tr -d '\n')"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "npm already holds ${spec} with integrity ${actual}; the verified tarball has ${expected}" >&2
+              exit 1
+            fi
+            echo "npm already holds ${spec} with matching integrity"
           else
-            npm publish "plaintask-${version}.tgz" --access public --ignore-scripts
+            npm publish "$tarball" --access public --ignore-scripts
           fi
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
+          persist-credentials: false
       - name: Install cosign
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
       - name: Download and verify mcp-publisher
@@ -82,6 +93,11 @@ jobs:
             fi
             sleep 15
           done
+          actual="$(npm view "plaintask@${version}" dist.integrity --registry=https://registry.npmjs.org | tr -d '\n')"
+          if [[ "$actual" != "$TARBALL_INTEGRITY" ]]; then
+            echo "npm holds plaintask@${version} with integrity ${actual}; the verified tarball has ${TARBALL_INTEGRITY}" >&2
+            exit 1
+          fi
       - name: Validate server.json
         run: ./mcp-publisher validate apps/cli/server.json
       - name: Authenticate to MCP Registry
