@@ -28,6 +28,7 @@ export const RUNS = {
   'tests/require-proof.test.mjs': ['.claude/hooks/require-proof.mjs'],
   'tests/desktop-app.test.mjs': ['apps/desktop/build.mjs'],
   'tests/cli.test.mjs': ['apps/cli/build.mjs'],
+  'tests/mcp-registry.test.mjs': ['apps/cli/build.mjs'],
   '.claude/skills/verify-cli/scripts/control-cli.mjs': ['apps/cli/build.mjs', 'tests/clock-preload.mjs'],
   '.claude/skills/verify-sync/scripts/control-sync.test.mjs': ['.claude/skills/verify-sync/scripts/control-sync.mjs', '.claude/skills/verify-desktop/scripts/control-desktop.mjs', 'apps/desktop/build.mjs'],
   '.claude/skills/verify-sync/scripts/control-sync.mjs': ['.claude/skills/verify-sync/scripts/sync-server.mjs'],
@@ -46,6 +47,7 @@ export const RUNS = {
 
 /** Files and folders (ending in /) a module reads as data. */
 export const READS = {
+  'tests/mcp-registry.test.mjs': ['apps/cli/package.json', 'apps/cli/server.json', '.github/workflows/publish-cli.yml'],
   'tests/pre-commit-hook.test.mjs': ['apps/desktop/CHANGELOG.md', 'apps/desktop/moved-tags.json'],
   'tests/design-system.test.mjs': ['packages/design-system/'],
   'tests/feature-map-commands.test.mjs': ['docs/feature-map/', 'apps/cli/src/cli.ts'],

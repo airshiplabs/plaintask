@@ -125,7 +125,7 @@ Xcode supplies `codesign`, `notarytool`, `stapler`, `hdiutil`, `spctl`, and `sys
 
 ## `publish-workflow`: publishing the CLI
 
-Only a CLI release (`--component cli`) runs this check. The CLI ships as `plaintask` on npm. No one signs in to npm on this Mac: `publish` runs `.github/workflows/publish-cli.yml` on the release tag, which downloads the tarball from the draft release, checks it against the SHA-256 of the verified build that `publish` passes it from `build.json`, and publishes it with npm trusted publishing. GitHub Actions proves its identity to npm for that run, so no npm token is stored anywhere. The check passes when the workflow is active on `main`.
+Only a CLI release (`--component cli`) runs this check. The CLI ships as `plaintask` on npm. No one signs in to npm on this Mac: `publish` runs `.github/workflows/publish-cli.yml` on the release tag, which downloads the tarball from the draft release, checks it against the SHA-256 of the verified build that `publish` passes it from `build.json`, and publishes it with npm trusted publishing. After npm publish, the job checks out the `cli-v` tag, installs pinned `mcp-publisher`, waits until npm shows that version, then runs `mcp-publisher validate`, `mcp-publisher login github-oidc`, and `mcp-publisher publish apps/cli/server.json`. GitHub Actions proves its identity to npm and to the MCP Registry for that run, so no npm token and no registry secret are stored anywhere. The check passes when the workflow is active on `main`.
 
 Once, an owner of `plaintask` on npmjs.com opens the package's Settings, Trusted Publisher, chooses GitHub Actions, and enters:
 

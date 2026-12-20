@@ -637,15 +637,18 @@ test('CLI verify package check allows only the pinned lock runtime dependency', 
 
 const CLI_CHANGELOG = 'apps/cli/CHANGELOG.md';
 const CLI_MANIFEST = 'apps/cli/package.json';
+const CLI_SERVER = 'apps/cli/server.json';
 const CLI_TAG = `cli-v${VERSION}`;
 const CLI_TARBALL = `plaintask-${VERSION}.tgz`;
 const CLI_OUT = `dist/release/cli-v${VERSION}`;
 const CLI = ['--component', 'cli'];
+const SERVER_JSON_TEXT = '{\n  "name": "io.github.airshiplabs/plaintask",\n  "version": "0.0.0",\n  "packages": [\n    {\n      "identifier": "plaintask",\n      "version": "0.0.0"\n    }\n  ]\n}\n';
 
-/** Adds the CLI to the repo: its manifest, an empty changelog, and one source file. */
+/** Adds the CLI to the repo: its manifests, an empty changelog, and one source file. */
 function addCli(repo) {
   return repo.commit({
     [CLI_MANIFEST]: '{\n  "name": "plaintask",\n  "version": "0.0.0"\n}\n',
+    [CLI_SERVER]: '{\n  "name": "io.github.airshiplabs/plaintask",\n  "version": "0.0.0",\n  "packages": [{ "identifier": "plaintask", "version": "0.0.0" }]\n}\n',
     [CLI_CHANGELOG]: EMPTY_CHANGELOG.replace('commits/HEAD/apps/desktop', 'commits/HEAD/apps/cli'),
     'apps/cli/src/cli.ts': 'x',
   }, 'feat(cli): add the command (#5)');
@@ -730,7 +733,7 @@ test('a CLI release has its own changelog, manifest, tag, branch and first versi
   const dry = repo.cli(['pr', ...CLI, '--version', VERSION, '--entries', repo.entries, '--dry-run']);
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stderr, /would run: git switch --force-create chore--release-cli-v0-1-0 origin\/main/);
-  assert.match(dry.stderr, /would write: apps\/cli\/CHANGELOG\.md and apps\/cli\/package\.json\n/);
+  assert.match(dry.stderr, /would write: apps\/cli\/CHANGELOG\.md and apps\/cli\/package\.json, apps\/cli\/server\.json\n/);
   assert.match(dry.stderr, /would run: git commit --message chore\(cli\): release 0\.1\.0/);
 
   const cut = repo.cli(['cut', ...CLI, '--version', VERSION, '--entries', repo.entries, '--date', '2026-12-01']);
@@ -738,9 +741,24 @@ test('a CLI release has its own changelog, manifest, tag, branch and first versi
   assert.ok(!cut.log.some((line) => line.startsWith('cargo')), 'no cargo for the CLI');
   assert.match(readFileSync(join(repo.work, CLI_MANIFEST), 'utf8'), /"version": "0\.1\.0"/);
   assert.match(readFileSync(join(repo.work, CLI_CHANGELOG), 'utf8'), /\[Unreleased\]: https:\/\/github\.com\/airshiplabs\/plaintask\/compare\/cli-v0\.1\.0\.\.\.HEAD/);
-  assert.equal(repo.git('status', '--porcelain'), ` M ${CLI_CHANGELOG}\n M ${CLI_MANIFEST}`.trim());
+  assert.equal(repo.git('status', '--porcelain'), ` M ${CLI_CHANGELOG}\n M ${CLI_MANIFEST}\n M ${CLI_SERVER}`.trim());
   assert.equal(repo.cli(['check', ...CLI, '--version', VERSION]).status, 0);
   assert.equal(repo.cli(['check', '--version', VERSION]).status, 1, 'the desktop app is not at 0.1.0');
+});
+
+test('CLI cut writes server.json versions with the package', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  repo.commit({ [CLI_SERVER]: SERVER_JSON_TEXT }, 'chore(cli): add the listing fixture (#12)');
+  const cut = repo.cli(['cut', ...CLI, '--version', VERSION, '--entries', repo.entries, '--date', '2026-12-01']);
+  assert.equal(cut.status, 0, cut.stderr);
+  assert.equal(existsSync(join(repo.work, CLI_SERVER)), true, 'apps/cli/server.json must exist after cut');
+  const pkg = JSON.parse(readFileSync(join(repo.work, CLI_MANIFEST), 'utf8'));
+  const server = JSON.parse(readFileSync(join(repo.work, CLI_SERVER), 'utf8'));
+  assert.equal(pkg.version, VERSION);
+  assert.equal(server.version, pkg.version);
+  assert.equal(server.packages[0].version, pkg.version);
+  assert.match(repo.git('status', '--porcelain'), /apps\/cli\/server\.json/);
 });
 
 test('a CLI release goes from verify to stage with no QA, and status reads dist/release/cli-v<V>', (t) => {
@@ -797,7 +815,7 @@ test('CLI stage and publish never mark the release latest, and publish has CI pu
   assert.ok(!dry.stderr.includes('--latest\n') && !/--latest(?!=false)/.test(dry.stderr), 'never --latest');
 
   const already = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: `${INTEGRITY}\n` } });
-  assert.ok(!already.stderr.includes('gh workflow run'), 'npm already holds these bytes: publish only the GitHub release');
+  assert.match(already.stderr, /would run: gh workflow run publish-cli\.yml --repo airshiplabs\/plaintask --ref cli-v0\.1\.0 --raw-field sha256=/);
   const other = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: 'sha512-other\n' } });
   assert.equal(other.status, 1);
   assert.match(other.stderr, /A version on npm cannot be replaced/);
@@ -810,21 +828,56 @@ test('CLI stage and publish never mark the release latest, and publish has CI pu
   assert.ok(!failed.log.some((line) => line.startsWith('gh release edit')), 'the GitHub release stays a draft until npm has the version');
 
   const running = { stdout: [{ databaseId: 8, status: 'in_progress', conclusion: '', url: 'https://github.com/airshiplabs/plaintask/actions/runs/8' }] };
+  const resumedOk = { stdout: [{ databaseId: 8, status: 'completed', conclusion: 'success', url: 'https://github.com/airshiplabs/plaintask/actions/runs/8' }] };
   const resumed = repo.cli(['publish', ...CLI, '--version', VERSION], {
-    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }], 'npm view': [notOnNpm, notOnNpm, { stdout: `${INTEGRITY}\n` }], 'gh run list': running, 'gh release edit': {},
+    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }], 'npm view': [notOnNpm, { stdout: `${INTEGRITY}\n` }], 'gh run list': [running, running, resumedOk], 'gh release edit': {},
   });
   assert.ok(!resumed.log.some((line) => line.startsWith('gh workflow run')), 'a run in progress is waited for, not dispatched again');
   assert.ok(resumed.log.includes('gh release edit cli-v0.1.0 --draft=false --latest=false'), 'the draft is published once npm has the verified bytes');
   assert.equal(resumed.status, 1);
   assert.match(resumed.stderr, /GitHub marks cli-v0\.1\.0 as the latest release/);
 
+  const dispatchedOk = { stdout: [{ databaseId: 10, status: 'completed', conclusion: 'success', url: 'https://github.com/airshiplabs/plaintask/actions/runs/10' }] };
   const dispatched = repo.cli(['publish', ...CLI, '--version', VERSION], {
-    'gh release view': cliRelease(true), 'npm view': [notOnNpm, notOnNpm, { stdout: 'sha512-other\n' }], 'gh run list': { stdout: [] }, 'gh workflow run': {},
+    'gh release view': cliRelease(true), 'npm view': [notOnNpm, { stdout: 'sha512-other\n' }], 'gh run list': [{ stdout: [] }, dispatchedOk], 'gh workflow run': {},
   });
   assert.ok(dispatched.log.includes(`gh workflow run publish-cli.yml --repo airshiplabs/plaintask --ref cli-v0.1.0 --raw-field sha256=${sha256(TARBALL_BYTES)}`));
   assert.equal(dispatched.status, 1);
   assert.match(dispatched.stderr, /npm has plaintask@0\.1\.0 with integrity sha512-other; the verified build has/);
   assert.ok(!dispatched.log.some((line) => line.startsWith('gh release edit')));
+});
+
+test('CLI publish starts Publish CLI when npm already holds the version', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const sha = landCliRelease(repo);
+  fakeCliBuild(repo, sha);
+  repo.git('tag', '--annotate', CLI_TAG, sha, '--message', 'Plaintask CLI 0.1.0');
+  repo.git('push', '--quiet', 'origin', CLI_TAG);
+  const already = repo.cli(['publish', ...CLI, '--version', VERSION, '--dry-run'], { 'gh release view': cliRelease(true), 'npm view': { stdout: `${INTEGRITY}\n` } });
+  assert.equal(already.status, 0, already.stderr);
+  assert.match(already.stderr, /would run: gh workflow run publish-cli\.yml --repo airshiplabs\/plaintask --ref cli-v0\.1\.0 --raw-field sha256=/);
+});
+
+test('CLI publish waits until Publish CLI succeeds', (t) => {
+  const repo = makeRepo(t);
+  addCli(repo);
+  const sha = landCliRelease(repo);
+  fakeCliBuild(repo, sha);
+  repo.git('tag', '--annotate', CLI_TAG, sha, '--message', 'Plaintask CLI 0.1.0');
+  repo.git('push', '--quiet', 'origin', CLI_TAG);
+  const inProgress = { stdout: [{ databaseId: 9, status: 'in_progress', conclusion: '', url: 'https://github.com/airshiplabs/plaintask/actions/runs/9' }] };
+  const succeeded = { stdout: [{ databaseId: 9, status: 'completed', conclusion: 'success', url: 'https://github.com/airshiplabs/plaintask/actions/runs/9' }] };
+  const published = repo.cli(['publish', ...CLI, '--version', VERSION], {
+    'gh release view': [cliRelease(true), cliRelease(false), { stdout: { tagName: CLI_TAG } }],
+    'npm view': { stdout: `${INTEGRITY}\n` },
+    'gh run list': [{ stdout: [] }, inProgress, succeeded],
+    'gh workflow run': {},
+    'gh release edit': {},
+  });
+  const runLists = published.log.filter((line) => line.startsWith('gh run list'));
+  assert.ok(runLists.length >= 2, 'wait keeps polling Publish CLI until conclusion is success');
+  assert.ok(published.log.some((line) => line.startsWith('gh workflow run publish-cli.yml')), 'matching npm integrity still starts Publish CLI');
 });
 
 const WORKFLOW_STATE = 'gh api repos/airshiplabs/plaintask/actions/workflows/publish-cli.yml --jq .state';

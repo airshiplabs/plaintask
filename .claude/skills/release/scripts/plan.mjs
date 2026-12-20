@@ -143,8 +143,13 @@ export function readManifestVersion(kind, text) {
  */
 export function setManifestVersion(kind, text, version) {
   mustParse(version);
-  const { start, end } = locateVersion(kind, text);
-  return text.slice(0, start) + version + text.slice(end);
+  const located = locateVersion(kind, text);
+  const spans = located.spans ?? [located];
+  let updated = text;
+  for (const span of [...spans].sort((left, right) => right.start - left.start)) {
+    updated = updated.slice(0, span.start) + version + updated.slice(span.end);
+  }
+  return updated;
 }
 
 // Returns { version, start, end }: the version text and its character span inside `text`.
@@ -158,6 +163,7 @@ function locateVersion(kind, text) {
 const LOCATORS = Object.freeze({
   'package.json': locateJsonVersion,
   'tauri.conf.json': locateJsonVersion,
+  'server.json': locateServerJson,
   'Cargo.toml': (text) => locateTomlVersion(text, (lines, index) => sectionOf(lines, index) === '[package]'),
   'Cargo.lock': (text) => locateTomlVersion(text, (lines, index) => lines[index - 1] === `name = "${CRATE_NAME}"`),
 });
@@ -171,6 +177,60 @@ function locateJsonVersion(text) {
   if (!match || match[1] !== version) return null;
   const start = match.index + match[0].length - 1 - version.length;
   return { version, start, end: start + version.length };
+}
+
+// Top-level "version" and packages[0].version. Both must exist and agree.
+function locateServerJson(text) {
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { return null; }
+  const version = parsed.version;
+  const packageVersion = parsed.packages?.[0]?.version;
+  if (typeof version !== 'string' || typeof packageVersion !== 'string') return null;
+  if (version !== packageVersion) throw new RangeError('server.json version fields disagree');
+  const top = locateJsonVersion(text);
+  const nested = locatePackageVersion(text, version);
+  if (!top || top.version !== version || !nested) return null;
+  return { version, start: top.start, end: top.end, spans: [top, nested] };
+}
+
+function locatePackageVersion(text, version) {
+  const packagesKey = text.indexOf('"packages"');
+  if (packagesKey < 0) return null;
+  const arrayStart = indexOfUnquoted(text, '[', packagesKey);
+  if (arrayStart < 0) return null;
+  const objectStart = indexOfUnquoted(text, '{', arrayStart);
+  if (objectStart < 0) return null;
+  const objectEnd = matchingBrace(text, objectStart);
+  if (objectEnd < 0) return null;
+  const match = /"version"\s*:\s*"([^"]*)"/.exec(text.slice(objectStart, objectEnd + 1));
+  if (!match || match[1] !== version) return null;
+  const start = objectStart + match.index + match[0].length - 1 - version.length;
+  return { start, end: start + version.length };
+}
+
+function indexOfUnquoted(text, char, from) {
+  let inString = false;
+  for (let index = from; index < text.length; index++) {
+    const current = text[index];
+    if (current === '"' && text[index - 1] !== '\\') inString = !inString;
+    else if (!inString && current === char) return index;
+  }
+  return -1;
+}
+
+function matchingBrace(text, open) {
+  let depth = 0;
+  let inString = false;
+  for (let index = open; index < text.length; index++) {
+    const current = text[index];
+    if (current === '"' && text[index - 1] !== '\\') inString = !inString;
+    else if (!inString && current === '{') depth++;
+    else if (!inString && current === '}') {
+      depth--;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
 }
 
 // The first `version = "…"` line that `accept(lines, index)` allows.

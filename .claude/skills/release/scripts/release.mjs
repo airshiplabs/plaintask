@@ -19,7 +19,7 @@
 //   node release.mjs stage     --version V [--dry-run]           signed tag, tag push, Sparkle signature and appcast, draft GitHub release with the assets
 //   node release.mjs publish   --version V [--dry-run]           publishes the draft as the latest release, downloads the assets, compares them
 // With --component cli: build bundles apps/cli at SHA and packs the npm tarball (no --adhoc, no --identity); verify installs the tarball and runs it;
-// there is no qa; stage makes a draft GitHub release that is not the latest; publish runs the publish-cli.yml workflow, which puts the draft's tarball on npm, then publishes the draft, still not the latest.
+// there is no qa; stage makes a draft GitHub release that is not the latest; publish runs the publish-cli.yml workflow, which puts the draft's tarball on npm, publishes the MCP Registry listing, then publishes the draft, still not the latest.
 // Output: one JSON object on stdout (survey: a list), or nothing. Diagnostics and the output of wrapped tools go to stderr.
 // --dry-run prints "would run: <command>" for each command that changes something, and runs the read-only ones.
 // The changelog format, its scripts, and the desktop-v<V> tag name belong to .claude/skills/keep-a-changelog/.
@@ -103,7 +103,7 @@ const LAUNCH_LIMIT_MS = 15000;
 const CI_LIMIT_MS = 20 * 60 * 1000;
 const MERGE_LIMIT_MS = 2 * 60 * 1000;
 const PUBLISH_WORKFLOW = 'publish-cli.yml';
-const PUBLISH_LIMIT_MS = 15 * 60 * 1000;
+const PUBLISH_LIMIT_MS = 30 * 60 * 1000;
 // How often to ask GitHub again while waiting. Tests set RELEASE_POLL_MS to keep the wait short.
 const POLL_MS = Number(process.env.RELEASE_POLL_MS ?? 10000);
 
@@ -1244,7 +1244,7 @@ function gatherCliChecks(record, tarball, version) {
       check('tarball-sha256', sha256Of(tarball) === record.sha256, sha256Of(tarball)),
       check('tarball-files', JSON.stringify(listed) === JSON.stringify(CLI_TARBALL_FILES), listed.join(', ')),
       check('install', installed.status === 0, installed.status === 0 ? 'npm install --global' : installed.stderr.trim()),
-      check('package', manifest.name === CLI_PACKAGE && manifest.version === version && manifest.private !== true && badDependency === null,
+      check('package', manifest.name === CLI_PACKAGE && manifest.version === version && manifest.private !== true && badDependency === null && manifest.mcpName === 'io.github.airshiplabs/plaintask',
         badDependency ?? `${manifest.name}@${manifest.version}`),
       check('file-sha256', existsSync(join(packageDir, 'dist', CLI_FILE)) && sha256Of(join(packageDir, 'dist', CLI_FILE)) === record.fileSha256, record.fileSha256),
       check('version', printedVersion.status === 0 && printedVersion.stdout === `${version}\n`, printedVersion.stdout.trim() || printedVersion.stderr.trim()),
@@ -1337,27 +1337,27 @@ function latestPublishRun(tag) {
 }
 
 /**
- * Has GitHub Actions publish the tarball on the draft release to npm through trusted publishing, unless npm already holds
- * these bytes as this version. A version on npm is never replaced.
+ * Has GitHub Actions publish the tarball on the draft release to npm through trusted publishing, then the MCP Registry
+ * listing. Matching npm bytes still start or wait for that workflow, because a skip would leave the registry unpublished.
+ * A version on npm is never replaced.
  */
 function publishToNpm(record, tag) {
   const spec = `${CLI_PACKAGE}@${record.version}`;
   const onNpm = npmIntegrity(spec);
-  if (onNpm === record.integrity) return;
-  if (onNpm !== '') fail(`npm already has ${spec} with integrity ${onNpm}; the verified build has ${record.integrity}. A version on npm cannot be replaced: release the next version`);
+  if (onNpm !== '' && onNpm !== record.integrity) fail(`npm already has ${spec} with integrity ${onNpm}; the verified build has ${record.integrity}. A version on npm cannot be replaced: release the next version`);
   const earlier = dryRun ? null : latestPublishRun(tag);
   if (earlier?.status === 'completed' && earlier.conclusion !== 'success') {
     fail(`the ${PUBLISH_WORKFLOW} run for ${tag} ended ${earlier.conclusion}: ${earlier.url}. Fix the cause, run "gh run rerun ${earlier.databaseId}", then this command again`, SEE.setup);
   }
   if (!earlier) change('gh', ['workflow', 'run', PUBLISH_WORKFLOW, '--repo', REPO, '--ref', tag, '--raw-field', `sha256=${record.sha256}`]);
   if (dryRun) return;
-  const published = waitFor(`npm publishing ${spec}`, PUBLISH_LIMIT_MS, () => {
-    const integrity = npmIntegrity(spec);
-    if (integrity !== '') return integrity;
+  waitFor(`Publish CLI for ${tag}`, PUBLISH_LIMIT_MS, () => {
     const latest = latestPublishRun(tag);
+    if (latest?.status === 'completed' && latest.conclusion === 'success') return latest;
     if (latest?.status === 'completed' && latest.conclusion !== 'success') fail(`the ${PUBLISH_WORKFLOW} run for ${tag} ended ${latest.conclusion}: ${latest.url}`, SEE.setup);
     return undefined;
   });
+  const published = npmIntegrity(spec);
   if (published !== record.integrity) fail(`npm has ${spec} with integrity ${published}; the verified build has ${record.integrity}`);
 }
 

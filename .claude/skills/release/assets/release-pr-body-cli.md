@@ -7,7 +7,7 @@ Release Plaintask CLI {{version}}.
 ## Changes
 
 - `{{changelog}}`: `[Unreleased]` becomes `[{{version}}]`, and the link block is rewritten.
-- `apps/cli/package.json`: version `{{version}}`.
+- `apps/cli/package.json` and `apps/cli/server.json`: version `{{version}}`.
 
 `release.mjs check --component cli --version {{version}}` passed on this branch before the commit.
 

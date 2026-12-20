@@ -85,6 +85,8 @@ The views are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `view trash` 
 
 With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup. The task folder is not a tool. Set it with `plaintask folder` or in the app before the agent connects. A server started with `--folder` or `$PLAINTASK_ROOT` uses that folder.
 
+The official MCP Registry will list this server as `io.github.airshiplabs/plaintask` after the next CLI release publishes it.
+
 | Tool | Does | Command |
 | --- | --- | --- |
 | `view` | The tasks in one view, or in a project, one per line. Read-only | `view` |
