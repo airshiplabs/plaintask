@@ -14,7 +14,7 @@ Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliver
 
 ## 1. X (@plaintask)
 
-**Bio (160 characters max):** A free to-do app for Mac that keeps your tasks in plain Markdown files, so you and your AI agents share one list. Open file format.
+**Bio (160 characters max):** A free to-do app for Mac that keeps your tasks in plain Markdown files, so you and your AI agents share one list. Open source.
 
 **Pinned post (attention)**
 
@@ -22,22 +22,22 @@ Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliver
 >
 > Plaintask keeps your to-do list in plain Markdown files. Your agent edits the same list you do, and `git diff` shows every change.
 >
-> Free, Mac. Your tasks stay in plain files.
+> Free, open source, Mac.
 
-Reply under it (the link): `Download for Mac (Apple Silicon): <plaintask.app/download link once #193 ships>.`
+Reply under it (the link): `Download for Mac (Apple Silicon): <plaintask.app/download link once #193 ships>. The code is on GitHub: github.com/airshiplabs/plaintask`
 
 **Five posts to rotate** (one a day at most; Matthew sends each)
 
 1. *Problem.* "My agent can't see my to-do app" is a real thing people are saying. A list in files fixes it: the agent opens the same folder you do.
 2. *Proof.* Ask your agent to move Friday's tasks to Monday. Then run `git diff` on your task folder. One line changed per task. That is the whole audit trail.
-3. *Benefit 3.* Your tasks live in `Inbox.md`, `Tasks.md` and `Trash.md`. If we vanish tomorrow, you still have your list. Free, and the file format is open.
+3. *Benefit 3.* Your tasks live in `Inbox.md`, `Tasks.md` and `Trash.md`. If we vanish tomorrow, you still have your list. Free, MIT licensed.
 4. *Build in public.* This week we found our sites promised things the app doesn't do yet, and fixed them. Plain wording beats a longer feature list. (Only after #138 is live.)
 5. *Question.* What would you let an agent do to your task list? Reschedule? Add? Delete? We're building for the answers.
 
 **Help-first reply templates** (use only when the thread is already about the problem; always disclose)
 
 - To "how do I let Claude Code manage my todos": "The simplest setup we've found: keep tasks in a Markdown file and point your agent at the folder. We built Plaintask for this (disclosure: it's ours). It's free and has an MCP server, if you want a link."
-- To "Things/Todoist has MCP but it's clunky": "Totally fair. If you want something file-based with no account, Plaintask (ours, free, Mac only) keeps tasks as plain `.md` lines your agent can read and `git diff` shows what changed."
+- To "Things/Todoist has MCP but it's clunky": "Totally fair. If you want something file-based with no account, Plaintask (ours, free, open source, Mac only) keeps tasks as plain `.md` lines your agent can read and `git diff` shows what changed."
 - To "todo.txt vs Markdown": give a straight answer first (todo.txt is one line per task with a fixed grammar; Markdown checkboxes render everywhere), then one sentence on Plaintask with disclosure.
 
 **Thread (attention, ~Dec 21)** "Let Claude or Cursor edit your task list: a 6-step setup" (see content brief, piece 3). Draft after the how-to page exists.
@@ -46,9 +46,9 @@ Reply under it (the link): `Download for Mac (Apple Silicon): <plaintask.app/dow
 
 ## 2. LinkedIn company page
 
-**Tagline:** A free to-do app for Mac that keeps your tasks in plain Markdown, so you and your AI agents share one list.
+**Tagline:** A free, open-source to-do app for Mac that keeps your tasks in plain Markdown, so you and your AI agents share one list.
 
-**About:** Plaintask is a to-do app built on plain Markdown files. Your tasks sit in a folder you own, and your AI agents (Claude Code, Cursor, Codex) can read and change the same list through an MCP server or a command line. Every change is one line in a file, so you can read it, keep it in Git or undo it. Free, open file format, macOS on Apple Silicon.
+**About:** Plaintask is a to-do app built on plain Markdown files. Your tasks sit in a folder you own, and your AI agents (Claude Code, Cursor, Codex) can read and change the same list through an MCP server or a command line. Every change is one line in a file, so you can read it, keep it in Git or undo it. Free, MIT licensed, macOS on Apple Silicon.
 
 **Post 1 (attention, launch week):**
 
@@ -56,7 +56,7 @@ Reply under it (the link): `Download for Mac (Apple Silicon): <plaintask.app/dow
 >
 > The idea is simple. Your tasks live in plain Markdown files. Your agent edits the same list you do, and you read every change with `git diff`.
 >
-> It is free, and it runs on a Mac with Apple Silicon.
+> It is free and open source, and it runs on a Mac with Apple Silicon.
 >
 > What would you let an agent do to your task list?
 >
@@ -74,11 +74,11 @@ Greg submits listings Dec 23 after #193 merges ([#188](https://github.com/airshi
 | --- | --- |
 | Name | Plaintask |
 | 60 characters | A to-do app for Mac that keeps tasks in Markdown files |
-| One line (~100) | A free Mac to-do app that stores tasks in plain Markdown, so your AI agents work on the same list. |
-| Short (~250) | Plaintask is a free to-do app for Mac. Your tasks live in plain Markdown files in a folder you own. A command line and an MCP server let Claude Code, Cursor and Codex read and change the same list, and every change is one line you can read. |
-| Long (~600) | Plaintask keeps your to-do list in plain Markdown files: `Inbox.md`, `Tasks.md` and `Trash.md` in a folder you choose. The Mac app (Apple Silicon) shows Inbox, Today, Upcoming and Anytime, with dates, due dates and repeating tasks. The `plaintask` command line and the MCP server work on the same files, so AI agents like Claude Code, Cursor and Codex can add, plan and finish tasks beside you. Each change is one line in a file, so `git diff` shows what an agent did. Free, open file format, no account. |
-| MCP registries (server listing) | Plaintask MCP server: lets Claude, Cursor and other MCP clients read and change a Markdown to-do list. Run `npx -y plaintask mcp`. Free. |
-| Tags | markdown, todo, tasks, mcp, ai-agents, open-format, macos, cli |
+| One line (~100) | A free, open-source Mac to-do app that stores tasks in plain Markdown, so your AI agents work on the same list. |
+| Short (~250) | Plaintask is a free, open-source to-do app for Mac. Your tasks live in plain Markdown files in a folder you own. A command line and an MCP server let Claude Code, Cursor and Codex read and change the same list, and every change is one line you can read. |
+| Long (~600) | Plaintask keeps your to-do list in plain Markdown files: `Inbox.md`, `Tasks.md` and `Trash.md` in a folder you choose. The Mac app (Apple Silicon) shows Inbox, Today, Upcoming and Anytime, with dates, due dates and repeating tasks. The `plaintask` command line and the MCP server work on the same files, so AI agents like Claude Code, Cursor and Codex can add, plan and finish tasks beside you. Each change is one line in a file, so `git diff` shows what an agent did. Free, MIT licensed, no account. |
+| MCP registries (server listing) | Plaintask MCP server: lets Claude, Cursor and other MCP clients read and change a Markdown to-do list. Run `npx -y plaintask mcp`. Free, open source. |
+| Tags | markdown, todo, tasks, mcp, ai-agents, open-source, macos, cli |
 | Categories | Productivity, Developer tools, AI agents |
 | Alternatives named (AlternativeTo) | Things, Todoist, todo.txt, Obsidian Tasks |
 
