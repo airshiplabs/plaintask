@@ -1,6 +1,6 @@
 # Plaintask positioning
 
-Owner: Mark (Head of Marketing). Status: v1, December 9, 2026. Tracked in [#189](https://github.com/airshiplabs/plaintask/issues/189), part of [#177](https://github.com/airshiplabs/plaintask/issues/177).
+Owner: Mark (Head of Marketing). Status: v1, December 9, 2026. Updated December 21, 2026 for Matthew's decision that the app is free and closed source, the format stays open, and paid plans cover only services that cost us money, starting with sync. Tracked in [#189](https://github.com/airshiplabs/plaintask/issues/189), part of [#177](https://github.com/airshiplabs/plaintask/issues/177).
 
 This is the source for every public line about Plaintask: the three sites, posts, directory listings and the launch story. If a line on a site or in a post disagrees with this file, fix the line. If the product changes, change this file first.
 
@@ -8,7 +8,7 @@ Facts here carry a source. Guesses sit under their own heading at the end.
 
 ## The pitch
 
-**One line:** Plaintask is a free, open-source to-do app that keeps your tasks in plain Markdown files, so you and your AI agents work on the same list.
+**One line:** Plaintask is a free to-do app that keeps your tasks in plain Markdown files, so you and your AI agents work on the same list. The file format is open, and the only paid part is a service that runs on our servers, starting with sync.
 
 **Tagline (keep):** Your tasks, open to your agents.
 
@@ -20,7 +20,7 @@ Other hooks to test: "Your to-do list, in files your agents can read." and "Your
 
 1. **One list for you and your agents.** The app, the `plaintask` command and the MCP server read and write the same folder, so Claude Code, Cursor or Codex can add, plan and finish tasks next to you.
 2. **Every change is a line you can read.** A task is one line in a `.md` file, so what an agent did shows up in `git diff`.
-3. **Nothing to be locked into.** The app is free and MIT licensed. Quit tomorrow and every list still opens in any text editor.
+3. **Nothing to be locked into.** The app is free, and the file format is open. Quit tomorrow and every list still opens in any text editor.
 
 Page copy comes after these three, in that order, and is a separate deliverable.
 
@@ -89,7 +89,7 @@ The claim is the combination. Several tools have one or two of these. I found no
 
 1. **A finished app and agent access on the same files.** `AGENTS.md` makes it a rule: a feature is not done until a person and an agent can both use it, and each ships in the app, the CLI and MCP in one PR. The Parity table is in [docs/cli-principles.md](cli-principles.md).
 2. **A design for several writers.** Files are the only store, a lock protects each save, and claims let an agent hold a task for 15 minutes ([docs/task-claims.md](task-claims.md)).
-3. **Free and open.** The app, CLI and MCP server are MIT licensed. Only the sync service is paid and closed.
+3. **Free app, open format.** The app is free, the MCP server is free to install, and the file format is open, so any editor, script or agent can read a task folder. Only services that cost us money to run are paid, starting with sync.
 
 The best single proof is a diff: ask an agent to plan the week, then show `git diff --stat` on the task folder.
 
@@ -97,7 +97,7 @@ The best single proof is a diff: ask an agent to plan the week, then show `git d
 
 **Have today (verified Dec 9, 2026):**
 
-- Open repo, MIT: [airshiplabs/plaintask](https://github.com/airshiplabs/plaintask).
+- The open file format specification: [docs/file-format.md](file-format.md).
 - macOS app 0.8.0 with Inbox, Today, Upcoming, Anytime and Trash, dates, repeats and tags ([release](https://github.com/airshiplabs/plaintask/releases/tag/desktop-v0.8.0)).
 - `plaintask` CLI on npm, and `plaintask mcp` with seven tools: `view`, `capture`, `plan`, `done`, `projects`, `find` and `sync_status` ([apps/cli/src/mcp.ts](../apps/cli/src/mcp.ts)). The task folder is set in the app or with `plaintask folder`, not by a tool. The Agent log is not built yet ([#184](https://github.com/airshiplabs/plaintask/issues/184)).
 - A file format document, a parity table, and TLA+ models of the app's state machines ([specs](../specs)).
@@ -117,14 +117,15 @@ Public copy (posts, directory listings, the launch story) uses only the left col
 | `plaintask` command on npm (needs Node 22) | Agent connection with no Node.js ([#91](https://github.com/airshiplabs/plaintask/issues/91)) |
 | MCP server with seven tools: `view`, `capture`, `plan`, `done`, `projects`, `find`, `sync_status` | The Agent log ([#184](https://github.com/airshiplabs/plaintask/issues/184)) |
 | Agents and the app share one folder | "Changes appear at once" ([#182](https://github.com/airshiplabs/plaintask/issues/182)) |
-| Free and open source under MIT | Task claims, after `plaintask@0.4.0` is on npm (merged Dec 9, not yet published) |
+| Free app; open file format | Task claims, after `plaintask@0.4.0` is on npm (merged Dec 9, not yet published) |
 | | Saved searches ([#186](https://github.com/airshiplabs/plaintask/issues/186)); quick capture ([#185](https://github.com/airshiplabs/plaintask/issues/185)); reminders ([#183](https://github.com/airshiplabs/plaintask/issues/183)); Things import ([#187](https://github.com/airshiplabs/plaintask/issues/187)) |
 | | Anything about sync, iPhone or Plaintask Pro ([#178](https://github.com/airshiplabs/plaintask/issues/178)). `docs/task-claims.md` says "Pro sync is not built." |
 | | The Obsidian plugin. The sites advertise it, and #177 lists it as not in this plan. |
 
 ## Words
 
-- **Use:** your tasks, your files, your agents, one line per task, plain Markdown, free and open source.
+- **Use:** your tasks, your files, your agents, one line per task, plain Markdown, free, open file format.
+- **Do not say:** that the app is open source. Say the app is free, and that the format is open.
 - **Say plainly:** "to-do app" first. Say "task manager" only where a search needs it.
 - **Avoid:** platform, workflow, seamless, supercharge, second brain, "AI-powered". The agent is yours; the app is not the AI.
 - **Names:** Plaintask, `plaintask` for the command, MCP server. Things, Todoist and Obsidian are named as they write themselves.
@@ -136,6 +137,10 @@ Public copy (posts, directory listings, the launch story) uses only the left col
 - **Pro before sync.** The sites sell Plaintask Pro at $1 for the first month, then $5 a month or $48 a year, for sync that is not built. Channel copy will not mention Pro until #178 works. The checkout itself is Matthew's call.
 - **Closest competitor.** TaskForge needs a full profile (price, platforms, how agents connect) before any comparison page.
 - **Real conversations.** Five people outside the team, asked how they track tasks with agents and what they would pay. Outreach waits for Matthew's Send.
+
+## Pricing model (Dec 21, 2026)
+
+Matthew decided: "i don't charge for the app; neither does obsidian. charge for the services that require our costs; like sync and possibly others." The app is free and its source is closed. The file format stays open. The MCP server stays free to install. Plaintask Pro keeps its prices ($5/month or $48/year, $1 first month) and pays for services that cost us money to run, starting with Pro sync. The plan and the candidate paid services are in `docs/free-app-paid-services.md` in the private repo airshiplabs/plaintask-internal. Site copy that still says "open source" changes once the repo and license move lands.
 
 ## Guesses
 

@@ -6,9 +6,9 @@
 
 Plaintask is a to-do list and a todo list kept in plain Markdown files.
 
-A task app that keeps your tasks in plain Markdown files, in a folder you pick. Free and open source under the [MIT License](LICENSE).
+A task app that keeps your tasks in plain Markdown files, in a folder you pick. The app is free.
 
-Plaintask Pro adds sync across devices. Sync is a paid service; the app itself stays free and its code stays here.
+Plaintask Pro adds sync across devices. Sync is a paid service; the app itself stays free. Matthew decided on Dec 21, 2026 that the app's source is closed, the task folder format stays open, and paid plans cover only services that cost us money to run, starting with sync. The plan is in `docs/free-app-paid-services.md` in the private repo airshiplabs/plaintask-internal.
 
 ## Download
 
