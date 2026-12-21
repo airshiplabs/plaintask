@@ -22,7 +22,15 @@ const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
 // Cursor cloud agents append this marker and the Open in Web / Open in Cursor buttons after the body they post.
 const CURSOR_BODY_END = '<!' + '-- CURSOR_AGENT_PR_BODY_END --' + '>';
-const CURSOR_FOOTER = /^<div>[\s\S]*cursor\.com\/agents\/[\s\S]*cursor_cta=open_in_web[\s\S]*cursor_cta=open_in_cursor[\s\S]*<\/div>$/;
+const cursorPicture = (alt, file) =>
+  `(?:<picture><source media="\\(prefers-color-scheme: dark\\)" srcset="https://cursor\\.com/assets/images/${file}-dark\\.png"><source media="\\(prefers-color-scheme: light\\)" srcset="https://cursor\\.com/assets/images/${file}-light\\.png"><img alt="${alt}" width="\\d+" height="\\d+" src="https://cursor\\.com/assets/images/${file}-dark\\.png"></picture>|${alt})`;
+// One div, two anchors, their picture/img markup or button text, and &nbsp;. No nested or following tags.
+const CURSOR_FOOTER = new RegExp(
+  '^<div>' +
+  `<a href="https://cursor\\.com/agents/[A-Za-z0-9-]+\\?cursor_ref=pr_footer&cursor_cta=open_in_web">${cursorPicture('Open in Web', 'open-in-web')}</a>&nbsp;` +
+  `<a href="https://cursor\\.com/background-agent\\?bcId=[A-Za-z0-9-]+&cursor_ref=pr_footer&cursor_cta=open_in_cursor">${cursorPicture('Open in Cursor', 'open-in-cursor')}</a>&nbsp;` +
+  '</div>$',
+);
 const UNCHECKED = /^\s*[-*] \[ \]/m;
 const NO_EVIDENCE = /^No UI evidence: \S.{19,}/m; // a reason of a few words, not a placeholder
 const UI_RULE = 'UI changes need before/after screenshots in the "## Screenshots" section, including a tweak to copy, spacing, or colour, and interactions or animations need a short demo screencast (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "';

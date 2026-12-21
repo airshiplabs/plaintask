@@ -33,6 +33,17 @@ test('a trailing Cursor footer after the session footer does not fail the body c
   assert.match(problems({ ...ok, body: `${FOOTER}\n\n${CURSOR_FOOTER}\nMore text\n` }).join('\n'), /session footer/, 'text after the Cursor block still counts');
   assert.match(problems({ ...ok, body: `- [ ] Check in the window\n\n${FOOTER}\n\n${CURSOR_FOOTER}\n` }).join('\n'), /plain bullet/, 'an unchecked box still fails');
   assert.match(problems({ ...ok, changed: ['apps/desktop/src/app.css'], body }).join('\n'), /before\/after screenshots/, 'a UI change still needs screenshots');
+  const cursorDiv = CURSOR_FOOTER.split('\n').at(-1);
+  const laterDiv = `## Summary\n\nFixes a thing.\n\n${FOOTER}\n\n<!-- CURSOR_AGENT_PR_BODY_END -->\n\n${cursorDiv}\n<div>Extra prose that should still count.</div>\n`;
+  assert.match(problems({ ...ok, body: laterDiv }).join('\n'), /session footer/, 'text in a later div after the Cursor block still fails');
+  const insideDiv = `## Summary\n\nFixes a thing.\n\n${FOOTER}\n\n<!-- CURSOR_AGENT_PR_BODY_END -->\n\n${cursorDiv.replace('</div>', 'Extra prose inside the Cursor div</div>')}\n`;
+  assert.match(problems({ ...ok, body: insideDiv }).join('\n'), /session footer/, 'extra text inside the Cursor div still fails');
+  const live = [
+    '<!-- CURSOR_AGENT_PR_BODY_END -->',
+    '',
+    '<div><a href="https://cursor.com/agents/bc-example?cursor_ref=pr_footer&cursor_cta=open_in_web"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-web-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-web-light.png"><img alt="Open in Web" width="114" height="28" src="https://cursor.com/assets/images/open-in-web-dark.png"></picture></a>&nbsp;<a href="https://cursor.com/background-agent?bcId=bc-example&cursor_ref=pr_footer&cursor_cta=open_in_cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cursor.com/assets/images/open-in-cursor-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://cursor.com/assets/images/open-in-cursor-light.png"><img alt="Open in Cursor" width="131" height="28" src="https://cursor.com/assets/images/open-in-cursor-dark.png"></picture></a>&nbsp;</div>',
+  ].join('\n');
+  assert.deepEqual(problems({ ...ok, body: `## Summary\n\nFixes a thing.\n\n${FOOTER}\n\n${live}\n` }), [], 'the live Cursor picture markup is the same button block');
 });
 
 test('an unchecked box fails and says to write a plain bullet; a checked one passes', () => {
