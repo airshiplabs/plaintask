@@ -20,6 +20,17 @@ export const UI_PATHS = [
 const FOOTER = /^(Claude Code|Codex) session: \S+$/;
 // Lines a harness or bot may append after the footer when it posts the body: a rule and an attribution line.
 const TRAILER = /^(---|_?Generated (by|with) .*|🤖 Generated with .*)$/;
+// Cursor cloud agents append this marker and the Open in Web / Open in Cursor buttons after the body they post.
+const CURSOR_BODY_END = '<!' + '-- CURSOR_AGENT_PR_BODY_END --' + '>';
+const cursorPicture = (alt, file) =>
+  `(?:<picture><source media="\\(prefers-color-scheme: dark\\)" srcset="https://cursor\\.com/assets/images/${file}-dark\\.png"><source media="\\(prefers-color-scheme: light\\)" srcset="https://cursor\\.com/assets/images/${file}-light\\.png"><img alt="${alt}" width="\\d+" height="\\d+" src="https://cursor\\.com/assets/images/${file}-dark\\.png"></picture>|${alt})`;
+// One div, two anchors, their picture/img markup or button text, and &nbsp;. No nested or following tags.
+const CURSOR_FOOTER = new RegExp(
+  '^<div>' +
+  `<a href="https://cursor\\.com/agents/[A-Za-z0-9-]+\\?cursor_ref=pr_footer&cursor_cta=open_in_web">${cursorPicture('Open in Web', 'open-in-web')}</a>&nbsp;` +
+  `<a href="https://cursor\\.com/background-agent\\?bcId=[A-Za-z0-9-]+&cursor_ref=pr_footer&cursor_cta=open_in_cursor">${cursorPicture('Open in Cursor', 'open-in-cursor')}</a>&nbsp;` +
+  '</div>$',
+);
 const UNCHECKED = /^\s*[-*] \[ \]/m;
 const NO_EVIDENCE = /^No UI evidence: \S.{19,}/m; // a reason of a few words, not a placeholder
 const UI_RULE = 'UI changes need before/after screenshots in the "## Screenshots" section, including a tweak to copy, spacing, or colour, and interactions or animations need a short demo screencast (pr-ui-evidence skill), or say why not in a line starting "No UI evidence: "';
@@ -162,10 +173,21 @@ function readEvidence(body) {
 /** An agent wrote the PR: its branch is one an agent harness names, or its body carries an agent's attribution. */
 export const isAgent = (headRef, body) => /^(claude|codex)\//.test(headRef) || /Generated (with|by) \[?(Claude Code|Codex)|claude\.ai\/code\/session_|^(Claude Code|Codex) session: /m.test(body);
 
+/** Drop a trailing Cursor cloud-agent footer so the session-footer check sees the body the agent wrote.
+ *  Only the end marker through the Cursor button block is ignored. Any other trailing text stays. */
+export function withoutCursorFooter(body) {
+  const text = body.replace(/\r\n/g, '\n');
+  const at = text.lastIndexOf(CURSOR_BODY_END);
+  if (at === -1) return body;
+  const after = text.slice(at + CURSOR_BODY_END.length).trim();
+  if (after !== '' && !CURSOR_FOOTER.test(after)) return body;
+  return text.slice(0, at);
+}
+
 /** The problems with a PR, each one line saying what to change. `added` maps a changed CHANGELOG.md to its added lines. */
 export function problems({ body, number, changed, added = {}, diffs = {}, agent = true, onMain = () => false }) {
   const found = [];
-  const lines = body.replace(/\r\n/g, '\n').trimEnd().split('\n');
+  const lines = withoutCursorFooter(body).replace(/\r\n/g, '\n').trimEnd().split('\n');
   while (lines.length > 0 && (lines.at(-1).trim() === '' || TRAILER.test(lines.at(-1).trim()))) lines.pop();
   if (agent && !FOOTER.test(lines.at(-1) ?? '')) {
     found.push('end the body with the agent session footer: pipe it through node .claude/skills/pr-session-footer/session-footer.mjs');
