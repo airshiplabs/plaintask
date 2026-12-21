@@ -109,7 +109,7 @@ test('packed CLI tarball keeps mcpName', () => {
     mkdirSync(join(pkg, 'dist'), { recursive: true });
     copyFileSync(PACKAGE_JSON, join(pkg, 'package.json'));
     copyFileSync(join(CLI_DIR, 'README.md'), join(pkg, 'README.md'));
-    copyFileSync(path('../LICENSE'), join(pkg, 'LICENSE'));
+    copyFileSync(join(CLI_DIR, 'LICENSE'), join(pkg, 'LICENSE'));
     symlinkSync(join(CLI_DIR, 'node_modules'), join(pkg, 'node_modules'), 'dir');
     execFileSync(process.execPath, [path('../apps/cli/build.mjs'), join(pkg, 'dist', 'plaintask.mjs')], { stdio: ['ignore', 'pipe', 'pipe'] });
     const listed = JSON.parse(execFileSync('pnpm', ['pack', '--json', '--pack-destination', packed], { cwd: pkg, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
