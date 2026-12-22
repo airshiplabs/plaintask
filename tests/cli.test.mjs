@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import './clock-preload.mjs';
@@ -39,7 +39,11 @@ function folder(files = {}) {
   const tasks = join(root, 'Tasks'), home = join(root, 'home');
   mkdirSync(tasks);
   mkdirSync(home);
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(tasks, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    const at = join(tasks, name);
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, text);
+  }
   const { PATH, calls: opened } = fakeOpen(home);
   // The child gets the frozen instant, and this process's zone when one is set. The zone is what makes that
   // instant the same local day in the command as in the assertions. --import runs before the command reads new Date().
@@ -729,4 +733,123 @@ test('output has no colour and no prompt, with no terminal attached (12)', () =>
     const ran = cli(...args);
     assert.doesNotMatch(ran.out + ran.err, /\u001b/, args.join(' '));
   }
+});
+
+const DAY = '2026-12-28';
+const PLANNED = 'Planned for Mon 28 Dec: ';
+const KITCHEN = '---\ntitle: Kitchen renovation\n---\n- [ ] Call the tiler\n- [ ] Order cabinets due:2027-01-20 #home\n';
+
+test('when and done change open tasks in a project file under an area, including a name with a space (8)', () => {
+  const { cli, file } = folder({ 'Home/Kitchen renovation.md': KITCHEN });
+  assert.deepEqual(cli('view', 'Kitchen renovation'), ok('- Call the tiler\n- Order cabinets due:2027-01-20 #home\n'));
+  assert.deepEqual(cli('when', 'tiler', DAY), ok(PLANNED + 'Call the tiler\n'));
+  assert.equal(file('Home/Kitchen renovation.md'), '---\ntitle: Kitchen renovation\n---\n- [ ] Call the tiler when:' + DAY + '\n- [ ] Order cabinets due:2027-01-20 #home\n');
+  assert.deepEqual(cli('done', 'tiler'), ok('Completed: Call the tiler\n'));
+  assert.equal(file('Home/Kitchen renovation.md'), '---\ntitle: Kitchen renovation\n---\n- [x] Call the tiler when:' + DAY + ' done:' + TODAY + '\n- [ ] Order cabinets due:2027-01-20 #home\n');
+  assert.deepEqual(cli('done', 'cabinets'), ok('Completed: Order cabinets\n'));
+  assert.equal(file('Home/Kitchen renovation.md'), '---\ntitle: Kitchen renovation\n---\n- [x] Call the tiler when:' + DAY + ' done:' + TODAY + '\n- [x] Order cabinets due:2027-01-20 #home done:' + TODAY + '\n');
+});
+
+test('when and done change tasks in project files in subfolders whose names have no space (8)', () => {
+  const { cli, file } = folder({ 'Home/Garage.md': '- [ ] Buy garage shelves\n', 'Work/Clients.md': '- [ ] Email the client\n' });
+  assert.deepEqual(cli('when', 'shelves', DAY), ok(PLANNED + 'Buy garage shelves\n'));
+  assert.equal(file('Home/Garage.md'), '- [ ] Buy garage shelves when:' + DAY + '\n');
+  assert.deepEqual(cli('done', 'shelves'), ok('Completed: Buy garage shelves\n'));
+  assert.equal(file('Home/Garage.md'), '- [x] Buy garage shelves when:' + DAY + ' done:' + TODAY + '\n');
+  assert.deepEqual(cli('when', 'client', DAY), ok(PLANNED + 'Email the client\n'));
+  assert.equal(file('Work/Clients.md'), '- [ ] Email the client when:' + DAY + '\n');
+  assert.deepEqual(cli('done', 'client'), ok('Completed: Email the client\n'));
+  assert.equal(file('Work/Clients.md'), '- [x] Email the client when:' + DAY + ' done:' + TODAY + '\n');
+});
+
+test('when and done change a task in a top-level project file whose name has a space (8)', () => {
+  const { cli, file } = folder({ 'Side projects.md': '- [ ] Draft side project plan\n' });
+  assert.deepEqual(cli('when', 'draft', DAY), ok(PLANNED + 'Draft side project plan\n'));
+  assert.equal(file('Side projects.md'), '- [ ] Draft side project plan when:' + DAY + '\n');
+  assert.deepEqual(cli('done', 'draft'), ok('Completed: Draft side project plan\n'));
+  assert.equal(file('Side projects.md'), '- [x] Draft side project plan when:' + DAY + ' done:' + TODAY + '\n');
+});
+
+test('when and done change a task in a top-level project file whose name has no space (8)', () => {
+  const { cli, file } = folder({ 'Trip.md': '- [ ] Book flights\n' });
+  assert.deepEqual(cli('when', 'flights', DAY), ok(PLANNED + 'Book flights\n'));
+  assert.equal(file('Trip.md'), '- [ ] Book flights when:' + DAY + '\n');
+  assert.deepEqual(cli('done', 'flights'), ok('Completed: Book flights\n'));
+  assert.equal(file('Trip.md'), '- [x] Book flights when:' + DAY + ' done:' + TODAY + '\n');
+});
+
+test('when and done still change a task in the Inbox and a task in Tasks.md (8)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Buy oat milk\n', 'Tasks.md': '- [ ] Renew passport\n' });
+  assert.deepEqual(cli('when', 'passport', DAY), ok(PLANNED + 'Renew passport\n'));
+  assert.equal(bytes().tasks, '- [ ] Renew passport when:' + DAY + '\n');
+  assert.equal(bytes().inbox, '- [ ] Buy oat milk\n');
+  assert.deepEqual(cli('done', 'oat'), ok('Completed: Buy oat milk\n'));
+  assert.equal(bytes().inbox, '- [x] Buy oat milk done:' + TODAY + '\n');
+  assert.deepEqual(cli('done', 'passport'), ok('Completed: Renew passport\n'));
+  assert.equal(bytes().tasks, '- [x] Renew passport when:' + DAY + ' done:' + TODAY + '\n');
+});
+
+test('the same title in the Inbox and a project lists both and writes nothing (8, 11)', () => {
+  const project = '- [ ] Call the tiler\n';
+  const { cli, file, bytes } = folder({ 'Inbox.md': '- [ ] Call the tiler\n', 'Home/Kitchen renovation.md': project });
+  const before = bytes();
+  const listed = '  Inbox: Call the tiler\n  Home/Kitchen renovation: Call the tiler\n';
+  assert.deepEqual(cli('when', 'tiler', DAY), { code: 1, out: '', err: 'plaintask: 2 tasks match "tiler". Give more of the title:\n' + listed });
+  assert.deepEqual(cli('done', 'Call the tiler'), { code: 1, out: '', err: 'plaintask: 2 tasks match "Call the tiler". Give more of the title:\n' + listed });
+  assert.deepEqual(bytes(), before);
+  assert.equal(file('Home/Kitchen renovation.md'), project);
+});
+
+test('a change to one project task leaves every other byte of that file (5)', () => {
+  const text = '\uFEFF---\r\ntitle: Kitchen renovation\r\n---\r\n\r\n- [ ] Call the tiler\r\n  ring before noon\r\n  - [ ] measure the niche\r\n\r\n- [ ] Order cabinets due:2027-01-20 #home\n';
+  const { cli, file } = folder({ 'Home/Kitchen renovation.md': text });
+  assert.deepEqual(cli('when', 'tiler', DAY), ok(PLANNED + 'Call the tiler\n'));
+  const changed = '\uFEFF---\r\ntitle: Kitchen renovation\r\n---\r\n\r\n- [ ] Call the tiler when:' + DAY + '\r\n  ring before noon\r\n  - [ ] measure the niche\r\n\r\n- [ ] Order cabinets due:2027-01-20 #home\n';
+  assert.equal(file('Home/Kitchen renovation.md'), changed);
+});
+
+test('delete moves a project task to the Trash with from set to its path, and restore puts it back (5)', () => {
+  const project = '---\ntitle: Kitchen renovation\n---\n- [ ] Call the tiler\n  note\n';
+  const { cli, file } = folder({ 'Home/Kitchen renovation.md': project });
+  assert.deepEqual(cli('delete', 'tiler'), ok('Moved to Trash: Call the tiler\n'));
+  assert.equal(file('Home/Kitchen renovation.md'), '---\ntitle: Kitchen renovation\n---\n');
+  assert.match(file('Trash.md'), new RegExp('^- \\[ \\] Call the tiler from:"Home/Kitchen renovation\\.md" deleted:' + TODAY + ' \\^[a-z0-9]{6}\\n  note\\n$'));
+  assert.deepEqual(cli('restore', 'tiler'), ok('Restored: Call the tiler\n'));
+  assert.match(file('Home/Kitchen renovation.md'), /^---\ntitle: Kitchen renovation\n---\n- \[ \] Call the tiler \^[a-z0-9]{6}\n  note\n$/);
+  assert.equal(file('Trash.md'), '');
+});
+
+test('restore leaves a task in the Trash when its project file is gone (10, 11)', () => {
+  const trash = '- [ ] Call the tiler from:"Home/Kitchen renovation.md" deleted:2026-12-01 ^abc123\n';
+  const { cli, file } = folder({ 'Trash.md': trash });
+  assert.deepEqual(cli('restore', 'tiler'), {
+    code: 1, out: '',
+    err: 'plaintask: Home/Kitchen renovation.md is not there, so "Call the tiler" stays in the Trash.\n',
+  });
+  assert.equal(file('Trash.md'), trash);
+  assert.equal(file('Home/Kitchen renovation.md'), null);
+});
+
+test('done on a repeating task in a project writes the next copy in that same file (9)', () => {
+  const { cli, file } = folder({ 'Trip.md': '- [ ] Book flights repeat:weekly\n' });
+  assert.deepEqual(cli('done', 'flights'), ok('Completed: Book flights\n'));
+  const lines = file('Trip.md').split('\n');
+  assert.equal(lines[0], '- [x] Book flights done:' + TODAY);
+  assert.match(lines[1], new RegExp('^- \\[ \\] Book flights repeat:weekly when:' + dayFromToday(7) + ' \\^[a-z0-9]{6}$'));
+});
+
+test('when does not change a task in an ignored file or a conflict copy (8)', () => {
+  const secret = '- [ ] Secret shelves\n';
+  const copy = '- [ ] Conflict shelves\n';
+  const { cli, file } = folder({
+    '.plaintask/ignore': 'Home/Secret.md\n',
+    'Home/Secret.md': secret,
+    'Home/Garage.md': '- [ ] Buy garage shelves\n',
+    'Home/Garage (conflicted copy).md': copy,
+  });
+  assert.equal(cli('done', 'Secret').code, 1);
+  assert.equal(file('Home/Secret.md'), secret);
+  assert.equal(cli('done', 'Conflict').code, 1);
+  assert.equal(file('Home/Garage (conflicted copy).md'), copy);
+  assert.equal(file('Home/Garage.md'), '- [ ] Buy garage shelves\n');
 });
