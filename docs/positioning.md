@@ -1,6 +1,6 @@
 # Plaintask positioning
 
-Owner: Mark (Head of Marketing). Status: v1, December 9, 2026. Tracked in [#189](https://github.com/airshiplabs/plaintask/issues/189), part of [#177](https://github.com/airshiplabs/plaintask/issues/177).
+Owner: Mark (Head of Marketing). Status: v1, December 9, 2026. Updated December 21, 2026: paid plans cover only services that cost us money, starting with sync; the app stays free and open source. Tracked in [#189](https://github.com/airshiplabs/plaintask/issues/189), part of [#177](https://github.com/airshiplabs/plaintask/issues/177).
 
 This is the source for every public line about Plaintask: the three sites, posts, directory listings and the launch story. If a line on a site or in a post disagrees with this file, fix the line. If the product changes, change this file first.
 
@@ -136,6 +136,10 @@ Public copy (posts, directory listings, the launch story) uses only the left col
 - **Pro before sync.** The sites sell Plaintask Pro at $1 for the first month, then $5 a month or $48 a year, for sync that is not built. Channel copy will not mention Pro until #178 works. The checkout itself is Matthew's call.
 - **Closest competitor.** TaskForge needs a full profile (price, platforms, how agents connect) before any comparison page.
 - **Real conversations.** Five people outside the team, asked how they track tasks with agents and what they would pay. Outreach waits for Matthew's Send.
+
+## Pricing model (Dec 21, 2026)
+
+Matthew decided: "i don't charge for the app; neither does obsidian. charge for the services that require our costs; like sync and possibly others." Later the same day he added: "keep it all OSS." So the app, the file format, the CLI and the MCP server stay free and open source under MIT, and the existing "free and open source" lines on this page stand. What changes is what is paid: Plaintask Pro keeps its prices ($5/month or $48/year, $1 first month) and pays only for services that cost us money to run, starting with Pro sync. The plan and the candidate paid services are kept with the private Plaintask product docs.
 
 ## Guesses
 
