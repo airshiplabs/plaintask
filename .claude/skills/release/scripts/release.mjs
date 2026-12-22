@@ -17,9 +17,9 @@
 //   node release.mjs qa        --version V --verdict ready|blocked --report FILE [--blockers N,N] [--issues N,N]
 //                                                                records the QA run of the verified build; writes qa.json
 //   node release.mjs stage     --version V [--dry-run]           signed tag, tag push, Sparkle signature and appcast, draft GitHub release with the assets
-//   node release.mjs publish   --version V [--dry-run]           publishes the draft as the latest release, downloads the assets, compares them
+//   node release.mjs publish   --version V [--dry-run]           publishes the draft as the latest release, downloads the assets, compares them, then checks the Sparkle feed
 // With --component cli: build bundles apps/cli at SHA and packs the npm tarball (no --adhoc, no --identity); verify installs the tarball and runs it;
-// there is no qa; stage makes a draft GitHub release that is not the latest; publish runs the publish-cli.yml workflow, which puts the draft's tarball on npm, publishes the MCP Registry listing, then publishes the draft, still not the latest.
+// there is no qa; stage makes a draft GitHub release with --latest=false (make_latest false); publish runs publish-cli.yml (npm, the MCP Registry, then the Sparkle feed check), publishes the draft still not latest, and checks the feed again.
 // Output: one JSON object on stdout (survey: a list), or nothing. Diagnostics and the output of wrapped tools go to stderr.
 // --dry-run prints "would run: <command>" for each command that changes something, and runs the read-only ones.
 // The changelog format, its scripts, and the desktop-v<V> tag name belong to .claude/skills/keep-a-changelog/.
@@ -93,6 +93,8 @@ const INFO_PLIST = 'apps/desktop/src-tauri/Info.plist';
 /** Sparkle's tools, which apps/desktop/scripts/sparkle.mjs downloads. The EdDSA key they use is in the login Keychain. */
 const SPARKLE_BIN = 'apps/desktop/src-tauri/sparkle-bin';
 const FEED_URL = `https://github.com/${REPO}/releases/latest/download/appcast.xml`;
+/** Last step of publish: the latest release must be a desktop-v* release that carries appcast.xml. */
+const FEED_CHECK = 'scripts/check-latest-release.mjs';
 const APP_BUNDLE = `apps/desktop/src-tauri/target/release/bundle/macos/${PRODUCT_NAME}.app`;
 const APP_BINARY = 'Contents/MacOS/plaintask';
 const HOST_TRIPLE = 'aarch64-apple-darwin';
@@ -244,6 +246,13 @@ function ghJson(args) {
   if (result.notFound) missing(result.stderr);
   if (result.status !== 0) fail(`gh ${args.join(' ')}: exit ${result.status}\n${result.stderr.trim()}`);
   return JSON.parse(result.stdout);
+}
+
+/** The line scripts/check-latest-release.mjs prints when the Sparkle feed is intact. */
+function requireSparkleFeed() {
+  const line = must(process.execPath, [inRoot(FEED_CHECK)]).trim();
+  console.error(line);
+  return line;
 }
 
 /** The newest pull request from the release branch, or null. */
@@ -1147,6 +1156,7 @@ function publish({ version }) {
     rmSync(downloads, { recursive: true, force: true });
   }
 
+  const feedCheck = requireSparkleFeed();
   const report = join(dir, 'release-report.md');
   const appNotaryLog = readJson(join(dir, 'app-notary-log.json'));
   writeFileSync(report, render(asset('release-report.md'), {
@@ -1157,6 +1167,7 @@ function publish({ version }) {
     checks: verdict.checks.map((item) => `| ${item.id} | ${item.ok ? 'pass' : 'FAIL'} | ${item.detail} |`).join('\n'),
     qaVerdict: qaRecord.verdict, qaRecordedAt: qaRecord.recordedAt,
     qaIssues: qaRecord.issues.length > 0 ? qaRecord.issues.map((n) => `#${n}`).join(', ') : 'none',
+    feedCheck,
   }));
   print({ url: release.url, publishedAt: release.publishedAt, sha256: record.sha256, report });
 }
@@ -1390,11 +1401,13 @@ function publishCli({ version }) {
     rmSync(downloads, { recursive: true, force: true });
   }
 
+  const feedCheck = requireSparkleFeed();
   const report = join(dir, 'release-report.md');
   writeFileSync(report, render(asset('release-report-cli.md'), {
     version, tag, sha: record.sha, releaseUrl: release.url, prUrl: findPr(version)?.url ?? 'none', publishedAt: release.publishedAt, package: CLI_PACKAGE,
     tarball: record.tarball, bytes: String(record.bytes), sha256: record.sha256, integrity: record.integrity, fileName: record.file, fileSha256: record.fileSha256,
     checks: verdict.checks.map((item) => `| ${item.id} | ${item.ok ? 'pass' : 'FAIL'} | ${item.detail} |`).join('\n'),
+    feedCheck,
   }));
   print({ url: release.url, publishedAt: release.publishedAt, npm: `${CLI_PACKAGE}@${version}`, sha256: record.sha256, report });
 }
