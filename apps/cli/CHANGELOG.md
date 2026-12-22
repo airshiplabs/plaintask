@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- when, done and the other edits find tasks in project files ([#325])
+
 ## [0.7.0] - 2026-12-20
 
 ### Added
@@ -135,3 +139,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#301]: https://github.com/airshiplabs/plaintask/pull/301
+[#325]: https://github.com/airshiplabs/plaintask/pull/325
