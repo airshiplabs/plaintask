@@ -20,6 +20,10 @@ npm integrity of the tarball: `{{integrity}}`.
 
 The assets downloaded from the published release have the SHA-256 values above. The release is not the repository's latest release.
 
+## Update feed
+
+{{feedCheck}}
+
 ## Verification
 
 | Check | Result | Detail |
