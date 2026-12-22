@@ -19,6 +19,6 @@ The file can only add. A wrong entry already under `[Unreleased]` is fixed in a 
 
 ## The version
 
-`plan --entries <file>` prints `next`, `bump` and `reason` from the entries, by the `keep-a-changelog` rule. For the CLI, the "Versions" section of `docs/cli-principles.md` says which changes are breaking. The person may choose another version at stop 1; it must be above the last release.
+`plan --entries <file>` prints `next`, `bump` and `reason` from the entries, by the `keep-a-changelog` rule. From 1.0.0 that rule is the one in `docs/decisions/0001-one-point-zero-version-policy.md`: a `**Breaking:**` entry bumps the major, an Added or Deprecated entry bumps the minor, and anything else bumps the patch. Below 1.0.0 a breaking entry still bumps the minor. For the CLI, the "Versions" section of `docs/cli-principles.md` says which changes are breaking. The person may choose another version at stop 1; it must be above the last release. 1.0.0 for the desktop app and the CLI is that kind of choice, made in the decision record, not a breaking entry.
 
 A `check` format failure in a file `cut` wrote means it was edited afterwards: restore it with `git checkout -- <changelog>` and cut again.

@@ -88,4 +88,4 @@ When `status` says `published`, show the release URL, `release-report.md` from t
 
 A failure after the release pull request merged is fixed forward and built from the new `origin/main` commit with the same version; nothing is tagged until a build passes `verify`. To rehearse the desktop build without credentials, `build --adhoc` and `verify --adhoc`; `stage` refuses that build.
 
-`references/setup.md`: credentials and one-time setup. `references/recovery.md`: failures, undo, fix forward. `references/changelog.md`: where entries come from and the entries file.
+`references/setup.md`: credentials and one-time setup. `references/recovery.md`: failures, undo, fix forward. `references/bad-release.md`: stop offering a published desktop release, then ship the patch. `references/changelog.md`: where entries come from and the entries file. Version numbers from 1.0.0 follow `docs/decisions/0001-one-point-zero-version-policy.md`.
