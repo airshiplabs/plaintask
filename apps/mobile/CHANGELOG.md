@@ -86,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the Repeat sheet, Tab or a field taking focus brings the control into view above the buttons ([#115])
 - At a large text size, tasks are no longer cut short after the iPad window changes width ([#115])
 - With a keyboard, Tab reaches the weekday buttons, Cancel and OK of Repeat, and Return applies it ([#115])
+- A confirmed date or repeat change is kept when a rename moves the task to another view ([#324])
 
 [Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/mobile
 [#97]: https://github.com/airshiplabs/plaintask/pull/97
@@ -107,3 +108,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
+[#324]: https://github.com/airshiplabs/plaintask/pull/324
