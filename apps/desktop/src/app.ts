@@ -451,7 +451,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     repeatDialog.close();
     if (!li) return;
     if (li.isConnected) check(li).focus({ preventScroll: true });
-    if (rule !== undefined) void saveRepeat(li, rule);
+    if (rule !== undefined) void saveRepeat(rows.taskOf(li), rule);
   }
   repeatForm.addEventListener('input', showRepeat);
   repeatForm.addEventListener('change', e => {
@@ -577,12 +577,12 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   }
 
   /** R on a row, then a choice. Writes the task's `repeat` field, or removes it for null; Undo puts the old field, `when` and `due` back.
-      A rule that moves the task out of the list on screen says where it went, instead of how it repeats. */
-  async function saveRepeat(li: HTMLElement, rule: string | null) {
-    const task = rows.taskOf(li);
+      A rule that moves the task out of the view on screen says where it went, instead of how it repeats.
+      `file` is the file the task is in: a rename may already have moved an Inbox task into Tasks.md. */
+  async function saveRepeat(task: Task | undefined, rule: string | null, file: FileId = fileOf(shown)) {
     if (!task || rule === (task.repeat ?? null)) return;
     const from = shown;
-    const change = repeatChange(fileOf(from), task, rule);
+    const change = repeatChange(file, task, rule);
     const run = async (edited: Change) => {
       const saved = await edit(edited);
       if (!saved) return null;
@@ -594,7 +594,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     try {
       const saved = await run(change.apply);
       if (!saved) return;
-      const home = fileOf(from) === 'inbox' ? 'inbox' : 'tasks';
+      const home = file === 'inbox' ? 'inbox' : 'tasks';
       const next = placed(saved, home, other => (other.ref !== undefined && other.ref === task.ref) || rowKey(other) === rowKey(task));
       const where = next ? movedToast(from, home, next.task, day) : null;
       const said = where ?? (rule === null ? 'Stopped repeating' : 'Repeats ' + repeatLabel(rule).replace(/^[A-Z]/, c => c.toLowerCase()));
@@ -650,8 +650,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** The day a field shows for a `when` or `due`: a date-time shows its day, `someday` shows none. */
   const dayOf = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
   /** The file a task is in once `dates` are saved. An Inbox task given a `when` moves to Tasks.md; any other change stays in its file. */
-  function fileAfter(from: ViewId, dates: Dates): 'inbox' | 'tasks' {
-    return from === 'inbox' && typeof dates.when !== 'string' ? 'inbox' : 'tasks';
+  function fileAfter(file: FileId, dates: Dates): 'inbox' | 'tasks' {
+    return file === 'inbox' && typeof dates.when !== 'string' ? 'inbox' : 'tasks';
   }
   /** The task's dates once `dates` are saved: a date sets the field, null removes it, and a field left out stays. */
   function dated(task: Task, dates: Dates): { when?: string; due?: string } {
@@ -661,21 +661,22 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     };
   }
   /** Writes the task's new `when` and `due`. An Inbox task given a `when` moves to Tasks.md, as T does; Undo puts it back.
-      A change that leaves the task in the list on screen says nothing when it is a `when`, and says the due day when it is only a `due`. */
-  async function saveDates(li: HTMLElement, task: Task, dates: Dates) {
-    const from = shown, at = rows.indexOf(li), today = localDate(new Date());
-    const change = schedule(fileOf(from), task, dates);
+      A change that leaves the task in the view on screen says nothing when it is a `when`, and says the due day when it is only a `due`.
+      `file` is the file the task is in, which a rename may already have changed, and `li` is its row when that row is still in the view. */
+  async function saveDates(li: HTMLElement | undefined, task: Task, dates: Dates, file: FileId) {
+    const from = shown, at = li ? rows.indexOf(li) : -1, today = localDate(new Date());
+    const change = schedule(file, task, dates);
     const run = async (edited: Change) => { const saved = await edit(edited); return saved && { docs: saved, listed: showTasks(saved) }; };
     try {
       const done = await run(change.apply);
       if (!done) return;
       const now = change.lands(done.docs, day);
       if (shown === from) {
-        const index = now === from ? done.listed.findIndex(other => rowKey(other) === rowKey(task)) : Math.min(at, done.listed.length - 1);
-        const next = rows.reveal(index);
+        const index = now === from ? done.listed.findIndex(other => rowKey(other) === rowKey(task)) : at >= 0 ? Math.min(at, done.listed.length - 1) : -1;
+        const next = index >= 0 ? rows.reveal(index) : undefined;
         if (next) check(next).focus({ preventScroll: true });
       }
-      const where = movedToast(from, fileAfter(from, dates), dated(task, dates), day);
+      const where = movedToast(from, fileAfter(file, dates), dated(task, dates), day);
       const said = where ?? (dates.when !== undefined ? null : scheduledLine('due', dates.due ?? null, today).replace(/: $/, ''));
       if (said) P.toast(toasts, said, 'Undo', () => { run(change.undo).catch(failed); });
     } catch (e) { await failed(e); }
@@ -686,11 +687,14 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** Moves the session on by one event, and returns it as it was. */
   const go = (event: SessionEvent) => { const was = s; s = step(s, event); return was; };
   let renamed: HTMLElement | null = null;   // the row whose title is a field or is saving, while s.rename is not 'none'
+  /** A card save. `row` is the row at the index the card opened on, which Move to Trash still uses.
+      `task` is the task a confirmed field edit applies to, in `file`. `li` is that task's row when it is still in the view. */
+  type CardSave = { row?: HTMLElement; li?: HTMLElement; file: FileId; task: Task };
   /** The task's card open now, with its title field: drop() takes it away with no save, keep() puts the old title back,
-      settle() saves the title as Return does and resolves with the row once the card is closed, or undefined while it stays
+      settle() saves the title as Return does and resolves with the task once the card is closed, or undefined while it stays
       or the person refuses a metadata change. A patch is a field the card's control is about to write, confirmed with the
       title in one dialog. leave() saves it as the keyboard leaving the card does. */
-  let field: { drop(): void; keep(): void; settle(patch?: MetadataEdit): Promise<HTMLElement | undefined>; leave(): void; input: HTMLInputElement; tapped: boolean } | null = null;
+  let field: { drop(): void; keep(): void; settle(patch?: MetadataEdit): Promise<CardSave | undefined>; leave(): void; input: HTMLInputElement; tapped: boolean } | null = null;
   let titleSaving: Promise<unknown> = Promise.resolve();
 
   let trashed = 0;            // the number of tasks in Trash, as last drawn
@@ -1142,6 +1146,21 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const hits = VIEWS_IN[file].flatMap(view => views[view].filter(task => task.title === words).map(task => ({ view, task })));
     return hits.length === 1 ? hits[0] : undefined;
   }
+  /** The task a confirmed field edit follows after a rename. A task with a ^id is that task in whichever file it is in now,
+      including after an Inbox task moves to Tasks.md and another task takes its old place. A task with no ^id is the one
+      afterRename finds in the file the rename left it in. */
+  function savedTask(docs: Docs, before: Task, words: string, file: FileId): { file: 'inbox' | 'tasks'; view: OpenView; task: Task } | undefined {
+    if (before.ref !== undefined) {
+      for (const live of ['inbox', 'tasks'] as const) {
+        const hit = placed(docs, live, other => other.ref === before.ref);
+        if (hit) return { file: live, ...hit };
+      }
+    }
+    const home = file === 'inbox' && afterRename(docs, 'inbox', before, words) === undefined ? 'tasks' : file;
+    if (home === 'trash') return undefined;
+    const found = afterRename(docs, home, before, words);
+    return found ? { file: home, ...found } : undefined;
+  }
   /** Opens `view` and marks the task's row, as Show on a move toast does. */
   function showMoved(view: ViewId, task: Task) {
     picked[view] = rowKey(task);
@@ -1359,6 +1378,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
 
     let settled = false, asking = false;   // asking: the overwrite dialog is up, so a blur must not save again
     const listening = new AbortController();
+    /** The card's task as it was opened, still in the view, for a save that does not rename it. */
+    const asOpened = (): CardSave => ({ row: li, li, file, task });
     /** Takes the card away and shows the title again. The shell shrinks back into the row after the field is gone. */
     const close = () => {
       closePicker();
@@ -1393,7 +1414,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       renameEnded();
       if (returnFocus) check(li).focus({ preventScroll: true });
     };
-    const save = async (byKey: boolean, patch?: MetadataEdit): Promise<HTMLElement | undefined> => {
+    const save = async (byKey: boolean, patch?: MetadataEdit): Promise<CardSave | undefined> => {
       if (settled || asking) return undefined;
       const title = resolveTypedWhen(cleanTitle(input.value), day);
       const named = titleOf(title) !== '';
@@ -1405,10 +1426,10 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         input.focus();
         return undefined;
       }
-      if (!named) { keep(byKey); return li; }
+      if (!named) { keep(byKey); return asOpened(); }
       const titleChanged = title !== opened;
       const hasPatch = patch !== undefined && (patch.when !== undefined || patch.due !== undefined || patch.repeat !== undefined);
-      if (!titleChanged && !hasPatch) { keep(byKey); return li; }
+      if (!titleChanged && !hasPatch) { keep(byKey); return asOpened(); }
       const changes = overwritesFor(id, { ...(titleChanged && { title }), ...patch });
       if (changes.length) {
         asking = true;
@@ -1417,7 +1438,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         if (settled) return undefined;
         if (!ok) { input.focus(); return undefined; }
       }
-      if (!titleChanged) { keep(byKey); return li; }
+      if (!titleChanged) { keep(byKey); return asOpened(); }
       settled = true;
       field = null;
       listening.abort();
@@ -1427,7 +1448,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       titleSaving = written;
       return written;
     };
-    const write = async (title: string, byKey: boolean, from: ViewId): Promise<HTMLElement | undefined> => {
+    const write = async (title: string, byKey: boolean, from: ViewId): Promise<CardSave | undefined> => {
       try {
         const saved = await edit(rename(file, id, title, day));
         go('renameSaved');
@@ -1439,11 +1460,20 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         const home = file === 'inbox' && afterRename(saved, 'inbox', task, titleOf(title)) === undefined ? 'tasks' : file;
         const found = home === 'trash' ? undefined : afterRename(saved, home, task, titleOf(title));
         const where = found ? movedToast(from, home === 'inbox' ? 'inbox' : 'tasks', found.task, day) : null;
-        // The toast has one action. A rename has no Undo, so Show opens the list the task moved to and marks its row.
+        // The toast has one action. A rename has no Undo, so Show opens the view the task moved to and marks its row.
         if (where && found) P.toast(toasts, where, 'Show', () => { showMoved(found.view, found.task); });
-        const renamed = byKey ? rows.reveal(at) : rows.row(at);
-        if (renamed && byKey) check(renamed).focus({ preventScroll: true });
-        return renamed;
+        const openedRow = byKey ? rows.reveal(at) : rows.row(at);
+        if (openedRow && byKey) check(openedRow).focus({ preventScroll: true });
+        // The row at the opened index is whoever is there now. A confirmed field edit follows the renamed task instead,
+        // including after it leaves this view. Move to Trash still uses that row.
+        const target = savedTask(saved, task, titleOf(title), file);
+        if (target) {
+          const still = target.view === shown ? rows.byKey(rowKey(target.task)) : undefined;
+          return { row: openedRow, li: still, file: target.file, task: target.task };
+        }
+        const visible = openedRow ? rows.taskOf(openedRow) : undefined;
+        if (!visible) return undefined;
+        return { row: openedRow, li: openedRow, file: fileOf(shown), task: visible };
       } catch (e) {
         go('renameFailed');
         renameEnded();
@@ -1471,12 +1501,19 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     return true;
   }
 
-  /** A button on the open card: saves the title as Return does, then acts on the task's row once the card is closed.
-      `patch` is confirmed together with the title, so the action does not ask a second time. */
+  /** A button on the open card that needs the row: saves the title as Return does, then acts on the row at the index
+      the card opened on. `patch` is confirmed together with the title, so the action does not ask a second time. */
   async function fromCard(act: (li: HTMLElement, task: Task) => unknown, patch?: MetadataEdit) {
-    const li = await field?.settle(patch);
-    const task = li && rows.taskOf(li);
+    const saved = await field?.settle(patch);
+    const li = saved?.row;
+    const task = li ? rows.taskOf(li) : undefined;
     if (li && task) act(li, task);
+  }
+  /** A confirmed When, Due or Repeat edit: saves the title as Return does, then applies the edit to that task
+      even when the rename moved it out of the view. */
+  async function fromCardEdit(act: (saved: CardSave) => unknown, patch?: MetadataEdit) {
+    const saved = await field?.settle(patch);
+    if (saved) act(saved);
   }
   /** A chip or icon on the card: When and Due open the day picker, Repeat the Repeat dialog. */
   function openField(kind: CardKind, opener: HTMLElement) {
@@ -1487,8 +1524,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   /** A chip's ×: takes the field off the task. Clearing a set field asks first; Cancel leaves the card and the field. */
   function clearField(kind: CardKind) {
     const patch: MetadataEdit = { [kind]: null };
-    if (kind === 'repeat') void fromCard(li => saveRepeat(li, null), patch);
-    else void fromCard((li, task) => saveDates(li, task, { [kind]: null }), patch);
+    if (kind === 'repeat') void fromCardEdit(({ task, file }) => saveRepeat(task, null, file), patch);
+    else void fromCardEdit(({ li, task, file }) => saveDates(li, task, { [kind]: null }, file), patch);
   }
 
   /** When… or Due… in a row's menu: opens the task's card with that field's day picker open. */
@@ -1551,7 +1588,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!kind) return;
     closePicker();
     const patch: MetadataEdit = { [kind]: date };
-    void fromCard((li, task) => { if (dayOf(task[kind]) !== date) void saveDates(li, task, { [kind]: date }); }, patch);
+    void fromCardEdit(({ li, task, file }) => { if (dayOf(task[kind]) !== date) void saveDates(li, task, { [kind]: date }, file); }, patch);
   }
   picker.addEventListener('mousedown', e => { e.preventDefault(); });   // WebKit gives a clicked button no focus: keep the keyboard where it is
   picker.addEventListener('click', e => {
