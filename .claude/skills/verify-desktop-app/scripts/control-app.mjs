@@ -214,18 +214,18 @@ async function channel(p, request, limit = ANSWER_MS) {
   throw new Refusal(/no window named/.test(read.error) ? read.error + '. Open it with `menu ' + (request.window ?? 'settings') + '` first.' : 'in the app: ' + read.error);
 }
 const page = (p, flags, body) => channel(p, { op: 'eval', window: flags.window ?? 'main', script: PAGE + body });
-// Stop before the driver gives up on the answer. A loop that waits the whole ANSWER_MS stays in the page and
-// clicks once focus arrives, after the step has already been reported as failed.
+// The driver sets the deadline, 1 s before it stops waiting for the answer. A step that gets the keyboard, or starts,
+// after that does nothing: the driver may already have reported it as failed.
 const KEY_WAIT_MS = ANSWER_MS - 1000;
-const WAIT_FOR_KEY = `const waitForKey = async (limit = ${KEY_WAIT_MS}) => {
-  const giveUp = Date.now() + limit;
-  while (!document.hasFocus()) {
-    if (Date.now() > giveUp) throw new Error('REFUSED the window did not take the keyboard within ' + limit + ' ms');
+const WAIT_FOR_KEY = `const waitForKey = async until => {
+  for (;;) {
+    if (Date.now() >= until) throw new Error('REFUSED the window did not take the keyboard in time, so the step did nothing');
+    if (document.hasFocus()) return;
     await new Promise(done => setTimeout(done, 5));
   }
 };
 `;
-const input = (p, flags, body) => channel(p, { op: 'eval', takes_key: true, window: flags.window ?? 'main', script: PAGE + WAIT_FOR_KEY + 'await waitForKey(); ' + body });
+const input = (p, flags, body) => channel(p, { op: 'eval', takes_key: true, window: flags.window ?? 'main', script: PAGE + WAIT_FOR_KEY + 'await waitForKey(' + (Date.now() + KEY_WAIT_MS) + '); ' + body });
 const DRAWN = 'return document.querySelectorAll("body *").length;';
 const windowWord = flags => (flags.window && flags.window !== 'main' ? ' in the ' + flags.window + ' window' : '');
 

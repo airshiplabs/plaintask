@@ -38,20 +38,21 @@ function pageKeyWait(source) {
   return { answer, limit: made.KEY_WAIT_MS, waitForKey: document => new Function('document', made.WAIT_FOR_KEY + '\nreturn waitForKey;')(document) };
 }
 
-test('an input step stops waiting for the keyboard before the driver gives up', async () => {
+test('an input step does nothing once the driver may have given up on it', async () => {
   const { answer, limit, waitForKey } = pageKeyWait(readFileSync(APP, 'utf8'));
   assert.equal(limit, answer - 1000, 'the page must throw before the driver stops waiting for the answer');
   const document = { focused: true, hasFocus() { return this.focused; } };
-  const started = Date.now();
-  await waitForKey(document)(5000);
-  assert.ok(Date.now() - started < 50, 'a window that already has the keyboard should not wait');
-  document.focused = false;
+  const wait = waitForKey(document), late = /REFUSED the window did not take the keyboard in time/;
   let clicks = 0;
-  await assert.rejects(async () => { await waitForKey(document)(40); clicks += 1; }, /REFUSED the window did not take the keyboard within 40 ms/);
-  assert.equal(clicks, 0);
+  const click = async until => { await wait(until); clicks += 1; };
+  await click(Date.now() + 5000);
+  assert.equal(clicks, 1, 'a window that has the keyboard should take the click');
+  await assert.rejects(click(Date.now() - 1), late, 'a step that starts after the deadline must not click, even with the keyboard');
+  document.focused = false;
+  await assert.rejects(click(Date.now() + 40), late);
   document.focused = true;
   await new Promise(done => setTimeout(done, 20));
-  assert.equal(clicks, 0, 'focus that arrives after the refusal must not run the click');
+  assert.equal(clicks, 1, 'focus that arrives after the refusal must not run the click');
 });
 
 test('a wrong command, flag, run id or target is a usage error', () => {
