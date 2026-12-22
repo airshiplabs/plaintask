@@ -23,7 +23,8 @@ Every subcommand inspects first and skips finished work, so the default recovery
 | `stage` | `tag desktop-v<V> on origin points at <other>` | Undo the stage |
 | `stage` | `sign_update printed no signature` or `would not install as an update` | The Keychain's EdDSA key is missing or not the one `SUPublicEDKey` names. Fix `sparkle-key` or `sparkle-pubkey` (`setup.md`); an app built with the wrong key needs a new build |
 | `publish` | `GitHub marks <tag> as the latest release` | `gh release edit desktop-v<V> --latest`, then `publish` again |
-| `publish` | `the published ... has sha256 <other>` | Urgent. `gh release edit <tag> --draft=true`, find out why, re-upload only from the verified folder with `gh release upload <tag> <file> --clobber`, `publish` again |
+| `publish` | `check-latest-release.mjs` fails | The latest release is not a `desktop-v*` release that carries `appcast.xml`, or the feed URL did not return 200. Mark the newest desktop release latest again: `gh release edit desktop-v<good> --repo airshiplabs/plaintask --latest`. Then `node scripts/check-latest-release.mjs`. Never mark a `cli-v*` release latest |
+| `publish` | `the published ... has sha256 <other>` | The release is already public, and its assets cannot be replaced. Do not `gh release upload --clobber`. Desktop: `bad-release.md`. CLI: the row below |
 | CLI `build` | `pnpm pack wrote no plaintask-<V>.tgz` | `apps/cli/package.json` does not record `<V>` or its `name` changed: `R check --component cli --version <V>` |
 | CLI `verify` | `tarball-files` or `version` fails | Fix `files` in `apps/cli/package.json`, or `apps/cli/build.mjs`, forward; build again |
 | CLI `publish` | `the publish-cli.yml run for cli-v<V> ended failure` | Open the run's link. A 404 or `ENEEDAUTH` from npm means the trusted publisher on npmjs.com does not match the workflow (`references/setup.md`). After the fix, `gh run rerun <id>`, then `publish` again |
@@ -53,7 +54,7 @@ Then build, verify and QA again if the artifact is to change, and stage again.
 
 ## After publishing
 
-A published release is never changed: no tag move or delete, no asset replacement. A bad release gets a line in its notes saying so, and the fix ships as the next patch.
+A published release keeps its tag and its assets. GitHub still allows an edit to the notes and a change to which release is latest. A bad release gets a line in its notes saying so, and the fix ships as the next patch. For a desktop release that should stop reaching installed Macs, follow `bad-release.md`. Do not delete the release or the tag: once an immutable release is deleted, that tag name cannot be used again.
 
 ## Start over
 
