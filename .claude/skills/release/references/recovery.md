@@ -23,6 +23,7 @@ Every subcommand inspects first and skips finished work, so the default recovery
 | `stage` | `tag desktop-v<V> on origin points at <other>` | Undo the stage |
 | `stage` | `sign_update printed no signature` or `would not install as an update` | The Keychain's EdDSA key is missing or not the one `SUPublicEDKey` names. Fix `sparkle-key` or `sparkle-pubkey` (`setup.md`); an app built with the wrong key needs a new build |
 | `publish` | `GitHub marks <tag> as the latest release` | `gh release edit desktop-v<V> --latest`, then `publish` again |
+| `publish` | `check-latest-release.mjs` fails | The latest release is not a `desktop-v*` release that carries `appcast.xml`, or the feed URL did not return 200. Mark the newest desktop release latest again: `gh release edit desktop-v<good> --repo airshiplabs/plaintask --latest`. Then `node scripts/check-latest-release.mjs`. Never mark a `cli-v*` release latest |
 | `publish` | `the published ... has sha256 <other>` | The release is already public, and its assets cannot be replaced. Do not `gh release upload --clobber`. Desktop: `bad-release.md`. CLI: the row below |
 | CLI `build` | `pnpm pack wrote no plaintask-<V>.tgz` | `apps/cli/package.json` does not record `<V>` or its `name` changed: `R check --component cli --version <V>` |
 | CLI `verify` | `tarball-files` or `version` fails | Fix `files` in `apps/cli/package.json`, or `apps/cli/build.mjs`, forward; build again |
