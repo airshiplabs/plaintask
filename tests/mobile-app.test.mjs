@@ -1551,3 +1551,34 @@ test('on a wide screen with space kept at its edges the sidebar\'s ground reache
   const main = await page.evaluate(BOX('.app__main')), head = await page.evaluate(BOX('[data-head] header')), list = await page.evaluate(BOX('[data-scroll]'));
   assert.deepEqual([main.left, main.right, head.top, list.bottom], [left + sidebar, width - right, top, height - bottom], 'the header and the list should fill the space inside the insets');
 });
+
+test('by touch, a confirmed due removal follows a title change out of Today', { timeout: 60000 }, async t => {
+  const first = `- [ ] Pay rent when:${TODAY} due:${IN_A_WEEK}\n  First task note\n`;
+  const neighbor = `- [ ] Pay rent when:${TODAY} due:${IN_A_WEEK}\n  Neighbor note\n`;
+  const before = first + neighbor;
+  const renamed = before.replace(`Pay rent when:${TODAY}`, `Pay rent when:${IN_A_WEEK}`);
+  const expected = renamed.replace(` due:${IN_A_WEEK}`, '');
+  const page = await openTouch(t, { inbox: '', tasks: before });
+  await page.poll(TEXT('.pt-view-h h2'));
+  await touch(page, '.pt-tab[data-view="today"]');
+  await page.poll(ROWS, rows => rows.length === 2);
+  await openCard(page, 'Pay rent');
+  await touch(page, '[data-list] .app__rename');
+  const typed = `Pay rent when:${IN_A_WEEK}`;
+  await page.evaluate(typeTitle(typed));
+  await touch(page, '[data-list] [data-chip="due"] .pt-chip__clear');
+  assert.equal(await page.poll('document.querySelector("[data-overwrite]").open'), true);
+  await touch(page, '[data-overwrite] .pt-btn--ghost');
+  assert.equal(await page.evaluate(DISK('tasks')), before, 'Cancel saves neither edit');
+  assert.equal(await page.evaluate('window.__disk.calls.filter(command => command.startsWith("write_")).length'), 0);
+  assert.equal(await page.evaluate('document.querySelector(".app__rename").value'), typed);
+  await touch(page, '[data-list] [data-chip="due"] .pt-chip__clear');
+  await confirmOverwrite(page);
+  assert.equal(await page.poll(DISK('tasks'), text => text === expected), expected);
+  assert.deepEqual(await page.evaluate(ROWS), ['Pay rent']);
+  assert.equal(await page.evaluate(DISK('inbox')), '');
+  assert.equal(await page.evaluate(DISK('trash')), '');
+  assert.equal(await page.poll(TEXT('[data-toasts] .pt-toast:last-child button'), text => text === 'Undo'), 'Undo');
+  await touch(page, '[data-toasts] .pt-toast:last-child button');
+  assert.equal(await page.poll(DISK('tasks'), text => text === renamed), renamed, 'Undo restores the due day on the edited task only');
+});

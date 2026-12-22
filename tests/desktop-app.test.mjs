@@ -3310,3 +3310,80 @@ test('the header\'s Find button and F open Find, and Escape closes it', { timeou
   assert.equal(await page.evaluate(FIND_OPEN), false);  await page.evaluate(press('f'));
   assert.equal(await page.evaluate(FIND_OPEN), true, 'F opens Find too');
 });
+
+test('a confirmed due removal follows a title change out of Today', { timeout: 60000 }, async t => {
+  const first = `- [ ] Pay rent when:${TODAY} due:${IN_A_WEEK}\n  First task note\n`;
+  const neighbors = `- [ ] Call the tiler when:${TODAY}\n- [ ] Pay rent when:${TODAY} due:${IN_A_WEEK}\n  Second task note\n`;
+  const before = '# Tasks\n\n' + first + neighbors;
+  const renamed = before.replace(`Pay rent when:${TODAY}`, `Pay rent when:${LATER}`);
+  const expected = renamed.replace(` due:${IN_A_WEEK}`, '');
+  const page = await openApp(t, { tasks: before });
+  await page.evaluate(click('[data-view="today"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 3), ['Pay rent', 'Call the tiler', 'Pay rent']);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  const typed = `Pay rent when:${LATER}`;
+  await page.evaluate(renameTo(typed));
+  for (const cancel of [click('[data-overwrite] .pt-btn--ghost'), press('Escape')]) {
+    await page.evaluate(click(CARD + ' [data-chip="due"] .pt-chip__clear'));
+    assert.equal(await page.poll(OVERWRITE_OPEN), true);
+    await page.evaluate(cancel);
+    assert.equal(await page.evaluate('window.__disk.tasks'), before, 'Cancel keeps both edits unsaved');
+    assert.equal(await page.evaluate('window.__disk.taskWrites.length'), 0);
+    assert.equal(await page.evaluate(`document.querySelector(${js(RENAME)}).value`), typed);
+  }
+  await page.evaluate(click(CARD + ' [data-chip="due"] .pt-chip__clear'));
+  assert.equal(await page.poll(OVERWRITE_OPEN), true);
+  assert.equal((await page.evaluate(OVERWRITE_ITEMS)).length, 2, 'one confirmation covers the title and the due day');
+  await page.evaluate(ACCEPT_OVERWRITE);
+  assert.equal(await page.poll('window.__disk.tasks', text => text === expected), expected, 'both confirmed edits reach the same task');
+  assert.deepEqual(await page.evaluate(ROWS), ['Call the tiler', 'Pay rent']);
+  assert.equal(await page.evaluate('window.__disk.inbox'), '');
+  assert.equal(await page.evaluate('window.__disk.trash'), '');
+  assert.equal(await page.poll(TEXT('[data-toasts] .pt-toast:last-child button'), text => text === 'Undo'), 'Undo');
+  await page.evaluate(click('[data-toasts] .pt-toast:last-child button'));
+  assert.equal(await page.poll('window.__disk.tasks', text => text === renamed), renamed, 'Undo restores the due day and keeps the saved title');
+});
+
+test('a picked due day follows a title change out of Today', { timeout: 60000 }, async t => {
+  const picked = dayFromToday(14);
+  const neighbors = `- [ ] Pay rent when:${TODAY} due:${IN_A_WEEK}\n  Neighbor note\n`;
+  const page = await openApp(t, { tasks: `- [ ] Pay rent when:${TODAY} due:${IN_A_WEEK}\n` + neighbors });
+  await page.evaluate(click('[data-view="today"]'));
+  await page.poll(ROWS, rows => rows.length === 2);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo(`Pay rent when:${IN_A_WEEK}`));
+  await page.evaluate(click(CARD + ' [data-chip="due"] .pt-chip__open'));
+  assert.equal(await page.poll(PICKER_OPEN), true);
+  await page.evaluate(pickDay(picked));
+  const expected = `- [ ] Pay rent when:${IN_A_WEEK} due:${picked}\n` + neighbors;
+  assert.equal(await page.poll('window.__disk.tasks', text => text === expected), expected);
+  assert.deepEqual(await page.evaluate(ROWS), ['Pay rent']);
+  assert.equal(await page.poll(TEXT('[data-toasts] .pt-toast:last-child button'), text => text === 'Undo'), 'Undo');
+  await page.evaluate(click('[data-toasts] .pt-toast:last-child button'));
+  const undone = `- [ ] Pay rent when:${IN_A_WEEK} due:${IN_A_WEEK}\n` + neighbors;
+  assert.equal(await page.poll('window.__disk.tasks', text => text === undone), undone);
+});
+
+test('clearing repeat follows a title change that moves an Inbox task to Tasks', { timeout: 60000 }, async t => {
+  const neighbor = '- [ ] Call parents repeat:weekly ^def456\n  Neighbor note\n';
+  const tasks = '- [ ] Call parents repeat:weekly ^ghi789\n';
+  const page = await openApp(t, { inbox: '- [ ] Call parents repeat:weekly ^abc123\n' + neighbor, tasks });
+  await page.poll(ROWS, rows => rows.length === 2);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo(`Call parents when:${IN_A_WEEK}`));
+  await page.evaluate(click(CARD + ' [data-chip="repeat"] .pt-chip__clear'));
+  assert.equal(await page.poll(OVERWRITE_OPEN), true);
+  await page.evaluate(ACCEPT_OVERWRITE);
+  const moved = `- [ ] Call parents when:${IN_A_WEEK} ^abc123\n`;
+  assert.equal(await page.poll('window.__disk.tasks', text => text === tasks + moved), tasks + moved);
+  assert.equal(await page.evaluate('window.__disk.inbox'), neighbor);
+  assert.equal(await page.evaluate('window.__disk.trash'), '');
+  assert.equal(await page.poll(TEXT('[data-toasts] .pt-toast:last-child button'), text => text === 'Undo'), 'Undo');
+  await page.evaluate(click('[data-toasts] .pt-toast:last-child button'));
+  const undone = tasks + moved.replace(' ^abc123', ' repeat:weekly ^abc123');
+  assert.equal(await page.poll('window.__disk.tasks', text => text === undone), undone, 'Undo restores the rule on the moved task');
+  assert.equal(await page.evaluate('window.__disk.inbox'), neighbor);
+});
