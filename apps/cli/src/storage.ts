@@ -2,8 +2,8 @@
 import type { Stats } from 'node:fs';
 import { chmod, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
-import { AGENT, FILE_NAME, FolderGone, type Storage, type TreeEntry } from '@plaintask/core';
+import { basename, dirname, join, relative, sep } from 'node:path';
+import { AGENT, classify, FILE_NAME, FolderGone, type ProjectText, type Storage, type TreeEntry } from '@plaintask/core';
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -33,7 +33,7 @@ async function write(folder: string, name: string, text: string): Promise<boolea
     if (code(e) !== 'ENOENT') throw new Error('Could not save ' + target + ': ' + reason(e));
   }
   if (existing && existing.nlink > 1) throw new Error(target + ' has a hard link, which a save would leave with the old text, so Plaintask will not change it. A symlink works.');
-  const temp = join(dirname(target), '.' + name + '.' + process.pid + '.tmp');
+  const temp = join(dirname(target), '.' + basename(name) + '.' + process.pid + '.tmp');
   try {
     const file = await open(temp, 'w');
     try {
@@ -68,7 +68,26 @@ export function fsStorage(folder: string, notice: LockNotice = {}): Storage {
     write: (file, text) => write(folder, FILE_NAME[file], text),
     remove: file => remove(folder, FILE_NAME[file]),
     lock: body => withLock(folder, notice, body),
+    readProjects: () => projectTexts(folder),
+    writeProject: (path, text) => write(folder, inside(path), text),
+    removeProject: path => remove(folder, inside(path)),
   };
+}
+
+/** A project path that stays inside the task folder. */
+function inside(path: string): string {
+  if (!path || path.startsWith('/') || path.split('/').some(part => part === '' || part === '.' || part === '..')) {
+    throw new Error('Could not save ' + path + ': the path leaves the task folder.');
+  }
+  return path;
+}
+
+/** The project files classify() counts, with the text readTree already read. Null when the folder is gone. */
+async function projectTexts(folder: string): Promise<ProjectText[] | null> {
+  const tree = await readTree(folder);
+  if (tree === null) return null;
+  const textOf = new Map(tree.flatMap(entry => entry.kind === 'file' ? [[entry.path, entry.text ?? '']] as const : []));
+  return classify(tree).projects.map(project => ({ path: project.path, where: project.where, text: textOf.get(project.path) ?? '' }));
 }
 
 /** A writer waited out the lock and wrote nothing. `agent` is who the lock file named, for the message only. */

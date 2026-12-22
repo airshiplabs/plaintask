@@ -222,7 +222,7 @@ test('a call that cannot be done is a tool error that says what to do, and write
   const { call, close } = await server(env, ['--folder', tasks]);
   const before = bytes();
   const refusals = [
-    [['done', { task: 'zzz' }], /^No open task matches "zzz"\. See the titles with view "inbox"\.$/],
+    [['done', { task: 'zzz' }], /^No open task matches "zzz"\. See the titles with find "zzz"\.$/],
     [['plan', { task: 'zzz', action: 'restore' }], /view "trash"/],
     [['plan', { task: 'zzz', action: 'unplan' }], /view "today"/],
     [['plan', { task: 'milk', action: 'rename' }], /^rename needs title/],

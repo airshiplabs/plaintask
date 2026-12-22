@@ -110,7 +110,7 @@ Each answer is the line the command prints. A call that cannot be done changes n
 - A save holds a short advisory lock (`flock`) on this machine, on macOS and Linux, then re-reads and renames a temporary file into place, so two writers on one machine do not drop each other's edits. The lock is outside the task folder and is not reliable on a network drive. [docs/task-claims.md](https://github.com/airshiplabs/plaintask/blob/main/docs/task-claims.md) is the claim field, the merge rule and that lock.
 - `delete` names open tasks only: a completed task cannot be deleted. The desktop app cannot delete one either.
 - `empty-trash` asks nothing and has no undo: the tasks in the Trash are gone once it runs. The desktop app asks "Delete N tasks forever?" first.
-- Someday and Completed as views, capturing a task into a project, and moving a task between projects. `projects`, `find` and `view` of a project read files that are already in the folder. The app does not show areas or projects yet, and its Find covers open tasks in the Inbox, Tasks and Trash only.
+- Someday and Completed as views, capturing a task into a project, and moving a task between projects. The edit commands change a task that is already in a project file. `projects`, `find` and `view` of a project read those files. The app does not show areas or projects yet, and its Find covers open tasks in the Inbox, Tasks and Trash only.
 
 ## Layout
 

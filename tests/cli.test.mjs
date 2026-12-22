@@ -665,9 +665,8 @@ test('empty-trash deletes every task in the Trash forever and keeps the other li
 test('a deleted task is not open: done, rename and plan do not find it, and delete and restore say what to do (10, 15)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Trash.md': TRASH });
   const before = bytes();
-  const see = 'See the titles with: plaintask view inbox\n';
   for (const args of [['done', 'shoes'], ['rename', 'shoes', 'New shoes'], ['plan', 'shoes'], ['delete', 'zzz']]) {
-    assert.deepEqual(cli(...args), { code: 1, out: '', err: 'plaintask: no open task matches "' + args[1] + '". ' + see }, args.join(' '));
+    assert.deepEqual(cli(...args), { code: 1, out: '', err: 'plaintask: no open task matches "' + args[1] + '". See the titles with: plaintask find ' + args[1] + '\n' }, args.join(' '));
   }
   assert.deepEqual(cli('restore', 'zzz'), { code: 1, out: '', err: 'plaintask: no task in the Trash matches "zzz". See them with: plaintask view trash\n' });
   assert.deepEqual(cli('restore', 'old'), { code: 1, out: '', err: 'plaintask: 2 tasks match "old". Give more of the title:\n  Trash: Old receipt\n  Trash: Old shoes\n' });
@@ -694,14 +693,14 @@ test('text that names several tasks lists them and changes nothing; a listed tit
 test('text that names no task says so, gives the next command, and changes nothing (10, 15)', () => {
   const { cli, bytes } = folder({ 'Inbox.md': INBOX, 'Tasks.md': TASKS });
   const before = bytes();
-  const see = 'See the titles with: plaintask view inbox\n';
+  const see = 'See the titles with: plaintask find zzz\n';
   assert.deepEqual(cli('done', 'zzz'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
   assert.deepEqual(cli('rename', 'zzz', 'New'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
   assert.deepEqual(cli('plan', 'zzz'), { code: 1, out: '', err: 'plaintask: no open task matches "zzz". ' + see });
   assert.deepEqual(cli('reopen', 'zzz'), { code: 1, out: '', err: 'plaintask: no completed task matches "zzz". Use text from the title of a task you completed.\n' });
   assert.deepEqual(cli('unplan', 'zzz'), { code: 1, out: '', err: 'plaintask: no task planned for today matches "zzz". See them with: plaintask view today\n' });
   assert.deepEqual(bytes(), before);
-  assert.equal(cli('view', 'inbox').code, 0, 'the command the error names works');
+  assert.equal(cli('find', 'zzz').code, 0, 'the command the error names works');
   assert.equal(cli('view', 'today').code, 0);
 });
 
@@ -845,11 +844,11 @@ test('when does not change a task in an ignored file or a conflict copy (8)', ()
     '.plaintask/ignore': 'Home/Secret.md\n',
     'Home/Secret.md': secret,
     'Home/Garage.md': '- [ ] Buy garage shelves\n',
-    'Home/Garage (conflicted copy).md': copy,
+    'Home/Garage (laptop conflicted copy).md': copy,
   });
   assert.equal(cli('done', 'Secret').code, 1);
   assert.equal(file('Home/Secret.md'), secret);
   assert.equal(cli('done', 'Conflict').code, 1);
-  assert.equal(file('Home/Garage (conflicted copy).md'), copy);
+  assert.equal(file('Home/Garage (laptop conflicted copy).md'), copy);
   assert.equal(file('Home/Garage.md'), '- [ ] Buy garage shelves\n');
 });

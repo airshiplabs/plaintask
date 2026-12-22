@@ -76,9 +76,9 @@ async function link(env: Env): Promise<Result> {
 }
 const LINKED = 'Linked. The desktop app and plaintask use: ';
 
-const SEE_TITLES = 'See the titles with: plaintask view inbox';
+const quote = (part: string) => /\s/.test(part) ? '"' + part + '"' : part;
 const NO_MATCH: Readonly<Record<Among, (text: string) => string>> = {
-  open: text => 'no open task matches "' + text + '". ' + SEE_TITLES,
+  open: text => 'no open task matches "' + text + '". See the titles with: plaintask find ' + quote(text),
   completed: text => 'no completed task matches "' + text + '". Use text from the title of a task you completed.',
   trash: text => 'no task in the Trash matches "' + text + '". See them with: plaintask view trash',
   planned: text => 'no task planned for today matches "' + text + '". See them with: plaintask view today',
@@ -91,7 +91,6 @@ function taskData(task: Task) {
 }
 
 const agentOf = (env: Env) => env.PLAINTASK_AGENT?.trim() || 'cli';
-const quote = (part: string) => /\s/.test(part) ? '"' + part + '"' : part;
 const again = (name: string, args: readonly string[]) => 'plaintask ' + [name, ...args].map(quote).join(' ');
 
 const isAction = (name: string): name is Action => ACTIONS.includes(name as Action);
@@ -152,6 +151,7 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
   const outcome = await changeTask(storage, name, first, today, value, { agent: agentOf(env) });
   if (outcome.kind === 'done') return done(outcome.line);
   if (outcome.kind === 'several') return several(outcome.matches, first);
+  if (outcome.kind === 'kept') return failed(outcome.path + ' is not there, so "' + outcome.title + '" stays in the Trash.');
   if (outcome.kind === 'held') {
     return failed(name === 'release'
       ? outcome.title + ' is claimed by ' + outcome.holder + ', so it was not released.'

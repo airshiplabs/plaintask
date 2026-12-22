@@ -102,7 +102,7 @@ const EMPTY: Readonly<Record<ViewId, string>> = {
 };
 
 const NO_MATCH: Readonly<Record<Among, (text: string) => string>> = {
-  open: text => 'No open task matches "' + text + '". See the titles with view "inbox".',
+  open: text => 'No open task matches "' + text + '". See the titles with find "' + text + '".',
   completed: text => 'No completed task matches "' + text + '". Use text from the title of a task that was completed.',
   trash: text => 'No task in the Trash matches "' + text + '". See them with view "trash".',
   planned: text => 'No task planned for today matches "' + text + '". See them with view "today".',
@@ -175,6 +175,7 @@ async function changeTool(args: Args, storage: Storage, today: string, env: Env,
       ? outcome.title + ' is claimed by ' + outcome.holder + ', so it was not released.'
       : outcome.title + ' is claimed by ' + outcome.holder + '. Try again later with plan, action "claim".');
   }
+  if (outcome.kind === 'kept') return refused(outcome.path + ' is not there, so "' + outcome.title + '" stays in the Trash.');
   if (outcome.kind === 'none') return refused(NO_MATCH[outcome.among](task));
   return refused(outcome.matches.length + ' tasks match "' + task + '". Nothing changed. Pass one of these titles as task:\n'
     + outcome.matches.map(match => '  ' + match.where + ': ' + match.title).join('\n'));
