@@ -19,6 +19,7 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+#[cfg(not(feature = "verify"))]
 use tauri_plugin_dialog::DialogExt;
 
 const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(2);
@@ -89,6 +90,15 @@ async fn folder(app: AppHandle) -> Result<Option<String>, String> {
     Ok(found.map(|path| path.display().to_string()))
 }
 
+/// The folder panel. A verification build is headless, so it refuses: the panel is a macOS window the page cannot hide.
+#[cfg(feature = "verify")]
+#[tauri::command]
+fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
+    let _ = (app, window, start);
+    Err("A verification build does not open the folder panel. Use the checking-desktop-app skill.".into())
+}
+
+#[cfg(not(feature = "verify"))]
 #[tauri::command]
 async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
     let mut panel = app.dialog().file().set_parent(&window).set_title("Choose a folder for your tasks").set_can_create_directories(true);

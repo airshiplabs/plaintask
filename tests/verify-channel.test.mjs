@@ -29,9 +29,18 @@ test('nothing that builds a release names the feature', () => {
   assert.deepEqual(Object.keys(scripts).filter(name => scripts[name].includes('verify')), ['check:rust'], 'only check:rust, which builds no app, may name the feature');
 });
 
+test('a verification build refuses the folder panel and the update window', () => {
+  const main = read(SRC + 'main.rs');
+  const update = read(SRC + 'update.rs');
+  assert.match(main, /#\[cfg\(feature = "verify"\)\]\n#\[tauri::command\]\nfn choose_folder[\s\S]*?checking-desktop-app/);
+  assert.match(main, /#\[cfg\(not\(feature = "verify"\)\)\]\n#\[tauri::command\]\nasync fn choose_folder[\s\S]*?blocking_pick_folder/);
+  assert.match(update, /#\[cfg\(feature = "verify"\)\]\npub fn check_now[\s\S]*?checking-desktop-app/);
+  assert.match(update, /#\[cfg\(not\(feature = "verify"\)\)\]\npub fn check_now[\s\S]*?check_for_updates\(\)/);
+});
+
 test('the channel is compiled only with the feature, and only verify.rs reads its variable', () => {
   const main = read(SRC + 'main.rs').split('\n');
-  const mentions = main.map((line, i) => ({ line, before: main[i - 1] ?? '' })).filter(({ line }) => /\bverify\b/.test(line) && !line.includes('cfg(feature'));
+  const mentions = main.map((line, i) => ({ line, before: main[i - 1] ?? '' })).filter(({ line }) => /\bverify\b/.test(line) && !/^\s*#\[cfg\(/.test(line));
   assert.equal(mentions.length, 3, 'main.rs should name verify three times: the module, its start and the headless windows');
   for (const { line, before } of mentions) assert.equal(before.trim(), '#[cfg(feature = "verify")]', `main.rs has \`${line.trim()}\` without the cfg on the line above`);
   const readers = globSync(SRC + '*.rs', { cwd: ROOT }).filter(path => read(path).includes(VERIFY_CHANNEL_MARK));

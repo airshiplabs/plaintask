@@ -931,7 +931,7 @@ function launchProbe(app) {
       settled = true;
       clearInterval(poll);
       clearTimeout(timer);
-      // The app quits itself after its first frame; one still running (no frame while the screen is locked) is stopped here.
+      // The app quits itself after its first frame. One still running (no frame, for example while the display sleeps) is stopped here.
       run('pkill', ['-f', join(app, APP_BINARY)]);
       child.kill();
       rmSync(logs, { recursive: true, force: true });

@@ -31,7 +31,7 @@ Launch a build through Launch Services: `open -g -W -n --env PLAINTASK_MEASURE_L
 
 ## Speed budgets
 
-Launch: measured 2026-11-21 on an M-series Mac at a load average of 6 to 8, sandboxed release build, screen unlocked. The other three: measured 2026-11-22 on the same Mac at a load average of about 65, by `pnpm test:perf`, which runs one test file at a time: run beside the other test files, the p95 measures the other files, not this code.
+Launch: measured 2026-11-21 on an M-series Mac at a load average of 6 to 8, sandboxed release build, screen unlocked. The other three: measured 2026-11-22 on the same Mac at a load average of about 65, by `pnpm test:perf`, which runs one test file at a time: run beside the other test files, the p95 measures the other files, not this code. The launch row compares a hidden launch with a visible one. The 483 ms was a visible window. `measure` now times a hidden one: the app stays in the background and its window is transparent, so a new result is not a before-and-after of that 483 ms.
 
 | Budget | Threshold | Measured | Met | Command |
 | --- | --- | --- | --- | --- |
@@ -51,4 +51,4 @@ Where the launch time goes, same machine and minute:
 
 About 285 ms of the launch is the web view starting, which this stack cannot avoid. Resolving the security-scoped bookmark costs about 50 ms; it runs after the page loads and could run beside it.
 
-`measure` reports two milestones per launch, in ms from the start of `open`: `ready` (the page has drawn itself and asked for its window) and `first-frame` (that page's first frame is painted). macOS paints no new window while the screen is locked, so only `ready` is reported then.
+`measure` reports two milestones per launch, in ms from the start of `open`: `ready` (the page has drawn itself and asked for its window) and `first-frame` (the page's second animation frame). A sleeping display has no refresh, so that frame does not run and only `ready` is reported. A locked screen used to do the same, because macOS called the window occluded and WebKit stopped its frames. A timed launch reports the window in view, so a lock no longer stops the frame that way.

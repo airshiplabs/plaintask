@@ -103,8 +103,15 @@ fn check_quietly() {
     });
 }
 
+/// A verification build is headless, so this refuses: Sparkle's window is macOS's.
+#[cfg(feature = "verify")]
+pub fn check_now(_app: &AppHandle) -> Result<(), String> {
+    Err("A verification build does not open the update window. Use the checking-desktop-app skill.".into())
+}
+
 /// Opens Sparkle's window, which checks and offers what it finds: the menu's "Check for Updates…", the About window's
 /// button and the toast's Update.
+#[cfg(not(feature = "verify"))]
 pub fn check_now(app: &AppHandle) -> Result<(), String> {
     app.run_on_main_thread(|| {
         UPDATER.with(|slot| match slot.borrow().as_ref() {

@@ -31,6 +31,29 @@ function builtRun() {
   return run && readFileSync(join(BUILT, 'Contents/MacOS/plaintask')).includes(VERIFY_CHANNEL_MARK) ? run : null;
 }
 
+function pageKeyWait(source) {
+  const answer = Number(source.match(/const ANSWER_MS = (\d+)/)[1]);
+  const chunk = source.slice(source.indexOf('const KEY_WAIT_MS'), source.indexOf('const input ='));
+  const made = new Function('ANSWER_MS', chunk + '\nreturn { KEY_WAIT_MS, WAIT_FOR_KEY };')(answer);
+  return { answer, limit: made.KEY_WAIT_MS, waitForKey: document => new Function('document', made.WAIT_FOR_KEY + '\nreturn waitForKey;')(document) };
+}
+
+test('an input step stops waiting for the keyboard before the driver gives up', async () => {
+  const { answer, limit, waitForKey } = pageKeyWait(readFileSync(APP, 'utf8'));
+  assert.equal(limit, answer - 1000, 'the page must throw before the driver stops waiting for the answer');
+  const document = { focused: true, hasFocus() { return this.focused; } };
+  const started = Date.now();
+  await waitForKey(document)(5000);
+  assert.ok(Date.now() - started < 50, 'a window that already has the keyboard should not wait');
+  document.focused = false;
+  let clicks = 0;
+  await assert.rejects(async () => { await waitForKey(document)(40); clicks += 1; }, /REFUSED the window did not take the keyboard within 40 ms/);
+  assert.equal(clicks, 0);
+  document.focused = true;
+  await new Promise(done => setTimeout(done, 20));
+  assert.equal(clicks, 0, 'focus that arrives after the refusal must not run the click');
+});
+
 test('a wrong command, flag, run id or target is a usage error', () => {
   for (const args of [['fly'], ['click'], ['click', '--role', 'button', '--selector', 'li'], ['wait', '--name', 'x'], ['press'], ['menu', 'settings', '--window', 'dock'], ['snapshot', '--run', 'a.b'], ['snapshot', '--run', 'x'.repeat(31)]]) {
     const result = app(...args);
@@ -77,7 +100,15 @@ test('the built app adds a task, keeps the file\'s attribute and mode, and opens
 
     assert.match(ok('menu', 'settings'), /settings "Settings" 520 x 472 pt/);
     assert.equal(ok('text', '--selector', 'main p', '--nth', '1', '--window', 'settings').split('\n')[0], file.replace(/\/Inbox\.md$/, ''));
+    ok('click', '--role', 'button', '--name', 'Change…', '--window', 'settings');
+    assert.match(ok('wait', '--text', 'A verification build does not open the folder panel. Use the checking-desktop-app skill.', '--window', 'settings'), /found/);
+    const afterPanel = onScreen(BUNDLE_ID + '.verify-' + run);
+    assert.ok(afterPanel.alphas.length > 0 && afterPanel.alphas.every(alpha => alpha === 0), 'Change… opened a window: ' + JSON.stringify(afterPanel));
     assert.match(ok('menu', 'about'), /about "About Plaintask" 300 x 320 pt/);
+    ok('click', '--role', 'button', '--name', 'Check for Updates', '--window', 'about');
+    assert.match(ok('wait', '--text', 'Could not check for updates: A verification build does not open the update window. Use the checking-desktop-app skill.', '--window', 'about'), /found/);
+    const afterUpdate = onScreen(BUNDLE_ID + '.verify-' + run);
+    assert.ok(afterUpdate.alphas.length > 0 && afterUpdate.alphas.every(alpha => alpha === 0), 'Check for Updates opened a window: ' + JSON.stringify(afterUpdate));
     assert.deepEqual(ok('windows').match(/^\w+(?=.*, focused$)/gm), ['about'], 'the window opened last should be the only one with the keyboard');
     ok('click', '--role', 'button', '--name', 'New task N');
     assert.deepEqual(ok('windows').match(/^\w+(?=.*, focused$)/gm), ['main'], 'a click should give its window the keyboard and take it from the others');
