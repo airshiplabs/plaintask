@@ -68,7 +68,7 @@ A missing `Inbox.md` is an empty Inbox. Extra spaces in a title are cleaned. An 
 
 ### 8. One rule for naming a task
 
-A command names a task by text from its title, case ignored. A task whose whole title is the text wins over tasks that only contain it. Every command that acts on a task uses this one rule.
+A command names a task by text from its title, case ignored. A task whose whole title is the text wins over tasks that only contain it. The match covers the Inbox, Tasks, the Trash and every project file together. Every command that acts on a task uses this one rule.
 
 - Why: a person learns the rule once. No ids to copy, no numbers that go stale.
 - Check: one matcher function, `named` in `packages/core/src/commands.ts`, used by every CLI command and MCP tool that acts on a task.
@@ -160,6 +160,7 @@ Three more ways in on iOS use the same rules as the rows below. The Inbox and To
 | See the Inbox, Today, Upcoming, Anytime | Sidebar, `⌘1` to `⌘4` | Tabs `Inbox`, `Today` and `Upcoming`, and `Browse` then `Anytime`; the sidebar on an iPad; `⌘1` to `⌘4` | `plaintask view <view>` | `view` |
 | See the Trash | Sidebar, `⌘5` | `Browse` then `Trash`; the sidebar on an iPad; `⌘5` | `plaintask view trash` | `view` `trash` |
 | See a project's tasks | None: the app has no project view yet (#180) | None: the app has no project view yet (#180) | `plaintask view <project>` | `view`, a project's name |
+| Change a task in a project | None: the app has no project view yet (#180) | None: the app has no project view yet (#180) | `done`, `reopen`, `rename`, `plan`, `unplan`, `when`, `due`, `repeat`, `delete`, `restore`, `claim` and `release`, by the naming rule. `delete` records the project path. `restore` puts the task back when that file is still there, and leaves it in the Trash when the file is gone | The same tools |
 | Add a task to a view | `N` in that view. A `when` in the title puts the task in the view that day belongs to, and the toast names it when it leaves the view on screen. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | The + button in that view; `New task` on an iPad; `N`. A `when` in the title puts the task in the view that day belongs to, and the toast names it when it leaves the view on screen. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `plaintask capture <title> [--to <view>]`. A `when` in the title puts the task in the view that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused | `capture`, `title` and `view`. A `when` in the title puts the task in the view that day belongs to. `today`, `tomorrow` and a weekday (`mon` or `monday`) are that day and leave the title. A title made only of `when:` tokens is refused |
 | Complete a task | Tick its checkbox, or `Complete` in its row's menu | Tick its checkbox; `Space` on a selected row | `plaintask done <text>` | `done` |
 | Reopen a task | Undo after a tick | Undo after a tick | `plaintask reopen <text>` | `plan`, action `reopen` |

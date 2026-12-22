@@ -42,6 +42,19 @@ export interface Storage {
   /** Runs `body` while this folder's write lock is held. The body reads the files again after the lock is taken.
       A storage with no lock runs `body` at once: tests keep their files in memory, where nothing else writes. */
   lock?<T>(body: () => Promise<T>): Promise<T>;
+  /** Every project file the format counts, or null when the folder is gone. A storage that omits this has no project files. */
+  readProjects?(): Promise<readonly ProjectText[] | null>;
+  /** Replaces that project file in one step. Resolves true when the write created it. */
+  writeProject?(path: string, text: string): Promise<boolean>;
+  /** Removes that project file. A file that is not there is no error. */
+  removeProject?(path: string): Promise<void>;
+}
+
+/** One project file: its path, where a person sees it, and its text. */
+export interface ProjectText {
+  readonly path: string;
+  readonly where: string;
+  readonly text: string;
 }
 
 export type Texts = Readonly<Record<FileId, string>>;
@@ -145,6 +158,67 @@ async function saveUnlocked(storage: Storage, change: Change): Promise<Texts> {
     for (const { file, made } of saved) await (made ? storage.remove(file) : storage.write(file, fresh[file])).catch(() => undefined);
     throw e;
   }
+  return out;
+}
+
+/** A change that may also replace project files. It throws, with the reason as its message, when the change cannot be made. */
+export type BundleChange = (docs: Docs, projects: Map<string, Doc>) => { readonly docs: Docs; readonly projects: ReadonlyMap<string, Doc> };
+
+interface Piece {
+  readonly next: string;
+  readonly prev: string;
+  readonly growth: number;
+  readonly write: (text: string) => Promise<boolean>;
+  readonly remove: () => Promise<void>;
+}
+
+/** Writes each piece whose text changed, largest growth first, and puts a finished piece back when a later write fails. */
+async function commitPieces(pieces: readonly Piece[]): Promise<void> {
+  const altered = pieces.filter(piece => piece.next !== piece.prev).sort((a, b) => b.growth - a.growth);
+  const saved: { readonly piece: Piece; readonly made: boolean }[] = [];
+  try {
+    for (const piece of altered) saved.push({ piece, made: await piece.write(piece.next) });
+  } catch (e) {
+    for (const { piece, made } of saved) await (made ? piece.remove() : piece.write(piece.prev)).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Saves one change to the three lists and to project files, and resolves with the text of the three lists as they then
+    are. It reads again first, under the lock when the storage has one. A project file is written only when the change
+    replaced its document. The file that grows is written first, as save() writes a move. Rejects with FolderGone, with
+    Unreadable, with the change's own error, or with the reason a file cannot be saved. */
+export async function saveBundle(storage: Storage, change: BundleChange): Promise<Texts> {
+  const run = () => saveBundleUnlocked(storage, change);
+  return storage.lock ? storage.lock(run) : run();
+}
+
+async function saveBundleUnlocked(storage: Storage, change: BundleChange): Promise<Texts> {
+  const fresh = await readFiles(storage);
+  if (fresh === null) throw new FolderGone();
+  const projectTexts = storage.readProjects ? await storage.readProjects() : [];
+  if (projectTexts === null) throw new FolderGone();
+  const before = new Map(projectTexts.map(project => [project.path, parse(project.text)]));
+  const original = new Map(projectTexts.map(project => [project.path, project.text]));
+  const next = change(parseAll(fresh), new Map(before));
+  const out: Texts = { inbox: serialize(next.docs.inbox), tasks: serialize(next.docs.tasks), trash: serialize(next.docs.trash) };
+  const pieces: Piece[] = FILES.map(file => ({
+    next: out[file], prev: fresh[file], growth: out[file].length - fresh[file].length,
+    write: text => storage.write(file, text), remove: () => storage.remove(file),
+  }));
+  for (const [path, doc] of next.projects) {
+    if (doc === before.get(path)) continue;
+    const text = serialize(doc);
+    const prev = original.get(path);
+    if (prev === undefined) throw new Error(path + ' is not there.');
+    if (text === prev) continue;
+    if (!storage.writeProject || !storage.removeProject) throw new Error('Could not save ' + path + '.');
+    pieces.push({
+      next: text, prev, growth: text.length - prev.length,
+      write: written => storage.writeProject!(path, written), remove: () => storage.removeProject!(path),
+    });
+  }
+  await commitPieces(pieces);
   return out;
 }
 

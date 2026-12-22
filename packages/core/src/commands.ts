@@ -1,13 +1,16 @@
 // commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles.md 8).
 // Each returns what happened, in the app's words; the caller says it, and says what to do when nothing could be done.
 import { agentId, claimLive, formatClaim, hybridClock, LEASE_MS, parseClaim, RENEW_WITHIN_MS, type HybridClock } from './claim.ts';
-import { isDate, isRepeatRule, repeatLabel, shortDate } from './dates.ts';
+import { isDate, isRepeatRule, plannedByToday, repeatLabel, shortDate } from './dates.ts';
 import {
   add as addChange, added, claimOn, clearClaim, complete, doneOf, emptyTrash as emptyTrashChange, fileOf, FolderGone, viewsOf, VIEWS, parseAll, planForToday, readFiles,
-  rename, reopen, repeatChange, restore, sameTexts, save, schedule, TITLE, trash,
-  type Change, type Docs, type FileId, type ViewId, type OpenView, type Storage, type Texts,
+  rename, reopen, repeatChange, restore, sameTexts, save, saveBundle, schedule, TITLE, trash,
+  type BundleChange, type Change, type Docs, type FileId, type ProjectText, type ViewId, type OpenView, type Storage, type Texts,
 } from './folder.ts';
-import { cleanTitle, resolveTypedWhen, serialize, tasks, titleOf, type Task } from './inbox.ts';
+import {
+  cleanTitle, complete as completeTask, fromTrash, parse, put, rename as renameTask, reopen as reopenTask, resolveTypedWhen, serialize, setClaim, setDue, setRef, setRepeat, setWhen, take, tasks, titleOf, toTrash, type Doc, type Task, type TaskId,
+} from './inbox.ts';
+import { newRef } from './ref.ts';
 
 export type Action = 'done' | 'reopen' | 'rename' | 'plan' | 'unplan' | 'when' | 'due' | 'repeat' | 'delete' | 'restore' | 'claim' | 'release';
 export const ACTIONS: readonly Action[] = ['done', 'reopen', 'rename', 'plan', 'unplan', 'when', 'due', 'repeat', 'delete', 'restore', 'claim', 'release'];
@@ -45,12 +48,14 @@ export interface Match { readonly where: string; readonly title: string }
 /** `done`: the line to say, such as `Completed: Call the tiler`, the same when nothing needed to change.
     `several`: the text names tasks with different titles, and nothing was written.
     `none`: no task the action could take matches; `among` is where it looked.
-    `held`: claim or release lost, because another agent holds a live claim. Nothing of ours was left in the file. */
+    `held`: claim or release lost, because another agent holds a live claim. Nothing of ours was left in the file.
+    `kept`: restore left the task in the Trash, because the project file it came from is gone. */
 export type Outcome =
   | { readonly kind: 'done'; readonly line: string }
   | { readonly kind: 'several'; readonly matches: readonly Match[] }
   | { readonly kind: 'none'; readonly among: Among }
-  | { readonly kind: 'held'; readonly title: string; readonly holder: string };
+  | { readonly kind: 'held'; readonly title: string; readonly holder: string }
+  | { readonly kind: 'kept'; readonly title: string; readonly path: string };
 
 /** One sync round. `merge` is given the texts just written and returns the texts to trust, claim fields already merged. */
 export interface ClaimSync { merge(local: Texts): Texts | Promise<Texts> }
@@ -63,19 +68,64 @@ export interface ClaimOptions {
   readonly sync?: ClaimSync;
 }
 
-interface Found extends Match { readonly file: FileId; readonly task: Task }
+interface Found extends Match { readonly file: FileId | null; readonly project: string | null; readonly task: Task }
 
-const found = (file: FileId, task: Task, where: string): Found => ({ file, task, where, title: task.title });
+const found = (file: FileId, task: Task, where: string): Found => ({ file, project: null, task, where, title: task.title });
+
+interface ProjectFile { readonly path: string; readonly where: string; readonly doc: Doc }
+interface Loaded { readonly docs: Docs; readonly projects: readonly ProjectFile[] }
+
+type Edit = BundleChange;
+
+const listEdit = (change: Change): Edit => (docs, projects) => ({ docs: change(docs), projects });
+
+function projectDoc(projects: ReadonlyMap<string, Doc>, path: string): Doc {
+  const doc = projects.get(path);
+  if (!doc) throw new Error(path + ' is not there.');
+  return doc;
+}
+
+function refsOf(projects: ReadonlyMap<string, Doc>): string[] {
+  const refs: string[] = [];
+  for (const doc of projects.values()) for (const task of tasks(doc)) if (task.ref !== undefined) refs.push(task.ref);
+  return refs;
+}
+
+function projectEdit(path: string, change: (doc: Doc) => Doc): Edit {
+  return (docs, projects) => {
+    const next = new Map(projects);
+    next.set(path, change(projectDoc(projects, path)));
+    return { docs, projects: next };
+  };
+}
+
+const ROOT_LISTS = new Set(['inbox.md', 'tasks.md', 'trash.md']);
+
+/** True when `from` names a project file: a path ending in `.md` that is not Inbox, Tasks or Trash at the root. */
+function projectFrom(from: string): boolean {
+  if (!from.toLowerCase().endsWith('.md')) return false;
+  const base = from.slice(from.lastIndexOf('/') + 1).toLowerCase();
+  return from.includes('/') || !ROOT_LISTS.has(base);
+}
+
+function projectAt(projects: readonly ProjectFile[], from: string): string | null {
+  const exact = projects.find(project => project.path === from);
+  if (exact) return exact.path;
+  const folded = projects.filter(project => project.path.toLowerCase() === from.toLowerCase());
+  return folded.length === 1 ? folded[0]!.path : null;
+}
 
 function openIn(docs: Docs, today: string): Found[] {
   const views = viewsOf(docs, today);
   return VIEWS.filter(view => view !== 'trash').flatMap(view => views[view].map(task => found(fileOf(view), task, TITLE[view])));
 }
 const trashedIn = (docs: Docs, today: string): Found[] => viewsOf(docs, today).trash.map(task => found('trash', task, TITLE.trash));
-const completedIn = (docs: Docs): Found[] => doneOf(docs).map(done => found(done.file, done.task, 'Completed'));
+function completedIn(loaded: Loaded): Found[] {
+  return [...doneOf(loaded.docs).map(done => found(done.file, done.task, 'Completed')), ...projectTasks(loaded, true)];
+}
 
 /** The tasks `text` names: those whose whole title is the text, else those whose title contains it. Case is ignored. */
-function named(tasks: readonly Found[], text: string): Found[] {
+function named<T extends { readonly task: Task }>(tasks: readonly T[], text: string): T[] {
   const wanted = text.trim().toLowerCase();
   const whole = tasks.filter(one => one.task.title.toLowerCase() === wanted);
   return whole.length ? whole : tasks.filter(one => one.task.title.toLowerCase().includes(wanted));
@@ -94,7 +144,7 @@ const matches = (several: readonly Found[]): Outcome => ({ kind: 'several', matc
 interface Step {
   readonly pending: readonly Found[];
   readonly settled: readonly Found[];
-  readonly change: (one: Found) => Change;
+  readonly change: (one: Found) => Edit;
   readonly said: string;
   readonly among: Among;
 }
@@ -105,7 +155,7 @@ async function act(storage: Storage, step: Step): Promise<Outcome> {
   const { pending, settled } = step;
   if (pending.length > 1) return matches(pending);
   if (pending[0]) {
-    await save(storage, step.change(pending[0]));
+    await saveBundle(storage, step.change(pending[0]));
     return { kind: 'done', line: step.said + pending[0].task.title };
   }
   if (new Set(settled.map(one => one.task.title)).size > 1) return matches(settled);
@@ -114,9 +164,34 @@ async function act(storage: Storage, step: Step): Promise<Outcome> {
 }
 
 async function docsOf(storage: Storage): Promise<Docs> {
+  return (await load(storage)).docs;
+}
+
+async function load(storage: Storage): Promise<Loaded> {
   const texts = await readFiles(storage);
   if (texts === null) throw new FolderGone();
-  return parseAll(texts);
+  const files: readonly ProjectText[] | null = storage.readProjects ? await storage.readProjects() : [];
+  if (files === null) throw new FolderGone();
+  return { docs: parseAll(texts), projects: files.map(file => ({ path: file.path, where: file.where, doc: parse(file.text) })) };
+}
+
+function projectTasks(loaded: Loaded, done: boolean): Found[] {
+  const foundTasks: Found[] = [];
+  for (const project of loaded.projects) {
+    for (const task of tasks(project.doc)) {
+      if (task.done !== done) continue;
+      foundTasks.push({ file: null, project: project.path, task, where: project.where, title: task.title });
+    }
+  }
+  return foundTasks;
+}
+
+function allOpen(loaded: Loaded, today: string): Found[] {
+  return [...openIn(loaded.docs, today), ...projectTasks(loaded, false)];
+}
+
+function asLoaded(docs: Docs, projects: ReadonlyMap<string, Doc>): Loaded {
+  return { docs, projects: [...projects.entries()].map(([path, doc]) => ({ path, where: path, doc })) };
 }
 
 /** The tasks of a view, as viewsOf() orders them. Rejects with FolderGone when the folder is gone. */
@@ -153,37 +228,61 @@ export async function emptyTrashIn(storage: Storage): Promise<string> {
 
 const textsOf = (docs: Docs): Texts => ({ inbox: serialize(docs.inbox), tasks: serialize(docs.tasks), trash: serialize(docs.trash) });
 
-function oneOpen(docs: Docs, text: string, today: string): { readonly kind: 'one'; readonly one: Found } | Outcome {
-  const found = named(openIn(docs, today), text);
-  if (found.length > 1) return matches(found);
-  if (!found[0]) return { kind: 'none', among: 'open' };
-  return { kind: 'one', one: found[0] };
+function oneOpen(loaded: Loaded, text: string, today: string): { readonly kind: 'one'; readonly one: Found } | Outcome {
+  const foundTasks = named(allOpen(loaded, today), text);
+  if (foundTasks.length > 1) return matches(foundTasks);
+  if (!foundTasks[0]) return { kind: 'none', among: 'open' };
+  return { kind: 'one', one: foundTasks[0] };
 }
 
 /** Moves `clock` past every claim in the folder, so the next stamp is after the stamps this read saw. */
-function absorb(clock: HybridClock, docs: Docs): void {
+function absorb(clock: HybridClock, docs: Docs, projects: ReadonlyMap<string, Doc>): void {
   for (const file of ['inbox', 'tasks', 'trash'] as const) {
     for (const task of tasks(docs[file], file === 'trash')) {
       const claim = parseClaim(task.claimed);
       if (claim) clock.observe(claim);
     }
   }
+  for (const doc of projects.values()) {
+    for (const task of tasks(doc)) {
+      const claim = parseClaim(task.claimed);
+      if (claim) clock.observe(claim);
+    }
+  }
+}
+
+function claimProject(docs: Docs, projects: Map<string, Doc>, path: string, id: TaskId, value: string | null): Map<string, Doc> {
+  const doc = projectDoc(projects, path);
+  const task = tasks(doc).find(one => one.id.title === id.title && one.id.occurrence === id.occurrence);
+  if (!task) throw new Error('"' + id.title + '" is no longer in ' + path + '.');
+  const ready = value !== null && task.ref === undefined ? setRef(doc, id, newRef(docs, refsOf(projects))) : doc;
+  const next = new Map(projects);
+  next.set(path, setClaim(ready, id, value));
+  return next;
 }
 
 /** Writes the claim or takes it off, from the files as they are under the lock. A task someone else holds is left as it is. */
-function applyClaim(docs: Docs, action: 'claim' | 'release', text: string, today: string, agent: string, now: () => number, clock: HybridClock): Docs {
+function applyClaim(docs: Docs, projects: Map<string, Doc>, action: 'claim' | 'release', text: string, today: string, agent: string, now: () => number, clock: HybridClock): { readonly docs: Docs; readonly projects: Map<string, Doc> } {
   const nowMs = now();
-  absorb(clock, docs);
-  const namedOne = oneOpen(docs, text, today);
-  if (namedOne.kind !== 'one') return docs;
+  absorb(clock, docs, projects);
+  const namedOne = oneOpen(asLoaded(docs, projects), text, today);
+  if (namedOne.kind !== 'one') return { docs, projects };
   const { one } = namedOne;
   const claim = parseClaim(one.task.claimed);
   const live = claim !== null && claimLive(claim, nowMs);
-  if (action === 'release') return live && claim.agent === agent ? clearClaim(docs, one.file, one.task.id) : docs;
-  if (live && claim.agent !== agent) return docs;
-  if (live && claim.expires - nowMs > RENEW_WITHIN_MS) return docs;
+  if (one.project) {
+    if (action === 'release') return live && claim.agent === agent ? { docs, projects: claimProject(docs, projects, one.project, one.task.id, null) } : { docs, projects };
+    if (live && claim.agent !== agent) return { docs, projects };
+    if (live && claim.expires - nowMs > RENEW_WITHIN_MS) return { docs, projects };
+    const stamp = live ? { ms: claim.ms, counter: claim.counter } : clock.tick(nowMs);
+    const value = formatClaim({ agent, ms: stamp.ms, counter: stamp.counter, expires: nowMs + LEASE_MS });
+    return { docs, projects: claimProject(docs, projects, one.project, one.task.id, value) };
+  }
+  if (action === 'release') return { docs: live && claim.agent === agent ? clearClaim(docs, one.file!, one.task.id) : docs, projects };
+  if (live && claim.agent !== agent) return { docs, projects };
+  if (live && claim.expires - nowMs > RENEW_WITHIN_MS) return { docs, projects };
   const stamp = live ? { ms: claim.ms, counter: claim.counter } : clock.tick(nowMs);
-  return claimOn(docs, one.file, one.task.id, formatClaim({ agent, ms: stamp.ms, counter: stamp.counter, expires: nowMs + LEASE_MS }));
+  return { docs: claimOn(docs, one.file!, one.task.id, formatClaim({ agent, ms: stamp.ms, counter: stamp.counter, expires: nowMs + LEASE_MS })), projects };
 }
 
 function afterClaim(action: 'claim' | 'release', one: Found, agent: string, now: () => number): Outcome {
@@ -206,19 +305,19 @@ async function settleClaim(storage: Storage, action: 'claim' | 'release', text: 
   // so a claim written a few milliseconds later is not treated as already over.
   const now = () => options.nowMs ?? Date.now();
   const clock = options.clock ?? hybridClock();
-  const before = oneOpen(await docsOf(storage), text, today);
+  const before = oneOpen(await load(storage), text, today);
   if (before.kind !== 'one') return before;
-  await save(storage, docs => applyClaim(docs, action, text, today, agent, now, clock));
-  let current = await readFiles(storage);
-  if (current === null) throw new FolderGone();
+  await saveBundle(storage, (docs, projects) => applyClaim(docs, projects, action, text, today, agent, now, clock));
   if (options.sync) {
+    const current = await readFiles(storage);
+    if (current === null) throw new FolderGone();
     const merged = await options.sync.merge(current);
     if (!sameTexts(merged, current)) {
       const basis = current;
-      current = await save(storage, fresh => sameTexts(textsOf(fresh), basis) ? parseAll(merged) : fresh);
+      await save(storage, fresh => sameTexts(textsOf(fresh), basis) ? parseAll(merged) : fresh);
     }
   }
-  const after = oneOpen(parseAll(current), text, today);
+  const after = oneOpen(await load(storage), text, today);
   return after.kind === 'one' ? afterClaim(action, after.one, agent, now) : after;
 }
 
@@ -228,29 +327,34 @@ async function settleClaim(storage: Storage, action: 'claim' | 'release', text: 
     is gone. */
 export async function changeTask(storage: Storage, action: Action, text: string, today: string, value: string | null = null, options?: ClaimOptions): Promise<Outcome> {
   if (action === 'claim' || action === 'release') return settleClaim(storage, action, text, today, options ?? {});
-  const docs = await docsOf(storage);
-  const open = openIn(docs, today);
+  const loaded = await load(storage);
+  const docs = loaded.docs;
+  const open = allOpen(loaded, today);
   if (action === 'delete') return act(storage, {
     ...byName(open, trashedIn(docs, today), text), said: 'Moved to Trash: ',
-    change: one => trash(one.file, one.task, today).apply, among: 'open',
+    change: one => deleteEdit(one, today), among: 'open',
   });
-  if (action === 'restore') return act(storage, {
-    ...byName(trashedIn(docs, today), open, text), said: 'Restored: ',
-    change: one => restore(one.task), among: 'trash',
-  });
+  if (action === 'restore') {
+    const namedTasks = byName(trashedIn(docs, today), open, text);
+    const only = namedTasks.pending.length === 1 ? namedTasks.pending[0] : undefined;
+    const from = only?.task.from;
+    if (only && from && projectFrom(from) && !projectAt(loaded.projects, from)) return { kind: 'kept', title: only.task.title, path: from };
+    return act(storage, { ...namedTasks, said: 'Restored: ', change: one => restoreEdit(one, loaded), among: 'trash' });
+  }
   if (action === 'done') return act(storage, {
-    ...byName(open, completedIn(docs), text), said: 'Completed: ',
-    change: one => complete(one.file, one.task.id, today), among: 'open',
+    ...byName(open, completedIn(loaded), text), said: 'Completed: ',
+    change: one => doneEdit(one, today), among: 'open',
   });
   if (action === 'reopen') return act(storage, {
-    ...byName(completedIn(docs), open, text), said: 'Reopened: ',
-    change: one => reopen(one.file, one.task.id), among: 'completed',
+    ...byName(completedIn(loaded), open, text), said: 'Reopened: ',
+    change: one => one.project ? projectEdit(one.project, doc => reopenTask(doc, one.task.id)) : listEdit(reopen(one.file!, one.task.id)), among: 'completed',
   });
   if (action === 'rename') {
-    const title = titleOf(resolveTypedWhen(cleanTitle(value ?? ''), today));
+    const typed = resolveTypedWhen(cleanTitle(value ?? ''), today);
+    const title = titleOf(typed);
     const outcome = await act(storage, {
       pending: named(open, text), settled: open.filter(one => one.task.title === title), said: 'Renamed: ',
-      change: one => rename(one.file, one.task.id, value ?? '', today), among: 'open',
+      change: one => one.project ? projectEdit(one.project, doc => renameTask(doc, one.task.id, typed)) : listEdit(rename(one.file!, one.task.id, value ?? '', today)), among: 'open',
     });
     return outcome.kind === 'done' ? { kind: 'done', line: 'Renamed: ' + title } : outcome;
   }
@@ -259,25 +363,74 @@ export async function changeTask(storage: Storage, action: Action, text: string,
     return act(storage, {
       ...byName(open.filter(one => !repeatsSo(one)), open.filter(repeatsSo), text),
       said: value === null ? 'Stopped repeating: ' : 'Repeats ' + repeatLabel(value).replace(/^[A-Z]/, c => c.toLowerCase()) + ': ',
-      change: one => repeatChange(one.file, one.task, value).apply, among: 'open',
+      change: one => one.project ? projectEdit(one.project, doc => setRepeat(doc, one.task.id, value)) : listEdit(repeatChange(one.file!, one.task, value).apply), among: 'open',
     });
   }
   if (action === 'when' || action === 'due') {
     const setSo = (one: Found) => (one.task[action] ?? null) === value;
     return act(storage, {
       ...byName(open.filter(one => !setSo(one)), open.filter(setSo), text),
-      said: scheduledLine(action, value, today), change: one => schedule(one.file, one.task, { [action]: value }).apply, among: 'open',
+      said: scheduledLine(action, value, today),
+      change: one => one.project
+        ? projectEdit(one.project, doc => (action === 'when' ? setWhen(doc, one.task.id, value) : setDue(doc, one.task.id, value)))
+        : listEdit(schedule(one.file!, one.task, { [action]: value }).apply),
+      among: 'open',
     });
   }
-  const plans = open.map(one => ({ one, plan: planForToday(one.file, one.task, today) }));
-  const changeOf = (one: Found) => plans.find(entry => entry.one === one)!.plan.apply;
-  const plannedToday = plans.filter(entry => entry.plan.removes).map(entry => entry.one);
+  const plans = open.map(one => planStep(one, today));
+  const changeOf = (one: Found) => plans.find(entry => entry.one === one)!.change;
+  const plannedToday = plans.filter(entry => entry.removes).map(entry => entry.one);
+  const waiting = plans.filter(entry => !entry.removes).map(entry => entry.one);
   if (action === 'plan') return act(storage, {
-    ...byName(plans.filter(entry => !entry.plan.removes).map(entry => entry.one), plannedToday, text),
-    said: 'Planned for today: ', change: changeOf, among: 'open',
+    ...byName(waiting, plannedToday, text), said: 'Planned for today: ', change: changeOf, among: 'open',
   });
   return act(storage, {
-    ...byName(plannedToday, plans.filter(entry => !entry.plan.removes && entry.one.file === 'tasks').map(entry => entry.one), text),
+    ...byName(plannedToday, plans.filter(entry => !entry.removes && (entry.one.file === 'tasks' || entry.one.project !== null)).map(entry => entry.one), text),
     said: 'Plan removed: ', change: changeOf, among: 'planned',
   });
+}
+
+function planStep(one: Found, today: string): { readonly one: Found; readonly removes: boolean; readonly change: Edit } {
+  if (one.project) {
+    const removes = plannedByToday(one.task.when, today);
+    return { one, removes, change: projectEdit(one.project, doc => setWhen(doc, one.task.id, removes ? null : today)) };
+  }
+  const plan = planForToday(one.file!, one.task, today);
+  return { one, removes: plan.removes, change: listEdit(plan.apply) };
+}
+
+function doneEdit(one: Found, today: string): Edit {
+  if (!one.project) return listEdit(complete(one.file!, one.task.id, today));
+  return (docs, projects) => {
+    const ref = one.task.repeat !== undefined ? newRef(docs, refsOf(projects)) : undefined;
+    const next = new Map(projects);
+    next.set(one.project!, completeTask(projectDoc(projects, one.project!), one.task.id, today, ref));
+    return { docs, projects: next };
+  };
+}
+
+function deleteEdit(one: Found, today: string): Edit {
+  if (!one.project) return listEdit(trash(one.file!, one.task, today).apply);
+  return (docs, projects) => {
+    const doc = projectDoc(projects, one.project!);
+    const ref = one.task.ref ?? newRef(docs, refsOf(projects));
+    const taken = take(one.task.ref === undefined ? setRef(doc, one.task.id, ref) : doc, one.task.id);
+    const next = new Map(projects);
+    next.set(one.project!, taken.doc);
+    return { docs: { ...docs, trash: put(docs.trash, toTrash(taken.lines, one.project!, today), null) }, projects: next };
+  };
+}
+
+function restoreEdit(one: Found, loaded: Loaded): Edit {
+  const from = one.task.from;
+  const path = from && projectFrom(from) ? projectAt(loaded.projects, from) : null;
+  if (!path) return listEdit(restore(one.task));
+  return (docs, projects) => {
+    const home = projects.get(path);
+    if (!home) throw new Error(path + ' is not there, so "' + one.task.title + '" stays in the Trash.');
+    const taken = take(docs.trash, one.task.id, true);
+    const next = new Map(projects);
+    next.set(path, put(home, fromTrash(taken.lines), null));
+    return { docs: { ...docs, trash: taken.doc }, projects: next };
+  };
 }

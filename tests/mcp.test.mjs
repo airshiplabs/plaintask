@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +39,11 @@ function folder(files = FILES) {
   made.push(root);
   const tasks = join(root, 'Tasks'), home = join(root, 'home'), bin = join(root, 'bin');
   for (const dir of [tasks, home, bin]) mkdirSync(dir);
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(tasks, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    const at = join(tasks, name);
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, text);
+  }
   writeFileSync(join(bin, 'open'), '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "' + join(root, 'opened') + '"\n');
   chmodSync(join(bin, 'open'), 0o755);
   const env = { PATH: bin + ':' + process.env.PATH, HOME: home, XDG_CONFIG_HOME: join(home, 'config') };
@@ -218,7 +222,7 @@ test('a call that cannot be done is a tool error that says what to do, and write
   const { call, close } = await server(env, ['--folder', tasks]);
   const before = bytes();
   const refusals = [
-    [['done', { task: 'zzz' }], /^No open task matches "zzz"\. See the titles with view "inbox"\.$/],
+    [['done', { task: 'zzz' }], /^No open task matches "zzz"\. See the titles with find "zzz"\.$/],
     [['plan', { task: 'zzz', action: 'restore' }], /view "trash"/],
     [['plan', { task: 'zzz', action: 'unplan' }], /view "today"/],
     [['plan', { task: 'milk', action: 'rename' }], /^rename needs title/],
@@ -399,6 +403,17 @@ test('projects, find and view of a project say what the CLI prints and write not
   }
   assert.equal(readFileSync(join(tasks, 'Work', 'Q1 launch.md'), 'utf8'), before);
   await mcp.close();
+});
+
+test('done and plan change a task in a project file the same way as the command', async () => {
+  const kitchen = '---\ntitle: Kitchen renovation\n---\n- [ ] Call the tiler\n- [ ] Order cabinets due:2027-01-20 #home\n';
+  const { env, tasks, file } = folder({ 'Home/Kitchen renovation.md': kitchen });
+  const { call, close } = await server(env, ['--folder', tasks]);
+  assert.deepEqual(await call('plan', { action: 'when', task: 'cabinets', date: '2026-12-28' }), said('Planned for Mon 28 Dec: Order cabinets'));
+  assert.equal(file('Home/Kitchen renovation.md'), '---\ntitle: Kitchen renovation\n---\n- [ ] Call the tiler\n- [ ] Order cabinets due:2027-01-20 #home when:2026-12-28\n');
+  assert.deepEqual(await call('done', { task: 'tiler' }), said('Completed: Call the tiler'));
+  assert.equal(file('Home/Kitchen renovation.md'), '---\ntitle: Kitchen renovation\n---\n- [x] Call the tiler done:' + dayFromToday(0) + '\n- [ ] Order cabinets due:2027-01-20 #home when:2026-12-28\n');
+  await close();
 });
 
 test('mcp takes only --folder (11)', () => {
