@@ -20,7 +20,7 @@ From the repo root, run `node .claude/skills/release/scripts/release.mjs <comman
 | `stage-release` | `stage` | 10 min | Wait 60 s and run again, up to 10 times |
 | `publish-release` (desktop only) | `publish` | 5 min | |
 
-Exit 0: `ok`. Exit 1: `failed`. Exit 2: `blocked`. Exit 3 after the retries: `blocked`. On failure put the last lines of stderr in NOTES; for `verify`, the id and `detail` of each check with `"ok": false`. After `publish`, a checksum mismatch is urgent: say so first.
+Exit 0: `ok`. Exit 1: `failed`. Exit 2: `blocked`. Exit 3 after the retries: `blocked`. On failure put the last lines of stderr in NOTES; for `verify`, the id and `detail` of each check with `"ok": false`. After `publish`, a checksum mismatch or a failure of `scripts/check-latest-release.mjs` is urgent: say so first.
 
 `verify-artifact` checks the build independently: you were given no build output on purpose.
 
