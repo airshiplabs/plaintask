@@ -1,7 +1,6 @@
 # 1.0 version and compatibility policy
 
 ## Status
-
 Accepted
 
 ## Context

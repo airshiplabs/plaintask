@@ -8,7 +8,6 @@ Copy this shape. Do not add a date or an approver under Status.
 # Title
 
 ## Status
-
 Accepted
 
 ## Context
