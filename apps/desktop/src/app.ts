@@ -219,7 +219,7 @@ const folderGone = (button: string | null) => notice(FOLDER_GONE, 'It may have b
 const isView = (id: string | undefined): id is ViewId => VIEWS.includes(id as ViewId);
 const EMPTY: Record<ViewId, string> = {
   inbox: P.EmptyState({ title: 'Inbox zero', body: 'New tasks you capture land here first.' }),
-  today: P.EmptyState({ title: 'All clear for today', body: 'Nothing left on Today. Enjoy the evening.' }),
+  today: P.EmptyState({ title: 'All clear for today' }),
   upcoming: P.EmptyState({ title: 'Nothing coming up', body: 'Tasks planned for a later day show here.' }),
   anytime: P.EmptyState({ title: 'Nothing waiting', body: 'Tasks with no day planned show here.' }),
   trash: P.EmptyState({ title: 'Trash is empty', body: 'Tasks you delete wait here until you empty the Trash.' }),
@@ -438,12 +438,15 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     $('[data-repeat-stop]', repeatForm).hidden = task.repeat === undefined;
     repeatError.textContent = '';
     showRepeat();
+    showRepeatDialog(keyboardStartsOnRepeatDialog ? repeatDialog : repeatMode);
+    repeatDialog.scrollTop = 0;   // WKWebView keeps where the last task's dialog was scrolled to
+    repeatForm.scrollTop = repeatPanel.scrollTop = 0;
+  }
+  function showRepeatDialog(focus: HTMLElement) {
     if (keyboardStartsOnRepeatDialog) repeatForm.inert = true;
     repeatDialog.showModal();
     if (keyboardStartsOnRepeatDialog) repeatForm.inert = false;
-    repeatDialog.scrollTop = 0;   // WKWebView keeps where the last task's dialog was scrolled to
-    repeatForm.scrollTop = repeatPanel.scrollTop = 0;
-    (keyboardStartsOnRepeatDialog ? repeatDialog : repeatMode).focus();
+    focus.focus();
   }
   function closeRepeat(rule?: string | null) {
     const li = repeating?.li;
@@ -564,14 +567,20 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (!text) return [];
     try { return metadataEditOverwrites(parseAll(text)[fileOf(shown)], id, edit); } catch { return []; }
   }
-  /** OK or Don't repeat. A rule that would replace or clear a set field asks first and, if refused, leaves the dialog
-      open with the choice still in it. */
+  /** Ask in place of Repeat. Keep its task and form until the person answers. */
   async function commitRepeat(rule: string | null) {
     const li = repeating?.li;
     const task = li ? rows.taskOf(li) : undefined;
     if (task && rule !== (task.repeat ?? null)) {
       const changes = overwritesFor(task.id, { repeat: rule });
-      if (changes.length && !(await askOverwrite(changes))) return;
+      if (changes.length) {
+        const focus = document.activeElement;
+        repeatDialog.close();
+        if (!(await askOverwrite(changes))) {
+          showRepeatDialog(focus instanceof HTMLElement && repeatDialog.contains(focus) ? focus : repeatDialog);
+          return;
+        }
+      }
     }
     closeRepeat(rule);
   }

@@ -1644,7 +1644,8 @@ test('each list with nothing in it shows its own empty state, and choosing a lis
   assert.equal(await page.poll(COMPOSER_OPEN), true, 'precondition: N did not open the form');
   await page.evaluate(show('today'));
   assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong')), 'All clear for today');
-  assert.equal(await page.evaluate(TEXT('[data-list] .pt-empty span:last-child')), 'Nothing left on Today. Enjoy the evening.');
+  assert.equal(await page.evaluate(TEXT('[data-list] .pt-empty[role="status"]')), 'All clear for today');
+  assert.equal(await page.evaluate('document.querySelector(".pt-empty strong").nextElementSibling === null'), true);
   assert.equal(await page.evaluate(COMPOSER_OPEN), false);
   await page.evaluate(show('upcoming'));
   assert.equal(await page.poll(TEXT('[data-list] .pt-empty strong'), text => text !== 'All clear for today'), 'Nothing coming up');
@@ -2695,6 +2696,40 @@ const REPEAT_PANEL = '[...document.querySelectorAll("[data-repeat] .app__repeat-
 const setRepeat = (mode, count, unit) => `(() => { const f = document.querySelector("[data-repeat-form]"); f.mode.value = ${js(mode)}; f.mode.dispatchEvent(new Event("change", { bubbles: true })); f.count.value = ${js(count)}; ${unit ? `f.unit.value = ${js(unit)};` : ''} f.count.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 const REPEAT_OK = `(() => { document.querySelector("[data-repeat-form]").requestSubmit(); ${ACCEPT_OVERWRITE}; })()`;
 
+for (const [action, button, saved] of [
+  ['OK', '[data-repeat-form] .pt-btn--primary', '- [ ] Buy milk repeat:2w\n'],
+  ["Don't repeat", '[data-repeat-stop] button', '- [ ] Buy milk\n'],
+]) {
+  test(`Repeat with the keyboard: ${action} asks alone and Escape restores the choice`, { timeout: 60000 }, async t => {
+    const inbox = '- [ ] Buy milk repeat:weekly\n';
+    const page = await openApp(t, { inbox });
+    assert.deepEqual(await page.poll(ROWS, rows => rows.length === 1), ['Buy milk']);
+    await page.evaluate(press('j'));
+    await page.evaluate(press('r'));
+    await page.evaluate(setRepeat('weekly', '2'));
+    await page.evaluate(`document.querySelector(${js(button)}).focus()`);
+    const enter = async () => {
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key, text: '\r', unmodifiedText: '\r' });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    };
+    await enter();
+    assert.equal(await page.poll(OVERWRITE_OPEN), true);
+    assert.equal(await page.evaluate('document.querySelectorAll("dialog[open]").length'), 1);
+    await page.evaluate(press('Escape'));
+    assert.equal(await page.poll(REPEAT_OPEN), true);
+    assert.equal(await page.evaluate(`document.activeElement.matches(${js(button)})`), true);
+    assert.equal(await page.evaluate('document.querySelector("#repeat-count").value'), '2');
+    assert.equal(await page.evaluate('window.__disk.inbox'), inbox);
+    assert.deepEqual(await page.evaluate(WRITES), []);
+    await enter();
+    assert.equal(await page.poll(OVERWRITE_OPEN), true);
+    await enter();
+    assert.deepEqual(await page.poll(WRITES, writes => writes.length > 0), [saved]);
+    assert.equal(await page.poll(FOCUSED_ROW), 'Buy milk');
+  });
+}
+
 test('R on a row opens the repeat dialog, its mode and count write repeat to the task, and Undo takes it back', { timeout: 60000 }, async t => {
   const page = await openViews(t);
   await open(page, 'today', TODAY_TITLES);
@@ -2723,6 +2758,12 @@ test('R on a row opens the repeat dialog, its mode and count write repeat to the
 
   await page.evaluate(press('r'));
   assert.equal(await page.evaluate('document.querySelector("#repeat-mode").value + " " + document.querySelector("#repeat-count").value'), 'monthly 3', 'the dialog opens on the task\'s rule');
+  const writes = await page.evaluate(TASK_WRITES);
+  await page.evaluate('document.querySelector("[data-repeat-form]").requestSubmit()');
+  assert.equal(await page.evaluate(OVERWRITE_OPEN), false, 'the same rule asks nothing');
+  assert.equal(await page.evaluate(REPEAT_OPEN), false);
+  assert.deepEqual(await page.evaluate(TASK_WRITES), writes);
+  await page.evaluate(press('r'));
   await page.evaluate(setRepeat('after', '0', 'd'));
   await page.evaluate(REPEAT_OK);
   assert.equal(await page.evaluate(TEXT('[data-repeat-form] .pt-error')), 'Enter a whole number from 1 to 999.');

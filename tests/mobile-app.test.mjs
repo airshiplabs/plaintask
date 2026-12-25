@@ -75,6 +75,36 @@ test('a phone shows a tab bar in place of the sidebar, with a large title and th
   assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the page should not scroll sideways');
 });
 
+test('empty Today on a phone has only its title after the mark', { timeout: 60000 }, async t => {
+  const page = await openApp(t, PHONE);
+  await page.poll(TEXT('.pt-view-h h2'));
+  await tap(page, '.pt-tab[data-view="today"]');
+  assert.equal(await page.poll(TEXT('.pt-empty[role="status"]'), text => text?.includes('All clear')), 'All clear for today');
+  assert.equal(await page.evaluate('document.querySelector(".pt-empty strong").nextElementSibling === null'), true);
+});
+
+test('Saving… on Today keeps Find and the scroll area still on a phone', { timeout: 60000 }, async t => {
+  const before = `const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'write_tasks') await new Promise(go => { window.releaseWrite = go; });
+      return invoke(command, args);
+    };`;
+  const tasks = `- [ ] Buy milk when:${dayFromToday(0)}\n- [ ] Call the tiler when:${dayFromToday(0)}\n`;
+  const page = await openApp(t, PHONE, { tasks, before, openedView: 'today' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Call the tiler']);
+  const bounds = `['[data-find-open]', '[data-scroll]'].map(selector => {
+    const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+    return [x, y, width, height];
+  })`;
+  const initial = await page.evaluate(bounds);
+  await touch(page, '[data-list] .pt-check');
+  assert.equal(await page.poll(TEXT('[data-saving]')), 'Saving…');
+  assert.deepEqual(await page.evaluate(bounds), initial);
+  await page.evaluate('window.releaseWrite()');
+  assert.equal(await page.poll(TEXT('[data-saving]'), text => text === null), null);
+  assert.deepEqual(await page.evaluate(bounds), initial);
+});
+
 test('a link from a widget opens its view at the start, and the next link while the app runs opens that one', { timeout: 60000 }, async t => {
   const page = await openApp(t, PHONE, { inbox: '- [ ] Buy milk\n', tasks: '- [ ] Paint the fence\n', openedView: 'today' });
   assert.equal(await page.poll(TEXT('.pt-view-h--large h2'), title => title === 'Today'), 'Today');
@@ -858,6 +888,8 @@ test('on an iPad by touch, the card\'s Repeat opens the Repeat dialog headed wit
     assert.equal(await page.poll(REPEAT_OPEN), true, 'precondition: the Repeat chip did not open the dialog');
     if (fields) await page.evaluate(setRepeat(fields));
     await touch(page, button);
+    assert.equal(await page.poll('document.querySelector("[data-overwrite]").open'), true);
+    assert.equal(await page.evaluate('document.querySelectorAll("dialog[open]").length'), 1);
     await confirmOverwrite(page);
     assert.equal(await page.poll(REPEAT_OPEN, open => !open), false);
   };
@@ -874,6 +906,35 @@ test('on an iPad by touch, the card\'s Repeat opens the Repeat dialog headed wit
   assert.equal(await page.poll(DISK('tasks'), text => !text.includes('repeat:')), TASKS);
   assert.equal((await page.evaluate(ALL_TOASTS)).at(-1), 'Stopped repeating');
 });
+
+for (const [action, button, saved] of [
+  ['OK', '[data-repeat-form] .pt-btn--primary', '- [ ] Buy milk repeat:2w\n'],
+  ["Don't repeat", '[data-repeat-stop] button', '- [ ] Buy milk\n'],
+]) {
+  test(`Repeat by touch: ${action} asks alone and Cancel restores the choice`, { timeout: 60000 }, async t => {
+    const inbox = '- [ ] Buy milk repeat:weekly\n';
+    const page = await openTouch(t, { inbox });
+    await page.poll(ROWS, rows => rows.length === 1);
+    await openCard(page, 'Buy milk');
+    await touch(page, '[data-chip="repeat"] .pt-chip__open');
+    assert.equal(await page.poll(REPEAT_OPEN), true);
+    await page.evaluate(setRepeat({ count: '2' }));
+    await touch(page, button);
+    assert.equal(await page.poll('document.querySelector("[data-overwrite]").open'), true);
+    assert.equal(await page.evaluate('document.querySelectorAll("dialog[open]").length'), 1);
+    assert.equal(await page.evaluate('[...document.querySelectorAll("[data-overwrite] button")].every(b => b.getBoundingClientRect().height >= 44)'), true);
+    await touch(page, '[data-overwrite] .pt-btn--ghost');
+    assert.equal(await page.poll(REPEAT_OPEN), true);
+    assert.equal(await page.evaluate('document.querySelector("#repeat-count").value'), '2');
+    assert.equal(await page.evaluate(DISK('inbox')), inbox);
+    assert.equal(await page.evaluate(WRITES), 0);
+    await touch(page, button);
+    await confirmOverwrite(page);
+    assert.equal(await page.poll(DISK('inbox'), text => text === saved), saved);
+    assert.equal(await page.evaluate(WRITES), 1);
+    assert.equal(await page.evaluate('document.querySelectorAll("dialog[open]").length'), 0);
+  });
+}
 
 test('by touch, ticking a repeating task writes its next copy', { timeout: 60000 }, async t => {
   const tasks = TASKS.replace('#call', '#call repeat:weekly');
