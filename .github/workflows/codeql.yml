@@ -13,35 +13,37 @@ permissions:
 
 # A new push to a PR cancels that PR's older run. Runs on main always finish.
 concurrency:
-  group: codeql-${{ github.ref }}
+  group: codeql-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A PR analyzes only the languages its files touch. Push, schedule and dispatch analyze all.
+  # Compare a PR merge with its base, or a push with the previous main.
+  # Scheduled and manual runs, missing bases and deeper pushes scan every language.
   languages:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
     steps:
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - id: pick
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
-          if [ -z "$PR" ]; then
+          if [[ -z "$BASE" ]] || ! git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then
             echo 'matrix=["actions","javascript-typescript","rust"]' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
-          touches() { grep -qE "$1" <<< "$files"; }
+          git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/files"
+          touches() { grep -ziEq "$1" "$RUNNER_TEMP/files"; }
           all='^\.github/workflows/codeql\.yml$'
           langs=()
           if touches "$all" || touches '^\.github/(workflows|actions)/|(^|/)action\.ya?ml$'; then langs+=(actions); fi
-          if touches "$all" || touches '\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|html?)$|(^|/)(package\.json|tsconfig[^/]*\.json)$'; then langs+=(javascript-typescript); fi
-          if touches "$all" || touches '^apps/desktop/src-tauri/'; then langs+=(rust); fi
+          if touches "$all" || touches '\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|html?|xhtml|es6|es|xsjs|xsjslib)$|(^|/)(package\.json|pnpm-lock\.yaml|tsconfig[^/]*\.json)$'; then langs+=(javascript-typescript); fi
+          if touches "$all" || touches '^apps/(desktop|mobile)/src-tauri/|\.rs$|(^|/)(Cargo\.(toml|lock)|\.cargo/|rust-toolchain(\.toml)?$)'; then langs+=(rust); fi
           echo "matrix=$(jq -cn '$ARGS.positional' --args "${langs[@]}")" >> "$GITHUB_OUTPUT"
 
   analyze:

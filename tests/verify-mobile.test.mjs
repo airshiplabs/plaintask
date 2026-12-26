@@ -39,7 +39,10 @@ function controlWithDriverAnswer(args, answer) {
         if (!asked || answered.has(asked[1])) continue;
         answered.add(asked[1]);
         steps.push(JSON.parse(fs.readFileSync(join(STEPS, name), 'utf8')));
-        fs.writeFileSync(join(STEPS, asked[1] + '.out.json'), JSON.stringify(answer));
+        // Like Driver.swift, publish the answer only once the JSON is complete.
+        const output = join(STEPS, asked[1] + '.out.json');
+        fs.writeFileSync(output + '.part', JSON.stringify(answer));
+        fs.renameSync(output + '.part', output);
       }
     }, 10);
   });
