@@ -12,6 +12,68 @@ process.env.TZ = 'UTC';
 type MergeFile = (local: string, remote: string, nowMs: number, base: string | undefined, trashed: boolean) => { readonly text: string; readonly lost: { readonly local: boolean; readonly remote: boolean } };
 const mergeFile = mergeFileNow as unknown as MergeFile;
 
+test('merging keeps claim-like title words and quoted Trash paths', () => {
+  for (const [line, trashed] of [
+    ['- [ ] Keep claimed:ada@1.0/2oops ^abc123\n', false],
+    ['- [ ] Keep claimed:ada@1.0/9007199254740993 ^abc123\n', false],
+    ['- [ ] Keep from:"Work claimed:ada@1.0/2 project.md" ^abc123\n', true],
+  ] as const) {
+    const merged = mergeFile(line, line, NOW, line, trashed);
+    assert.equal(merged.text, line);
+    assert.deepEqual(merged.lost, { local: false, remote: false });
+  }
+});
+
+test('merging a quoted or tab-separated claim keeps one claim and one id', () => {
+  const claim = 'ada@' + NOW + '.0/' + LIVE;
+  const expected = '- [ ] Call claimed:' + claim + ' ^abc123\n';
+  for (const line of [
+    '- [ ] Call claimed:"' + claim + '" ^abc123\n',
+    '- [ ] Call\tclaimed:' + claim + '\t^abc123\n',
+    '- [ ] Call claimed:' + claim + ' ^abc123  \n',
+  ]) {
+    const merged = mergeFile(line, line, NOW, line, false);
+    assert.equal(merged.text, expected);
+    assert.equal(mergeFile(merged.text, merged.text, NOW, merged.text, false).text, expected);
+    assert.deepEqual(merged.lost, { local: false, remote: false });
+  }
+});
+
+test('merging keeps a second claim token as title text', () => {
+  const first = 'ada@' + NOW + '.0/' + (NOW + 1000);
+  const second = 'bee@' + (NOW + 1) + '.0/' + LIVE;
+  const line = '- [ ] Call claimed:' + first + ' claimed:' + second + ' ^abc123\n';
+  assert.equal(mergeFile(line, line, NOW, line, false).text, line);
+  assert.equal(mergeFile(line, line, NOW + 1000, line, false).text, line);
+});
+
+test('an expired claim does not turn a title word into an id', () => {
+  const line = '- [ ] Keep ^abc123 claimed:ada@1.0/2\n';
+  assert.equal(mergeFile(line, line, NOW, line, false).text, line);
+});
+
+test('an expired title-protecting claim is selected in a fixed order', () => {
+  const first = '- [ ] Keep ^w claimed:ada@1.0/2\n';
+  const second = '- [ ] Keep ^w claimed:ada@1.0/3\n';
+  for (const [local, remote] of [[first, second], [second, first]] as const) {
+    assert.deepEqual(mergeFile(local, remote, NOW, first, false), {
+      text: first, lost: { local: false, remote: false },
+    });
+  }
+});
+
+test('a claim after the matched task id keeps a concurrent rename without a conflict copy', () => {
+  const claim = 'ada@' + NOW + '.0/' + LIVE;
+  const base = '- [ ] Call ^abc123\n';
+  const claimed = '- [ ] Call ^abc123 claimed:' + claim + '\n';
+  const renamed = '- [ ] Call Bob ^abc123\n';
+  for (const [local, remote] of [[claimed, renamed], [renamed, claimed]] as const) {
+    assert.deepEqual(mergeFile(local, remote, NOW, base, false), {
+      text: '- [ ] Call Bob claimed:' + claim + ' ^abc123\n', lost: { local: false, remote: false },
+    });
+  }
+});
+
 const NOW = 1_700_000_000_000;
 const LIVE = NOW + LEASE_MS;
 const LATER = NOW + 1_000;
