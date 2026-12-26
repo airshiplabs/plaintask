@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
 ### Added
 
 - Connect an agent app with one command, `plaintask-mcp`; `plaintask connect` prints the config ([7a1013e])
@@ -121,7 +123,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - plaintask list starts each task line with "- " so wrapped titles are easy to tell apart ([#55])
 - With no folder set, commands use the desktop app's; `folder <path>` gives it to an app with none ([#67])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.7.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/cli-v0.8.0...HEAD
+[0.8.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.7.0...cli-v0.8.0
 [0.7.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.6.0...cli-v0.7.0
 [0.6.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.5.0...cli-v0.6.0
 [0.5.0]: https://github.com/airshiplabs/plaintask/compare/cli-v0.4.0...cli-v0.5.0
