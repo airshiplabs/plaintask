@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Connect an agent app from Settings, which shows the config with copy buttons. ([#299])
+
 ### Changed
 
 - The shortcuts field says Find shortcuts, and the sidebar and shortcut group say Views ([#295])
@@ -274,6 +278,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#281]: https://github.com/airshiplabs/plaintask/pull/281
 [#294]: https://github.com/airshiplabs/plaintask/pull/294
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
+[#299]: https://github.com/airshiplabs/plaintask/pull/299
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
 [0518c85]: https://github.com/airshiplabs/plaintask/commit/0518c85

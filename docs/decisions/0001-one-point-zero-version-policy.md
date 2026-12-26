@@ -46,7 +46,7 @@ A breaking change gets a `**Breaking:**` changelog entry and, from 1.0.0, a majo
 
 File format. A change is breaking when a 1.x reader would fail to read a task folder a 1.0 writer wrote, or a 1.x writer would stop keeping the bytes principle 2 and lines 421–422 require. Raising `.plaintask/format` is that kind of change, so it is a new major of both the desktop app and the CLI, not a 1.x release. Adding a field, a front matter key, a view, or an optional file does not raise the format version (line 393) and is not breaking.
 
-CLI. The list in `docs/cli-principles.md` under Versions is the CLI contract:
+CLI. The list in `docs/cli-principles/versions.md` is the CLI contract:
 
 - the name of a command or a flag, and the arguments it takes
 - exit codes 0, 1, and 2, and which result gets which
@@ -60,7 +60,7 @@ MCP. Six tool names and their input and output schemas are stable for every 1.x 
 
 Removing a tool, renaming one, removing or renaming a required property, or changing an enum value is breaking. Adding an optional property that old callers can omit is not. Error prose may change, as it may on the CLI.
 
-`sync_status` is a seventh tool in `mcp.ts` (lines 92–97) and in `docs/cli-principles.md`. [#310](https://github.com/airshiplabs/plaintask/issues/310) does not name it, and paid sync is out of the 1.0 launch. It is outside this promise: a change to its schema is not a breaking change. Removing the tool still follows the deprecation rule below, because an agent can call it today. That is the one place this decision is narrower than the current principles page, and it matches the scope freeze.
+`sync_status` is a seventh tool in `mcp.ts` (lines 92–97) and in `docs/cli-principles/mcp-server.md`. [#310](https://github.com/airshiplabs/plaintask/issues/310) does not name it, and paid sync is out of the 1.0 launch. It is outside this promise: a change to its schema is not a breaking change. Removing the tool still follows the deprecation rule below, because an agent can call it today. That is the one place this decision is narrower than the current principles page, and it matches the scope freeze.
 
 ### File-format promise for 1.x
 

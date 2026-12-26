@@ -23,6 +23,7 @@ The app shows one of five views read from a folder the person picks: Inbox is th
 - [Keyboard navigation](./keyboard-navigation.md): `j`, `k`, the arrows, Command-1 to Command-5, and the full key table.
 - [Keyboard shortcuts list](./keyboard-shortcuts-help.md): the `?` dialog and its find.
 - [Link the command line](./link-cli.md): Settings → `Link`, folders opened with the app, the `plaintask` command's side.
+- [Connect an agent](./connect-agent.md): Settings → `Connect an agent`, the copy buttons, the Codex config, `plaintask connect`.
 - [Pro sync](./pro-sync.md): Settings → `Sign in…`, the sign-in code, the recovery key, the re-read after a sync write.
 - [Check for updates](./check-for-updates.md): the update toast, About, a real install with Sparkle.
 
@@ -82,7 +83,7 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 ## Not mapped
 
 - `apps/mobile`: the iPhone and iPad app, mapped in [`mobile/`](./mobile/README.md). Here only `card-open-tap` is mapped.
-- `apps/cli`: the `plaintask` command (`apps/cli/README.md`, `tests/cli.test.mjs`). `docs/cli-principles.md` maps each feature across the app, the CLI and MCP.
+- `apps/cli`: the `plaintask` command (`apps/cli/README.md`, `tests/cli.test.mjs`). `docs/cli-principles/parity.md` maps each feature across the app, the CLI and MCP.
 - `packages/design-system`: the component previews.
 - Developer commands in `apps/desktop/README.md`: `measure`, the speed budgets, the release build.
 

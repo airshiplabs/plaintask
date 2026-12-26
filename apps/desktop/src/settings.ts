@@ -1,8 +1,8 @@
 // The Settings window: the task folder with a button that changes it, the folder the `plaintask` command uses
-// with a button that links the command to the task folder, and Pro sync with its sign-in. Like app.ts it knows nothing
-// of Tauri: everything outside the page comes through the SettingsBackend it is mounted with.
+// with a button that links the command to the task folder, the config that connects an agent app, and Pro sync with its
+// sign-in. Like app.ts it knows nothing of Tauri: everything outside the page comes through the SettingsBackend it is mounted with.
 import {
-  deviceRecord, deviceRecordText, newAccountKey, openAccountKey, openDeviceName, parseSyncStatus, recoveryWords, sealAccountKey, syncKeys, SyncRefused,
+  AGENT_APP_CONFIG, CODEX_CONFIG, deviceRecord, deviceRecordText, INSTALL_COMMAND, newAccountKey, openAccountKey, openDeviceName, parseSyncStatus, recoveryWords, sealAccountKey, syncKeys, SyncRefused,
   syncStatusLine, type DeviceInfo, type SyncCrypto, type SyncDevice, type SyncServer, type SyncStatus, type SyncStore,
 } from '@plaintask/core';
 
@@ -17,6 +17,8 @@ export interface SettingsBackend {
   linkCli(): Promise<string>;
   /** Starts listening for a task folder changed from outside this window, such as a folder opened with the app. */
   onFolderChanged(listener: () => void): Promise<void>;
+  /** Puts `text` on the clipboard. Rejects when the system refuses. */
+  copy(text: string): Promise<void>;
   readonly sync: SettingsSync;
 }
 
@@ -67,6 +69,19 @@ const row = (key: string, name: string, button: string, note: string) =>
   '<div data-button>' + P.Button({ label: button }) + '</div>' + (note ? '<p class="settings__note">' + note + '</p>' : '') +
   '<p class="settings__status" role="status" aria-live="polite" data-status></p></section>';
 
+const JSON_WHERE = 'Put this in your agent app\'s MCP config file, such as <code>.mcp.json</code> in your project for Claude Code or <code>~/.cursor/mcp.json</code> for Cursor.';
+const CODEX_WHERE = 'Put this in <code>~/.codex/config.toml</code>.';
+const COPY_FAILED = 'Could not copy. Select the text and press ⌘C.';
+
+const AGENT_ROW =
+  '<section class="settings__row" data-row="agent"><h2 class="settings__name">Connect an agent</h2><ol class="settings__guide">' +
+  '<li><p>Install the command in a terminal. It needs Node.js 22 or later.</p><div class="settings__copy"><pre class="settings__code" data-install></pre>' +
+  '<div data-copy-install>' + P.Button({ label: 'Copy command' }) + '</div></div></li>' +
+  '<li><p data-where></p><div class="settings__copy"><pre class="settings__code" data-config></pre>' +
+  '<div class="settings__choices"><div data-copy-config>' + P.Button({ label: 'Copy configuration' }) + '</div><div data-switch></div></div></div></li>' +
+  '<li><p>Restart your agent app.</p></li></ol>' +
+  '<p class="settings__status" role="status" aria-live="polite" data-status></p></section>';
+
 const STARTING = 'Syncing…';
 const STAYS_LISTED = 'This Mac stays in the Mac list until another Mac signs it out.';
 const NO_NAME = 'A Mac with no name yet';
@@ -82,6 +97,7 @@ const escape = (s: string) => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) 
 export async function mount(backend: SettingsBackend, root: HTMLElement): Promise<void> {
   root.innerHTML = row('folder', 'Task folder', 'Change…', '') +
     row('cli', 'Command line', 'Link', 'Link makes the plaintask command use the task folder.') +
+    AGENT_ROW +
     row('sync', 'Pro sync', 'Sign in…', '');
   root.querySelector('[data-row="sync"] [data-status]')!.insertAdjacentHTML('beforebegin', '<div class="settings__steps" data-step></div>');
   const part = (key: string, name: string) => root.querySelector<HTMLElement>('[data-row="' + key + '"] [data-' + name + ']')!;
@@ -113,6 +129,28 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
     say('cli', '');
     backend.linkCli().then(async () => { await show(); say('cli', LINKED); }, (e: unknown) => { say('cli', reason(e)); });
   });
+
+  let codex = false;
+  const agentConfig = () => (codex ? CODEX_CONFIG : AGENT_APP_CONFIG);
+  const copyOnClick = (name: string, text: () => string) => {
+    part('agent', name).querySelector('.pt-btn')!.addEventListener('click', () => {
+      say('agent', '');
+      backend.copy(text()).then(() => { say('agent', 'Copied.'); }, () => { say('agent', COPY_FAILED); });
+    });
+  };
+  const switchButton = part('agent', 'switch');
+  switchButton.innerHTML = P.Button({ label: '', variant: 'ghost' });
+  const showConfig = () => {
+    part('agent', 'where').innerHTML = codex ? CODEX_WHERE : JSON_WHERE;
+    part('agent', 'config').textContent = agentConfig();
+    switchButton.querySelector('.pt-btn')!.textContent = codex ? 'I\'m using another app' : 'I\'m using Codex';
+  };
+  part('agent', 'install').textContent = INSTALL_COMMAND;
+  showConfig();
+  switchButton.addEventListener('click', () => { codex = !codex; say('agent', ''); showConfig(); });
+  copyOnClick('copy-install', () => INSTALL_COMMAND);
+  copyOnClick('copy-config', agentConfig);
+
   const { sync } = backend;
   const step = part('sync', 'step');
   const syncButton = part('sync', 'button');

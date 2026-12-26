@@ -1,4 +1,4 @@
-// commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles.md 8).
+// commands.ts - each job the CLI and the MCP server do, by the one rule for naming a task (docs/cli-principles/complexity.md 8).
 // Each returns what happened, in the app's words; the caller says it, and says what to do when nothing could be done.
 import { agentId, claimLive, formatClaim, hybridClock, LEASE_MS, parseClaim, RENEW_WITHIN_MS, type HybridClock } from './claim.ts';
 import { isDate, isRepeatRule, plannedByToday, repeatLabel, shortDate } from './dates.ts';
@@ -133,7 +133,7 @@ function named<T extends { readonly task: Task }>(tasks: readonly T[], text: str
 
 /** The tasks `text` names among those the action would change and those it already holds, split back into the two. The
     whole-title rule looks at both, so once `Learn Italian` is done, doing it again names it, not `Learn Italian verbs`
-    (docs/cli-principles.md 8 and 9). */
+    (docs/cli-principles/complexity.md 8 and 9). */
 function byName(pending: readonly Found[], settled: readonly Found[], text: string): { pending: Found[]; settled: Found[] } {
   const all = named([...pending, ...settled], text);
   return { pending: all.filter(one => pending.includes(one)), settled: all.filter(one => settled.includes(one)) };
@@ -150,7 +150,7 @@ interface Step {
 }
 
 /** Changes the one pending task. With none pending, a settled task gets the same line and nothing is written, so doing
-    a job twice is the same as doing it once (docs/cli-principles.md 9). */
+    a job twice is the same as doing it once (docs/cli-principles/complexity.md 9). */
 async function act(storage: Storage, step: Step): Promise<Outcome> {
   const { pending, settled } = step;
   if (pending.length > 1) return matches(pending);

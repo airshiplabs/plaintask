@@ -8,7 +8,7 @@ export const CLI_DIR = 'apps/cli';
 export const CLI_FILE = 'plaintask.mjs';
 export const cliTarball = (version) => `plaintask-${version}.tgz`;
 /** What `tar -tzf` lists for the npm tarball, sorted. Anything else in it fails verify. */
-export const CLI_TARBALL_FILES = Object.freeze(['package/LICENSE', 'package/README.md', `package/dist/${CLI_FILE}`, 'package/package.json']);
+export const CLI_TARBALL_FILES = Object.freeze(['package/LICENSE', 'package/README.md', 'package/dist/plaintask-mcp.mjs', `package/dist/${CLI_FILE}`, 'package/package.json']);
 
 /**
  * One record per component.

@@ -87,7 +87,7 @@ Plaintask answers this one with task claims ([docs/task-claims.md](task-claims.m
 
 The claim is the combination. Several tools have one or two of these. I found none that has all three, but I have only read TaskForge's marketing page, and it is the closest.
 
-1. **A finished app and agent access on the same files.** `AGENTS.md` makes it a rule: a feature is not done until a person and an agent can both use it, and each ships in the app, the CLI and MCP in one PR. The Parity table is in [docs/cli-principles.md](cli-principles.md).
+1. **A finished app and agent access on the same files.** `AGENTS.md` makes it a rule: a feature is not done until a person and an agent can both use it, and each ships in the app, the CLI and MCP in one PR. The Parity table is in [docs/cli-principles/parity.md](cli-principles/parity.md).
 2. **A design for several writers.** Files are the only store, a lock protects each save, and claims let an agent hold a task for 15 minutes ([docs/task-claims.md](task-claims.md)).
 3. **Free and open.** The app, CLI and MCP server are MIT licensed. Only the sync service is paid and closed.
 

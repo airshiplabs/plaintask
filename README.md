@@ -23,18 +23,22 @@ npx plaintask view today
 Or install it:
 
 ```bash
-npm i -g plaintask
+npm install --global plaintask
 ```
 
-To let an agent app use your tasks, add the MCP server to its MCP servers:
+After installing, run `plaintask connect` and paste the result into your agent app's MCP configuration. For Codex, run `plaintask connect codex` and paste the result into `~/.codex/config.toml`. Both configurations are also in Settings under `Connect an agent`.
 
 ```json
 {
   "mcpServers": {
-    "plaintask": { "command": "npx", "args": ["-y", "plaintask", "mcp"] }
+    "plaintask": {
+      "command": "plaintask-mcp"
+    }
   }
 }
 ```
+
+The first CLI release after 0.7.0 includes `plaintask-mcp`. Existing configurations that run `plaintask mcp` or `npx -y plaintask mcp` keep working.
 
 The MCP server is listed in the official MCP Registry as `io.github.airshiplabs/plaintask`. It has seven tools: `view`, `capture`, `plan`, `done`, `projects`, `find` and `sync_status`. The 1.0 stability promise ([ADR 0001](docs/decisions/0001-one-point-zero-version-policy.md)) covers six of them: `view`, `capture`, `plan`, `done`, `projects` and `find`. `sync_status` is outside it. Every command and tool is in the [CLI README](apps/cli/README.md).
 
@@ -45,13 +49,13 @@ A downloaded `plaintask.mjs` from a `cli-v` release can show `--help` and `--ver
 | Path | What |
 | --- | --- |
 | `apps/desktop` | The desktop app (Tauri 2, macOS first). Build, test and release commands are in its [README](apps/desktop/README.md) |
-| `apps/cli` | The `plaintask` command, for people and agents, and `plaintask mcp`, its MCP server for agent apps. Commands and tools are in its [README](apps/cli/README.md) |
+| `apps/cli` | The `plaintask` command, for people and agents, and `plaintask-mcp`, its MCP server for agent apps. Commands and tools are in its [README](apps/cli/README.md) |
 | `apps/mobile` | The iPhone and iPad app (Tauri 2). A test build; see its [README](apps/mobile/README.md) |
 | `packages/core` | The task rules every app shares: what the files mean, which view a task is in, how a change is saved. |
 | `packages/design-system` | Tokens and components the apps draw with |
 | `specs` | TLA+ models of the app's state machines, and the tests that compare the code with them |
 | `GLOSSARY.md` | The domain terms to use in all code and documentation (the ubiquitous language), and the agreed public API names |
-| `docs/cli-principles.md` | The rules every CLI command follows, and the table of which features the app, the CLI and the MCP server have |
+| `docs/cli-principles/` | The rules every CLI command follows, and the table of which features the app, the CLI and the MCP server have |
 | `docs/file-format.md` | How tasks, projects and areas are stored in the task folder |
 | `docs/feature-map` | Each user-facing feature, where it lives in the code, and how to drive it in a test |
 | `.claude/skills` | Agent skills for releases, changelogs, commit messages and checking the app |

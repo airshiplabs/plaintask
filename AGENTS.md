@@ -1,6 +1,6 @@
 # Core principle: people and their agents
 
-Plaintask is for people who want their agents to work with their tasks. A person uses the app; an agent uses the CLI, the MCP server or the files. A feature is not done until both can use it: before you build, answer how a person will use it and how an agent will. If either has no answer, change the design. Ship each feature in the app, the CLI and MCP in one PR, with its row in the Parity table of `docs/cli-principles.md`; read that file's principles before you change a CLI command.
+Plaintask is for people who want their agents to work with their tasks. A person uses the app; an agent uses the CLI, the MCP server or the files. A feature is not done until both can use it: before you build, answer how a person will use it and how an agent will. If either has no answer, change the design. Ship each feature in the app, the CLI and MCP in one PR, with its row in the Parity table of `docs/cli-principles/parity.md`; read the principles in `docs/cli-principles/` before you change a CLI command.
 
 Before you plan a feature, run `gh pr list --state open` and build on any open PR that touches the same area, or name the overlap in your first question. When a rebase or a merged PR would change a product decision the person already made, ask about that change as its own question and name their earlier choice. Split a feature into several pull requests only when each one changes its own files; parts that edit the same files, such as one test file or one changelog, go in one pull request.
 

@@ -1,6 +1,6 @@
 // mcp.ts - `plaintask mcp`: the CLI's jobs as Model Context Protocol tools, for an agent app that starts this process
 // and speaks JSON-RPC to it over stdin and stdout, one message per line (https://modelcontextprotocol.io/specification).
-// Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles.md holds the rules.
+// Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles/ holds the rules.
 import { createInterface } from 'node:readline';
 import {
   ACTIONS, addTask, changeTask, cleanTitle, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
