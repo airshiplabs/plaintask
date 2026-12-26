@@ -2,6 +2,7 @@
 
 mod about;
 mod folder;
+mod headless;
 mod inbox_file;
 mod link;
 mod settings;
@@ -18,6 +19,7 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+#[cfg(not(feature = "verify"))]
 use tauri_plugin_dialog::DialogExt;
 
 const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(2);
@@ -88,6 +90,15 @@ async fn folder(app: AppHandle) -> Result<Option<String>, String> {
     Ok(found.map(|path| path.display().to_string()))
 }
 
+/// The folder panel. A verification build is headless, so it refuses: the panel is a macOS window the page cannot hide.
+#[cfg(feature = "verify")]
+#[tauri::command]
+fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
+    let _ = (app, window, start);
+    Err("A verification build does not open the folder panel. Use the checking-desktop-app skill.".into())
+}
+
+#[cfg(not(feature = "verify"))]
 #[tauri::command]
 async fn choose_folder(app: AppHandle, window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
     let mut panel = app.dialog().file().set_parent(&window).set_title("Choose a folder for your tasks").set_can_create_directories(true);
@@ -336,7 +347,7 @@ fn task_menu(window: tauri::Window, choices: Vec<Option<MenuChoice>>) -> Result<
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(TaskFolder::default())
         .manage(WriteLock::default())
@@ -374,16 +385,19 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, sync_scan, sync_read, sync_write, sync_remove, read_sync_record, write_sync_record, sync_generation, sign_out_sync, read_sync_status, publish_sync_status, device_name, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
-        .expect("Plaintask could not start")
-        .run(|app, event| {
-            if let RunEvent::Opened { urls } = event {
-                // A folder's URL ends in "/", which collecting its components drops.
-                let Some(path) = urls.iter().filter_map(|url| url.to_file_path().ok()).find(|path| path.is_dir()).map(|path| path.components().collect::<PathBuf>()) else { return };
-                if let Err(e) = open_folder(app, path) {
-                    eprintln!("plaintask: {e}");
-                }
+        .expect("Plaintask could not start");
+    let app = if measuring() { headless::run_unseen(app, |_| {}) } else { app };
+    #[cfg(feature = "verify")]
+    let app = verify::headless(app);
+    app.run(|app, event| {
+        if let RunEvent::Opened { urls } = event {
+            // A folder's URL ends in "/", which collecting its components drops.
+            let Some(path) = urls.iter().filter_map(|url| url.to_file_path().ok()).find(|path| path.is_dir()).map(|path| path.components().collect::<PathBuf>()) else { return };
+            if let Err(e) = open_folder(app, path) {
+                eprintln!("plaintask: {e}");
             }
-        });
+        }
+    });
 }
 
 #[cfg(test)]

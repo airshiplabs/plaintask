@@ -922,7 +922,7 @@ function launchProbe(app) {
     writeFileSync(outFile, '');
     writeFileSync(errFile, '');
     const read = (file) => readFileSync(file, 'utf8').trim();
-    const child = spawn('open', ['-W', '-n', '--env', 'PLAINTASK_MEASURE_LAUNCH=1', '--stdout', outFile, '--stderr', errFile, app], { stdio: 'ignore' });
+    const child = spawn('open', ['-g', '-W', '-n', '--env', 'PLAINTASK_MEASURE_LAUNCH=1', '--stdout', outFile, '--stderr', errFile, app], { stdio: 'ignore' });
     let settled = false;
     const on = (event) => {
       // launchVerdict reads no log once settled: the lines below delete them, and `open` exits after that.
@@ -931,7 +931,7 @@ function launchProbe(app) {
       settled = true;
       clearInterval(poll);
       clearTimeout(timer);
-      // The app quits itself after its first frame; one still running (no frame while the screen is locked) is stopped here.
+      // The app quits itself after its first frame. One still running (no frame, for example while the display sleeps) is stopped here.
       run('pkill', ['-f', join(app, APP_BINARY)]);
       child.kill();
       rmSync(logs, { recursive: true, force: true });
