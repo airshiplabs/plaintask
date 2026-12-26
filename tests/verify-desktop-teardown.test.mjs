@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const commandOf = pid => { try { return execFileSync('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }); } catch { return ''; } };
 const skip = process.platform === 'win32' && 'the daemon stops Chrome through a POSIX shell';
+
+// Chrome can leave a new file after the profile was listed. Retry the recursive removal
+// so it lists the directory again instead of retrying only the final rmdir.
+async function removeFolder(dir, remove = rmSync) {
+  const deadline = performance.now() + 10000;
+  for (;;) {
+    try { return remove(dir, { recursive: true, force: true }); }
+    catch (error) {
+      if (error.code !== 'ENOTEMPTY' || performance.now() >= deadline) throw error;
+      await sleep(100);
+    }
+  }
+}
 
 async function startDaemon(t, env = {}, { mobile = false, concurrentWrites = false } = {}) {
   const run = 'teardown-' + process.pid + '-' + Math.random().toString(36).slice(2, 8);
@@ -50,7 +64,7 @@ fsp.rename = async (from, to) => {
       process.kill(ownedChrome, 'SIGKILL');
       assert.deepEqual(await stillRunning([ownedChrome]), [], 'the owned Chrome must stop before its profile is removed');
     }
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await removeFolder(dir);
   });
   const runFile = join(scratch, 'run.json');
   for (const end = Date.now() + 40000; !existsSync(runFile) && Date.now() < end && daemon.exitCode === null; await sleep(50));
@@ -66,6 +80,23 @@ async function stillRunning(pids) {
   while (pids.some(alive) && Date.now() < end) await sleep(100);
   return pids.filter(alive);
 }
+
+test('the cleanup retries the whole removal when a file appears before rmdir', { skip }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'plaintask-teardown-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let attempts = 0;
+  await removeFolder(dir, (path, options) => {
+    if (++attempts === 1) {
+      // Reproduce the final rmdir on a directory that was empty when listed.
+      assert.deepEqual(readdirSync(path), []);
+      writeFileSync(join(path, 'late'), '');
+      return rmdirSync(path);
+    }
+    rmSync(path, options);
+  });
+  assert.equal(attempts, 2);
+  assert.equal(existsSync(dir), false);
+});
 
 test('a verify-desktop run that gets no command for the idle time stops its daemon and Chrome', { skip }, async t => {
   const { daemon, chromePid } = await startDaemon(t, { VERIFY_IDLE_MS: '1500' });
