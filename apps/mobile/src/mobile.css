@@ -108,6 +108,9 @@
   .app__repeat-weekday:is(:focus, [aria-pressed="true"]) { position: relative; z-index: 1; }
   .app__repeat-add { margin-left: 0; }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
+  /* With a date under Today, keep Saving… in the top row so it cannot add a column beside Find. */
+  .pt-view-h--large > p + .app__find-open { grid-column: 1; }
+  .pt-view-h--large > p ~ .app__saving { grid-area: 1 / 1; justify-self: start; align-self: center; }
   /* The overwrite dialog's buttons keep their type, colour and padding. A finger needs 44px of height. */
   .app__overwrite .pt-btn { box-sizing: border-box; min-height: 44px; }
   .pt-view-h--large > .app__confirm { margin-top: var(--space-2); }
