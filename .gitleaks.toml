@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+# The sync tests use the bytes 1 through 32 as a fixed account key.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/desktop-app\.test\.mjs$''', '''^apps/desktop/src-tauri/src/sync_store\.rs$''']
+regexes = ['''^AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA$''']

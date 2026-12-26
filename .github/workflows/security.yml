@@ -1,0 +1,106 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and install Gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          commit=$(git ls-remote --exit-code https://github.com/gitleaks/gitleaks.git refs/tags/v8.30.1 | cut -f1)
+          test "$commit" = 83d9cd684c87d95d656c1458ef04895a7f1cbd8e
+          curl -fsSL -o gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+      - run: '"$RUNNER_TEMP/gitleaks" git --log-opts="--default-prefix HEAD" --redact --no-banner .'
+
+  semgrep:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Verify and install Semgrep
+        working-directory: ${{ runner.temp }}
+        run: |
+          commit=$(git ls-remote --exit-code https://github.com/semgrep/semgrep.git 'refs/tags/v1.186.0^{}' | cut -f1)
+          test "$commit" = a5844e7c2d9d04548f86048f525d467a00742656
+          python -m pip install --only-binary=:all: \
+            'https://files.pythonhosted.org/packages/fd/8c/25b9b38199d0bb5ec2fb12dbea2a7172b6cd0672a1161e2e33dbf3029cd1/semgrep-1.186.0-cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314-none-manylinux_2_34_x86_64.whl#sha256=54ebaf79adf4e5855c54d5e4457d8d03f27cc6bf73d79642281790b833d92e4f'
+      - name: Scan for ERROR findings
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          baseline=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            git cat-file -e "$BASE_SHA^{commit}"
+            baseline=(--baseline-commit "$BASE_SHA")
+          fi
+          semgrep scan --config p/ci --metrics=off --disable-version-check --severity ERROR \
+            --sarif-output="$RUNNER_TEMP/semgrep.sarif" "${baseline[@]}" .
+      - name: Reject new errors on pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          python - "$RUNNER_TEMP/semgrep.sarif" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as report:
+              runs = json.load(report)["runs"]
+          if not runs or any(result["level"] == "error" for run in runs for result in run["results"]):
+              sys.exit("Expected a Semgrep report without new ERROR findings")
+          PY
+
+  contracts:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm audit --prod --audit-level=high
+      - run: scripts/security-test --offline
+
+  cargo-audit:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and install cargo-audit
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o audit.tgz \
+            https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz
+          echo 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  audit.tgz' | sha256sum --check
+          tar -xzf audit.tgz --strip-components=1 cargo-audit-x86_64-unknown-linux-gnu-v0.23.0/cargo-audit
+      - name: Check both app lockfiles
+        run: |
+          "$RUNNER_TEMP/cargo-audit" audit --file apps/desktop/src-tauri/Cargo.lock
+          "$RUNNER_TEMP/cargo-audit" audit --file apps/mobile/src-tauri/Cargo.lock
