@@ -8,13 +8,78 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  select:
     runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.split.outputs.groups }}
+      typecheck: ${{ steps.pick.outputs.typecheck }}
+      changelog: ${{ steps.pick.outputs.changelog }}
+      tlc: ${{ steps.pick.outputs.tlc }}
+      specs: ${{ steps.pick.outputs.specs }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2 # a pull request checks out a merge commit; its first parent is the base branch
+          fetch-depth: 2
+          persist-credentials: false
+      # The selector follows imports, including the CLI's native lock dependency.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - id: pick
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=--all
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=HEAD^1
+          elif git rev-parse --verify --quiet "$BEFORE^{commit}" >/dev/null; then
+            # Keep full coverage on main outside docs and the MCP registry file.
+            # Some browser tests build the apps dynamically, outside the import graph.
+            git diff --name-only --no-renames "$BEFORE" HEAD > "$RUNNER_TEMP/files"
+            if ! grep -qEv '^(docs/.*\.md|[^/]+\.md|apps/(cli|desktop|mobile)/CHANGELOG\.md|apps/cli/server\.json)$' "$RUNNER_TEMP/files"; then
+              base=$BEFORE
+            fi
+          fi
+          node scripts/select-tests.mjs "$base" | tee -a "$GITHUB_OUTPUT"
+      # These two browser sweeps each take several minutes. Isolate their builds
+      # and run them alongside the rest only when selected.
+      - id: split
+        env:
+          TESTS: ${{ steps.pick.outputs.tests }}
+        run: |
+          node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
+          const groups = { suite: [] };
+          for (const file of process.env.TESTS.split(' ').filter(Boolean)) {
+            const name = /^tests\/(mobile-text-size|mobile-windows)\.test\.mjs$/.exec(file)?.[1] ?? 'suite';
+            (groups[name] ??= []).push(file);
+          }
+          const matrix = Object.entries(groups).map(([name, files]) => ({ name, tests: files.join(' ') }));
+          console.log('groups=' + JSON.stringify(matrix));
+          JS
+
+  checks:
+    needs: select
+    name: Checks (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10
@@ -23,38 +88,43 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # A pull request runs only the checks its changes can affect (scripts/select-tests.mjs); a push to main runs all.
-      - id: select
-        run: |
-          set -o pipefail # a step with no shell: runs bash -e only, so tee would hide the script's exit status
-          node scripts/select-tests.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--all' }} | tee -a "$GITHUB_OUTPUT"
       # Format only: a pull request never has to edit a changelog (Keep a Changelog 2.0.0).
-      - if: steps.select.outputs.changelog == 'true'
+      - if: matrix.name == 'suite' && needs.select.outputs.changelog == 'true'
         run: node .claude/skills/keep-a-changelog/validate.mjs
-      - if: steps.select.outputs.typecheck == 'true'
+      - if: matrix.name == 'suite' && needs.select.outputs.typecheck == 'true'
         run: pnpm -r typecheck
       # TLC, for the TLA+ specs in specs/: the model checks here, and the tests that compare the code with them.
-      - if: steps.select.outputs.tlc == 'true'
+      - if: matrix.name == 'suite' && needs.select.outputs.tlc == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       # The TLC jar specs/tlc.mjs downloads to its default cache folder, kept between runs and keyed on its pinned VERSION.
-      - if: steps.select.outputs.tlc == 'true'
+      - if: matrix.name == 'suite' && needs.select.outputs.tlc == 'true'
         id: tla
         run: |
           version=$(sed -n "s/^const VERSION = '\(.*\)';$/\1/p" specs/tlc.mjs)
           test -n "$version" || { echo "::error file=specs/tlc.mjs::no const VERSION = '...'; line"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - if: steps.select.outputs.tlc == 'true'
+      - if: matrix.name == 'suite' && needs.select.outputs.tlc == 'true'
         uses: actions/cache@v6
         with:
           path: ~/.cache/plaintask-tla
           key: tla2tools-${{ steps.tla.outputs.version }}
-      - if: steps.select.outputs.specs == 'true'
+      - if: matrix.name == 'suite' && needs.select.outputs.specs == 'true'
         run: pnpm check:specs
-      - if: steps.select.outputs.tests != ''
-        run: node --experimental-strip-types --test $TESTS
+      - if: matrix.tests != ''
+        run: |
+          read -ra files <<< "$TESTS"
+          node --experimental-strip-types --test "${files[@]}"
         env:
-          TESTS: ${{ steps.select.outputs.tests }}
+          TESTS: ${{ matrix.tests }}
           CHROME: /usr/bin/google-chrome # tests/browser.mjs defaults to the macOS path
+
+  # The required check reports a failed or skipped dependency, including selection errors.
+  test:
+    needs: [select, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.select.result }}" = success && test "${{ needs.checks.result }}" = success
