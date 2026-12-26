@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+node --experimental-strip-types --test tests/security.test.mjs
+if [ "${1:-}" != --offline ]; then
+  pnpm audit --prod --audit-level=high
+fi
