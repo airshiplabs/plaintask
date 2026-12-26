@@ -17,7 +17,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 # Sparkle 2's updater (src/update.rs). Its build script links Sparkle.framework, which scripts/sparkle.mjs puts in this folder.
-sparkle-updater = "0.1"
+sparkle-updater = "0.2"
 serde_json = "1"
 # The security-scoped bookmark that remembers the task folder (src/folder.rs) is a Foundation API.
 objc2 = "0.6"
