@@ -9,7 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Connect an agent app with one command, `plaintask-mcp`; `plaintask connect` prints the config. ([#299])
+- Connect an agent app with one command, `plaintask-mcp`; `plaintask connect` prints the config ([7a1013e])
+
+### Changed
+
+- **Breaking:** An exact task title in a project now wins over a partial match in another list ([ab1727a])
+- **Breaking:** Edits exit 1 if a project task makes the title ambiguous ([ab1727a])
+- **Breaking:** If the project file is missing, `restore` exits 1 and leaves the task in the Trash ([ab1727a])
 
 ### Fixed
 
@@ -157,7 +163,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#291]: https://github.com/airshiplabs/plaintask/pull/291
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#296]: https://github.com/airshiplabs/plaintask/pull/296
-[#299]: https://github.com/airshiplabs/plaintask/pull/299
 [#301]: https://github.com/airshiplabs/plaintask/pull/301
 [#325]: https://github.com/airshiplabs/plaintask/pull/325
 [#327]: https://github.com/airshiplabs/plaintask/pull/327
+[7a1013e]: https://github.com/airshiplabs/plaintask/commit/7a1013e
+[ab1727a]: https://github.com/airshiplabs/plaintask/commit/ab1727a
