@@ -18,3 +18,10 @@ test('days and months preserve years before 0100 and their four digits', () => {
   assert.equal(addMonths('0099-12', 1), '0100-01');
   assert.equal(addMonths('0100-01', -1), '0099-12');
 });
+
+test('the picker stays on its date when a step would leave the four-digit year range', () => {
+  assert.equal(addDays('0000-01-01', -1), '0000-01-01');
+  assert.equal(addDays('9999-12-31', 1), '9999-12-31');
+  assert.equal(addMonths('0000-01', -1), '0000-01');
+  assert.equal(addMonths('9999-12', 1), '9999-12');
+});
