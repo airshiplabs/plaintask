@@ -1,6 +1,6 @@
 {
   "name": "plaintask",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "mcpName": "io.github.airshiplabs/plaintask",
   "type": "module",
   "description": "Markdown to-do list and todo list on the command line, for people and agents.",
