@@ -12,6 +12,6 @@
   "devDependencies": {
     "@design-intelligence/ghost": "^0.37.1",
     "esbuild": "^0.28.2",
-    "markdown-it": "^15.0.3"
+    "markdown-it": "^15.1.1"
   }
 }
