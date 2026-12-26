@@ -33,10 +33,15 @@ jobs:
       - name: Require App Store Connect credentials for uploads
         if: inputs.dry_run == false
         env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           HAS_CREDENTIALS: ${{ secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_PRIVATE_KEY != '' }}
         run: |
           if [[ "$HAS_CREDENTIALS" != true ]]; then
             echo "::error::Set ASC_ISSUER_ID, ASC_KEY_ID and ASC_PRIVATE_KEY in the testflight environment."
+            exit 1
+          fi
+          if [[ ! "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::ASC_KEY_ID must contain only letters and digits, without whitespace."
             exit 1
           fi
 
@@ -95,7 +100,6 @@ jobs:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
           umask 077
-          [[ "$APPLE_API_KEY" =~ ^[A-Za-z0-9]+$ ]]
           mkdir "$RUNNER_TEMP/asc"
           export APPLE_API_KEY_PATH="$RUNNER_TEMP/asc/AuthKey_$APPLE_API_KEY.p8"
           printf '%s\n' "$ASC_PRIVATE_KEY" > "$APPLE_API_KEY_PATH"
@@ -112,7 +116,8 @@ jobs:
           if [[ "$DRY_RUN" == false ]]; then
             ipas=(gen/apple/build/arm64/*.ipa)
             [[ ${#ipas[@]} == 1 && -f "${ipas[0]}" ]]
-            ditto -x -k "${ipas[0]}" "$RUNNER_TEMP/export"
+            mv "${ipas[0]}" "$RUNNER_TEMP/Plaintask.ipa"
+            ditto -x -k "$RUNNER_TEMP/Plaintask.ipa" "$RUNNER_TEMP/export"
             app="$RUNNER_TEMP/export/Payload/Plaintask.app"
             codesign --verify --deep --strict "$app"
           fi
@@ -125,7 +130,7 @@ jobs:
             [[ $(plutil -extract CFBundleVersion raw "$bundle/Info.plist") == "$BUNDLE_VERSION" ]]
             [[ $(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist") == "$version" ]]
             if [[ "$DRY_RUN" == false ]]; then
-              codesign -d --entitlements - "$bundle" | plutil -convert json -o - -- - |
+              codesign -d --entitlements - --xml "$bundle" | plutil -convert json -o - -- - |
                 jq -e --arg group "$group" '."com.apple.security.application-groups" == [$group]'
             fi
           done
@@ -137,8 +142,8 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
           export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/asc"
-          xcrun altool --upload-app -f apps/mobile/src-tauri/gen/apple/build/arm64/*.ipa \
-            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
+          xcrun altool --upload-app -t ios -f "$RUNNER_TEMP/Plaintask.ipa" \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Remove the App Store Connect key
         if: always()
