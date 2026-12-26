@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { SyncStatus } from '@plaintask/core';
+import type { RootFiles, SyncStatus } from '@plaintask/core';
 import { mount } from './app.ts';
 import { appSyncServer } from './sync-net.ts';
 
@@ -20,6 +20,7 @@ await mount({
   read: file => call<string | null>({ inbox: 'read_inbox', tasks: 'read_tasks', trash: 'read_trash' }[file]),
   write: (file, text) => call<boolean>({ inbox: 'write_inbox', tasks: 'write_tasks', trash: 'write_trash' }[file], { text }),
   remove: file => call<void>({ inbox: 'remove_inbox', tasks: 'remove_tasks', trash: 'remove_trash' }[file]),
+  readRoot: () => call<RootFiles | null>('read_root'),
   badge: count => call<void>('set_badge', { count }),
   onUpdate: async ({ offer, restart }) => {
     await listen<string>('update-available', e => offer(e.payload));

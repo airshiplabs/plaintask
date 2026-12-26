@@ -4,7 +4,7 @@ Part of [Plaintask CLI principles](README.md).
 
 ### 10. Say the result, or what to do
 
-A command that worked prints one line: the result and the task. A command that failed prints, on stderr, what is wrong and what to do.
+A command that worked prints one line: the result and the task. A command that failed prints, on stderr, what is wrong and what to do. A command that reads tasks and worked may also print a warning on stderr, when a file beside the ones it read holds tasks it did not show.
 
 - Tested: `tests/cli.test.mjs` and `tests/mcp.test.mjs` (10). A new error gets its own assertion there.
 

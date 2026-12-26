@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - when, done and the other edits find tasks in project files ([#325])
 - Unrecognized commands such as constructor now report an unknown-command error ([#296])
 - Repeating tasks with dates before year 0100 keep their year ([#280])
+- view, projects, find and their MCP tools warn about sync conflict copies, whose tasks are not shown ([#327])
 
 ## [0.7.0] - 2026-12-20
 
@@ -159,3 +160,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#299]: https://github.com/airshiplabs/plaintask/pull/299
 [#301]: https://github.com/airshiplabs/plaintask/pull/301
 [#325]: https://github.com/airshiplabs/plaintask/pull/325
+[#327]: https://github.com/airshiplabs/plaintask/pull/327

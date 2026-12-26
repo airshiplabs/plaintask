@@ -1,6 +1,6 @@
 // It knows nothing of Tauri: everything outside the page comes through the Backend it is mounted with.
 import {
-  add as addTask, added, cleanTitle, completion, findTasks, tagsOf, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, VIEWS, viewOf, viewsOf, metadataEditOverwrites, movedDay, movedToast,
+  add as addTask, added, cleanTitle, completion, conflictCopyWarning, viewConflictCopies, findTasks, tagsOf, dueLabel, dueSoon, emptyTrash, FILE_NAME, fileOf, FOLDER_GONE, FolderGone, VIEWS, viewOf, viewsOf, metadataEditOverwrites, movedDay, movedToast,
   localDate, NO_TITLE, ordinal, parseAll, pastDayLabel, planForToday as planTask, readFiles, renameTaskIn, repeatChange, repeatChoice, repeatLabel, repeatPreview, resolveTypedWhen,
   repeatRule, restore, sameTexts, save, schedule, scheduledLine, shortDate, TITLE, titleOf, trash as trashTask, Unreadable, untilMidnight, upcomingGroup, whenLabel,
   proSync, syncStatusLine, type Change, type Dates, type Docs, type FileId, type ViewId, type MetadataChange, type MetadataEdit, type MetaField, type OpenView, type ProSync, type RepeatMode, type RepeatUnit,
@@ -298,6 +298,8 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
   const rows = rowList(list, $('[data-scroll]'), rowHTML, rowKey, () => EMPTY[shown]);
   $('[data-side]').innerHTML = P.Sidebar({ items: VIEWS.map((id, at) => ({ id, label: TITLE[id], icon: id, current: id === shown, kbd: P.shortcut(String(at + 1)) })) }) +
     (backend.sync ? '<p class="app__sync" role="status" data-sync-status></p>' : '');
+  scroll.insertAdjacentHTML('afterbegin', '<div class="app__copies" role="status" data-copies></div>');
+  const copies = $('[data-copies]', scroll);
   const nav = $('.pt-nav');
   P.moveIndicator(nav);
   const badgesOf = (counted: string) => [...document.querySelectorAll<HTMLElement>('[data-badge="' + counted + '"]')];
@@ -791,6 +793,17 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     if (s.rename === 'editing' && !renamed?.isConnected) field?.keep();   // drawn again without the row being renamed
     return listed;
   }
+  let warnings = '';
+  /** Names each conflict copy of Inbox.md, Tasks.md and Trash.md above the list, in every view. */
+  function showCopies(said: readonly string[]) {
+    const html = said.map(warning => '<p>' + esc(warning) + '</p>').join('');
+    if (html === warnings) return;
+    warnings = html;
+    copies.innerHTML = html;
+    rows.fit();
+  }
+  /** What to say of the conflict copies. The tasks still show when the folder's file names cannot be read. */
+  const copyWarnings = () => viewConflictCopies(backend).then(found => found.map(conflictCopyWarning), (e: unknown) => { console.error(reason(e)); return []; });
   let noticeShown: string | null = null;
   function showNotice(event: 'folderNone' | 'folderFailed' | 'gone' | 'unreadable', html: string) {
     if (s.rename === 'editing') field?.drop();   // the field goes with the rows
@@ -800,6 +813,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     text = null;
     if (was.composer === 'open') hideComposer(false);
     showHeader(false);
+    showCopies([]);
     rows.clear(html);
     showCounts(NONE, false);
   }
@@ -853,7 +867,9 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     try { fresh = await readFiles(backend); }
     catch (e) { showNotice('unreadable', notice('Could not open ' + FILE_NAME[e instanceof Unreadable ? e.file : 'inbox'], reason(e), offer('Choose another folder'))); return; }
     if (fresh === null) { showNotice('gone', folderGone(offer('Choose folder'))); return; }
+    const said = await copyWarnings();
     go('shown');
+    showCopies(said);
     if (text && sameTexts(fresh, text) && !redraw) return;
     const drawn = text !== null;
     text = fresh;

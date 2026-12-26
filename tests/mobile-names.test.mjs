@@ -31,6 +31,7 @@ function openDesktop(t) {
       if (command === 'remove_inbox') { disk.inbox = ''; return null; }
       if (command === 'remove_tasks') { disk.tasks = ''; return null; }
       if (command === 'remove_trash') { disk.trash = ''; return null; }
+      if (command === 'read_root') return { names: [], ignore: '' };
       if (command === 'choose_folder') return null;
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
       if (command === 'set_badge' || command === 'task_menu' || command === 'ready' || command === 'first_frame') return null;

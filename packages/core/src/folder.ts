@@ -48,6 +48,14 @@ export interface Storage {
   writeProject?(path: string, text: string): Promise<boolean>;
   /** Removes that project file. A file that is not there is no error. */
   removeProject?(path: string): Promise<void>;
+  /** The names of the files beside Inbox.md, or null when the folder is gone. A storage that omits this never warns of a conflict copy. */
+  readRoot?(): Promise<RootFiles | null>;
+}
+
+/** The names of the files directly in the task folder, and the text of `.plaintask/ignore`, '' when there is none. */
+export interface RootFiles {
+  readonly names: readonly string[];
+  readonly ignore: string;
 }
 
 /** One project file: its path, where a person sees it, and its text. */

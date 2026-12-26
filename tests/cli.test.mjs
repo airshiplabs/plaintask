@@ -889,3 +889,24 @@ test('the npm package installs the command that connect names', () => {
   assert.equal(bin[command], './dist/plaintask-mcp.mjs');
   assert.ok(files.includes('dist/plaintask-mcp.mjs'));
 });
+
+const COPY_WARNING = 'plaintask: Inbox 2.md looks like a conflict copy of Inbox.md, so its tasks are not shown. Move the tasks you need into Inbox.md.\n';
+const PHASE_WARNING = 'plaintask: Work/Phase 2.md looks like a conflict copy of Work/Phase.md, so its tasks are not shown. Move the tasks you need into Work/Phase.md. If it is a project, add the line "!keep Work/Phase 2.md" to .plaintask/ignore.\n';
+
+test('view, projects and find name a conflict copy on stderr, and stdout holds only the result (12)', () => {
+  const { cli, bytes } = folder({ 'Inbox.md': '- [ ] Buy milk\n', 'Inbox 2.md': '- [ ] Other Mac\n', 'Work/Phase.md': '- [ ] Plan\n', 'Work/Phase 2.md': '- [ ] Other plan\n' });
+  const before = bytes();
+  assert.deepEqual(cli('view', 'inbox'), { code: 0, out: '- Buy milk\n', err: COPY_WARNING });
+  assert.deepEqual(cli('view', 'today'), { code: 0, out: '', err: COPY_WARNING });
+  assert.deepEqual(JSON.parse(cli('view', 'inbox', '--json').out), [{ title: 'Buy milk', tags: [] }]);
+  assert.deepEqual(cli('view', 'Phase'), { code: 0, out: '- Plan\n', err: PHASE_WARNING });
+  assert.deepEqual(cli('projects'), { code: 0, out: 'Work/\nWork/Phase\n', err: COPY_WARNING + PHASE_WARNING });
+  assert.deepEqual(cli('find', 'other'), { code: 0, out: '', err: COPY_WARNING + PHASE_WARNING });
+  assert.deepEqual(bytes(), before);
+});
+
+test('a kept file and a copy with no original give no warning', () => {
+  const { cli } = folder({ 'Inbox.md': '- [ ] Buy milk\n', 'Inbox 2.md': '', 'Tasks 2.md': '', '.plaintask/ignore': '!keep Inbox 2.md\n' });
+  assert.deepEqual(cli('view', 'inbox'), ok('- Buy milk\n'));
+  assert.deepEqual(cli('projects'), ok('Inbox 2\nTasks 2\n'));
+});

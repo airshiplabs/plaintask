@@ -3,7 +3,7 @@
 // directly in the task folder. find matches words in a task line or the lines under it, and a query's #tags and fields.
 import { isDate } from './dates.ts';
 import { taskLine } from './commands.ts';
-import { doneOf, VIEWS, viewsOf, parseAll, TITLE, type FileId, type ViewId } from './folder.ts';
+import { doneOf, VIEWS, viewsOf, parseAll, TITLE, type FileId, type Storage, type ViewId } from './folder.ts';
 import { parse, taskBodies, typedTokens, type Task, type TypedKey } from './inbox.ts';
 
 /** One path the folder walk found. `path` is relative, with `/`, and no leading slash. A directory has no `text`. */
@@ -32,6 +32,7 @@ export type ProjectMatch =
 const ROOT_FILES: readonly { readonly id: FileId; readonly name: string }[] = [
   { id: 'inbox', name: 'Inbox.md' }, { id: 'tasks', name: 'Tasks.md' }, { id: 'trash', name: 'Trash.md' },
 ];
+const ROOT_NAMES: ReadonlySet<string> = new Set(ROOT_FILES.map(file => file.name.toLowerCase()));
 const STATUSES = ['active', 'someday', 'done', 'cancelled'] as const;
 const PLAIN = /^['"[{|>&*!?#]/;
 
@@ -142,14 +143,17 @@ export function ignoredPaths(text: string | undefined): readonly string[] {
   return linesOf(text).filter(line => !line.startsWith('!')).map(withoutTrailingSlashes);
 }
 
-function rulesOf(entries: readonly TreeEntry[]): { readonly skip: readonly string[]; readonly keep: ReadonlySet<string>; readonly order: readonly string[] } {
-  const file = (path: string) => entries.find(entry => entry.kind === 'file' && entry.path === path)?.text;
-  const skip = ignoredPaths(file('.plaintask/ignore')), keep: string[] = [];
-  for (const line of linesOf(file('.plaintask/ignore'))) {
+/** The paths `.plaintask/ignore` leaves out, and those it keeps as projects (docs/file-format.md 9.3). */
+function ignoreRules(ignore: string | undefined): { readonly skip: readonly string[]; readonly keep: ReadonlySet<string> } {
+  const skip = ignoredPaths(ignore), keep: string[] = [];
+  for (const line of linesOf(ignore)) {
     if (line.startsWith('!keep ')) keep.push(line.slice('!keep '.length).trim());
   }
-  return { skip, keep: new Set(keep), order: linesOf(file('.plaintask/order')) };
+  return { skip, keep: new Set(keep) };
 }
+
+const textIn = (entries: readonly TreeEntry[], path: string) => entries.find(entry => entry.kind === 'file' && entry.path === path)?.text;
+const filePaths = (entries: readonly TreeEntry[]) => entries.filter(entry => entry.kind === 'file').map(entry => entry.path);
 
 export const isIgnoredPath = (path: string, skip: readonly string[]) => skip.some(rule => path === rule || path.startsWith(rule + '/'));
 
@@ -160,31 +164,66 @@ function sorted<T extends { readonly key: string; readonly name: string }>(items
 
 interface Classified { readonly lines: readonly string[]; readonly projects: readonly ProjectRef[] }
 
+/** The file in `paths` that `path` is a conflict copy of, or null when it is not one (docs/file-format.md 4.4). */
+function originalOf(path: string, paths: ReadonlySet<string>): string | null {
+  const name = conflictOriginal(base(path));
+  if (!name) return null;
+  const dir = dirOf(path), original = dir ? dir + '/' + name : name;
+  return paths.has(original) ? original : null;
+}
+
 /** True when `path` is a conflict copy (docs/file-format.md 4.4) of a file `paths` holds. */
 export function isConflictCopy(path: string, paths: ReadonlySet<string>): boolean {
-  const original = conflictOriginal(base(path));
-  if (!original) return false;
-  const dir = dirOf(path);
-  return paths.has(dir ? dir + '/' + original : original);
+  return originalOf(path, paths) !== null;
+}
+
+/** A conflict copy, and the list it is a copy of. A copy of a copy names the list, not the copy between them. */
+export interface ConflictCopy { readonly path: string; readonly original: string }
+
+/** The conflict copies among these file paths, in order of path. `ignore` is the text of `.plaintask/ignore`: a path it
+    lists is not read, and one on a `!keep` line is a project. */
+export function conflictCopies(paths: readonly string[], ignore: string): ConflictCopy[] {
+  const { skip, keep } = ignoreRules(ignore), files = new Set(paths);
+  const copied = (path: string) => (keep.has(path) ? null : originalOf(path, files));
+  const copies: ConflictCopy[] = [];
+  for (const path of [...files].sort()) {
+    if (path.split('/').some(part => part.startsWith('.')) || isIgnoredPath(path, skip)) continue;
+    let original = copied(path);
+    if (original === null) continue;
+    for (let next = copied(original); next !== null; next = copied(original)) original = next;
+    copies.push({ path, original });
+  }
+  return copies;
+}
+
+/** Every conflict copy in a folder walk. */
+export function conflictCopiesIn(entries: readonly TreeEntry[]): ConflictCopy[] {
+  return conflictCopies(filePaths(entries), textIn(entries, '.plaintask/ignore') ?? '');
+}
+
+/** The conflict copies of Inbox.md, Tasks.md and Trash.md, the lists the views are read from. */
+export async function viewConflictCopies(storage: Storage): Promise<ConflictCopy[]> {
+  const root = await storage.readRoot?.();
+  if (!root) return [];
+  return conflictCopies(root.names, root.ignore).filter(copy => ROOT_NAMES.has(copy.original.toLowerCase()));
+}
+
+/** What the app, the CLI and the MCP server say of a conflict copy. Any name that ends in a number can be a guess
+    (docs/file-format.md 4.4), so for a project it also says how to keep the file as one. */
+export function conflictCopyWarning({ path, original }: ConflictCopy): string {
+  const warning = path + ' looks like a conflict copy of ' + original + ', so its tasks are not shown. Move the tasks you need into ' + original + '.';
+  return ROOT_NAMES.has(original.toLowerCase()) ? warning : warning + ' If it is a project, add the line "!keep ' + path + '" to .plaintask/ignore.';
 }
 
 /** The areas and projects a folder walk holds, in sidebar order, and the line `projects` prints for each. */
 export function classify(entries: readonly TreeEntry[]): Classified {
-  const { skip, keep, order } = rulesOf(entries);
-  const files = new Set(entries.filter(entry => entry.kind === 'file').map(entry => entry.path));
-  const conflict = (path: string) => {
-    if (keep.has(path)) return false;
-    const original = conflictOriginal(base(path));
-    if (!original) return false;
-    const dir = dirOf(path);
-    return files.has(dir ? dir + '/' + original : original);
-  };
-  const root = new Set(ROOT_FILES.map(file => file.name.toLowerCase()));
+  const { skip } = ignoreRules(textIn(entries, '.plaintask/ignore')), order = linesOf(textIn(entries, '.plaintask/order'));
+  const copies = new Set(conflictCopiesIn(entries).map(copy => copy.path));
   const projects: { readonly key: string; readonly name: string; readonly project: ProjectRef; readonly area: string | null; readonly deadline?: string }[] = [];
   for (const entry of entries) {
     if (entry.kind !== 'file' || !entry.path.toLowerCase().endsWith('.md')) continue;
-    if (isIgnoredPath(entry.path, skip) || conflict(entry.path)) continue;
-    if (!entry.path.includes('/') && root.has(base(entry.path).toLowerCase())) continue;
+    if (isIgnoredPath(entry.path, skip) || copies.has(entry.path)) continue;
+    if (!entry.path.includes('/') && ROOT_NAMES.has(entry.path.toLowerCase())) continue;
     const bits = entry.path.split('/');
     bits.pop();
     const area = bits.shift() ?? null;
