@@ -234,7 +234,7 @@ A task with no id is named by its title and the number of tasks with the same ti
 A writer that completes a task with `repeat`:
 
 1. removes `repeat` from that line and completes it;
-2. writes a new open task directly after that task's lines, with the same title, tags, checklist items (all open) and notes, and the same `repeat`. A rule with an end (section 5.10) may change the new task's `repeat`, or leave steps 2 and 3 out;
+2. writes a new open task directly after that task's lines, with the same title, tags, checklist items (all open) and notes, and the same `repeat`. The new task does not inherit the old task's hold: remove its `claimed` field, or replace it with an expired token when removal would turn a title word into a claim or an id. A rule with an end (section 5.10) may change the new task's `repeat`, or leave steps 2 and 3 out;
 3. gives the new task an id (section 5.7) and sets its `when` and `due`. Below, the old `when` counts only when it is a date or date-time, not `someday`, and "the next date" of a date on a fixed schedule is that date plus the fewest whole intervals, at least one, that put it after the completion date.
    - Fixed-schedule rule (`weekly`, `2w`) with no `@`: the new `when` is the next date of the old `when`, or the completion date plus one interval if there is no old `when`. The new `due` is the next date of the old `due`.
    - `after-` rule: the new `when` is the completion date plus one interval. The new `due` is the old `due` moved by as many days as `when` moved, or the new `when` if there is no old `when`.

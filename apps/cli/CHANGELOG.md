@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
 - Project choices in ambiguity errors select the intended project ([#291])
 - Project queries leave hidden metadata folders out of projects ([#277])
@@ -146,6 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#277]: https://github.com/airshiplabs/plaintask/pull/277
 [#280]: https://github.com/airshiplabs/plaintask/pull/280
+[#281]: https://github.com/airshiplabs/plaintask/pull/281
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
 [#291]: https://github.com/airshiplabs/plaintask/pull/291
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
