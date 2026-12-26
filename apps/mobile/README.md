@@ -64,6 +64,28 @@ The scripts are in `scripts` in `apps/mobile/package.json`; run them from the re
 - The `tauri` crate must stay on the same minor version as `@tauri-apps/api`, or the build stops. `src-tauri/Cargo.lock` pins it to the desktop app's version.
 - `pnpm --filter @plaintask/mobile check:rust` runs clippy with warnings denied, then the Rust layer's tests, on the Mac. CI runs it in the same job as the build.
 
+## TestFlight
+
+Run [Mobile iOS TestFlight](../../.github/workflows/mobile-ios-testflight.yml) from **Actions → Mobile iOS TestFlight → Run workflow** on `main`. Leave `dry_run` checked to run the version checks, build the page, run clippy and the Rust tests, and build the unsigned simulator app. This needs no Apple credentials.
+
+```sh
+gh workflow run mobile-ios-testflight.yml --ref main -f dry_run=true
+```
+
+Before the first upload:
+
+1. In GitHub **Settings → Environments**, create or open `testflight`. Allow only the branch `main` to deploy, exclude tags and require a trusted reviewer before adding secrets. Only uploads (`dry_run=false`) enter this environment. Dry runs skip its secrets and approvals.
+2. In Apple Developer, check that team `S83BW9J7XW` has the App Group `group.com.airshiplabs.plaintask` on all five App IDs — `com.airshiplabs.plaintask` and the same ID with suffixes `.widgets`, `.share`, `.watchkitapp` and `.watchkitapp.widgets`. The phone app needs a record in App Store Connect.
+3. Use an App Store Connect **team API key** with access to upload builds, manage provisioning profiles and use cloud-managed Apple Distribution certificates. Set three **environment secrets** in `testflight` — `ASC_ISSUER_ID` (issuer UUID), `ASC_KEY_ID` (key ID) and `ASC_PRIVATE_KEY` (the entire multiline `.p8` file, including its header and footer, without base64 encoding).
+
+For an upload, uncheck `dry_run`. Use a build number higher than the last upload for this version. Leaving `bundle_version` blank uses `bundle.iOS.bundleVersion` from [tauri.conf.json](src-tauri/tauri.conf.json). An override must be a positive integer without leading zeros. It applies to all five bundles for this run only.
+
+```sh
+gh workflow run mobile-ios-testflight.yml --ref main -f dry_run=false -f bundle_version=42
+```
+
+Tauri uses the API key for Xcode automatic signing at export. No distribution `.p12` or provisioning profile files are required. The workflow checks the signed IPA, including each bundle's versions and App Group, then uploads it with `xcrun altool`. Check processing in App Store Connect → TestFlight.
+
 ## Checking it
 
 The `verify-mobile` skill (`.claude/skills/verify-mobile/SKILL.md`) drives the page in headless Chrome and the built app in the iOS Simulator; `docs/feature-map/mobile/` holds the recipe for each feature. The simulator tier needs the setup above and `brew install xcodegen`. The iPhone Duo's hinge, the on-screen keyboard's setting and a key pressed while no text field has the keyboard need the simulator tool, which a person at the Mac allows once per simulator.
