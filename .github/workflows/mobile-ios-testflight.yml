@@ -20,36 +20,23 @@ concurrency:
   group: mobile-ios-testflight
   cancel-in-progress: false
 
-jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    environment: testflight
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Require App Store Connect credentials for uploads
-        if: inputs.dry_run == false
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          HAS_CREDENTIALS: ${{ secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_PRIVATE_KEY != '' }}
-        run: |
-          if [[ "$HAS_CREDENTIALS" != true ]]; then
-            echo "::error::Set ASC_ISSUER_ID, ASC_KEY_ID and ASC_PRIVATE_KEY in the testflight environment."
-            exit 1
-          fi
-          if [[ ! "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]]; then
-            echo "::error::ASC_KEY_ID must contain only letters and digits, without whitespace."
-            exit 1
-          fi
+defaults:
+  run:
+    shell: bash
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+jobs:
+  dry-run:
+    if: github.ref == 'refs/heads/main' && inputs.dry_run
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Validate the build number
+      - &validate-build
+        name: Validate the build number
         env:
           OVERRIDE: ${{ inputs.bundle_version }}
         run: |
@@ -60,21 +47,27 @@ jobs:
           fi
           echo "BUNDLE_VERSION=$version" >> "$GITHUB_ENV"
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
-      - run: node --test tests/tauri-versions.test.mjs tests/mobile-rust-target.test.mjs
-      - run: pnpm install --frozen-lockfile
-      - run: rustup target add aarch64-apple-ios-sim aarch64-apple-ios
-      - run: rustup component add clippy
-      # check:rust builds the frontend and native rules before clippy and cargo test.
-      - run: pnpm --filter @plaintask/mobile check:rust
+      - &check
+        name: Check Tauri versions, build the frontend and test Rust
+        run: |
+          node --test tests/tauri-versions.test.mjs tests/mobile-rust-target.test.mjs
+          pnpm install --frozen-lockfile
+          rustup target add aarch64-apple-ios-sim aarch64-apple-ios
+          rustup component add clippy
+          # check:rust builds the frontend and native rules before clippy and cargo test.
+          pnpm --filter @plaintask/mobile check:rust
 
-      - name: Prepare the phone, Watch and extensions in the runner checkout
+      - &prepare
+        name: Prepare the phone, Watch and extensions in the runner checkout
         working-directory: apps/mobile/src-tauri
         run: |
           jq --arg build "$BUNDLE_VERSION" '.bundle.iOS.bundleVersion = $build' tauri.conf.json > "$RUNNER_TEMP/config.json"
@@ -89,25 +82,10 @@ jobs:
           done
 
       - name: Build without signing for the simulator
-        if: inputs.dry_run
         run: pnpm --filter @plaintask/mobile tauri ios build --target aarch64-sim --debug --no-sign --ci
 
-      - name: Export a cloud-signed App Store IPA
-        if: inputs.dry_run == false
-        env:
-          APPLE_API_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
-          APPLE_API_KEY: ${{ secrets.ASC_KEY_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-        run: |
-          umask 077
-          mkdir "$RUNNER_TEMP/asc"
-          export APPLE_API_KEY_PATH="$RUNNER_TEMP/asc/AuthKey_$APPLE_API_KEY.p8"
-          printf '%s\n' "$ASC_PRIVATE_KEY" > "$APPLE_API_KEY_PATH"
-          unset ASC_PRIVATE_KEY
-          chmod 600 "$APPLE_API_KEY_PATH"
-          pnpm --filter @plaintask/mobile tauri ios build --target aarch64 --export-method app-store-connect --ci
-
-      - name: Check all five bundles before upload
+      - &check-bundles
+        name: Check all five bundles
         working-directory: apps/mobile/src-tauri
         env:
           DRY_RUN: ${{ inputs.dry_run }}
@@ -135,8 +113,59 @@ jobs:
             fi
           done
 
+  upload:
+    if: github.ref == 'refs/heads/main' && !inputs.dry_run
+    runs-on: macos-latest
+    environment: testflight
+    timeout-minutes: 60
+    steps:
+      - name: Check App Store Connect credentials
+        env:
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$ASC_ISSUER_ID" || -z "$ASC_KEY_ID" || -z "$ASC_PRIVATE_KEY" ]]; then
+            echo "::error::Set ASC_ISSUER_ID, ASC_KEY_ID and ASC_PRIVATE_KEY in the testflight environment."
+            exit 1
+          fi
+          if [[ ! "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::ASC_KEY_ID must contain only letters and digits, without whitespace."
+            exit 1
+          fi
+          if [[ "$ASC_ISSUER_ID" =~ [[:space:]] ]]; then
+            echo "::error::Remove whitespace from ASC_ISSUER_ID."
+            exit 1
+          fi
+          if [[ "$ASC_PRIVATE_KEY" != '-----BEGIN PRIVATE KEY-----'*$'\n'*'-----END PRIVATE KEY-----'* ]]; then
+            echo "::error::Set ASC_PRIVATE_KEY to the complete raw .p8 file."
+            exit 1
+          fi
+
+      - *checkout
+      - *validate-build
+      - *pnpm
+      - *node
+      - *check
+      - *prepare
+
+      - name: Export a cloud-signed App Store IPA
+        env:
+          APPLE_API_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_API_KEY: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          umask 077
+          mkdir "$RUNNER_TEMP/asc"
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/asc/AuthKey_$APPLE_API_KEY.p8"
+          printf '%s\n' "$ASC_PRIVATE_KEY" | tr -d '\r' > "$APPLE_API_KEY_PATH"
+          unset ASC_PRIVATE_KEY
+          chmod 600 "$APPLE_API_KEY_PATH"
+          pnpm --filter @plaintask/mobile tauri ios build --target aarch64 --export-method app-store-connect --ci
+
+      - *check-bundles
+
       - name: Upload to TestFlight
-        if: inputs.dry_run == false
         env:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

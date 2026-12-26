@@ -74,7 +74,7 @@ gh workflow run mobile-ios-testflight.yml --ref main -f dry_run=true
 
 Before the first upload:
 
-1. In GitHub **Settings → Environments**, create or open `testflight`. Allow only the branch `main` to deploy, exclude tags and require a trusted reviewer before adding secrets. The environment also applies to dry runs.
+1. In GitHub **Settings → Environments**, create or open `testflight`. Allow only the branch `main` to deploy, exclude tags and require a trusted reviewer before adding secrets. Only uploads (`dry_run=false`) enter this environment. Dry runs skip its secrets and approvals.
 2. In Apple Developer, check that team `S83BW9J7XW` has the App Group `group.com.airshiplabs.plaintask` on all five App IDs — `com.airshiplabs.plaintask` and the same ID with suffixes `.widgets`, `.share`, `.watchkitapp` and `.watchkitapp.widgets`. The phone app needs a record in App Store Connect.
 3. Use an App Store Connect **team API key** with access to upload builds, manage provisioning profiles and use cloud-managed Apple Distribution certificates. Set three **environment secrets** in `testflight` — `ASC_ISSUER_ID` (issuer UUID), `ASC_KEY_ID` (key ID) and `ASC_PRIVATE_KEY` (the entire multiline `.p8` file, including its header and footer, without base64 encoding).
 
