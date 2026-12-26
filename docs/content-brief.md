@@ -10,7 +10,7 @@ Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliver
 
 ## Rules
 
-- Say only what the app does today: macOS, Apple Silicon only, never "desktop and mobile". No Pro sync promise until [#178](https://github.com/airshiplabs/plaintask/issues/178) is settled. Tool names follow [positioning.md](./positioning.md#tool-names): the six new names only after [#184](https://github.com/airshiplabs/plaintask/issues/184) ships.
+- Say only what the app does today: macOS, Apple Silicon only, never "desktop and mobile". No Pro sync promise until [#178](https://github.com/airshiplabs/plaintask/issues/178) is settled. Tool names follow [GLOSSARY.md](../GLOSSARY.md#mcp-tools): `view`, `capture`, `plan`, `done`, `projects`, `find` and `sync_status`. The 1.0 stability promise ([ADR 0001](decisions/0001-one-point-zero-version-policy.md)) covers the six tools other than `sync_status`.
 - Each piece is help first. A product mention comes after the answer, with disclosure.
 - SEO and AEO structure (schema, sitemap) is Devin's [#195](https://github.com/airshiplabs/plaintask/issues/195). These pieces are the words.
 - Metrics need `/download` clicks counted per page ([#193](https://github.com/airshiplabs/plaintask/issues/193), Dec 16). Until then the metric is impressions and clicks from Search Console.

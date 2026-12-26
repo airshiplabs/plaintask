@@ -39,7 +39,7 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 
 `control-desktop <command>` stands for `.claude/skills/verify-desktop/scripts/control-desktop.mjs <command> --run <id>`, from the repo root.
 
-- The baseline file is 116 bytes; with it the list shows `Buy milk`, `Call mum`, `Water plants` and the counts read `3`:
+- The baseline file is 123 bytes; with it the list shows `Buy milk`, `Call mum`, `Water plants` and the counts read `3`:
 
   ```sh
   mkdir -p .verify && printf '# Inbox\n\n- [ ] Buy milk\n- [ ] Call mum\n  - [ ] a checklist item the app leaves alone\n- [x] Done already\n- [ ] Water plants\n' > .verify/baseline.md
@@ -53,7 +53,7 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 - Sidebar items' names hold their counts (`Inbox 3`, `Today 2`), so `--role button --name "Today"` matches only at zero: use `--selector '[data-view="today"]'`; the shown list has `aria-current="true"`. The snapshot's `sidebar badge` is the Inbox count; read Today from `[data-badge="today"]`. After `press <n> --mod meta` the page acts as if Command were still held and hides the counts: read the badge lines or `reload`.
 - Other handles: `li[data-row="<n>:<title>"]` (`<n>` counts tasks with that title), `.pt-task__title`, `.pt-task__meta .pt-tag`, `.pt-task__side` (`.pt-due-soon` when due within two days or past), `.pt-group-h` (Trash day heading, Upcoming day, month or year heading), `[data-composer] .pt-error`, `[data-keys]` / `dialog[open]`, `[data-confirm]`, `[data-head] p` (Today's date).
 - Row place: `[data-list] li:nth-child(<n>)[data-row="…"]`, and the count with `li:nth-child(<count + 1>)` and `--gone`. That holds while every row is in the page, about 28 rows in an 880 × 620 window. In a longer list use `[aria-posinset]`, `[aria-setsize]` and `scroll <px>`; `wait --text` fails for a row not near the view. A ticked or deleted row stays about 1 s (0.4 s for a delete) with `data-leaving`: count `li[data-row]:not([data-leaving])`.
-- Prove the closed new-task form with `wait --role textbox --name "Task" --gone`; an absence check needs `--timeout 500`, or it waits 10 s.
+- Prove the closed new-task form with `wait --role combobox --name "Task" --gone`; an absence check needs `--timeout 500`, or it waits 10 s.
 - Join commands that must land inside the 1 s fold or the 5 s toast with `&&` on one line. With two toasts up, `click --role button --name "Undo"` matches two: add `--nth`.
 - A `<select>` menu cannot be driven by arrow keys (they open the macOS menu): focus it and `press` the option's first letter.
 - After `reload` on a notice, the snapshot's `dock badge` keeps the count from before; `set_badge 0` shows the page sent none since the load.
@@ -63,9 +63,9 @@ Dated observations ("seen in the built window on …") go in the PR body, not he
 `.claude/skills/release/assets/qa-checklist.md` names sub-features whose proof is a test; its `page` rows are driven on the baseline run with these (`D="$(date +%F)"`; after each writing step compare with `file | cmp -`):
 
 - Row 2: `wait --selector '[data-list] li:nth-child(3)[data-row="0:Water plants"]'`, `wait --selector '[data-list] li:nth-child(4)' --gone --timeout 500`, `snapshot | grep -x 'sidebar badge: 3'`. For `inbox-not-tasks`, launch on `printf '# Inbox\nNotes.\n- [ ] Order floor tiles\n  - [ ] Measure\n* [ ] Star\n+ [ ] plus\n1. [ ] numbered\n-[ ] no space\n- [] no gap\n- [ ] \n'`: one row.
-- Rows 4–5: `press n` (or `click --role button --name "New task N"`), `type "Order floor tiles"`, `press Enter`: `file` is the baseline plus `- [ ] Order floor tiles`. `press n`, `type "   "`, `press Enter`: `wait --text "Give the task a name first."`; then `press Escape`: `wait --role textbox --name "Task" --gone`; the file is unchanged.
+- Rows 4–5: `press n` (or `click --role button --name "New task N"`), `type "Order floor tiles"`, `press Enter`: `file` is the baseline plus `- [ ] Order floor tiles`. `press n`, `type "   "`, `press Enter`: `wait --text "Give the task a name first."`; then `press Escape`: `wait --role combobox --name "Task" --gone`; the file is unchanged.
 - Rows 6–8: `click --role checkbox --name "Complete: Call mum" --expect 'li[data-row="0:Call mum"][data-leaving] .pt-task.is-done'`, or `press j` and `press Space`: the line reads `- [x] Call mum done:$D`. `click … && click --role button --name "Undo"`: the file is the baseline again. On `printf -- '- [x] Done before\n- [ ] Buy milk\n'`, tick `Buy milk`: `wait --text "Inbox zero"`.
-- Row 9: `press j` twice, `press Enter`, `fill --role textbox --name "Rename: Call mum" --value "Call mum about Sunday"`, `press Enter`: only that line changes. Again with `press Escape` in place of the last Enter: nothing changes.
+- Row 9: `press j` twice, `press Enter`, `fill --role combobox --name "Rename: Call mum" --value "Call mum about Sunday"`, `press Enter`: only that line changes. Again with `press Escape` in place of the last Enter: nothing changes.
 - Row 10: `press j`, `press j`, `press k`, each followed by `snapshot | grep '^focus'`: `Buy milk`, `Call mum`, `Buy milk`.
 - Row 11: `external --append "- [ ] Typed in another editor"`, then `refocus`: `wait --selector '[data-list] li:nth-child(4)[data-row="0:Typed in another editor"]'`, and the snapshot reads `sidebar badge: 4`.
 
