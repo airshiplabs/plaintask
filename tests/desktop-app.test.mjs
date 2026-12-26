@@ -950,6 +950,34 @@ test('the card\'s When opens a day picker on today; a day picked there saves a c
   assert.equal(await page.evaluate(PICKER_OPEN), false, 'the picker should close');
 });
 
+test('a card action stops when its renamed task leaves the view, keeping the neighboring task unchanged', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Call the tiler']);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  assert.equal(await page.poll(EDITING), true);
+  await page.evaluate(renameTo(`Buy milk when:${TODAY}`));
+  await page.evaluate(click(CARD + ' [data-card-trash]'));
+  assert.equal(await page.poll(EDITING, editing => !editing), false);
+  assert.match(await page.evaluate('window.__disk.tasks'), new RegExp('^- \\[ \\] Buy milk when:' + TODAY + ' \\^[a-z0-9]+\\n$'));
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Call the tiler\n', 'the task that takes the old row must remain in the Inbox');
+  assert.equal(await page.evaluate('window.__disk.trash'), '', 'the pending card action must stop after its task leaves the view');
+  assert.deepEqual(await page.evaluate(ROWS), ['Call the tiler']);
+});
+
+test('a card action follows its renamed task when a changed day reorders Upcoming', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { tasks: `- [ ] Buy milk when:${TOMORROW}\n- [ ] Call the tiler when:${LATER}\n` });
+  await page.evaluate(click('[data-view="upcoming"]'));
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length === 2), ['Buy milk', 'Call the tiler']);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  assert.equal(await page.poll(EDITING), true);
+  await page.evaluate(renameTo(`Buy milk when:${IN_A_WEEK}`));
+  await page.evaluate(click(CARD + ' [data-card-trash]'));
+  await page.evaluate(ACCEPT_OVERWRITE);
+  assert.ok(await page.poll('window.__disk.trash', text => text.includes('Buy milk')), 'Move to Trash must act on the renamed task');
+  assert.equal(await page.evaluate('window.__disk.tasks'), `- [ ] Call the tiler when:${LATER}\n`);
+  assert.doesNotMatch(await page.evaluate('window.__disk.trash'), /Call the tiler/);
+});
+
 test('changing when to a later day names Upcoming and that day, and changing it to today shows nothing', { timeout: 60000 }, async t => {
   const page = await openApp(t, { tasks: `- [ ] Renew passport when:${YESTERDAY}\n` });
   await page.evaluate(click('[data-view="today"]'));
@@ -3427,4 +3455,39 @@ test('clearing repeat follows a title change that moves an Inbox task to Tasks',
   const undone = tasks + moved.replace(' ^abc123', ' repeat:weekly ^abc123');
   assert.equal(await page.poll('window.__disk.tasks', text => text === undone), undone, 'Undo restores the rule on the moved task');
   assert.equal(await page.evaluate('window.__disk.inbox'), neighbor);
+});
+
+test('a moved task with a duplicate title never trashes the other task', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk #first\n- [ ] Call the tiler\n- [ ] Buy milk #second\n' });
+  await page.poll(ROWS, rows => rows.length === 3);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo(`Buy milk #first when:${TODAY}`));
+  await page.evaluate(click(CARD + ' [data-card-trash]'));
+  await page.poll(EDITING, editing => !editing);
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Call the tiler\n- [ ] Buy milk #second\n');
+  assert.equal(await page.evaluate('window.__disk.trash'), '');
+});
+
+test('renaming to an existing title keeps the card action on that task', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Call the tiler #first\n- [ ] Buy milk #second\n' });
+  await page.poll(ROWS, rows => rows.length === 2);
+  await page.evaluate(doubleClick('[data-list] .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo('Buy milk #first'));
+  await page.evaluate(click(CARD + ' [data-card-trash]'));
+  await page.poll(EDITING, editing => !editing);
+  assert.equal(await page.evaluate('window.__disk.inbox'), '- [ ] Buy milk #second\n');
+  assert.match(await page.evaluate('window.__disk.trash'), /#first/);
+});
+
+test('Return keeps focus on the previous row when the last task leaves Inbox', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n- [ ] Call the tiler\n' });
+  await page.poll(ROWS, rows => rows.length === 2);
+  await page.evaluate(doubleClick('[data-list] li:last-child .pt-task__title'));
+  await page.poll(EDITING);
+  await page.evaluate(renameTo(`Call the tiler when:${TODAY}`));
+  await page.evaluate(press('Enter'));
+  await page.poll(EDITING, editing => !editing);
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Complete: Buy milk');
 });

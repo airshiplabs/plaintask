@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
+- Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
 - A read-only task file is left as it is, and the app says so ([#114])
 - A message about a save that failed shows whole, with no toast saying the change worked ([#114])
@@ -112,6 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#249]: https://github.com/airshiplabs/plaintask/pull/249
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
+[#279]: https://github.com/airshiplabs/plaintask/pull/279
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
