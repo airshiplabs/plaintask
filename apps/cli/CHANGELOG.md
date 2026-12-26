@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Project queries leave hidden metadata folders out of projects ([#277])
 - when, done and the other edits find tasks in project files ([#325])
 
 ## [0.7.0] - 2026-12-20
@@ -136,6 +137,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#260]: https://github.com/airshiplabs/plaintask/pull/260
 [#263]: https://github.com/airshiplabs/plaintask/pull/263
 [#273]: https://github.com/airshiplabs/plaintask/pull/273
+[#277]: https://github.com/airshiplabs/plaintask/pull/277
 [#283]: https://github.com/airshiplabs/plaintask/pull/283
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#301]: https://github.com/airshiplabs/plaintask/pull/301
