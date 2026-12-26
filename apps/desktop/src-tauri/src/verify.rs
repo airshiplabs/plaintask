@@ -2,17 +2,22 @@
 //! Compiled only with the cargo feature `verify`, which no release build sets, and started only when
 //! `PLAINTASK_VERIFY` names a folder and the build is not under the released identifier. A request is a JSON file in
 //! `<folder>/in`; its answer is the file of the same name in `<folder>/out`. The verify-desktop-app skill drives it.
+//! A build with the feature is headless (headless.rs).
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicPtr, Ordering};
 use std::time::Duration;
 
 use block2::RcBlock;
-use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
-use objc2_foundation::NSData;
+use objc2::ffi::class_addMethod;
+use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+use objc2::{class, msg_send, sel};
+use objc2_foundation::{NSData, NSString};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Listener, Manager, WebviewWindow};
+use tauri::webview::PlatformWebview;
+use tauri::{App, AppHandle, Listener, Manager, WebviewWindow};
 
 const RELEASED: &str = "com.airshiplabs.plaintask";
 const VARIABLE: &str = "PLAINTASK_VERIFY";
@@ -21,6 +26,8 @@ const POLL: Duration = Duration::from_millis(25);
 const WINDOW_MENU_ITEMS: [&str; 2] = ["about", "settings"];
 const PNG: usize = 4;
 
+static KEY_WINDOW: AtomicPtr<AnyObject> = AtomicPtr::new(null_mut());
+
 #[derive(serde::Deserialize)]
 struct Request {
     id: String,
@@ -28,6 +35,41 @@ struct Request {
     window: Option<String>,
     script: Option<String>,
     menu: Option<String>,
+    #[serde(default)]
+    takes_key: bool,
+}
+
+pub fn headless(app: App) -> App {
+    crate::headless::run_unseen(app, take_key)
+}
+
+fn take_key(webview: &PlatformWebview) {
+    let window = webview.ns_window().cast::<AnyObject>();
+    // SAFETY: `window` is this webview's live NSWindow, and both callers run this on the main thread, where AppKit takes
+    // messages. The window it replaces is live too: the channel closes no window. `is_key` has the signature of
+    // isKeyWindow, which it overrides.
+    unsafe {
+        let window_class: *const AnyClass = (*window).class();
+        let is_key = std::mem::transmute::<extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool, Imp>(is_key);
+        class_addMethod(window_class.cast_mut(), sel!(isKeyWindow), is_key, c"B@:".as_ptr());
+        let previous = KEY_WINDOW.swap(window, Ordering::SeqCst);
+        if previous == window {
+            return;
+        }
+        if !previous.is_null() {
+            post("NSWindowDidResignKeyNotification", previous);
+        }
+        post("NSWindowDidBecomeKeyNotification", window);
+    }
+}
+
+unsafe fn post(name: &str, window: *mut AnyObject) {
+    let notifications: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+    let _: () = msg_send![notifications, postNotificationName: &*NSString::from_str(name), object: window];
+}
+
+extern "C-unwind" fn is_key(window: *mut AnyObject, _selector: Sel) -> Bool {
+    Bool::new(window == KEY_WINDOW.load(Ordering::SeqCst))
 }
 
 pub fn start(app: &AppHandle) {
@@ -111,6 +153,9 @@ fn eval(app: &AppHandle, request: &Request) -> Result<Option<Value>, String> {
          try {{ const value = await (async () => {{ {script}\n }})(); await reply({{ id: {id}, ok: true, value: value === undefined ? null : value }}); }} \
          catch (error) {{ await reply({{ id: {id}, ok: false, error: [String(error), error && error.stack].filter(Boolean).join(' | ') }}); }} }})();"
     );
+    if request.takes_key {
+        window.with_webview(|webview| take_key(&webview)).map_err(|e| e.to_string())?;
+    }
     window.eval(wrapped).map_err(|e| e.to_string())?;
     Ok(None)
 }
@@ -140,7 +185,15 @@ fn menu(app: &AppHandle, request: &Request) -> Result<Option<Value>, String> {
         return Err(format!("{id:?} is not a menu item this channel picks: it picks {WINDOW_MENU_ITEMS:?}"));
     }
     let handle = app.clone();
-    app.run_on_main_thread(move || crate::about::on_menu_event(&handle, &tauri::menu::MenuId::new(id))).map_err(|e| e.to_string())?;
+    app.run_on_main_thread(move || {
+        crate::about::on_menu_event(&handle, &tauri::menu::MenuId::new(&id));
+        if let Some(window) = handle.get_webview_window(&id) {
+            if let Err(e) = window.with_webview(|webview| take_key(&webview)) {
+                eprintln!("plaintask: the {id} window could not take the keyboard: {e}");
+            }
+        }
+    })
+    .map_err(|e| e.to_string())?;
     Ok(Some(Value::Null))
 }
 
