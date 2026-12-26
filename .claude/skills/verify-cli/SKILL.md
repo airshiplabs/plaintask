@@ -11,7 +11,7 @@ An agent uses Plaintask through `plaintask` and through `plaintask mcp`. The hel
 node .claude/skills/verify-cli/scripts/control-cli.mjs help
 ```
 
-`docs/cli-principles.md` says what each command must do; its Parity table names the app's way, the command and the tool for each feature.
+`docs/cli-principles/` says what each command must do; the Parity table in `docs/cli-principles/parity.md` names the app's way, the command and the tool for each feature.
 
 ## A run
 

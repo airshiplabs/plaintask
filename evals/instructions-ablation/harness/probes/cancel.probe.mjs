@@ -1,4 +1,4 @@
-// Hidden probe for task "cancel": cancelling a task from the CLI and MCP, per file-format 5.8 and cli-principles.
+// Hidden probe for task "cancel": cancelling a task from the CLI and MCP, per file-format 5.8 and docs/cli-principles/.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { build, folder, server, TODAY } from './lib.mjs';

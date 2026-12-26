@@ -14,6 +14,7 @@ await mount({
   chooseFolder: () => call<string | null>('choose_folder'),
   linkCli: () => call<string>('link_cli'),
   onFolderChanged: async changed => { await listen('folder-changed', () => changed(), { target: 'settings' }); },
+  copy: text => navigator.clipboard.writeText(text),
   sync: {
     store: {
       read: name => call<string | null>('read_sync_record', { name }),

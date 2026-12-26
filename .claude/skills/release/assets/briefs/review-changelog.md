@@ -21,7 +21,7 @@ Run every command from the repo root.
    - Would a person using the component understand it without knowing the code?
    - Is it under the right type, by the "Pick the type" questions?
 5. For each commit in `plan` that no entry covers, read its diff. Ask: would a person using the component notice this change? If yes, the omission is a finding.
-6. Check the version against the table in the references file. A breaking change with no `**Breaking:** ` prefix is a finding, because it also makes the version too low. For `cli`, the "Versions" section of `docs/cli-principles.md` lists what is breaking.
+6. Check the version against the table in the references file. A breaking change with no `**Breaking:** ` prefix is a finding, because it also makes the version too low. For `cli`, the "Versions" section of `docs/cli-principles/versions.md` lists what is breaking.
 
 ## Verdict
 

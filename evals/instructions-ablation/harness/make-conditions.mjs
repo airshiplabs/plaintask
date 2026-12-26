@@ -49,10 +49,11 @@ for (const f of tracked.filter(f => /^docs\/feature-map\/[^/]+\.md$/.test(f))) {
 
 if (cond === 'C') {
   rm('docs/file-format.md');
-  const cli = readFileSync(p('docs/cli-principles.md'), 'utf8');
-  const parity = cli.split(/^## /m).find(s => s.startsWith('Parity\n'));
-  const table = parity.split('\n').filter(l => l.startsWith('|')).join('\n');
-  writeFileSync(p('docs/cli-principles.md'), `# Plaintask CLI principles\n\n## Parity\n\n${table}\n`);
+  const parityFile = 'docs/cli-principles/parity.md';
+  const cli = readFileSync(p(parityFile), 'utf8');
+  const table = cli.split('\n').filter(l => l.startsWith('|')).join('\n');
+  writeFileSync(p(parityFile), `# Parity\n\n${table}\n`);
+  for (const f of tracked.filter(f => f.startsWith('docs/cli-principles/') && f !== parityFile)) rm(f);
   for (const f of tracked.filter(f => f.startsWith('packages/design-system/') && f.endsWith('README.md'))) {
     const m = f.match(/^packages\/design-system\/components\/([^/]+)\/README\.md$/);
     if (m) writeFileSync(p(f), `# ${m[1]}\n`); else rm(f);

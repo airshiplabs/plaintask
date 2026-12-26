@@ -16,16 +16,16 @@ const read = rel => readFileSync(join(ROOT, rel), 'utf8');
 const commands = () => [...USAGE.matchAll(/^ {2}plaintask ([a-z][\w-]*)/gm)].map(m => m[1]);
 
 function parity() {
-  const section = read('docs/cli-principles.md').split(/^## /m).find(s => s.startsWith('Parity\n'));
-  assert.ok(section, 'docs/cli-principles.md has a "## Parity" section');
-  const [head, , ...rows] = section.split('\n').filter(line => /^\|/.test(line))
+  const text = read('docs/cli-principles/parity.md');
+  const [head, , ...rows] = text.split('\n').filter(line => /^\|/.test(line))
     .map(line => line.slice(1, -1).split(' | ').map(cell => cell.trim()));
+  assert.ok(head?.includes('Feature'), 'docs/cli-principles/parity.md has a parity table');
   return { head, rows };
 }
 
 function parityColumn(name) {
   const { head, rows } = parity();
-  assert.ok(head.includes(name), `the Parity table of docs/cli-principles.md has a "${name}" column`);
+  assert.ok(head.includes(name), `the Parity table of docs/cli-principles/parity.md has a "${name}" column`);
   return rows.map(row => row[head.indexOf(name)]);
 }
 
@@ -37,36 +37,36 @@ test('the parity table has a filled row for each feature: app, CLI and MCP (AGEN
   }
 });
 
-test('each CLI command has a parity row (docs/cli-principles.md, Parity)', () => {
+test('each CLI command has a parity row (docs/cli-principles/parity.md, Parity)', () => {
   const cli = parityColumn('CLI').join('\n');
   for (const name of commands().filter(name => name !== 'mcp')) {
-    assert.match(cli, new RegExp('`plaintask ' + name + '\\b'), `add a row to the Parity table of docs/cli-principles.md for \`plaintask ${name}\`, with its app and MCP counterparts`);
+    assert.match(cli, new RegExp('`plaintask ' + name + '\\b'), `add a row to the Parity table of docs/cli-principles/parity.md for \`plaintask ${name}\`, with its app and MCP counterparts`);
   }
 });
 
-test('each MCP tool and each plan action has a parity row (docs/cli-principles.md, Parity)', () => {
+test('each MCP tool and each plan action has a parity row (docs/cli-principles/parity.md, Parity)', () => {
   const mcp = parityColumn('MCP server').join('\n');
   const tools = [...read('apps/cli/src/mcp.ts').matchAll(/^ {4}name: '([a-z_]+)',$/gm)].map(m => m[1]);
   assert.ok(tools.length >= 6, 'found the tool names in apps/cli/src/mcp.ts');
-  for (const tool of tools) assert.match(mcp, new RegExp('`' + tool + '`'), `add the MCP tool \`${tool}\` to the Parity table of docs/cli-principles.md`);
+  for (const tool of tools) assert.match(mcp, new RegExp('`' + tool + '`'), `add the MCP tool \`${tool}\` to the Parity table of docs/cli-principles/parity.md`);
   for (const action of ACTIONS) {
     if (action === 'done') {
-      assert.match(mcp, /`done`/, 'add the done tool to the Parity table of docs/cli-principles.md');
+      assert.match(mcp, /`done`/, 'add the done tool to the Parity table of docs/cli-principles/parity.md');
       continue;
     }
-    assert.match(mcp, new RegExp('`plan`, action `' + action + '`'), `add plan action \`${action}\` to the Parity table of docs/cli-principles.md`);
+    assert.match(mcp, new RegExp('`plan`, action `' + action + '`'), `add plan action \`${action}\` to the Parity table of docs/cli-principles/parity.md`);
   }
 });
 
-test('each CLI command is in --help once, and the CLI takes only its five flags (docs/cli-principles.md 3, 4)', () => {
+test('each CLI command is in --help once, and the CLI takes only its five flags (docs/cli-principles/interface.md 3, 4)', () => {
   const names = commands();
   assert.deepEqual(names, [...new Set(names)], 'one usage line per command: a command is one way to do one job');
   const flags = new Set(USAGE.match(/--[a-z][\w-]*/g));
   assert.deepEqual([...flags].sort(), ['--folder', '--help', '--json', '--to', '--version'],
-    'a new flag is a new way to do a job: make it a command, or change docs/cli-principles.md 4 first');
+    'a new flag is a new way to do a job: make it a command, or change docs/cli-principles/interface.md 4 first');
 });
 
-test('packages/core touches no file system, process or network: only apps/* do (docs/cli-principles.md 6)', () => {
+test('packages/core touches no file system, process or network: only apps/* do (docs/cli-principles/complexity.md 6)', () => {
   const dir = join(ROOT, 'packages/core/src');
   for (const name of readdirSync(dir).filter(n => n.endsWith('.ts'))) {
     assert.doesNotMatch(readFileSync(join(dir, name), 'utf8'), /from ['"]node:/,
@@ -74,7 +74,7 @@ test('packages/core touches no file system, process or network: only apps/* do (
   }
 });
 
-test('the CLI reads and writes files only through storage.ts and config.ts (docs/cli-principles.md 6)', () => {
+test('the CLI reads and writes files only through storage.ts and config.ts (docs/cli-principles/complexity.md 6)', () => {
   const dir = join(ROOT, 'apps/cli/src');
   for (const name of readdirSync(dir).filter(n => n.endsWith('.ts') && !['storage.ts', 'config.ts'].includes(n))) {
     assert.doesNotMatch(readFileSync(join(dir, name), 'utf8'), /from ['"]node:fs/,
@@ -82,7 +82,7 @@ test('the CLI reads and writes files only through storage.ts and config.ts (docs
   }
 });
 
-test('the CLI and MCP read a date or repeat word only through core valueOf, so they accept the same words (docs/cli-principles.md 6)', () => {
+test('the CLI and MCP read a date or repeat word only through core valueOf, so they accept the same words (docs/cli-principles/complexity.md 6)', () => {
   const dir = join(ROOT, 'apps/cli/src');
   for (const name of readdirSync(dir).filter(n => n.endsWith('.ts'))) {
     assert.doesNotMatch(readFileSync(join(dir, name), 'utf8'), /\bis(Date|RepeatRule|PlanDay)\b|is not a (date|repeat rule)|(?<!kind) === '(none|never|someday)'/,

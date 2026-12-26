@@ -39,6 +39,8 @@ Not a version release: no tag and no changelog section. Work from a clean `origi
 
 Order: a release already started first, then `desktop`, then `cli`. Each runs sections 2 to 5 with its own two stops.
 
+One case comes ahead of that order: publish the CLI to npm before the next desktop release. Settings tells people to install `plaintask-mcp`, and the published package `plaintask@0.7.0` does not ship that command. A desktop release before that CLI release would install a version without it.
+
 ## 2. Status
 
 `release.mjs status --component <c> [--version <V>]` (`--version` only when the person named one) gives `version`, `phase`, `next`, `releaseSha` and `problems`. A phase other than `plan` means an earlier run stopped: tell the person "resuming <version> at <phase>" and continue from `next`. Each item in `problems` needs an answer first (`references/recovery.md`). `next: none` means nothing to release.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Connect an agent app with one command, `plaintask-mcp`; `plaintask connect` prints the config. ([#299])
+
 ### Fixed
 
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
@@ -148,5 +152,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#291]: https://github.com/airshiplabs/plaintask/pull/291
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#296]: https://github.com/airshiplabs/plaintask/pull/296
+[#299]: https://github.com/airshiplabs/plaintask/pull/299
 [#301]: https://github.com/airshiplabs/plaintask/pull/301
 [#325]: https://github.com/airshiplabs/plaintask/pull/325

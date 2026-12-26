@@ -42,7 +42,7 @@ What runs did open:
 
 | File | Opened by |
 |---|---|
-| `docs/cli-principles.md` | 6 of 6 A runs |
+| `docs/cli-principles.md` (now `docs/cli-principles/`) | 6 of 6 A runs |
 | `docs/file-format.md` | 5 of 6 A runs |
 | feature-map README and the feature files the task touched | A runs |
 | the `keep-a-changelog` skill | 3 of 6 A runs, read as a file, not invoked |
@@ -80,7 +80,7 @@ The registered rule turns a failure seen in 2 or more runs into a test or lint, 
 | `docs/feature-map` prose | the `release` QA brief and checklist, `exploratory-qa`, `maintain-verify-desktop` |
 | `apps/desktop/README.md` | `release` briefs, `exploratory-qa` |
 | `verify-desktop` and `checking-desktop-app` | `release` QA, `pr-ui-evidence`, `exploratory-qa`, `maintain-verify-desktop` |
-| `docs/cli-principles.md` principle prose | cited by number in `packages/core` and `apps/cli` source and in tests |
+| `docs/cli-principles/` principle prose | cited by number in `packages/core` and `apps/cli` source and in tests |
 
 **Kept outside the eval's scope**, as registered: `release`, `exploratory-qa`, `maintain-verify-desktop`, `conventional-commits`, `keep-a-changelog`, `pr-session-footer`, `pr-ui-evidence`. Each costs one description line until it is invoked.
 

@@ -17,7 +17,7 @@ const IDENTIFIER = 'plaintask';
 const DESCRIPTION = 'Agents and people share a Markdown task list';
 const WEBSITE = 'https://plaintask.ai';
 const REPOSITORY = 'https://github.com/airshiplabs/plaintask';
-const PACKED_FILES = ['package/LICENSE', 'package/README.md', 'package/dist/plaintask.mjs', 'package/package.json'];
+const PACKED_FILES = ['package/LICENSE', 'package/README.md', 'package/dist/plaintask-mcp.mjs', 'package/dist/plaintask.mjs', 'package/package.json'];
 
 function parseJson(text, label) {
   let value;
