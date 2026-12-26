@@ -12,7 +12,7 @@
 // rename (write-probe.rs checks that), and the engine is the browser you open it in, not WKWebView.
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -57,6 +57,17 @@ export async function serve(folder, { port = 0, chosen = true } = {}) {
     if (name === 'remove_inbox' || name === 'remove_tasks' || name === 'remove_trash') {
       try { await rm(file(), { force: true }); } catch (e) { throw `Could not remove ${file()}: ${e.message}`; }
       return null;
+    }
+    if (name === 'read_root') {
+      if (!current) throw 'No task folder is chosen yet.';
+      const found = await readdir(current, { withFileTypes: true });
+      const rules = join(current, '.plaintask/ignore');
+      let ignore = '';
+      if (found.some(item => item.name === '.plaintask' && item.isDirectory())) {
+        const file = await lstat(rules).catch(e => { if (e.code === 'ENOENT') return null; throw e; });
+        if (file?.isFile()) ignore = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(rules));
+      }
+      return { names: found.filter(item => item.isFile()).map(item => item.name), ignore };
     }
     if (name === 'set_badge') { dock = args.count; return null; }
     if (name === 'task_menu') return null;

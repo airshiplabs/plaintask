@@ -1,7 +1,7 @@
 // catalog.test.ts - areas, projects and find over a folder walk (packages/core/src/catalog.ts). No disk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findLines, findTasks, projectLines, projectMatch, tagsOf } from '../packages/core/src/catalog.ts';
+import { conflictCopies, findLines, findTasks, projectLines, projectMatch, tagsOf } from '../packages/core/src/catalog.ts';
 import type { TreeEntry } from '../packages/core/src/catalog.ts';
 
 const file = (path: string, text = ''): TreeEntry => ({ path, kind: 'file', text });
@@ -233,4 +233,24 @@ test('tagsOf lists each tag once, in the case first written, and skips ignored f
     file('Secret.md', '- [ ] Hidden #secret\n'), file('.plaintask/ignore', 'Secret.md\n'),
   ];
   assert.deepEqual(tagsOf(tagged), ['errand', 'work']);
+});
+
+const copyPaths = (paths: string[], ignore = '') => conflictCopies(paths, ignore).map(copy => [copy.path, copy.original]);
+
+test('conflictCopies names each sync tool\'s copy and the list it is a copy of', () => {
+  for (const copy of ['Inbox (Ada\'s Mac conflicted copy 2026-12-22).md', 'Inbox 2.md', 'Inbox (2).md', 'Inbox.sync-conflict-20261222-101500-ABC1234.md']) {
+    assert.deepEqual(copyPaths(['Inbox.md', copy]), [[copy, 'Inbox.md']]);
+  }
+});
+
+test('conflictCopies leaves out a copy with no original beside it, a kept file, an ignored path and a hidden file', () => {
+  assert.deepEqual(copyPaths(['Inbox 2.md', 'Work/Inbox.md', 'Work/Inbox 3.md']), [['Work/Inbox 3.md', 'Work/Inbox.md']]);
+  assert.deepEqual(copyPaths(['Phase.md', 'Phase 2.md', 'Phase 3.md'], '!keep Phase 2.md\n'), [['Phase 3.md', 'Phase.md']]);
+  assert.deepEqual(copyPaths(['Skip/A.md', 'Skip/A 2.md', '.git/A.md', '.git/A 2.md'], 'Skip\n'), []);
+});
+
+test('a copy of a conflict copy names the list, and a copy of a kept file names that file', () => {
+  const paths = ['Inbox.md', 'Inbox 2.md', 'Inbox 2 (x conflicted copy).md'];
+  assert.deepEqual(copyPaths(paths), [['Inbox 2 (x conflicted copy).md', 'Inbox.md'], ['Inbox 2.md', 'Inbox.md']]);
+  assert.deepEqual(copyPaths(paths, '!keep Inbox 2.md\n'), [['Inbox 2 (x conflicted copy).md', 'Inbox 2.md']]);
 });

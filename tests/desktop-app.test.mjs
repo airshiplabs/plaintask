@@ -76,9 +76,10 @@ const SYNC_NET = `
     `cliFolder` is the folder the `plaintask` command uses;
     `gone` true means the folder itself no longer exists, which read_inbox answers with null;
     `width` and `height` are the window's size;
+    `beside` names the other files in the folder and `ignore` is the text of its .plaintask/ignore;
     `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
-function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false, sync = {} } = {}) {
-  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, writes: [], taskWrites: [], trashWrites: [], syncWrites: [], calls: [], dock: null, menus: [] })};
+function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', inbox = '', tasks = '', trash = '', pick = null, cliFolder = null, folderError = null, readError = null, writeError = null, tasksReadError = null, inboxWriteError = null, gone = false, beside = [], ignore = '', sync = {} } = {}) {
+  const standIn = `window.__disk = ${js({ folder, inbox, tasks, trash, pick, cliFolder, chooseStarts: [], folderError, readError, writeError, tasksReadError, inboxWriteError, gone, beside, ignore, writes: [], taskWrites: [], trashWrites: [], syncWrites: [], calls: [], dock: null, menus: [] })};
     window.__sync = ${syncState(sync)};${SYNC_NET}
     const SYNCED = { 'Inbox.md': 'inbox', 'Tasks.md': 'tasks', 'Trash.md': 'trash' };
     // A toast closes 5 s after it shows (toast() in packages/design-system/components/bundle.js). In the whole pnpm test
@@ -105,6 +106,7 @@ function openApp(t, { width = 880, height = 620, folder = '/Users/test/Tasks', i
       if (command === 'remove_inbox') { disk.inbox = ''; return null; }
       if (command === 'remove_tasks') { disk.tasks = ''; return null; }
       if (command === 'remove_trash') { disk.trash = ''; return null; }
+      if (command === 'read_root') return disk.gone ? null : { names: ['Inbox.md', 'Tasks.md', 'Trash.md'].filter(name => disk[SYNCED[name]] !== '').concat(disk.beside), ignore: disk.ignore };
       if (command === 'set_badge') { disk.dock = args.count; return null; }
       if (command === 'task_menu') { disk.menus.push(args.choices); return null; }
       if (command === 'acquire_write_lock' || command === 'release_write_lock') return null;
@@ -3546,4 +3548,40 @@ test('Return keeps focus on the previous row when the last task leaves Inbox', {
   await page.evaluate(press('Enter'));
   await page.poll(EDITING, editing => !editing);
   assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Complete: Buy milk');
+});
+
+const COPIES = '[...document.querySelectorAll("[data-copies] p")].map(p => p.textContent)';
+const INBOX_COPY = 'Inbox 2.md looks like a conflict copy of Inbox.md, so its tasks are not shown. Move the tasks you need into Inbox.md.';
+
+test('a conflict copy beside Inbox.md is named above the list in every view, and nothing is written', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n', beside: ['Inbox 2.md'] });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);
+  assert.deepEqual(await page.evaluate(COPIES), [INBOX_COPY]);
+  assert.equal(await page.evaluate('document.querySelector("[data-copies]").getBoundingClientRect().bottom <= document.querySelector("[data-list]").getBoundingClientRect().top'), true, 'the warning should sit above the list');
+  await page.evaluate(click('[data-view="today"]'));
+  assert.equal(await page.poll(TEXT('.pt-view-h h2'), title => title === 'Today'), 'Today');
+  assert.deepEqual(await page.evaluate(COPIES), [INBOX_COPY], 'the warning should stay in another view');
+  assert.deepEqual(await page.evaluate('window.__disk.writes'), [], 'a warning must not change a file');
+});
+
+test('the conflict copy warning comes and goes with the copy when the window is used again', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);
+  assert.deepEqual(await page.evaluate(COPIES), [], 'a folder with no copy has no warning');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-copies]")).display'), 'none', 'with no copy the warning takes no space');
+  await page.evaluate('window.__disk.beside = ["Inbox 2.md"]; window.dispatchEvent(new Event("focus"))');
+  assert.deepEqual(await page.poll(COPIES, said => said.length > 0), [INBOX_COPY]);
+  await page.evaluate('window.__disk.beside = []; window.dispatchEvent(new Event("focus"))');
+  assert.deepEqual(await page.poll(COPIES, said => said.length === 0), []);
+  await page.evaluate('window.__disk.beside = ["Inbox 2.md"]; window.dispatchEvent(new Event("focus"))');
+  assert.deepEqual(await page.poll(COPIES, said => said.length > 0), [INBOX_COPY]);
+  await page.evaluate('window.__disk.gone = true; window.dispatchEvent(new Event("focus"))');
+  assert.deepEqual(await page.poll(COPIES, said => said.length === 0), [], 'a folder that is gone has no warning');
+});
+
+test('no warning shows for a kept file, a copy with no original, or a copy of a project', { timeout: 60000 }, async t => {
+  const page = await openApp(t, { inbox: '- [ ] Buy milk\n', beside: ['Inbox 2.md', 'Tasks 2.md', 'Phase.md', 'Phase 2.md'], ignore: '!keep Inbox 2.md\n' });
+  assert.deepEqual(await page.poll(ROWS, rows => rows.length > 0), ['Buy milk']);
+  assert.ok(await page.evaluate('window.__disk.calls.includes("read_root")'), 'precondition: the page never asked for the file names');
+  assert.deepEqual(await page.evaluate(COPIES), []);
 });

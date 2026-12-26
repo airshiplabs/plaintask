@@ -3,9 +3,9 @@
 // Each tool takes input, calls @plaintask/core and says the result in the CLI's words. docs/cli-principles/ holds the rules.
 import { createInterface } from 'node:readline';
 import {
-  ACTIONS, addTask, changeTask, cleanTitle, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
-  resolveTypedWhen, SyncStatusUnreadable, taskLine, titleOf, VALUE_WORDS, valueOf,
-  type Action, type Among, type ViewId, type OpenView, type Storage,
+  ACTIONS, addTask, changeTask, cleanTitle, conflictCopiesIn, conflictCopyWarning, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
+  resolveTypedWhen, SyncStatusUnreadable, taskLine, titleOf, VALUE_WORDS, valueOf, viewConflictCopies,
+  type Action, type Among, type ConflictCopy, type ViewId, type OpenView, type Storage,
 } from '@plaintask/core';
 import { syncStatusSaid, taskFolder, type Env } from './config.ts';
 import { FileBusy, fsStorage, readTree } from './storage.ts';
@@ -138,7 +138,9 @@ async function withFolder(flag: string | undefined, env: Env, job: (folder: stri
   }
 }
 
-const joined = (lines: readonly string[]) => said(lines.join('\n'));
+/** The answer, then a warning for each conflict copy of a list it was read from. */
+const saidWith = (text: string, copies: readonly ConflictCopy[]) =>
+  said([text, copies.map(copy => 'Warning: ' + conflictCopyWarning(copy)).join('\n')].filter(Boolean).join('\n\n'));
 
 async function treeIn(folder: string) {
   const tree = await readTree(folder);
@@ -187,18 +189,18 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     if (oneOf<ViewId>(view, VIEWS)) {
       return withFolder(flag, env, async (_folder, storage, today) => {
         const tasks = await viewTasks(storage, view, today);
-        return said(tasks.length ? tasks.map(taskLine).join('\n') : EMPTY[view]);
+        return saidWith(tasks.length ? tasks.map(taskLine).join('\n') : EMPTY[view], await viewConflictCopies(storage));
       });
     }
     return withFolder(flag, env, async (folder) => {
-      const match = projectMatch(await treeIn(folder), view ?? '');
+      const tree = await treeIn(folder), match = projectMatch(tree, view ?? '');
       if (match.kind === 'none') return refused(named('view', VIEWS));
       if (match.kind === 'several') {
         return refused(match.projects.length + ' projects match "' + view + '". Nothing changed. Pass one of these names as view:\n'
           + match.names.map(name => '  ' + name).join('\n'));
       }
       const tasks = openProjectTasks(match.project);
-      return said(tasks.map(taskLine).join('\n'));
+      return saidWith(tasks.map(taskLine).join('\n'), conflictCopiesIn(tree).filter(copy => copy.original === match.project.path));
     });
   }
   if (name === 'capture') {
@@ -217,11 +219,19 @@ async function callTool(name: unknown, args: Args, flag: string | undefined, env
     return withFolder(flag, env, (_folder, storage, today) => changeTool(args, storage, today, env, action));
   }
   if (name === 'done') return withFolder(flag, env, (_folder, storage, today) => changeTool({ ...args, action: 'done' }, storage, today, env, 'done'));
-  if (name === 'projects') return withFolder(flag, env, async folder => joined(projectLines(await treeIn(folder))));
+  if (name === 'projects') {
+    return withFolder(flag, env, async folder => {
+      const tree = await treeIn(folder);
+      return saidWith(projectLines(tree).join('\n'), conflictCopiesIn(tree));
+    });
+  }
   if (name === 'find') {
     const words = field(args, 'words');
     if (!words?.trim()) return refused('words must be the text to find.');
-    return withFolder(flag, env, async (folder, _storage, today) => joined(findLines(await treeIn(folder), words, today)));
+    return withFolder(flag, env, async (folder, _storage, today) => {
+      const tree = await treeIn(folder);
+      return saidWith(findLines(tree, words, today).join('\n'), conflictCopiesIn(tree));
+    });
   }
   if (name === 'sync_status') {
     try {

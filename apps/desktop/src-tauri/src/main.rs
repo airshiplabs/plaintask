@@ -189,6 +189,12 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
     inbox_file::remove_named(&state.get()?, inbox_file::TRASH_FILE_NAME)
 }
 
+/// The names of the files beside Inbox.md, for the page to find conflict copies in. None when the folder is gone.
+#[tauri::command]
+async fn read_root(state: State<'_, TaskFolder>) -> Result<Option<inbox_file::RootFiles>, String> {
+    inbox_file::read_root(&state.get()?)
+}
+
 #[tauri::command]
 async fn sync_scan(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64) -> Result<Option<Vec<sync_files::SyncEntry>>, String> {
     gate.read(generation, || sync_files::scan(&state.get()?))
@@ -383,7 +389,7 @@ fn main() {
             }
             None => about::on_menu_event(app, event.id()),
         })
-        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, sync_scan, sync_read, sync_write, sync_remove, read_sync_record, write_sync_record, sync_generation, sign_out_sync, read_sync_status, publish_sync_status, device_name, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
+        .invoke_handler(tauri::generate_handler![folder, choose_folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, read_root, acquire_write_lock, release_write_lock, set_badge, task_menu, task_folder, cli_folder, link_cli, sync_scan, sync_read, sync_write, sync_remove, read_sync_record, write_sync_record, sync_generation, sign_out_sync, read_sync_status, publish_sync_status, device_name, ready, first_frame, about::app_version, update::check_for_updates, update::restart_for_update])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start");
     let app = if measuring() { headless::run_unseen(app, |_| {}) } else { app };

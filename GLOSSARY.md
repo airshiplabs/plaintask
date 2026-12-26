@@ -26,7 +26,7 @@ This glossary is Plaintask's **ubiquitous language**, the shared vocabulary of d
 | **id** | A short code that tracks one task across files and renames. A writer adds one only when it needs to. | `^abc123`, the last token on the task line (`docs/file-format.md` §5.7) | uuid, key |
 | **checklist item** | An indented line under a task that is itself a checkbox. It has no fields, tags or id. | An indented `- [ ]` line under a task (`docs/file-format.md` §5.6) | subtask |
 | **notes** | Any other line under a task that belongs to it. | Indented lines under a task (`docs/file-format.md` §5.6) | description, body |
-| **conflict copy** | A second copy of a list that a sync tool made. The app does not read it as a list and offers to merge it. | A file such as `Inbox (conflicted copy).md` (`docs/file-format.md` §4.4) | duplicate |
+| **conflict copy** | A second copy of a list that a sync tool made. No reader shows its tasks; the app, the CLI and the MCP server warn that they are not shown. | A file such as `Inbox (conflicted copy).md` (`docs/file-format.md` §4.4) | duplicate |
 
 ### Views
 

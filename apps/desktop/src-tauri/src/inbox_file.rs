@@ -41,6 +41,49 @@ pub fn read_named(folder: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// The names of the files directly in the task folder, and the text of `.plaintask/ignore`, empty when there is none.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RootFiles {
+    pub names: Vec<String>,
+    pub ignore: String,
+}
+
+/// The folder's own files by name, or None when the folder is gone. Folders, and names that are not UTF-8, are left out.
+/// Which names are conflict copies is the page's business (packages/core/src/catalog.ts).
+pub fn read_root(folder: &Path) -> Result<Option<RootFiles>, String> {
+    let metadata = folder.join(".plaintask");
+    let entry = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(found) => Ok(Some(found)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("Could not read {}: {e}", path.display())),
+    };
+    let ignore = if entry(&metadata)?.is_some_and(|m| m.is_dir())
+        && entry(&metadata.join("ignore"))?.is_some_and(|m| m.is_file())
+    {
+        let Some(text) = read_named(folder, ".plaintask/ignore")? else { return Ok(None) };
+        text
+    } else {
+        String::new()
+    };
+    let unreadable = |e: io::Error| format!("Could not read {}: {e}", folder.display());
+    let mut names = Vec::new();
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(unreadable(e)),
+    };
+    for item in entries {
+        let item = item.map_err(unreadable)?;
+        if !item.file_type().map_err(unreadable)?.is_file() {
+            continue;
+        }
+        if let Ok(name) = item.file_name().into_string() {
+            names.push(name);
+        }
+    }
+    Ok(Some(RootFiles { names, ignore }))
+}
+
 /// Replaces the file's text in one step: the new text goes to a temporary file beside it, which then takes its
 /// place. A reader (an editor, a sync client) sees the old file or the new one, never half of either.
 /// A symlinked file stays a symlink. An existing file keeps its permissions, and, where the volume allows, its
@@ -163,6 +206,37 @@ mod tests {
         let folder = Folder::new();
         assert_eq!(read(&folder.0).unwrap().as_deref(), Some(""));
         assert!(folder.names().is_empty(), "reading must not create Inbox.md");
+    }
+
+    #[test]
+    fn read_root_names_the_files_beside_inbox_md_and_gives_the_ignore_file() {
+        let folder = Folder::new();
+        assert_eq!(read_root(&folder.0), Ok(Some(RootFiles { names: vec![], ignore: String::new() })));
+        for name in ["Inbox.md", "Inbox 2.md", "Latin.md"] {
+            fs::write(folder.0.join(name), [0xe9]).unwrap();
+        }
+        fs::create_dir_all(folder.0.join("Work 2.md")).unwrap();
+        fs::create_dir_all(folder.0.join(".plaintask")).unwrap();
+        fs::write(folder.0.join(".plaintask/ignore"), "!keep Inbox 2.md\n").unwrap();
+        let mut found = read_root(&folder.0).unwrap().unwrap();
+        found.names.sort();
+        assert_eq!(found.names, ["Inbox 2.md", "Inbox.md", "Latin.md"], "folders are left out, and a file is named without being read");
+        assert_eq!(found.ignore, "!keep Inbox 2.md\n");
+        assert_eq!(read_root(&folder.0.join("Gone")), Ok(None), "a folder that is gone reads as none");
+    }
+
+    #[test]
+    fn read_root_skips_links_to_ignore_rules() {
+        let folder = Folder::new();
+        let other = Folder::new();
+        let metadata = folder.0.join(".plaintask");
+        fs::write(other.0.join("ignore"), [0xff]).unwrap();
+        std::os::unix::fs::symlink(&other.0, &metadata).unwrap();
+        assert_eq!(read_root(&folder.0).unwrap().unwrap().ignore, "");
+        fs::remove_file(&metadata).unwrap();
+        fs::create_dir(&metadata).unwrap();
+        std::os::unix::fs::symlink(other.0.join("ignore"), metadata.join("ignore")).unwrap();
+        assert_eq!(read_root(&folder.0).unwrap().unwrap().ignore, "");
     }
 
     #[test]

@@ -21,7 +21,7 @@ const WIDTH = 880, HEIGHT = 620;   // the viewport tests/desktop-app.test.mjs us
 const WAIT = 15000;                // the bound on every wait for Chrome or the daemon, in ms
 const IDLE_STOP_MS = Number(process.env.VERIFY_IDLE_MS) || 30 * 60 * 1000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
-const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder', 'read_sync_record', 'write_sync_record', 'sync_scan', 'sync_read', 'sync_write', 'sync_remove', 'publish_sync_status', 'device_name', 'sync_generation', 'sign_out_sync', 'read_sync_status', 'task_folder', 'link_cli', 'plugin:event|emit_to'];
+const COMMANDS = ['folder', 'choose_folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'read_root', 'acquire_write_lock', 'release_write_lock', 'set_badge', 'task_menu', 'ready', 'first_frame', 'plugin:event|listen', 'check_for_updates', 'restart_for_update', 'cli_folder', 'read_sync_record', 'write_sync_record', 'sync_scan', 'sync_read', 'sync_write', 'sync_remove', 'publish_sync_status', 'device_name', 'sync_generation', 'sign_out_sync', 'read_sync_status', 'task_folder', 'link_cli', 'plugin:event|emit_to'];
 const MOBILE_COMMANDS = ['folder', 'read_inbox', 'write_inbox', 'remove_inbox', 'read_tasks', 'write_tasks', 'remove_tasks', 'read_trash', 'write_trash', 'remove_trash', 'opened_view'];
 const DESIGN_SYSTEM = ['packages/design-system/tokens.css', 'packages/design-system/components/bundle.css', 'packages/design-system/components/bundle.js'];
 const APPS = {
@@ -479,6 +479,17 @@ async function daemon(launchFile) {
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
     if (command.startsWith('remove_')) { await fsp.rm(file, { force: true }); return null; }
     if (mobile) return mobileFile(command, file, args);
+    if (command === 'read_root') {
+      const found = await fsp.readdir(p.tasks, { withFileTypes: true }).catch(e => { if (e.code === 'ENOENT') return null; throw 'Could not read ' + p.tasks + ': ' + e.message; });
+      if (found === null) return null;
+      const rules = join(p.tasks, '.plaintask/ignore');
+      let ignore = '';
+      if (found.some(item => item.name === '.plaintask' && item.isDirectory())) {
+        const file = await fsp.lstat(rules).catch(e => { if (e.code === 'ENOENT') return null; throw e; });
+        if (file?.isFile()) ignore = new TextDecoder('utf-8', { fatal: true }).decode(await fsp.readFile(rules));
+      }
+      return { names: found.filter(item => item.isFile()).map(item => item.name), ignore };
+    }
     if (command.startsWith('read_')) {
       if (state.fail.read) throw state.fail.read;
       let bytes;

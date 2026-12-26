@@ -2,9 +2,9 @@
 // docs/cli-principles/ holds the rules each command follows.
 import { parseArgs } from 'node:util';
 import {
-  ACTIONS, addTask, AGENT_APP_CONFIG, changeTask, CODEX_CONFIG, emptyTrashIn, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
-  taskLine, titleOf, valueOf,
-  type Action, type Among, type ViewId, type Match, type Storage, type Task,
+  ACTIONS, addTask, AGENT_APP_CONFIG, changeTask, CODEX_CONFIG, conflictCopiesIn, conflictCopyWarning, emptyTrashIn, findLines, FolderGone, VIEWS, viewTasks, localDate, NO_TITLE, openProjectTasks, projectLines, projectMatch,
+  taskLine, titleOf, valueOf, viewConflictCopies,
+  type Action, type Among, type ConflictCopy, type ViewId, type Match, type Storage, type Task,
 } from '@plaintask/core';
 import { chooseFolder, linkFolders, syncStatusSaid, taskFolder, type Env } from './config.ts';
 import type { Stdio } from './mcp.ts';
@@ -100,6 +100,10 @@ const tasksOut = (tasks: readonly Task[], json: boolean | undefined): Result => 
   ? done(JSON.stringify(tasks.map(taskData), null, 2))
   : { code: 0, out: tasks.map(task => taskLine(task) + '\n').join(''), err: '' };
 
+/** The result, with each conflict copy of a list it was read from named on stderr, so stdout still holds only the result. */
+const warned = (result: Result, copies: readonly ConflictCopy[]): Result =>
+  ({ ...result, err: result.err + copies.map(copy => 'plaintask: ' + conflictCopyWarning(copy) + '\n').join('') });
+
 async function treeOf(folder: string) {
   const tree = await readTree(folder);
   if (tree === null) throw new FolderGone();
@@ -121,10 +125,14 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
   const first = args[0]!;
 
   if (name === 'empty-trash') return done(await emptyTrashIn(storage));
-  if (name === 'projects') return linesOf(projectLines(await treeOf(folder)));
+  if (name === 'projects') {
+    const tree = await treeOf(folder);
+    return warned(linesOf(projectLines(tree)), conflictCopiesIn(tree));
+  }
   if (name === 'find') {
     if (!first.trim()) return misused('find needs the words to look for.');
-    return linesOf(findLines(await treeOf(folder), first, today));
+    const tree = await treeOf(folder);
+    return warned(linesOf(findLines(tree, first, today)), conflictCopiesIn(tree));
   }
   if (name === 'capture') {
     const view = flags.to ?? 'inbox';
@@ -133,11 +141,11 @@ async function command(name: string, args: readonly string[], flags: { to?: stri
     return done(await addTask(storage, view, first, today));
   }
   if (name === 'view') {
-    if (isView(first)) return tasksOut(await viewTasks(storage, first, today), flags.json);
-    const match = projectMatch(await treeOf(folder), first);
+    if (isView(first)) return warned(tasksOut(await viewTasks(storage, first, today), flags.json), await viewConflictCopies(storage));
+    const tree = await treeOf(folder), match = projectMatch(tree, first);
     if (match.kind === 'none') return misused(NOT_A_VIEW(first));
     if (match.kind === 'several') return severalProjects(match.names, first);
-    return tasksOut(openProjectTasks(match.project), flags.json);
+    return warned(tasksOut(openProjectTasks(match.project), flags.json), conflictCopiesIn(tree).filter(copy => copy.original === match.project.path));
   }
   if (!isAction(name)) return misused('"' + name + '" is not a command.');
   if (!first.trim()) return misused(name + ' needs text from the title of the task to change.');

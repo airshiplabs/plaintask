@@ -180,6 +180,7 @@ test('reading ignore rules leaves a symbolic link to the metadata folder alone',
   await writeFile(join(elsewhere, 'ignore'), Buffer.from([0xff]));
   await symlink(elsewhere, join(folder, '.plaintask'));
   await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await fsStorage(folder).readRoot!(), { names: ['Launch.md'], ignore: '' });
   assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
 });
 
@@ -189,6 +190,7 @@ test('reading ignore rules leaves a symbolic link to the ignore file alone', asy
   await mkdir(join(folder, '.plaintask'));
   await symlink(join(elsewhere, 'ignore'), join(folder, '.plaintask', 'ignore'));
   await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  assert.deepEqual(await fsStorage(folder).readRoot!(), { names: ['Launch.md'], ignore: '' });
   assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
 });
 
@@ -196,6 +198,9 @@ test('reading ignore rules leaves a file named .plaintask alone', async () => {
   const folder = await tempFolder();
   await writeFile(join(folder, '.plaintask'), 'Not a directory\n');
   await writeFile(join(folder, 'Launch.md'), '- [ ] Ship\n');
+  const root = await fsStorage(folder).readRoot!();
+  assert.deepEqual([...root!.names].sort(), ['.plaintask', 'Launch.md']);
+  assert.equal(root!.ignore, '');
   assert.deepEqual(await readTree(folder), [{ path: 'Launch.md', kind: 'file', text: '- [ ] Ship\n' }]);
 });
 
@@ -233,4 +238,25 @@ test('unreadable ignore metadata reports which path could not be read', async ()
   } finally {
     await chmod(metadata, 0o700);
   }
+});
+
+test('readRoot lists the files with no ignore rules before .plaintask exists', async () => {
+  const folder = await tempFolder(), storage = fsStorage(folder);
+  await writeFile(join(folder, 'Inbox.md'), '');
+  assert.deepEqual(await storage.readRoot!(), { names: ['Inbox.md'], ignore: '' });
+  assert.deepEqual(await readdir(folder), ['Inbox.md']);
+});
+
+test('readRoot names the files beside Inbox.md, not the folders, with what .plaintask/ignore says', async () => {
+  const folder = await tempFolder(), storage = fsStorage(folder);
+  await mkdir(join(folder, '.plaintask'));
+  await mkdir(join(folder, 'Work 2.md'));
+  await writeFile(join(folder, 'Inbox.md'), '');
+  await writeFile(join(folder, 'Inbox 2.md'), '');
+  const bare = await storage.readRoot!();
+  assert.deepEqual([[...bare!.names].sort(), bare!.ignore], [['Inbox 2.md', 'Inbox.md'], '']);
+  await writeFile(join(folder, '.plaintask', 'ignore'), '!keep Inbox 2.md\n');
+  assert.equal((await storage.readRoot!())!.ignore, '!keep Inbox 2.md\n');
+  await rm(folder, { recursive: true });
+  assert.equal(await storage.readRoot!(), null);
 });

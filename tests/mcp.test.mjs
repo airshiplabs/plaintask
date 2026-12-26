@@ -479,3 +479,17 @@ test('plaintask-mcp takes only --folder, as plaintask mcp does (11)', { skip: np
   assert.equal(extra.status, 2);
   assert.match(extra.stderr, /^plaintask: mcp takes no arguments, and got 1\./);
 });
+
+test('view, projects and find end with a warning that names a conflict copy, as the CLI does', async () => {
+  const { tasks, env, cli, bytes } = folder({ 'Inbox.md': '- [ ] Buy milk\n', 'Inbox 2.md': '- [ ] Other Mac\n', 'Phase.md': '- [ ] Plan\n', 'Phase 2.md': '- [ ] Other plan\n' });
+  const before = bytes();
+  const { call } = await server(env, ['--folder', tasks]);
+  const said = (...args) => cli(...args).stderr.trim().split('\n').map(line => line.replace(/^plaintask: /, 'Warning: ')).join('\n');
+  assert.match(said('view', 'inbox'), /^Warning: Inbox 2\.md looks like a conflict copy of Inbox\.md, so its tasks are not shown\./);
+  assert.deepEqual(await call('view', { view: 'inbox' }), { text: '- Buy milk\n\n' + said('view', 'inbox'), isError: false });
+  assert.deepEqual(await call('view', { view: 'today' }), { text: 'All clear for today\n\n' + said('view', 'today'), isError: false });
+  assert.deepEqual(await call('view', { view: 'Phase' }), { text: '- Plan\n\n' + said('view', 'Phase'), isError: false });
+  assert.deepEqual(await call('projects', {}), { text: 'Phase\n\n' + said('projects'), isError: false });
+  assert.deepEqual(await call('find', { words: 'other' }), { text: said('find', 'other'), isError: false });
+  assert.deepEqual(bytes(), before);
+});

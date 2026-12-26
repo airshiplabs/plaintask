@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { chmod, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import { AGENT, classify, FILE_NAME, FolderGone, ignoredPaths, isIgnoredPath, type ProjectText, type Storage, type TreeEntry } from '@plaintask/core';
+import { AGENT, classify, FILE_NAME, FolderGone, ignoredPaths, isIgnoredPath, type ProjectText, type RootFiles, type Storage, type TreeEntry } from '@plaintask/core';
 
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -71,6 +71,7 @@ export function fsStorage(folder: string, notice: LockNotice = {}): Storage {
     readProjects: () => projectTexts(folder),
     writeProject: (path, text) => write(folder, inside(path), text),
     removeProject: path => remove(folder, inside(path)),
+    readRoot: () => readRoot(folder),
   };
 }
 
@@ -88,6 +89,29 @@ async function projectTexts(folder: string): Promise<ProjectText[] | null> {
   if (tree === null) return null;
   const textOf = new Map(tree.flatMap(entry => entry.kind === 'file' ? [[entry.path, entry.text ?? '']] as const : []));
   return classify(tree).projects.map(project => ({ path: project.path, where: project.where, text: textOf.get(project.path) ?? '' }));
+}
+
+async function readIgnore(folder: string): Promise<string> {
+  const entryAt = (path: string) => lstat(path).catch(e => {
+    if (code(e) === 'ENOENT') return null;
+    throw new Error('Could not read ' + path + ': ' + reason(e));
+  });
+  const metadata = await entryAt(join(folder, '.plaintask'));
+  const ignorePath = join(folder, '.plaintask', 'ignore');
+  const ignore = metadata?.isDirectory() ? await entryAt(ignorePath) : null;
+  return ignore?.isFile() ? readText(ignorePath) : '';
+}
+
+/** The names of the files directly in the folder, and what `.plaintask/ignore` says. Null when the folder is gone. */
+async function readRoot(folder: string): Promise<RootFiles | null> {
+  const ignore = await readIgnore(folder);
+  try {
+    const found = await readdir(folder, { withFileTypes: true });
+    return { names: found.filter(dirent => dirent.isFile()).map(dirent => dirent.name), ignore };
+  } catch (e) {
+    if (code(e) === 'ENOENT') return null;
+    throw new Error('Could not read ' + folder + ': ' + reason(e));
+  }
 }
 
 /** A writer waited out the lock and wrote nothing. `agent` is who the lock file named, for the message only. */
@@ -243,14 +267,7 @@ export async function readTree(folder: string): Promise<TreeEntry[] | null> {
     if (code(e) === 'ENOENT' || code(e) === 'ENOTDIR') return null;
     throw new Error('Could not read ' + folder + ': ' + reason(e));
   }
-  const entryAt = (path: string) => lstat(path).catch(e => {
-    if (code(e) === 'ENOENT') return null;
-    throw new Error('Could not read ' + path + ': ' + reason(e));
-  });
-  const metadata = await entryAt(join(folder, '.plaintask'));
-  const ignorePath = join(folder, '.plaintask', 'ignore');
-  const ignore = metadata?.isDirectory() ? await entryAt(ignorePath) : null;
-  const skipped = ignoredPaths(ignore?.isFile() ? await readText(ignorePath) : undefined);
+  const skipped = ignoredPaths(await readIgnore(folder));
   const entries: TreeEntry[] = [];
   const walk = async (dir: string, insideDot: boolean): Promise<void> => {
     let names;
