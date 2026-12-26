@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The next copy of a repeating task no longer inherits the completed task’s claim ([#281])
 - Unknown when and due words stay in task titles instead of becoming invalid dates ([#276])
 - Card actions no longer change a neighboring task when a rename changes the task’s position ([#279])
 - Typing a new when, due or repeat into a task replaces the one it has ([#148])
@@ -116,6 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#279]: https://github.com/airshiplabs/plaintask/pull/279
 [#280]: https://github.com/airshiplabs/plaintask/pull/280
+[#281]: https://github.com/airshiplabs/plaintask/pull/281
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
