@@ -87,10 +87,26 @@ test('a file the device refuses to write makes the rules reject with the reason'
 const TARGETS = ['PlaintaskWidgets', 'PlaintaskShare', 'PlaintaskWatch', 'PlaintaskWatchWidgets'];
 const plistValue = (plist, key) => plist.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1];
 
+test('the mobile package and Rust crate match the three-part App Store version', () => {
+  const { version } = JSON.parse(read('src-tauri/tauri.conf.json'));
+  assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+  assert.equal(JSON.parse(read('package.json')).version, version, 'package.json');
+  for (const file of ['Cargo.toml', 'Cargo.lock']) {
+    const crate = read('src-tauri/' + file).match(/^name = "plaintask-mobile"\nversion = "([^"]+)"$/m);
+    assert.equal(crate?.[1], version, file);
+  }
+});
+
 test('the widgets, the share sheet and the watch app carry the app\'s version and build number', () => {
   const config = JSON.parse(read('src-tauri/tauri.conf.json'));
   const build = config.bundle.iOS.bundleVersion;
+  const targets = read('src-tauri/gen/apple/project.yml').split('\ntargets:\n')[1].split(/\n(?=\S)/)[0];
+  const blocks = targets.split(/\n(?=  \S)/);
   for (const target of ['plaintask-mobile_iOS', ...TARGETS]) {
+    const block = blocks.find(text => text.startsWith(`  ${target}:\n`));
+    assert.ok(block, `project.yml missing ${target}`);
+    assert.equal(block.match(/^        CFBundleShortVersionString: (\S+)$/m)?.[1], config.version, `${target} project.yml version`);
+    assert.equal(block.match(/^        CFBundleVersion: "(\d+)"$/m)?.[1], build, `${target} project.yml build number`);
     const plist = readFileSync(join(APPLE, target, 'Info.plist'), 'utf8');
     assert.equal(plistValue(plist, 'CFBundleShortVersionString'), config.version, `${target} version`);
     assert.equal(plistValue(plist, 'CFBundleVersion'), build, `${target} build number`);

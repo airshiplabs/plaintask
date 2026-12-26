@@ -1,6 +1,6 @@
 ---
 name: release
-description: Release the Plaintask desktop app (notarized DMG) or CLI (npm) end to end, after finding which has changes. Use when asked to release, ship, cut, tag or publish a version or the CLI to npm, build the DMG for distribution, see if a release is needed, or resume or recover one, or upload an iOS build to TestFlight. Not for dev builds.
+description: Release the Plaintask desktop app (notarized DMG) or CLI (npm) end to end, after finding which has changes. Use when asked to release, ship, cut, tag or publish a version or the CLI to npm, build the DMG for distribution, see if a release is needed, or resume or recover one, or prepare an iOS build for TestFlight or the App Store. Not for dev builds.
 ---
 
 # Release
@@ -11,13 +11,18 @@ After each subagent, run `status` yourself and go on only when the phase advance
 
 A CLI GitHub release is never marked latest: installed apps read `appcast.xml` from the latest release, so a CLI release there breaks every app's update check. `stage` and `publish` for the CLI pass `--latest=false` (`make_latest: false`). The last step of a desktop `publish`, and of a CLI `publish`, is `node scripts/check-latest-release.mjs`. It fails unless the latest release tag starts with `desktop-v`, that release has an `appcast.xml` asset, and `https://github.com/airshiplabs/plaintask/releases/latest/download/appcast.xml` returns 200. The CLI publish workflow runs the same check as its final step. A daily workflow runs it and fails; it does not change a release. A failure: `references/recovery.md`.
 
-## iOS TestFlight build
+## iOS builds for TestFlight and the App Store
 
-Not a version release: no tag and no changelog section. Work from a clean `origin/main` checkout.
+Start from a clean branch off `origin/main`. An upload creates no GitHub release, tag or changelog section. Only desktop releases may be marked latest because Sparkle reads `appcast.xml` there.
 
-1. Raise the build number by one in `apps/mobile/src-tauri/tauri.conf.json` (`bundle.iOS.bundleVersion`) and in `CFBundleVersion` of `apps/mobile/src-tauri/gen/apple/plaintask-mobile_iOS/Info.plist`. App Store Connect refuses a number it already has.
-2. Put rustup's toolchain first on `PATH` (`apps/mobile/README.md`; Homebrew's `rustc` has no iOS target), then run `pnpm tauri ios build --export-method app-store-connect --ci` in `apps/mobile`.
-3. Unzip the IPA and check its `Info.plist` and signature: bundle id `com.airshiplabs.plaintask`, the new build number, `Apple Distribution`, team `S83BW9J7XW`.
+1. Use a three-part SemVer version `X.Y.Z` with no leading zeros, suffixes or build metadata. Match the Version field in App Store Connect exactly (`1.0.0`, never `1.0`). Keep `version` identical in `apps/mobile/package.json`, `apps/mobile/src-tauri/tauri.conf.json`, `apps/mobile/src-tauri/Cargo.toml` and the `plaintask-mobile` entry in `apps/mobile/src-tauri/Cargo.lock`.
+2. For each upload, increment `bundle.iOS.bundleVersion` in `tauri.conf.json` by one. Never reuse an uploaded build number. Set `CFBundleShortVersionString` to the version and `CFBundleVersion` to the new build number in all five targets in `apps/mobile/src-tauri/gen/apple/project.yml` and in each of these files under `apps/mobile/src-tauri/gen/apple/`:
+   - `plaintask-mobile_iOS/Info.plist`
+   - `PlaintaskWidgets/Info.plist`
+   - `PlaintaskShare/Info.plist`
+   - `PlaintaskWatch/Info.plist`
+   - `PlaintaskWatchWidgets/Info.plist`
+3. Run `node --test tests/mobile-companions.test.mjs` from the repo root. Put rustup's toolchain first on `PATH` (see `apps/mobile/README.md`), then run `pnpm tauri ios build --export-method app-store-connect --ci` in `apps/mobile`. Unzip the IPA and verify both version fields in all five bundled plists. Check the app's bundle id `com.airshiplabs.plaintask`, `Apple Distribution` signature and team `S83BW9J7XW`.
 4. Upload with `xcodebuild -exportArchive -archivePath <xcarchive> -exportOptionsPlist <plist> -exportPath <dir> -allowProvisioningUpdates`; the plist sets `method` `app-store-connect`, `destination` `upload`, `teamID` `S83BW9J7XW` and `signingStyle` `automatic`. Success prints `Upload succeeded`.
 5. Commit the build number as its own `chore(mobile)` commit and open a pull request.
 
