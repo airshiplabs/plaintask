@@ -13,13 +13,34 @@ const alive = pid => { try { process.kill(pid, 0); return true; } catch { return
 const commandOf = pid => { try { return execFileSync('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }); } catch { return ''; } };
 const skip = process.platform === 'win32' && 'the daemon stops Chrome through a POSIX shell';
 
-async function startDaemon(t, env = {}) {
+async function startDaemon(t, env = {}, { mobile = false, concurrentWrites = false } = {}) {
   const run = 'teardown-' + process.pid + '-' + Math.random().toString(36).slice(2, 8);
   const dir = join(root, '.verify', run), scratch = join(dir, 'scratch'), profile = join(scratch, 'chrome-profile');
   for (const folder of [join(scratch, 'dist'), join(scratch, 'Tasks'), join(dir, 'evidence')]) mkdirSync(folder, { recursive: true });
-  writeFileSync(join(scratch, 'dist/index.html'), '<!doctype html><script>__TAURI_INTERNALS__.invoke("ready")</script>');
-  writeFileSync(join(scratch, 'launch.json'), JSON.stringify({ run, chosen: true, panel: 'pick', theme: 'light', build: { sha: 'test' } }));
-  const daemon = spawn(process.execPath, [helper, '__daemon', join(scratch, 'launch.json')], { cwd: root, env: { ...process.env, ...env }, stdio: 'ignore' });
+  writeFileSync(join(scratch, 'dist/index.html'), mobile
+    ? '<!doctype html><div data-list><div>Task</div></div><script>__TAURI_INTERNALS__.invoke("folder")</script>'
+    : '<!doctype html><script>__TAURI_INTERNALS__.invoke("ready")</script>');
+  const page = mobile ? { app: 'mobile', width: 402, height: 874, bodyPx: 17, insets: { top: 0, right: 0, bottom: 0, left: 0 } } : undefined;
+  writeFileSync(join(scratch, 'launch.json'), JSON.stringify({ run, chosen: true, panel: 'pick', theme: 'light', build: { sha: 'test' }, page }));
+  const imports = [];
+  if (concurrentWrites) {
+    const preload = join(scratch, 'concurrent-writes.mjs');
+    writeFileSync(preload, `import fsp from 'node:fs/promises';
+import { basename } from 'node:path';
+const rename = fsp.rename;
+let arrivals = 0, release;
+const ready = new Promise(resolve => { release = resolve; });
+fsp.rename = async (from, to) => {
+  if (basename(to) === 'Inbox.md') {
+    if (++arrivals === 2) release();
+    await ready;
+  }
+  return rename(from, to);
+};
+`);
+    imports.push('--import', preload);
+  }
+  const daemon = spawn(process.execPath, [...imports, helper, '__daemon', join(scratch, 'launch.json')], { cwd: root, env: { ...process.env, ...env }, stdio: 'ignore' });
   let chromePid = 0;
   t.after(async () => {
     if (daemon.exitCode === null && !daemon.signalCode) { daemon.kill('SIGKILL'); await once(daemon, 'exit'); }
@@ -90,4 +111,17 @@ test('a failed sync status publish leaves no temporary files', { skip }, async t
     assert.match(answer.error, /rename/);
   }
   assert.deepEqual(readdirSync(config), ['sync-status']);
+});
+
+for (const mobile of [false, true]) test('the ' + (mobile ? 'mobile' : 'desktop') + ' driver saves concurrent task writes as complete files', { skip, timeout: 45000 }, async t => {
+  const { dir, info } = await startDaemon(t, {}, { mobile, concurrentWrites: true });
+  const documents = ['- [ ] ' + 'a'.repeat(1024 * 1024) + '\n', '- [ ] ' + 'b'.repeat(1024 * 1024 + 32) + '\n'];
+  const answers = await Promise.all(documents.map(async text => {
+    const response = await fetch(info.url + '__tauri/write_inbox', { method: 'POST', body: JSON.stringify({ text }) });
+    return response.json();
+  }));
+  assert.ok(answers.every(answer => answer.ok), JSON.stringify(answers));
+  const folder = join(dir, 'scratch/Tasks');
+  assert.ok(documents.includes(readFileSync(join(folder, 'Inbox.md'), 'utf8')), 'the saved task file must be one complete write');
+  assert.deepEqual(readdirSync(folder), ['Inbox.md'], 'a task write must leave no temporary files');
 });
