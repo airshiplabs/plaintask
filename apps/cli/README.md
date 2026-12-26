@@ -12,6 +12,8 @@ Needs Node 22 or later.
 npm install --global plaintask
 ```
 
+Or run it without installing: `npx plaintask --help`.
+
 Or download `plaintask.mjs` from a `cli-v` release on the [releases page](https://github.com/airshiplabs/plaintask/releases). It is one file: `--help`, `--version` and reading a view need nothing else. A save needs the lock package, which `npm install --global plaintask` installs. On macOS and Linux, a save without it says to install that way.
 
 `plaintask --version` prints the version, and [CHANGELOG.md](https://github.com/airshiplabs/plaintask/blob/main/apps/cli/CHANGELOG.md) lists what each one changed.
@@ -31,7 +33,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Set the task folder | `plaintask folder ~/Tasks` | `Task folder: /Users/you/Tasks` |
 | Print the task folder in use | `plaintask folder` | `/Users/you/Tasks` |
 | Use one task folder in the desktop app and here | `plaintask link` | `Linked. The desktop app and plaintask use: /Users/you/Tasks` |
-| Print the version | `plaintask --version` | `0.1.0` |
+| Print the version | `plaintask --version` | The version, for example `0.7.0` |
 | See a view | `plaintask view today` | One task per line: `- Call the tiler when:2026-12-01 #home` |
 | See a view as data | `plaintask view today --json` | An array of `{"title", "when", "due", "repeat", "claimed", "tags"}`. `claimed` is there only when the task has one |
 | See a project | `plaintask view "Q1 launch"` | The open tasks in that project, one per line |
@@ -57,7 +59,7 @@ node apps/cli/dist/plaintask.mjs --help
 | Claim a task, then sync and re-read | `plaintask claim tiler` | `Claimed: Call the tiler` |
 | Give up a claim this command holds | `plaintask release tiler` | `Released: Call the tiler` |
 | Delete every task in the Trash forever | `plaintask empty-trash` | `Trash is empty` |
-| See where Pro sync stands | `plaintask sync-status` | `Synced at 2026-12-10 14:02.` |
+| See where sync stands | `plaintask sync-status` | `Synced at 2026-12-10 14:02.` |
 
 The views are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `view trash` prints the deleted tasks, the day deleted last first, each with `deleted:<day>`. A task cannot be captured to `trash`.
 
@@ -85,7 +87,7 @@ The views are `inbox`, `today`, `upcoming`, `anytime` and `trash`. `view trash` 
 
 With the CLI installed, `"command": "plaintask", "args": ["mcp"]` does the same without `npx`. Add `"--folder", "/path/to/Tasks"` to `args` to fix the folder; without it the server finds the folder on each call, as each command does, so the desktop app's folder works with no setup. The task folder is not a tool. Set it with `plaintask folder` or in the app before the agent connects. A server started with `--folder` or `$PLAINTASK_ROOT` uses that folder.
 
-The official MCP Registry will list this server as `io.github.airshiplabs/plaintask` after the next CLI release publishes it.
+The official MCP Registry lists this server as `io.github.airshiplabs/plaintask`.
 
 | Tool | Does | Command |
 | --- | --- | --- |
@@ -95,9 +97,11 @@ The official MCP Registry will list this server as `io.github.airshiplabs/plaint
 | `done` | Tick a task off. A repeating task writes its next copy | `done` |
 | `projects` | The areas and projects, with their deadlines. Read-only | `projects` |
 | `find` | Tasks whose line or notes contain the words and that carry each `#tag`, `when:` and `due:` given. Read-only | `find` |
-| `sync_status` | Where Pro sync stands, as the app shows it. Check it before you act. Read-only | `sync-status` |
+| `sync_status` | Where sync stands, as the app shows it. Check it before you act. Read-only | `sync-status` |
 
 There is no tool to empty the Trash. It deletes tasks for good, so only a person does it, in the app or with `plaintask empty-trash`. An agent can move a task to the Trash and restore it.
+
+The server has seven tools. The 1.0 stability promise ([ADR 0001](https://github.com/airshiplabs/plaintask/blob/main/docs/decisions/0001-one-point-zero-version-policy.md)) covers six of them: `view`, `capture`, `plan`, `done`, `projects` and `find`. `sync_status` is outside it.
 
 Each answer is the line the command prints. A call that cannot be done changes nothing and says what to call instead. [docs/cli-principles.md](https://github.com/airshiplabs/plaintask/blob/main/docs/cli-principles.md#the-mcp-server) has the rules.
 

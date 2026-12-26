@@ -4,17 +4,41 @@
 
 **Your tasks, open to your agents.** Plaintask is for people who want their agents to work with their tasks. You use the app; your agents use the `plaintask` command, its MCP server or the Markdown files. Every feature works both ways.
 
-Plaintask is a to-do list and a todo list kept in plain Markdown files.
+Plaintask is a to-do list and a todo list kept in plain Markdown files, in a folder you pick. The Mac app, the `plaintask` command and the MCP server are free and open source under the [MIT License](LICENSE).
 
-A task app that keeps your tasks in plain Markdown files, in a folder you pick. Free and open source under the [MIT License](LICENSE).
+## Install the Mac app
 
-Plaintask Pro adds sync across devices. Sync is a paid service; the app itself stays free and its code stays here.
+Download the DMG from [plaintask.app/download](https://plaintask.app/download), open it and drag Plaintask to Applications. The app runs on macOS on Apple Silicon. It checks this repo's [releases](https://github.com/airshiplabs/plaintask/releases) for updates.
 
-## Download
+On first launch, pick the folder that holds your tasks. Plaintask keeps `Inbox.md`, `Tasks.md` and `Trash.md` there. How those files are written is in the [file format spec](docs/file-format.md).
 
-The macOS app is on the [releases page](https://github.com/airshiplabs/plaintask/releases). The app checks this repo's releases for updates.
+## Install the command and the MCP server
 
-The `plaintask` command needs Node 22 or later: `npm install --global plaintask`. A downloaded `plaintask.mjs` from a `cli-v` release can show `--help` and `--version` and can read a view; a save needs the lock package that the npm install includes. See its [README](apps/cli/README.md).
+The `plaintask` command and its MCP server are one npm package, and need Node 22 or later. Run it without installing:
+
+```bash
+npx plaintask view today
+```
+
+Or install it:
+
+```bash
+npm i -g plaintask
+```
+
+To let an agent app use your tasks, add the MCP server to its MCP servers:
+
+```json
+{
+  "mcpServers": {
+    "plaintask": { "command": "npx", "args": ["-y", "plaintask", "mcp"] }
+  }
+}
+```
+
+The MCP server is listed in the official MCP Registry as `io.github.airshiplabs/plaintask`. It has seven tools: `view`, `capture`, `plan`, `done`, `projects`, `find` and `sync_status`. The 1.0 stability promise ([ADR 0001](docs/decisions/0001-one-point-zero-version-policy.md)) covers six of them: `view`, `capture`, `plan`, `done`, `projects` and `find`. `sync_status` is outside it. Every command and tool is in the [CLI README](apps/cli/README.md).
+
+A downloaded `plaintask.mjs` from a `cli-v` release can show `--help` and `--version` and can read a view; a save needs the lock package that the npm install includes.
 
 ## What's here
 

@@ -1,6 +1,6 @@
 # Plaintask page copy
 
-Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliverable 3. Built from the hook and the three benefits in [positioning.md](./positioning.md), in that order. Status: draft for Devin or Preston to apply to `plaintask-internal/sites`; the live sites were fixed to say only what ships in [plaintask-internal#138](https://github.com/airshiplabs/plaintask-internal/pull/138).
+Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliverable 3. Built from the hook and the three benefits in [positioning.md](./positioning.md), in that order. Devin or Preston can apply this draft to the sites. The live sites describe only what ships.
 
 ## Rules this copy follows
 

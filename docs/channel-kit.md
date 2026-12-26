@@ -4,9 +4,9 @@ Written for [#189](https://github.com/airshiplabs/plaintask/issues/189), deliver
 
 ## Rules
 
-- Accurate today: macOS on Apple Silicon only, never "desktop and mobile". No Obsidian plugin, no agent log, no Find, no projects view.
+- Accurate today: macOS on Apple Silicon only, never "desktop and mobile". No Obsidian plugin, no agent log, no projects or areas view in the app.
 - **Pro and sync stay out of every channel** until sync works ([#178](https://github.com/airshiplabs/plaintask/issues/178)). Matthew's decision, Dec 9, 2026.
-- Tool names: the CLI and MCP server use `view`, `capture`, `plan`, `done`, `projects` and `find`. Posts still use those names only when marked **[after #184]**, which also covers the Agent log. Until then say what an agent can do, with no tool names.
+- Tool names: the CLI and MCP server use `view`, `capture`, `plan`, `done`, `projects`, `find` and `sync_status`. The 1.0 stability promise ([ADR 0001](decisions/0001-one-point-zero-version-policy.md)) covers six of them: `view`, `capture`, `plan`, `done`, `projects` and `find`. `sync_status` is outside it. The Agent log is not built, so no post mentions it.
 - Help first, then product. Disclose that Plaintask is ours in any reply. If a reply already says "we built", skip a second disclosure line.
 - X: post from @plaintask only. Links go in a reply under the post, not in the post. LinkedIn: company page only.
 - Voice: friendly, first person plural, short. No em dashes. No "not X, it's Y".
@@ -82,7 +82,7 @@ Greg submits listings Dec 23 after #193 merges ([#188](https://github.com/airshi
 | Categories | Productivity, Developer tools, AI agents |
 | Alternatives named (AlternativeTo) | Things, Todoist, todo.txt, Obsidian Tasks |
 
-**[after #184]** In the MCP listing, add: "Seven tools: view, capture, plan, done, projects, find and sync_status."
+In the MCP listing, add: "Seven tools: view, capture, plan, done, projects, find and sync_status." The 1.0 stability promise ([ADR 0001](decisions/0001-one-point-zero-version-policy.md)) covers six tools: view, capture, plan, done, projects and find. `sync_status` is outside it.
 
 ## 4. Launch copy (blocked)
 
