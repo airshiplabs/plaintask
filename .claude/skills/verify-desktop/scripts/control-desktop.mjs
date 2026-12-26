@@ -354,8 +354,10 @@ async function daemon(launchFile) {
   async function writePrivate(file, text) {
     await fsp.mkdir(dirname(file), { recursive: true, mode: 0o700 });
     const temp = join(dirname(file), '.' + basename(file) + '.' + process.pid + '.' + randomBytes(8).toString('hex') + '.tmp');
-    await fsp.writeFile(temp, text, { mode: 0o600 });
-    await fsp.rename(temp, file);
+    try {
+      await fsp.writeFile(temp, text, { mode: 0o600 });
+      await fsp.rename(temp, file);
+    } catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw e; }
   }
   function refusedPath(rel) {
     const parts = rel.split('/'), plaintask = parts[0] === '.plaintask';
