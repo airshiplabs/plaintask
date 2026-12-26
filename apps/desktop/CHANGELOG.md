@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
 ### Added
 
 - Connect an agent app from Settings, which shows the config with copy buttons. ([#299])
@@ -213,7 +215,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Light and dark themes that follow the macOS appearance ([a7f6353])
 - The About window shows the build's git commit as its build number ([6c9119d])
 
-[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.10.0...HEAD
+[Unreleased]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.11.0...HEAD
+[0.11.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.10.0...desktop-v0.11.0
 [0.10.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.9.0...desktop-v0.10.0
 [0.9.0]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.8.1...desktop-v0.9.0
 [0.8.1]: https://github.com/airshiplabs/plaintask/compare/desktop-v0.8.0...desktop-v0.8.1
