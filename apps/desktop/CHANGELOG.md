@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sync preserves literal claim words and task IDs while merging task files ([#278])
 - Repeat now shows one dialog at a time and keeps your choices when you cancel a change ([#328])
 - Sync keeps the renewed expiry when two copies hold the same task claim ([#275])
+- Dates before year 0100 keep their year in the day picker and repeats ([#280])
 
 ## [0.10.0] - 2026-12-15
 
@@ -272,6 +273,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#276]: https://github.com/airshiplabs/plaintask/pull/276
 [#278]: https://github.com/airshiplabs/plaintask/pull/278
 [#279]: https://github.com/airshiplabs/plaintask/pull/279
+[#280]: https://github.com/airshiplabs/plaintask/pull/280
 [#294]: https://github.com/airshiplabs/plaintask/pull/294
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#299]: https://github.com/airshiplabs/plaintask/pull/299
