@@ -265,6 +265,16 @@ test('DayPicker draws a month Monday first, marks today and the chosen day, and 
   assert.match(leap, /data-pick="2028-02-01"[^>]*tabindex="0"/, 'with no chosen day or today in the month, the 1st takes Tab');
 });
 
+test('DayPicker uses the weekdays of years before 0100', () => {
+  const window = {};
+  runInNewContext(readDesignSystem('components/bundle.js'), { window, navigator: { userAgent: '', platform: '' } });
+  const html = window.Plaintask.DayPicker({ label: 'Due', month: '0001-01', today: '2026-12-05', chosen: '0001-01-01' });
+  const blanks = html.split('pt-daypicker__grid">')[1].split('<button')[0].match(/<span><\/span>/g)?.length ?? 0;
+  assert.equal(blanks, 0, 'January 0001 starts on a Monday');
+  assert.match(html, /data-pick="0001-01-01" aria-label="Monday 1 January 0001" aria-pressed="true" tabindex="0"/);
+  assert.match(html, /<span aria-live="polite">January 0001<\/span>/);
+});
+
 test('Chip names its words and its ×, and marks a due day that is soon', () => {
   const window = {};
   runInNewContext(readDesignSystem('components/bundle.js'), { window, navigator: { userAgent: '', platform: '' } });
