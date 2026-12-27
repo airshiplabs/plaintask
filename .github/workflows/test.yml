@@ -134,4 +134,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - run: test "${{ needs.select.result }}" = success && test "${{ needs.checks.result }}" = success
+      - run: test "$SELECT_RESULT" = success && test "$CHECKS_RESULT" = success
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}

@@ -57,7 +57,7 @@ jobs:
             git cat-file -e "$BASE_SHA^{commit}"
             baseline=(--baseline-commit "$BASE_SHA")
           fi
-          semgrep scan --error --strict --config p/ci --metrics=off --disable-version-check --severity ERROR \
+          semgrep scan --error --strict --timeout 30 --config p/ci --metrics=off --disable-version-check --severity ERROR \
             --sarif-output="$RUNNER_TEMP/semgrep.sarif" "${baseline[@]}" .
       - name: Check Semgrep report for ERROR findings
         if: ${{ !cancelled() }}
@@ -79,7 +79,7 @@ jobs:
                           rule = rules[index]
                       else:
                           rule = by_id[result["ruleId"]]
-                      level = rule["defaultConfiguration"]["level"]
+                      level = (rule.get("defaultConfiguration") or {}).get("level", "warning")
                   if level == "error":
                       sys.exit("Semgrep reported an ERROR finding")
           PY
