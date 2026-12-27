@@ -57,17 +57,31 @@ jobs:
             git cat-file -e "$BASE_SHA^{commit}"
             baseline=(--baseline-commit "$BASE_SHA")
           fi
-          semgrep scan --config p/ci --metrics=off --disable-version-check --severity ERROR \
+          semgrep scan --error --strict --config p/ci --metrics=off --disable-version-check --severity ERROR \
             --sarif-output="$RUNNER_TEMP/semgrep.sarif" "${baseline[@]}" .
-      - name: Reject new errors on pull requests
-        if: github.event_name == 'pull_request'
+      - name: Check Semgrep report for ERROR findings
+        if: ${{ !cancelled() }}
         run: |
           python - "$RUNNER_TEMP/semgrep.sarif" <<'PY'
           import json, sys
           with open(sys.argv[1]) as report:
               runs = json.load(report)["runs"]
-          if not runs or any(result["level"] == "error" for run in runs for result in run["results"]):
-              sys.exit("Expected a Semgrep report without new ERROR findings")
+          if not runs:
+              sys.exit("Empty Semgrep report")
+          for run in runs:
+              rules = run["tool"]["driver"].get("rules", [])
+              by_id = {rule["id"]: rule for rule in rules}
+              for result in run["results"]:
+                  level = result.get("level")
+                  if not level:
+                      index = result.get("ruleIndex")
+                      if type(index) is int and 0 <= index < len(rules):
+                          rule = rules[index]
+                      else:
+                          rule = by_id[result["ruleId"]]
+                      level = rule["defaultConfiguration"]["level"]
+                  if level == "error":
+                      sys.exit("Semgrep reported an ERROR finding")
           PY
 
   contracts:

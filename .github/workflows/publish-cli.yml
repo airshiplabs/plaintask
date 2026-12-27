@@ -11,12 +11,13 @@ on:
         required: false
         default: ''
 
-permissions:
-  contents: write # a draft release's assets are not readable with contents: read
-  id-token: write # npm trusted publishing and the MCP Registry OIDC login
+permissions: {}
 
 jobs:
   publish:
+    permissions:
+      contents: write # a draft release's assets are not readable with contents: read
+      id-token: write # npm trusted publishing and the MCP Registry OIDC login
     if: (github.ref_type == 'tag' && startsWith(github.ref_name, 'cli-v')) || (github.ref == 'refs/heads/main' && inputs.tag != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
