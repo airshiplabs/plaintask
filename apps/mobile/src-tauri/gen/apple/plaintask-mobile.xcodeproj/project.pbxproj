@@ -32,15 +32,18 @@
 		5ADC313E53E801B480577BEC /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 077F614999052D1B68417D89 /* WidgetKit.framework */; };
 		66F95B9EE16911F089EE4916 /* PlaintaskWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB9C3E14180C9B2FE7D49C5B /* PlaintaskWidgets.swift */; };
 		6D0B6545311A0668C7DB002E /* PlaintaskWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B08255E3B0847C745DFA3BEB /* PlaintaskWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		788853A368DA1D5297DD19DD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AD9CDF05F688AA8F992D02AF /* PrivacyInfo.xcprivacy */; };
 		7B91405E5863EC957992F1E0 /* WatchStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BF8286B5606A1ED577BF941 /* WatchStore.swift */; };
 		7F34B2E78F71483DFCD4E22D /* JavaScriptCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8BC4BEF7F44113542D90C012 /* JavaScriptCore.framework */; };
 		8107A7EC558210C102E39444 /* TaskRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8188CD5F4FD1455DA3BB6DD5 /* TaskRules.swift */; };
 		8C79AF239CEA7386FBA0BB40 /* PlaintaskWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CC2761FA2154BAD0BE79F37F /* PlaintaskWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		8F7113F6D2F20B0CA7ED38AE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 258F4A6EE5F92FF72DBFAF99 /* PrivacyInfo.xcprivacy */; };
 		981F65B54E9FE2350FD618B1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AE5FF4E7CBBE7E74F7AB331F /* Assets.xcassets */; };
 		9B9C1E8CBBBF56F5C1916131 /* TodayComplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC3AC29E90B87C7CB9EA69A /* TodayComplication.swift */; };
 		9FB83FC423AB7244BC5E2157 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 88241D74B633F05B22E04BA3 /* WebKit.framework */; };
 		A1BA5BB0E0076FBAEC1F94FC /* TaskFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78312586DAB151BA4C0F62AF /* TaskFolder.swift */; };
 		AE031F828DA12900EBA38A40 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4330B83984A65C20AF8A0345 /* PhoneLink.swift */; };
+		B45D608216166F4ED9BD4D4E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 955085B60D89AF50CB069D75 /* PrivacyInfo.xcprivacy */; };
 		C42C6157B867ABB3B6AA3983 /* rules.js in Resources */ = {isa = PBXBuildFile; fileRef = 7BA0574920AB3F50F4FDBC11 /* rules.js */; };
 		C5FA12EA4EAA9075F457B8A4 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 74EB61C3D2B6AABC6E49C767 /* QuartzCore.framework */; };
 		C6D24D544D627E4632522966 /* ViewCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25EA86B1019906A59247B5C4 /* ViewCount.swift */; };
@@ -51,7 +54,9 @@
 		D5D4E6A58C4D8F8CC6417CB4 /* WatchRecipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3C163A8999E6719C8CC9A19 /* WatchRecipe.swift */; };
 		D89CE0EE5FBB959DC916E256 /* TaskFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78312586DAB151BA4C0F62AF /* TaskFolder.swift */; };
 		D966BEB149C217E99F5160F1 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = EC0122B3C6EC6454C8F741C9 /* main.mm */; };
+		DD8EDD464165D87FB7D1A5AA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2292BD5232FEDF5D063EE380 /* PrivacyInfo.xcprivacy */; };
 		EA820C88561677FB149731F2 /* PlaintaskWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82FE4EBFE59BFDBFCD3CD91F /* PlaintaskWatchApp.swift */; };
+		EB8D233AE1F933FB66818B6A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6ED61FC6CF53FEF3EDE3AFC4 /* PrivacyInfo.xcprivacy */; };
 		F3141061C4AA90061782CFA6 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = D5178C8C78CFDD820DA1ED39 /* assets */; };
 		F6AE90EE11202C675830B9E8 /* ViewCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25EA86B1019906A59247B5C4 /* ViewCount.swift */; };
 /* End PBXBuildFile section */
@@ -120,6 +125,8 @@
 		118B8F2A007A9D671690B61F /* PlaintaskTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaintaskTokens.swift; sourceTree = "<group>"; };
 		1BF8286B5606A1ED577BF941 /* WatchStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStore.swift; sourceTree = "<group>"; };
 		1C4AC923013055250411664F /* WatchWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWire.swift; sourceTree = "<group>"; };
+		2292BD5232FEDF5D063EE380 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		258F4A6EE5F92FF72DBFAF99 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		25EA86B1019906A59247B5C4 /* ViewCount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewCount.swift; sourceTree = "<group>"; };
 		2A2A17B16F9D99924E28FAAA /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		2D2D29148A10A3BB8B83EC44 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
@@ -127,6 +134,7 @@
 		4C43D3E34FE6B7E8536A583C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		552F75A28FDBE1238371E694 /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
 		604A5454573D6E6262FBFE18 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		6ED61FC6CF53FEF3EDE3AFC4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		74EB61C3D2B6AABC6E49C767 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		78312586DAB151BA4C0F62AF /* TaskFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskFolder.swift; sourceTree = "<group>"; };
 		7BA0574920AB3F50F4FDBC11 /* rules.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = rules.js; sourceTree = "<group>"; };
@@ -134,10 +142,12 @@
 		82FE4EBFE59BFDBFCD3CD91F /* PlaintaskWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaintaskWatchApp.swift; sourceTree = "<group>"; };
 		88241D74B633F05B22E04BA3 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		8BC4BEF7F44113542D90C012 /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
+		955085B60D89AF50CB069D75 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		96A4E761FFFF6AAC4E1F5271 /* PlaintaskWatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlaintaskWatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9DD6E4DF30D31BEB79E3BD41 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		9F4E234AE454FBF099152A7C /* PlaintaskShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PlaintaskShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2A12856206F0A270DAE5E77 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		AD9CDF05F688AA8F992D02AF /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AE5FF4E7CBBE7E74F7AB331F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B08255E3B0847C745DFA3BEB /* PlaintaskWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PlaintaskWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B39DAD9C2FFE7E79D9F14550 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
@@ -181,6 +191,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		11549F9E24DA5439A7CDAF83 /* PlaintaskWatchWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				AD9CDF05F688AA8F992D02AF /* PrivacyInfo.xcprivacy */,
+			);
+			path = PlaintaskWatchWidgets;
+			sourceTree = "<group>";
+		};
 		14A65A9F764095EDE43F95EC /* build */ = {
 			isa = PBXGroup;
 			children = (
@@ -246,6 +264,14 @@
 			path = "../../../../../packages/design-system";
 			sourceTree = "<group>";
 		};
+		4D259DE8DDCBDBB96F327B91 /* PlaintaskWatch */ = {
+			isa = PBXGroup;
+			children = (
+				6ED61FC6CF53FEF3EDE3AFC4 /* PrivacyInfo.xcprivacy */,
+			);
+			path = PlaintaskWatch;
+			sourceTree = "<group>";
+		};
 		66936EE83376AFF6AA9B1D7B /* Watch */ = {
 			isa = PBXGroup;
 			children = (
@@ -295,6 +321,14 @@
 			path = ../../../native/Share;
 			sourceTree = "<group>";
 		};
+		BDF8555059D4DADFC9E348DE /* PlaintaskWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				258F4A6EE5F92FF72DBFAF99 /* PrivacyInfo.xcprivacy */,
+			);
+			path = PlaintaskWidgets;
+			sourceTree = "<group>";
+		};
 		C6C2A8396B511C1A813B5CB8 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -324,6 +358,14 @@
 			path = ../../src;
 			sourceTree = "<group>";
 		};
+		E85A1AD4AC872748F1C259F4 /* PlaintaskShare */ = {
+			isa = PBXGroup;
+			children = (
+				2292BD5232FEDF5D063EE380 /* PrivacyInfo.xcprivacy */,
+			);
+			path = PlaintaskShare;
+			sourceTree = "<group>";
+		};
 		EB1295AFE537B957313A751E /* WatchWidgets */ = {
 			isa = PBXGroup;
 			children = (
@@ -343,6 +385,10 @@
 				4C37BE8CD95D1BE593D35D1C /* design-system */,
 				315984F08471AA27766ACB2E /* Externals */,
 				F6CF24BDC49F5D060B5D589C /* plaintask-mobile_iOS */,
+				E85A1AD4AC872748F1C259F4 /* PlaintaskShare */,
+				4D259DE8DDCBDBB96F327B91 /* PlaintaskWatch */,
+				11549F9E24DA5439A7CDAF83 /* PlaintaskWatchWidgets */,
+				BDF8555059D4DADFC9E348DE /* PlaintaskWidgets */,
 				7FDC189004034BAF81A03658 /* Share */,
 				1E4640109CB07065FD01642A /* Shared */,
 				46A8C859941065A8B7C2AA16 /* Shared */,
@@ -362,6 +408,7 @@
 			children = (
 				BC2D679D60DCA67692533008 /* Info.plist */,
 				02EE952608E0EE428764DAD2 /* plaintask-mobile_iOS.entitlements */,
+				955085B60D89AF50CB069D75 /* PrivacyInfo.xcprivacy */,
 			);
 			path = "plaintask-mobile_iOS";
 			sourceTree = "<group>";
@@ -373,20 +420,6 @@
 			);
 			name = Widgets;
 			path = ../../../native/Widgets;
-			sourceTree = "<group>";
-		};
-		"TEMP_659019E1-D570-4EB8-9709-724291ED921A" /* arm64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = arm64;
-			sourceTree = "<group>";
-		};
-		"TEMP_94B8E543-C434-42DC-8D41-36F4DD843396" /* x86_64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = x86_64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -471,6 +504,7 @@
 			buildConfigurationList = DC4936A4A7412612B7466FE6 /* Build configuration list for PBXNativeTarget "PlaintaskWatchWidgets" */;
 			buildPhases = (
 				5DC5F3B992E4E1CA3AD1124A /* Sources */,
+				F1D82AB956D4C8D6D8AF3C52 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -535,6 +569,9 @@
 						DevelopmentTeam = S83BW9J7XW;
 						ProvisioningStyle = Automatic;
 					};
+					F88393C59C5A306120B37601 = {
+						DevelopmentTeam = S83BW9J7XW;
+					};
 				};
 			};
 			buildConfigurationList = BE6293399232848D20EAB525 /* Build configuration list for PBXProject "plaintask-mobile" */;
@@ -566,6 +603,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DD8EDD464165D87FB7D1A5AA /* PrivacyInfo.xcprivacy in Resources */,
 				0B26D48FB16B38DCBA497AFD /* rules.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -575,6 +613,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				58FDAE807D99B69FABB91027 /* Assets.xcassets in Resources */,
+				EB8D233AE1F933FB66818B6A /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -582,6 +621,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8F7113F6D2F20B0CA7ED38AE /* PrivacyInfo.xcprivacy in Resources */,
 				C42C6157B867ABB3B6AA3983 /* rules.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -592,8 +632,17 @@
 			files = (
 				981F65B54E9FE2350FD618B1 /* Assets.xcassets in Resources */,
 				1B880297A0279C500FFDFB6C /* LaunchScreen.storyboard in Resources */,
+				B45D608216166F4ED9BD4D4E /* PrivacyInfo.xcprivacy in Resources */,
 				F3141061C4AA90061782CFA6 /* assets in Resources */,
 				560F6A1C451BD5D2C3805C24 /* rules.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1D82AB956D4C8D6D8AF3C52 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				788853A368DA1D5297DD19DD /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -952,6 +1001,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -966,11 +1016,10 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.airshiplabs.plaintask;
-				PRODUCT_NAME = "Plaintask";
+				PRODUCT_NAME = Plaintask;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
-				DEVELOPMENT_TEAM = "S83BW9J7XW";
 			};
 			name = debug;
 		};
@@ -1113,6 +1162,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = S83BW9J7XW;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -1127,11 +1177,10 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.airshiplabs.plaintask;
-				PRODUCT_NAME = "Plaintask";
+				PRODUCT_NAME = Plaintask;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
-				DEVELOPMENT_TEAM = "S83BW9J7XW";
 			};
 			name = release;
 		};

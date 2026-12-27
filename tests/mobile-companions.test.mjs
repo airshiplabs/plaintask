@@ -113,6 +113,40 @@ test('the widgets, the share sheet and the watch app carry the app\'s version an
   }
 });
 
+test('each Apple target embeds its own privacy manifest', { skip: process.platform !== 'darwin' }, () => {
+  const plist = path => JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', path], { encoding: 'utf8' }));
+  const { objects } = plist(join(APPLE, 'plaintask-mobile.xcodeproj/project.pbxproj'));
+  const project = read('src-tauri/gen/apple/project.yml').split('\ntargets:\n')[1];
+  const object = id => objects[id];
+  for (const target of ['plaintask-mobile_iOS', ...TARGETS]) {
+    const path = target + '/PrivacyInfo.xcprivacy';
+    const block = project.split(/\n(?=  \S)/).find(text => text.startsWith('  ' + target + ':\n'));
+    assert.ok(block.includes('- path: ' + path + '\n        buildPhase: resources'), path);
+    const native = Object.values(objects).find(entry => entry.isa === 'PBXNativeTarget' && entry.name === target);
+    const resources = native.buildPhases.map(object).find(phase => phase.isa === 'PBXResourcesBuildPhase');
+    const group = Object.values(objects).find(entry => entry.isa === 'PBXGroup' && entry.path === target);
+    const privacy = id => object(id).path === 'PrivacyInfo.xcprivacy';
+    const files = resources.files.map(object).map(file => file.fileRef).filter(privacy);
+    assert.equal(files.length, 1, target);
+    assert.deepEqual(files, group.children.filter(privacy), path);
+
+    const manifest = join(APPLE, path);
+    execFileSync('plutil', ['-lint', manifest]);
+    const apis = [];
+    if (target === 'plaintask-mobile_iOS') {
+      apis.push({ NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1'] });
+    } else if (target.startsWith('PlaintaskWatch')) {
+      apis.push({ NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1', '1C8F.1'] });
+    }
+    assert.deepEqual(plist(manifest), {
+      NSPrivacyTracking: false,
+      NSPrivacyTrackingDomains: [],
+      NSPrivacyCollectedDataTypes: [],
+      NSPrivacyAccessedAPITypes: apis,
+    }, target);
+  }
+});
+
 test('the widgets, the share sheet and the watch app are named under the app and share its storage', () => {
   const config = JSON.parse(read('src-tauri/tauri.conf.json'));
   const project = read('src-tauri/gen/apple/project.yml');
