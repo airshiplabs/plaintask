@@ -12,3 +12,7 @@ tauri = { version = "2.12.7" }
 
 [build-dependencies]
 tauri-plugin = { version = "2.7.4", features = ["build"] }
+
+[lints.clippy]
+correctness = "deny"
+suspicious = "deny"

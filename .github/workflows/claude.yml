@@ -3,7 +3,8 @@
 name: Claude
 
 on:
-  issue_comment:
+  # The pinned workflow checks the comment author for write access before running Claude.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
   pull_request_review_comment:
     types: [created]
