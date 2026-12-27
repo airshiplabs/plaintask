@@ -1,6 +1,6 @@
 // commit-msg-hook.test.mjs - the tracked .githooks/commit-msg hook in throwaway git repos that sign every commit
 // with a throwaway SSH key: commit-time rejection in the main checkout, a subdirectory, and a linked worktree,
-// the hook's cleanup-mode choice, and the install contract (prepare copies only commit-msg and pre-commit into the git dir).
+// the hook's cleanup-mode choice, and the install contract (prepare copies commit-msg, pre-commit and the scanner helper into the git dir).
 //   node --test tests/commit-msg-hook.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -63,11 +63,14 @@ async function makeRepo(t) {
   mustRun('git', ['-C', tmp, 'config', 'commit.verbose', 'true'], env);
 
   await mkdir(join(tmp, '.githooks'));
+  await cp(repoPath('scripts/check-zizmor.sh'), join(tmp, 'scripts/check-zizmor.sh'));
   for (const hook of HOOKS) {
     await cp(repoPath(`.githooks/${hook}`), join(tmp, `.githooks/${hook}`));
     await chmod(join(tmp, `.githooks/${hook}`), 0o755);
   }
-  await cp(repoPath('.claude/skills/conventional-commits'), join(tmp, '.claude/skills/conventional-commits'), { recursive: true });
+  await cp(repoPath('.claude/skills/conventional-commits'), join(tmp, '.claude/skills/conventional-commits'), {
+    recursive: true,
+  });
   mustRun('git', ['-C', tmp, 'add', '.githooks', '.claude'], env);
   mustRun('git', ['-C', tmp, 'commit', '-q', '-m', 'chore: seed the test repo'], env);
   mustRun('sh', ['-c', prepare], env, tmp);
@@ -93,7 +96,10 @@ test('commit-msg hook in a signed temp repo: worktree', async (t) => {
 test('commit-msg hook in a signed temp repo: worktree path', async (t) => {
   const { tmp, env } = await makeRepo(t);
   mustRun('git', ['-C', tmp, 'worktree', 'add', '-q', join(tmp, 'wt')], env);
-  await writeFile(join(tmp, 'wt/.githooks/commit-msg'), '#!/bin/sh\necho "marker: worktree hook copy ran" >&2\nexit 1\n');
+  await writeFile(
+    join(tmp, 'wt/.githooks/commit-msg'),
+    '#!/bin/sh\necho "marker: worktree hook copy ran" >&2\nexit 1\n',
+  );
   await chmod(join(tmp, 'wt/.githooks/commit-msg'), 0o755);
 
   const commit = git(join(tmp, 'wt'), ['commit', '--allow-empty', '-m', 'feat: add x'], env);
@@ -159,7 +165,7 @@ function modeAndText(path) {
   }
 }
 
-// prepare copies only commit-msg and pre-commit, executable and byte-identical, and never sets core.hooksPath.
+// prepare copies commit-msg, pre-commit and the scanner helper, executable and byte-identical, and never sets core.hooksPath.
 test('commit-msg hook in a signed temp repo: install contract', async (t) => {
   const { tmp, env } = await makeRepo(t);
   for (const hook of HOOKS) {
@@ -170,6 +176,10 @@ test('commit-msg hook in a signed temp repo: install contract', async (t) => {
     assert.notEqual(installed.mode & 0o111, 0, `the installed ${hook} has no execute bit`);
     assert.equal(installed.text, tracked.text);
   }
+  assert.equal(
+    readFileSync(join(tmp, '.git/hooks/check-zizmor.sh'), 'utf8'),
+    readFileSync(repoPath('scripts/check-zizmor.sh'), 'utf8'),
+  );
   assert.notEqual(git(tmp, ['config', '--get', 'core.hooksPath'], env).status, 0, 'prepare set core.hooksPath');
 });
 

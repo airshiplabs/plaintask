@@ -59,6 +59,7 @@ async function makeRepo(t) {
   mustRun('git', ['-C', tmp, 'config', 'user.signingkey', join(tmp, 'signing-key')], env);
 
   await mkdir(join(tmp, '.githooks'));
+  await cp(repoPath('scripts/check-zizmor.sh'), join(tmp, 'scripts/check-zizmor.sh'));
   for (const hook of ['commit-msg', 'pre-commit']) {
     await cp(repoPath(`.githooks/${hook}`), join(tmp, `.githooks/${hook}`));
     await chmod(join(tmp, `.githooks/${hook}`), 0o755);
@@ -114,4 +115,46 @@ test('pre-commit rejects a CHANGELOG.md outside CHANGELOGS', async (t) => {
   const commit = git(tmp, ['commit', '-m', 'docs: add a package changelog'], env);
   assert.notEqual(commit.status, 0, 'the commit succeeded');
   assert.match(commit.stderr, /not in CHANGELOGS/);
+});
+
+test('zizmor audits repository workflows and actions', () => {
+  mustRun('sh', ['scripts/check-zizmor.sh'], process.env, fileURLToPath(root));
+});
+
+test('pre-commit checks only staged workflows using the installed script', async (t) => {
+  const { tmp, env } = await makeRepo(t);
+  const workflow = '.github/workflows/check.yml';
+  const clean = `name: Check
+on: push
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+`;
+  const commit = (message, vars = env) => git(tmp, ['commit', '-m', 'ci: ' + message], vars);
+  // A scanner invocation must fail the commit in both skip cases.
+  await writeFile(join(tmp, 'zizmor'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const noScanner = { ...env, PATH: tmp + ':' + env.PATH };
+  await stage(tmp, env, 'notes.txt', 'hello\n');
+  const notes = commit('add notes', noScanner);
+  assert.equal(notes.status, 0, notes.stderr);
+
+  await stage(tmp, env, workflow, clean);
+  const valid = commit('add workflow');
+  if (env.CI === 'true' && valid.stderr.includes('pre-commit: zizmor not found')) {
+    return t.skip('zizmor is installed in the dedicated security job');
+  }
+  assert.equal(valid.status, 0, valid.stderr);
+
+  await stage(tmp, env, workflow, clean.replace('on: push', 'on: pull_request_target'));
+  await writeFile(join(tmp, workflow), clean);
+  const rejected = commit('change trigger');
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /dangerous-triggers/);
+
+  mustRun('git', ['rm', '-f', workflow], env, tmp);
+  const deleted = commit('remove workflow', noScanner);
+  assert.equal(deleted.status, 0, deleted.stderr);
 });
