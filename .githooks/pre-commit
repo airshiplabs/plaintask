@@ -3,7 +3,7 @@
 # Git runs it from the worktree root. It judges each staged blob, not the working-tree file.
 # A staged CHANGELOG.md outside CHANGELOGS (changelog.mjs) fails with a usage error, so a new changelog
 # gets listed before it lands. Deleted changelogs pass here; CI's full check reports them missing.
-# Exit 0: no staged changelog, or each conforms. 1: violations, printed on stderr. 127: node is not on PATH.
+# After changelogs pass, check staged GitHub Actions files with the installed copy of the scanner script.
 set -u
 if ! command -v node >/dev/null 2>&1; then
   echo "pre-commit: node is not on PATH (GUI git clients can skip the shell profile); add node's directory to PATH" >&2
@@ -18,4 +18,5 @@ while IFS= read -r path; do
 done <<PATHS
 $(git diff --cached --name-only --diff-filter=ACMR -- 'CHANGELOG.md' '*/CHANGELOG.md')
 PATHS
-exit "$failed"
+[ "$failed" -eq 0 ] || exit "$failed"
+exec sh "$(dirname "$0")/check-zizmor.sh" --staged
