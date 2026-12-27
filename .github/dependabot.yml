@@ -2,28 +2,29 @@
 # Docs: https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:
-  # pnpm workspace. List each workspace package that has a package.json;
-  # add new apps/* or packages/* entries when they gain one.
+  # The root pnpm workspace covers apps/* and packages/* and shares one lockfile.
   - package-ecosystem: npm
     directories:
       - "/"
     schedule:
       interval: weekly
       day: monday
+      time: "06:00"
+      timezone: "America/Denver"
     cooldown:
       default-days: 7
+      semver-major-days: 14
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
-      # @tauri-apps/* must stay on the same major.minor as the tauri crate, or
-      # `tauri ios build` stops. Dependabot can group an npm package with a
-      # cargo crate (multi-ecosystem-groups), but only as its own update entry,
-      # and a second npm entry cannot use `/`: overlapping directories are
-      # rejected. This workspace is that one entry, so the crate cannot ride
-      # along. These packages get their own pull request. Bump the tauri crate
-      # in that same change. tests/tauri-versions.test.mjs fails it when the
-      # major.minor differs.
+      # A Tauri-only multi-ecosystem group would need a second npm entry
+      # for /, which Dependabot rejects as overlapping. Keep npm and Cargo
+      # groups separate. For major/minor bumps, update both sides in one PR
+      # as required by tests/tauri-versions.test.mjs.
       tauri:
         patterns:
           - "@tauri-apps/*"
@@ -31,13 +32,14 @@ updates:
         update-types: [minor, patch]
         exclude-patterns:
           - "@tauri-apps/*"
-      # Majors: one PR per dependency across all directories, so the
-      # package.json bump and the root pnpm-lock.yaml land together.
       npm-major:
         group-by: dependency-name
         exclude-patterns:
           - "@tauri-apps/*"
 
+  # Mobile resolves the companions and screen path dependencies in its
+  # Cargo.lock. Their Swift packages use local Tauri paths. The generated
+  # Podfile declares no pods.
   - package-ecosystem: cargo
     directories:
       - "/apps/desktop/src-tauri"
@@ -45,11 +47,20 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "06:00"
+      timezone: "America/Denver"
     cooldown:
       default-days: 7
+      semver-major-days: 14
     commit-message:
       prefix: "chore(deps)"
     groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+      serde:
+        patterns: ["serde", "serde_*"]
+      objc2:
+        patterns: ["objc2", "objc2-*", "block2"]
       cargo-minor-patch:
         update-types: [minor, patch]
         exclude-patterns: ["tauri*"]
@@ -59,6 +70,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "06:00"
+      timezone: "America/Denver"
     cooldown:
       default-days: 7
     commit-message:
