@@ -45,6 +45,7 @@ jobs:
       # `tauri ios build`.
       - run: node --test tests/tauri-versions.test.mjs
       - run: pnpm install --frozen-lockfile
+      - run: node --test tests/mobile-companions.test.mjs
       - run: rustup target add aarch64-apple-ios-sim
       - run: rustup component add clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

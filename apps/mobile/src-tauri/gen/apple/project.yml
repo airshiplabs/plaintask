@@ -11,6 +11,7 @@ settingGroups:
   app:
     base:
       PRODUCT_NAME: Plaintask
+      DEVELOPMENT_TEAM: S83BW9J7XW
       PRODUCT_BUNDLE_IDENTIFIER: com.airshiplabs.plaintask
   companion:
     base:
@@ -51,6 +52,8 @@ targets:
       - path: LaunchScreen.storyboard
       - path: ../../../native/build/rules.js
         buildPhase: resources
+      - path: plaintask-mobile_iOS/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: plaintask-mobile_iOS/Info.plist
       properties:
@@ -71,7 +74,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 1.0.0
-        CFBundleVersion: "4"
+        CFBundleVersion: "5"
         ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements
@@ -132,12 +135,14 @@ targets:
       - path: ../../../../../packages/design-system/PlaintaskTokens.swift
       - path: ../../../native/build/rules.js
         buildPhase: resources
+      - path: PlaintaskWidgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: PlaintaskWidgets/Info.plist
       properties:
         CFBundleDisplayName: Plaintask
         CFBundleShortVersionString: 1.0.0
-        CFBundleVersion: "4"
+        CFBundleVersion: "5"
         PlaintaskAppGroup: $(APP_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -161,12 +166,14 @@ targets:
       - path: ../../../../../packages/design-system/PlaintaskTokens.swift
       - path: ../../../native/build/rules.js
         buildPhase: resources
+      - path: PlaintaskShare/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: PlaintaskShare/Info.plist
       properties:
         CFBundleDisplayName: Plaintask
         CFBundleShortVersionString: 1.0.0
-        CFBundleVersion: "4"
+        CFBundleVersion: "5"
         PlaintaskAppGroup: $(APP_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
@@ -193,12 +200,14 @@ targets:
       - path: ../../plugins/companions/ios/Sources/Shared/TaskRow.swift
       - path: ../../plugins/companions/ios/Sources/Shared/WatchWire.swift
       - path: ../../../../../packages/design-system/PlaintaskTokens.swift
+      - path: PlaintaskWatch/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: PlaintaskWatch/Info.plist
       properties:
         CFBundleDisplayName: Plaintask
         CFBundleShortVersionString: 1.0.0
-        CFBundleVersion: "4"
+        CFBundleVersion: "5"
         PlaintaskAppGroup: $(APP_GROUP)
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.airshiplabs.plaintask
@@ -223,12 +232,14 @@ targets:
       - path: ../../../native/Shared
       - path: ../../plugins/companions/ios/Sources/Shared/TaskRow.swift
       - path: ../../../../../packages/design-system/PlaintaskTokens.swift
+      - path: PlaintaskWatchWidgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: PlaintaskWatchWidgets/Info.plist
       properties:
         CFBundleDisplayName: Plaintask
         CFBundleShortVersionString: 1.0.0
-        CFBundleVersion: "4"
+        CFBundleVersion: "5"
         PlaintaskAppGroup: $(APP_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
