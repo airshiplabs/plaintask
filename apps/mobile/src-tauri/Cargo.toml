@@ -21,3 +21,7 @@ tauri-plugin-companions = { path = "plugins/companions" }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSFileManager", "NSString", "NSURL"] }
+
+[lints.clippy]
+correctness = "deny"
+suspicious = "deny"

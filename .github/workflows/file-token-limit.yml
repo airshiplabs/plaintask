@@ -1,0 +1,46 @@
+name: File token limit
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  file-token-limit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check text against the first parent of the PR merge
+        shell: python
+        run: |
+          import subprocess
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          if len(git("show", "-s", "--format=%P", "HEAD").split()) != 2:
+              raise SystemExit("Expected a two-parent PR merge")
+
+          # Exact generated lockfile paths only. Inspect committed blobs, not checkout paths.
+          locks = {b"pnpm-lock.yaml", b"apps/desktop/src-tauri/Cargo.lock", b"apps/mobile/src-tauri/Cargo.lock"}
+          limit = 20_000  # 5,000 estimated tokens.
+          changes = git("diff", "--raw", "--no-abbrev", "--no-renames", "-z",
+                        "--diff-filter=AMT", "HEAD^1", "HEAD").split(b"\0")
+          failed = False
+          for header, path in zip(changes[::2], changes[1::2]):
+              old_mode, mode, old, new, status = header.split()
+              if path in locks or not mode.startswith(b"100"):
+                  continue
+              size = int(git("cat-file", "-s", new))
+              if size <= limit or b"\0" in git("cat-file", "blob", new)[:8000]:
+                  continue
+              if old_mode.startswith(b":100") and int(git("cat-file", "-s", old)) > size:
+                  if b"\0" not in git("cat-file", "blob", old)[:8000]:
+                      continue
+              print(f"{path!r} is {size} bytes. Split it or shrink the existing oversized text file.")
+              failed = True
+          raise SystemExit(failed)
