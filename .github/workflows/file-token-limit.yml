@@ -15,8 +15,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Check text against the first parent of the PR merge
-        shell: python
         run: |
+          python3 - <<'PY'
           import subprocess
 
           def git(*args):
@@ -44,3 +44,4 @@ jobs:
               print(f"{path!r} is {size} bytes. Split it or shrink the existing oversized text file.")
               failed = True
           raise SystemExit(failed)
+          PY
