@@ -1,7 +1,7 @@
 {
   "name": "@plaintask/mobile",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Plaintask mobile app (Tauri 2). iOS first.",
   "scripts": {

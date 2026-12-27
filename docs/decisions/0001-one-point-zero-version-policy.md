@@ -5,7 +5,7 @@ Accepted
 
 ## Context
 
-Plaintask 1.0 is the release gate in [#310](https://github.com/airshiplabs/plaintask/issues/310). Before it, the desktop app is 0.10.0 (`desktop-v0.10.0`), the CLI, the npm package `plaintask`, and the MCP Registry entry `io.github.airshiplabs/plaintask` are 0.7.0 (`cli-v0.7.0`), and the iPhone and iPad app is 0.1.0. Below 1.0.0 a breaking changelog entry bumps the minor version. From 1.0.0 it bumps the major. That rule is already what the release skill computes (`.claude/skills/release/scripts/plan.mjs`, the comment at lines 91–93 and the branches at lines 117–126) and what `.claude/skills/keep-a-changelog/SKILL.md` states under Release.
+Plaintask 1.0 is the release gate in [#310](https://github.com/airshiplabs/plaintask/issues/310). Before the version changes, the desktop app was 0.10.0 (`desktop-v0.10.0`), the CLI, the npm package `plaintask`, and the MCP Registry entry `io.github.airshiplabs/plaintask` were 0.7.0 (`cli-v0.7.0`), and the iPhone and iPad app was 0.1.0. Below 1.0.0 a breaking changelog entry bumps the minor version. From 1.0.0 it bumps the major. That rule is already what the release skill computes (`.claude/skills/release/scripts/plan.mjs`, the comment at lines 91–93 and the branches at lines 117–126) and what `.claude/skills/keep-a-changelog/SKILL.md` states under Release.
 
 [#310](https://github.com/airshiplabs/plaintask/issues/310) freezes scope: 1.0 ships the desktop app that 0.10.0 already ships, plus fixes merged since, the CLI and MCP server, and the public spec at `docs/file-format.md`. It adds no feature. Paid sync is out of the launch. This decision follows that freeze.
 
@@ -22,7 +22,7 @@ Tags keep the prefixes in `.claude/skills/keep-a-changelog/FORMAT.md`: `desktop-
 
 ## Decision
 
-1.0.0 is one release of two components, cut together:
+The GitHub release of 1.0.0 covers two components, cut together:
 
 - The desktop app, tag `desktop-v1.0.0`, marked latest on GitHub.
 - The CLI and the MCP server, which are one package. Tag `cli-v1.0.0`. npm package `plaintask` at 1.0.0. MCP Registry server `io.github.airshiplabs/plaintask` at 1.0.0. This release is not marked latest.
@@ -38,7 +38,7 @@ Semver applies from 1.0.0 on, which is the rule the release skill already implem
 - Otherwise the patch version bumps.
 - Below 1.0.0, a breaking entry still bumps the minor version. 1.0.0 is the point that changes.
 
-The iPhone and iPad app stays pre-1.0. Its version stays on 0.x TestFlight builds (`apps/mobile/src-tauri/tauri.conf.json` is 0.1.0). It is outside this promise. A TestFlight upload is not a `desktop-v` or `cli-v` release and is never marked latest. The release skill already treats an iOS upload as a build number, not a version release.
+The iPhone and iPad app moves independently to `1.0.0`. App Store Connect's Version and `CFBundleShortVersionString` on the app and its companions must match the three-part SemVer version (`X.Y.Z`) in `apps/mobile/src-tauri/tauri.conf.json`. Each TestFlight or App Store upload increments the build number across all five targets. An upload creates no `desktop-v` or `cli-v` release and is never marked latest. Sparkle keeps reading the desktop release's `appcast.xml`.
 
 ### What is a breaking change
 
@@ -82,6 +82,6 @@ The release skill's version math already matches this decision. This record does
 
 A person on 1.x can keep a task folder written by 1.0, and a later 1.x writer leaves bytes it does not understand as the spec already requires. An agent on 1.x can keep calling the six tools with the schemas above.
 
-The iPhone and iPad app can keep shipping 0.x TestFlight builds without a major bump and without being held to this promise.
+Mobile builds can share a version across uploads. The compatibility promises above still cover the desktop app, CLI and MCP server.
 
 How a bad desktop release is pulled off the Sparkle feed is `../../.claude/skills/release/references/bad-release.md`, not a version-number rule.

@@ -23,4 +23,6 @@ Two PRs that add to `[Unreleased]` conflict in the sections and in the link bloc
 
 ## Release
 
+For a TestFlight or App Store upload, follow the iOS steps in `../release/SKILL.md`. An upload creates no tag or changelog section.
+
 Pick the version from the `[Unreleased]` entries by SemVer: any `**Breaking:**` → major (minor while below 1.0.0); any `Added` or `Deprecated` → minor; else patch. Run `release.mjs`, then tag the release commit, signed, with the component's tag prefix: `git tag -s desktop-v0.2.0`.

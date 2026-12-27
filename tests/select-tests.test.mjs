@@ -28,6 +28,8 @@ test('a desktop source change runs the tests that bundle or import it, and the t
 test('a change to the mobile app\'s page, Rust commands or Xcode project runs the tests that read it', () => {
   assert.deepEqual(selected(['apps/mobile/src/main.ts']).tests, ['tests/mobile-app.test.mjs', 'tests/mobile-companions.test.mjs', 'tests/stand-in-commands.test.mjs']);
   assert.deepEqual(selected(['apps/mobile/src-tauri/src/lib.rs']).tests, ['tests/mobile-app.test.mjs', 'tests/stand-in-commands.test.mjs']);
+  assert.deepEqual(selected(['apps/mobile/package.json']).tests, ['tests/mobile-companions.test.mjs']);
+  assert.deepEqual(selected(['apps/mobile/src-tauri/Cargo.toml']).tests, ['tests/mobile-app.test.mjs', 'tests/mobile-companions.test.mjs']);
   assert.deepEqual(selected(['apps/mobile/src-tauri/gen/apple/project.yml']).tests, ['tests/mobile-app.test.mjs', 'tests/mobile-companions.test.mjs']);
 });
 
@@ -55,7 +57,7 @@ test('a changelog change runs the changelog check and the test that commits it t
 });
 
 test('a Tauri Cargo.lock change runs the version check', () => {
-  assert.deepEqual(selected(['apps/mobile/src-tauri/Cargo.lock']).tests, ['tests/tauri-versions.test.mjs']);
+  assert.deepEqual(selected(['apps/mobile/src-tauri/Cargo.lock']).tests, ['tests/mobile-companions.test.mjs', 'tests/tauri-versions.test.mjs']);
   assert.deepEqual(selected(['apps/desktop/src-tauri/Cargo.lock']).tests, ['tests/tauri-versions.test.mjs']);
 });
 

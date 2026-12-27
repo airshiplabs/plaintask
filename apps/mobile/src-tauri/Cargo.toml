@@ -1,6 +1,6 @@
 [package]
 name = "plaintask-mobile"
-version = "0.0.0"
+version = "1.0.0"
 description = "Plaintask mobile app"
 edition = "2021"
 publish = false
