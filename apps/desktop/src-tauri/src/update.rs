@@ -44,6 +44,7 @@ pub fn start(app: &AppHandle) {
             send(&restart, "update-restart", ());
         })),
         gentle_reminders: None,
+        handles_install_on_quit: false,
     };
     match SparkleUpdater::new(main_thread, config) {
         Ok(Some(updater)) => UPDATER.with(|slot| *slot.borrow_mut() = Some(updater)),
