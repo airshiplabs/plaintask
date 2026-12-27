@@ -29,10 +29,12 @@ updates:
         patterns:
           - "@tauri-apps/*"
       npm-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
         exclude-patterns:
           - "@tauri-apps/*"
       npm-major:
+        patterns: ["*"]
         group-by: dependency-name
         exclude-patterns:
           - "@tauri-apps/*"
@@ -62,6 +64,7 @@ updates:
       objc2:
         patterns: ["objc2", "objc2-*", "block2"]
       cargo-minor-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
         exclude-patterns: ["tauri*"]
 
