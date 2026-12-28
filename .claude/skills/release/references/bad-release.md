@@ -6,7 +6,7 @@ Checked 22 Dec 2026, without changing any release or tag:
 
 - `gh release view desktop-v0.10.0 --json isImmutable` is true. `cli-v0.7.0` is true as well.
 - `https://github.com/airshiplabs/plaintask/releases/latest/download/appcast.xml` redirects to `releases/download/desktop-v0.10.0/appcast.xml`. The body is one `<item>`, `sparkle:version` 0.10.0, and no `sparkle:phasedRolloutInterval`.
-- `GET /repos/airshiplabs/plaintask/immutable-releases` was not re-checked. This token received 403. [#313](https://github.com/airshiplabs/plaintask/issues/313) records an earlier result of `{"enabled":true}`. The per-release `isImmutable` flag above is the check this document relies on.
+- `GET /repos/airshiplabs/plaintask/immutable-releases` returned HTTP 200 and `{"enabled":true,"enforced_by_owner":false}` on 28 Dec 2026. An earlier check with another token received 403. [#313](https://github.com/airshiplabs/plaintask/issues/313) records `{"enabled":true}`. The per-release `isImmutable` flag above is the check this document relies on. On 28 Dec 2026 the latest release was still `desktop-v0.10.0`. `cli-v0.8.0` existed and was not latest.
 
 ## What the feed is
 
@@ -84,11 +84,17 @@ Sparkle's publishing docs ([Phased group rollouts](https://sparkle-project.org/d
 
 A phased item is still the update. After the last group it is offered to everyone. It does not take a bad build off the feed. [#310](https://github.com/airshiplabs/plaintask/issues/310) adds no feature in 1.0, and emitting the element would be one. Revisit it only in a later change that adds the element and rehearses it on a local feed.
 
-Assumption: this document does not confirm, from Sparkle's headers, whether the launch check `check_for_update_information` (`update.rs` lines 91–103) counts as a manual check. The decision stands either way, because a manual check skips the phases and a finished rollout still offers the bad build.
+Confirmed 28 Dec 2026 from Sparkle 2.9.6 source, the version bundled in the installed 0.10.0 app. The launch check `check_for_update_information` (`update.rs` lines 91–103) is not a manual check. `SPUUpdateCheck.h` names it the informational probe (`SPUUpdateCheckUpdateInformation`), separate from the user-initiated `checkForUpdates`. `SPUProbingUpdateDriver.m` loads the appcast with `inBackground:YES`. `SUAppcastDriver.m` applies the phased-rollout group only when that background flag is true, and treats a nil group as ready. So the launch check is subject to phased rollout, and Check for Updates stays the manual check that skips it. The decision not to use phased rollout stands: a finished rollout still offers the bad build.
 
 ## Rehearsal
 
-This change did not rehearse the plan. The host is not a Mac, and this work must not create a release or a tag on `airshiplabs/plaintask`. Remy runs the rehearsal on a test copy, then links the result from [#313](https://github.com/airshiplabs/plaintask/issues/313).
+The local-feed rehearsal ran on 28 Dec 2026 on Matthew's Mac, against copies of the installed 0.10.0 app and a feed on `127.0.0.1`. The copies used a throwaway EdDSA key and test identifiers. The repo `Info.plist` and `/Applications/Plaintask.app` were not changed. Sparkle in those copies is 2.9.6. The result is linked from [#313](https://github.com/airshiplabs/plaintask/issues/313).
+
+- Step 1 passed. The feed's only item was 0.10.1. The 0.10.0 copy showed `Plaintask 0.10.1 is available`.
+- Step 2 passed. The feed's only item was 0.10.0. The 0.10.0 copy showed no update toast. The 0.10.1 copy fetched that feed and showed no update toast.
+- Step 3 passed. The feed's only item was 0.10.2, signed with the same throwaway key. Both the 0.10.0 copy and the 0.10.1 copy showed `Plaintask 0.10.2 is available`.
+
+The payloads were placeholder files signed with `sign_update`, not installable DMGs. The rehearsal watched the launch toast. It did not click Update, so it did not install.
 
 Use the local feed in `docs/feature-map/check-for-updates.md` under "A real install". Throwaway EdDSA key, `SUFeedURL` on `127.0.0.1`, two builds, then put the plist back. Do not point a test app at the production feed.
 
@@ -97,9 +103,9 @@ Use the local feed in `docs/feature-map/check-for-updates.md` under "A real inst
 3. Serve an appcast whose only item is a still higher patch, signed with the same throwaway key. Both the original build and the bad build offer the patch.
 4. Write down the three results and the Sparkle version bundled in the build. Link that note from #313.
 
-The GitHub latest move is not part of that local rehearsal. Do not practice `--latest` on `airshiplabs/plaintask`. A throwaway repository is the only place to watch `gh release edit <good> --latest` change `releases/latest/download/appcast.xml`. That half of the rehearsal has not been run.
+The GitHub latest move is not part of that local rehearsal. Do not practice `--latest` on `airshiplabs/plaintask`. A throwaway repository is the only place to watch `gh release edit <good> --latest` change `releases/latest/download/appcast.xml`. That half of the rehearsal has not been run. On 28 Dec 2026 the command was only printed, not run: `gh release edit desktop-v0.9.0 --repo airshiplabs/plaintask --latest`. Before and after, `releases/latest` was `desktop-v0.10.0`, and the feed redirected to `releases/download/desktop-v0.10.0/appcast.xml`. `desktop-v0.9.0` has its own `appcast.xml`, whose `sparkle:version` is 0.9.0.
 
-Assumption: Sparkle's docs cited here do not say whether a DMG already downloaded still installs after the feed drops that item. Treat a Mac that already clicked Update as able to install the bad build. Say so in the notes.
+Confirmed 28 Dec 2026 from Sparkle 2.9.6 source, not by installing. When a check starts and Sparkle already holds a downloaded update, `SPUUpdater.m` calls `resumeUpdate:` instead of loading the feed. `SPUBasicUpdateDriver.m` then reports that downloaded item and does not fetch the appcast. A Mac that already downloaded the bad build in that session can still install it after the feed drops the item. Treat a Mac that already clicked Update as able to install the bad build. Say so in the notes. This was not tested across quitting and relaunching the app.
 
 ## Lost Sparkle key or Developer ID certificate
 
@@ -109,4 +115,4 @@ Sparkle key missing. `setup.md` under `sparkle-key`: lose the private half and n
 
 Developer ID certificate missing. `setup.md` under `signing-identity`: the private key exists only in the keychain that created it, and a lost key means a new certificate. The Account Holder creates the new Developer ID Application certificate, exports a new `.p12`, and notarizes new builds with it. Gatekeeper and notarization follow that new certificate. The Sparkle check on an already installed copy is the EdDSA key, which `setup.md` states separately.
 
-Assumption: these docs do not say whether Sparkle will install an update whose Developer ID certificate is a different certificate from the one that signed the installed app, when the EdDSA signature still matches `SUPublicEDKey`. Do not plan on that working, and do not plan on it failing. If the certificate is lost and the EdDSA key is not, ship the patch both ways that are already known: a Sparkle update signed with the existing EdDSA key, and a hand download for anyone the update does not reach. Confirm the certificate backup through #311 before the 1.0 cut so this branch is unused.
+Confirmed 28 Dec 2026 from Sparkle 2.9.6 source (`SUUpdateValidator.m`), not by installing two differently signed builds. For an app bundle, Sparkle accepts the update when the EdDSA signature matches the installed public key, or when the Apple code signature matches the installed app. A different Developer ID fails the code-signature match, but a matching EdDSA signature is enough, unless the new app's own code signature is present and corrupted. If the certificate is lost and the EdDSA key is not, a Sparkle update signed with the existing EdDSA key is the path the source supports. Still ship a hand download for anyone the update does not reach. Confirm the certificate backup through #311 before the 1.0 cut so this branch is unused.
