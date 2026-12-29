@@ -5,5 +5,5 @@ useDefault = true
 [[allowlists]]
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^tests/desktop-app\.test\.mjs$''', '''^apps/desktop/src-tauri/src/sync_store\.rs$''']
+paths = ['''^tests/desktop-app\.test\.mjs$''', '''^tests/desktop-app/selectors\.mjs$''', '''^apps/desktop/src-tauri/src/sync_store\.rs$''']
 regexes = ['''^AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA$''']
