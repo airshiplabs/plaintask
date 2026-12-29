@@ -127,6 +127,7 @@ test('pre-commit checks only staged workflows using the installed script', async
   const clean = `name: Check
 on: push
 permissions: {}
+concurrency: { group: check, cancel-in-progress: true }
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -147,6 +148,11 @@ jobs:
     return t.skip('zizmor is installed in the dedicated security job');
   }
   assert.equal(valid.status, 0, valid.stderr);
+
+  await stage(tmp, env, workflow, clean.replace(/^concurrency: .*$/m, ''));
+  const incomplete = commit('omit concurrency limits');
+  assert.notEqual(incomplete.status, 0);
+  assert.match(incomplete.stderr, /concurrency-limits/);
 
   await stage(tmp, env, workflow, clean.replace('on: push', 'on: pull_request_target'));
   await writeFile(join(tmp, workflow), clean);

@@ -48,7 +48,7 @@ find_zizmor() {
 run_zizmor() {
   zizmor_bin=$1
   shift
-  "$zizmor_bin" --offline --strict-collection --min-severity medium --pedantic --no-progress "$@"
+  "$zizmor_bin" --offline --strict-collection --min-severity low --pedantic --no-progress "$@"
 }
 
 if [ "$STAGED" -eq 1 ]; then

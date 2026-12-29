@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 export const RUN_ALL = [
+  '.node-version',
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',

@@ -17,8 +17,16 @@ export const SIGNATURE = Object.freeze({ developerId: 'developer-id', adhoc: 'ad
 // Tauri signs with APPLE_SIGNING_IDENTITY and notarizes by itself when the credential variables are set.
 // The release notarizes the DMG in its own step, so a build starts with none of them.
 const TAURI_APPLE_VARIABLES = Object.freeze([
-  'APPLE_SIGNING_IDENTITY', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_TEAM_ID', 'APPLE_API_KEY', 'APPLE_API_ISSUER',
-  'APPLE_API_KEY_PATH', 'APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_PROVIDER_SHORT_NAME',
+  'APPLE_SIGNING_IDENTITY',
+  'APPLE_ID',
+  'APPLE_PASSWORD',
+  'APPLE_TEAM_ID',
+  'APPLE_API_KEY',
+  'APPLE_API_ISSUER',
+  'APPLE_API_KEY_PATH',
+  'APPLE_CERTIFICATE',
+  'APPLE_CERTIFICATE_PASSWORD',
+  'APPLE_PROVIDER_SHORT_NAME',
 ]);
 
 const IDENTITY_LINE = /^\s*\d+\) ([0-9A-F]{40}) "(Developer ID Application: (.+) \(([A-Z0-9]{10})\))"/;
@@ -42,16 +50,26 @@ export function checksumLine(sha256, fileName) {
  * @returns {{ ok: true, identity: string, teamName: string, teamId: string } | { ok: false, reason: string }}
  */
 export function pickIdentity(findIdentityOutput, override) {
-  const found = findIdentityOutput.split('\n').map((line) => IDENTITY_LINE.exec(line)).filter(Boolean)
+  const found = findIdentityOutput
+    .split('\n')
+    .map((line) => IDENTITY_LINE.exec(line))
+    .filter(Boolean)
     .map(([, hash, name, teamName, teamId]) => ({ hash, name, teamName, teamId }));
   if (override !== undefined) {
     const match = found.find(({ hash, name }) => override === hash || override === name);
-    if (!match) return { ok: false, reason: `no Developer ID Application identity matches --identity ${JSON.stringify(override)}` };
+    if (!match)
+      return {
+        ok: false,
+        reason: `no Developer ID Application identity matches --identity ${JSON.stringify(override)}`,
+      };
     return { ok: true, identity: override, teamName: match.teamName, teamId: match.teamId };
   }
   if (found.length === 0) return { ok: false, reason: 'no Developer ID Application identity is in the keychain' };
   if (found.length > 1) {
-    return { ok: false, reason: `${found.length} Developer ID Application identities are in the keychain; pass --identity <SHA-1 hash>: ${found.map(({ hash }) => hash).join(', ')}` };
+    return {
+      ok: false,
+      reason: `${found.length} Developer ID Application identities are in the keychain; pass --identity <SHA-1 hash>: ${found.map(({ hash }) => hash).join(', ')}`,
+    };
   }
   return { ok: true, identity: found[0].name, teamName: found[0].teamName, teamId: found[0].teamId };
 }
@@ -89,7 +107,8 @@ export function entitlementProblems(expected, actual) {
   const problems = [];
   for (const key of Object.keys(expected)) {
     if (!Object.hasOwn(actual, key)) problems.push(`missing ${key}`);
-    else if (JSON.stringify(actual[key]) !== JSON.stringify(expected[key])) problems.push(`${key} is ${JSON.stringify(actual[key])}, expected ${JSON.stringify(expected[key])}`);
+    else if (JSON.stringify(actual[key]) !== JSON.stringify(expected[key]))
+      problems.push(`${key} is ${JSON.stringify(actual[key])}, expected ${JSON.stringify(expected[key])}`);
   }
   for (const key of Object.keys(actual)) {
     if (!Object.hasOwn(expected, key)) problems.push(`unexpected ${key}`);
@@ -120,7 +139,8 @@ export function entitlementProblems(expected, actual) {
  * @returns {{ ok: boolean, checks: { id: string, ok: boolean, skipped?: true, detail: string }[] }}
  */
 export function assessArtifact(facts, expected) {
-  const developerIdOnly = (id, ok, detail) => (expected.adhoc ? { id, ok: true, skipped: true, detail: 'skipped (adhoc)' } : { id, ok, detail });
+  const developerIdOnly = (id, ok, detail) =>
+    expected.adhoc ? { id, ok: true, skipped: true, detail: 'skipped (adhoc)' } : { id, ok, detail };
   const dmg = facts.dmgSignature;
   const app = facts.appSignature;
   const entitlements = entitlementProblems(expected.entitlements, facts.entitlements);
@@ -133,35 +153,84 @@ export function assessArtifact(facts, expected) {
     !app.verified && 'codesign --verify --deep --strict failed',
     app.display.identifier !== BUNDLE_ID && `identifier is ${app.display.identifier}`,
     // An ad-hoc build is signed without the hardened runtime: its library validation refuses Sparkle.framework without a Team ID.
-    ...(expected.adhoc ? [] : [!app.display.flags.includes('runtime') && 'hardened runtime is off', ...developerIdProblems(app.display, expected.teamId)]),
+    ...(expected.adhoc
+      ? []
+      : [
+          !app.display.flags.includes('runtime') && 'hardened runtime is off',
+          ...developerIdProblems(app.display, expected.teamId),
+        ]),
   ].filter(Boolean);
 
   const checks = [
     { id: 'dmg-sha256', ok: facts.dmgSha256 === expected.sha256, detail: facts.dmgSha256 },
     { id: 'dmg-image', ok: facts.dmgImageValid, detail: 'hdiutil verify' },
-    developerIdOnly('dmg-signature', dmg.verified && developerIdProblems(dmg.display, expected.teamId).length === 0,
-      dmg.verified ? developerIdProblems(dmg.display, expected.teamId).join('; ') || dmg.display.authorities[0] : 'codesign --verify --strict failed'),
+    developerIdOnly(
+      'dmg-signature',
+      dmg.verified && developerIdProblems(dmg.display, expected.teamId).length === 0,
+      dmg.verified
+        ? developerIdProblems(dmg.display, expected.teamId).join('; ') || dmg.display.authorities[0]
+        : 'codesign --verify --strict failed',
+    ),
     developerIdOnly('dmg-stapled', facts.dmgStapled, 'stapler validate'),
     developerIdOnly('dmg-gatekeeper', facts.dmgGatekeeper, 'spctl -a -t open --context context:primary-signature'),
-    { id: 'volume-layout', ok: facts.volume.hasApp && facts.volume.applicationsLink === '/Applications',
-      detail: `${PRODUCT_NAME}.app ${facts.volume.hasApp ? 'present' : 'missing'}; Applications -> ${facts.volume.applicationsLink}` },
-    { id: 'app-signature', ok: appProblems.length === 0, detail: appProblems.join('; ') || (app.display.authorities[0] ?? 'adhoc') },
+    {
+      id: 'volume-layout',
+      ok: facts.volume.hasApp && facts.volume.applicationsLink === '/Applications',
+      detail: `${PRODUCT_NAME}.app ${facts.volume.hasApp ? 'present' : 'missing'}; Applications -> ${facts.volume.applicationsLink}`,
+    },
+    {
+      id: 'app-signature',
+      ok: appProblems.length === 0,
+      detail: appProblems.join('; ') || (app.display.authorities[0] ?? 'adhoc'),
+    },
     developerIdOnly('app-notarized', facts.appNotarized, 'codesign --check-notarization'),
     developerIdOnly('app-distribution', facts.appDistribution, 'syspolicy_check distribution'),
-    { id: 'app-entitlements', ok: entitlements.length === 0, detail: entitlements.join('; ') || `${Object.keys(facts.entitlements).length} entitlements match Entitlements.plist` },
+    {
+      id: 'app-entitlements',
+      ok: entitlements.length === 0,
+      detail:
+        entitlements.join('; ') || `${Object.keys(facts.entitlements).length} entitlements match Entitlements.plist`,
+    },
     // Sparkle compares an update's version with CFBundleVersion, so both carry the release's version.
-    { id: 'app-version', ok: facts.bundleVersion === expected.version && facts.bundleBuild === expected.version,
-      detail: `CFBundleShortVersionString ${facts.bundleVersion}, CFBundleVersion ${facts.bundleBuild}` },
+    {
+      id: 'app-version',
+      ok: facts.bundleVersion === expected.version && facts.bundleBuild === expected.version,
+      detail: `CFBundleShortVersionString ${facts.bundleVersion}, CFBundleVersion ${facts.bundleBuild}`,
+    },
     // Notarization accepts a sandboxed Installer.xpc, but then Sparkle cannot launch the installer and no update installs.
-    { id: 'app-sparkle-installer', ok: facts.installerEntitlements !== null && !facts.installerEntitlements['com.apple.security.app-sandbox'],
-      detail: facts.installerEntitlements === null ? `no ${SPARKLE_INSTALLER} in the app` : facts.installerEntitlements['com.apple.security.app-sandbox'] ? `${SPARKLE_INSTALLER} is signed with the app sandbox` : `${SPARKLE_INSTALLER} is signed outside the sandbox` },
+    {
+      id: 'app-sparkle-installer',
+      ok: facts.installerEntitlements !== null && !facts.installerEntitlements['com.apple.security.app-sandbox'],
+      detail:
+        facts.installerEntitlements === null
+          ? `no ${SPARKLE_INSTALLER} in the app`
+          : facts.installerEntitlements['com.apple.security.app-sandbox']
+            ? `${SPARKLE_INSTALLER} is signed with the app sandbox`
+            : `${SPARKLE_INSTALLER} is signed outside the sandbox`,
+    },
     { id: 'app-arch', ok: facts.archs === MACHO_ARCH, detail: `lipo -archs ${facts.archs}` },
-    { id: 'app-no-verify-channel', ok: !facts.verifyChannel, detail: facts.verifyChannel ? `the binary holds ${VERIFY_CHANNEL_MARK}: it was built with the cargo feature verify` : `no ${VERIFY_CHANNEL_MARK} in the binary` },
+    {
+      id: 'app-no-verify-channel',
+      ok: !facts.verifyChannel,
+      detail: facts.verifyChannel
+        ? `the binary holds ${VERIFY_CHANNEL_MARK}: it was built with the cargo feature verify`
+        : `no ${VERIFY_CHANNEL_MARK} in the binary`,
+    },
     { id: 'app-launch', ok: facts.launch.ready, detail: facts.launch.detail },
-    developerIdOnly('app-notary-log', facts.appNotaryLog?.status === 'Accepted' && appLogErrors.length === 0,
-      facts.appNotaryLog ? `status ${facts.appNotaryLog.status}; ${appLogErrors.length} error(s), ${appLogWarnings} warning(s)` : 'app-notary-log.json is missing'),
-    developerIdOnly('notary-log', facts.notaryLog?.status === 'Accepted' && logErrors.length === 0,
-      facts.notaryLog ? `status ${facts.notaryLog.status}; ${logErrors.length} error(s), ${logWarnings} warning(s)` : 'notary-log.json is missing'),
+    developerIdOnly(
+      'app-notary-log',
+      facts.appNotaryLog?.status === 'Accepted' && appLogErrors.length === 0,
+      facts.appNotaryLog
+        ? `status ${facts.appNotaryLog.status}; ${appLogErrors.length} error(s), ${appLogWarnings} warning(s)`
+        : 'app-notary-log.json is missing',
+    ),
+    developerIdOnly(
+      'notary-log',
+      facts.notaryLog?.status === 'Accepted' && logErrors.length === 0,
+      facts.notaryLog
+        ? `status ${facts.notaryLog.status}; ${logErrors.length} error(s), ${logWarnings} warning(s)`
+        : 'notary-log.json is missing',
+    ),
   ];
   return { ok: checks.every((check) => check.ok), checks };
 }
@@ -182,7 +251,8 @@ export function notarizationProblems(display, entitlements, teamId) {
 export function developerIdProblems(display, teamId) {
   return [
     display.adhoc && 'signature is ad-hoc',
-    !display.authorities[0]?.startsWith(DEVELOPER_ID_AUTHORITY) && `first authority is ${display.authorities[0] ?? 'absent'}`,
+    !display.authorities[0]?.startsWith(DEVELOPER_ID_AUTHORITY) &&
+      `first authority is ${display.authorities[0] ?? 'absent'}`,
     display.timestamp === null && 'no secure timestamp',
     display.teamId !== teamId && `team is ${display.teamId}, expected ${teamId}`,
   ].filter(Boolean);
@@ -217,9 +287,11 @@ export function notaryOutcome(result) {
 export function launchVerdict(settled, event, logs) {
   if (settled) return null;
   if (event.type === 'error') return { ready: false, detail: `open did not start: ${event.code}` };
-  if (event.type === 'timeout') return { ready: false, detail: `no "ready" within ${event.limitMs} ms; stderr: ${logs.stderr()}` };
+  if (event.type === 'timeout')
+    return { ready: false, detail: `no "ready" within ${event.limitMs} ms; stderr: ${logs.stderr()}` };
   if (logs.stdout().includes('ready')) return { ready: true, detail: `"ready" after ${event.elapsedMs} ms` };
-  if (event.type === 'exit') return { ready: false, detail: `the app exited (open: ${event.code}) before "ready"; stderr: ${logs.stderr()}` };
+  if (event.type === 'exit')
+    return { ready: false, detail: `the app exited (open: ${event.code}) before "ready"; stderr: ${logs.stderr()}` };
   return null;
 }
 
@@ -228,9 +300,15 @@ export const SPARKLE_INSTALLER = 'Contents/Frameworks/Sparkle.framework/Versions
 
 /** A string value from property-list XML, such as Info.plist's SUFeedURL, or null when the key has no string. Needs no plutil. */
 export function plistString(xml, key) {
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const found = new RegExp(`<key>${escaped}</key>\\s*<string>([^<]*)</string>`).exec(xml ?? '');
-  return found ? found[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') : null;
+  for (const [, name, value] of (xml ?? '').matchAll(/<key>([^<]*)<\/key>\s*<string>([^<]*)<\/string>/g)) {
+    if (name === key)
+      return value
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, '&');
+  }
+  return null;
 }
 
 /** The update feed the app reads (Info.plist SUFeedURL): an asset of each release, read through releases/latest. */
@@ -275,5 +353,7 @@ export function edSignatureProblems(publicKey, signature, bytes) {
   const raw = Buffer.from(publicKey ?? '', 'base64');
   if (raw.length !== 32) return ['SUPublicEDKey is not an Ed25519 public key'];
   const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: raw.toString('base64url') }, format: 'jwk' });
-  return verify(null, bytes, key, Buffer.from(signature, 'base64')) ? [] : ['the signature does not match the file and SUPublicEDKey'];
+  return verify(null, bytes, key, Buffer.from(signature, 'base64'))
+    ? []
+    : ['the signature does not match the file and SUPublicEDKey'];
 }

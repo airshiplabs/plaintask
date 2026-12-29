@@ -169,3 +169,13 @@ test("package.json counts as changed unless only the test script's file globs di
     false,
   );
 });
+
+test('a Node version change runs every check', () => {
+  assert.deepEqual(selected(['.node-version']), {
+    tests: repo.tests,
+    typecheck: true,
+    specs: true,
+    changelog: true,
+    tlc: true,
+  });
+});
