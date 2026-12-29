@@ -161,17 +161,17 @@ export function createViewChrome(
       paintSaving();
       return;
     }
-    $('header', head).insertAdjacentHTML(
-      'beforeend',
-      '<div class="app__confirm" role="group" aria-label="Empty Trash" data-confirm>' +
-        '<span>Delete ' +
-        trashed +
-        (trashed === 1 ? ' task' : ' tasks') +
-        ' forever?</span>' +
-        P.Button({ label: 'Cancel', variant: 'ghost' }) +
-        P.Button({ label: 'Delete forever', variant: 'danger' }) +
-        '</div>',
-    );
+    const confirm = document.createElement('div');
+    confirm.className = 'app__confirm';
+    confirm.setAttribute('role', 'group');
+    confirm.setAttribute('aria-label', 'Empty Trash');
+    confirm.dataset.confirm = '';
+    confirm.innerHTML =
+      '<span></span>' +
+      P.Button({ label: 'Cancel', variant: 'ghost' }) +
+      P.Button({ label: 'Delete forever', variant: 'danger' });
+    $('span', confirm).textContent = 'Delete ' + trashed + (trashed === 1 ? ' task' : ' tasks') + ' forever?';
+    $('header', head).append(confirm);
     paintSaving();
   }
   /** Shows or takes away the question Empty Trash asks, and puts the keyboard on Cancel or back on Empty Trash. */
