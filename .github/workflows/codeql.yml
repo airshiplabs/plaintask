@@ -54,9 +54,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      actions: read
+      actions: read # Identify the run for SARIF.
       contents: read
-      security-events: write
+      security-events: write # Upload the CodeQL results.
     strategy:
       fail-fast: false
       matrix:

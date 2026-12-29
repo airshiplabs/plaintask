@@ -9,13 +9,13 @@ importers:
   .:
     devDependencies:
       '@design-intelligence/ghost':
-        specifier: ^0.37.1
+        specifier: 0.37.1
         version: 0.37.1
       esbuild:
-        specifier: ^0.28.2
+        specifier: 0.28.2
         version: 0.28.2
       markdown-it:
-        specifier: ^15.1.1
+        specifier: 15.1.1
         version: 15.1.1
       oxfmt:
         specifier: 0.84.0
@@ -34,10 +34,10 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@types/node':
-        specifier: ^26.6.12
+        specifier: 26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.1.2
+        specifier: 7.1.2
         version: 7.1.2
 
   apps/desktop:
@@ -46,16 +46,16 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@tauri-apps/api':
-        specifier: ^2.13.0
+        specifier: 2.13.0
         version: 2.13.0
       '@tauri-apps/cli':
-        specifier: ^2.13.1
+        specifier: 2.13.1
         version: 2.13.1
       '@types/node':
-        specifier: ^26.6.12
+        specifier: 26.6.12
         version: 26.6.12
       typescript:
-        specifier: ^7.1.2
+        specifier: 7.1.2
         version: 7.1.2
 
   apps/mobile:
@@ -64,19 +64,19 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@tauri-apps/api':
-        specifier: ^2.13.0
+        specifier: 2.13.0
         version: 2.13.0
       '@tauri-apps/cli':
-        specifier: ^2.13.1
+        specifier: 2.13.1
         version: 2.13.1
       typescript:
-        specifier: ^7.1.2
+        specifier: 7.1.2
         version: 7.1.2
 
   packages/core:
     devDependencies:
       typescript:
-        specifier: ^7.1.2
+        specifier: 7.1.2
         version: 7.1.2
 
 packages:

@@ -3,6 +3,7 @@
   "private": true,
   "description": "Plaintask: a task app that keeps your tasks in plain Markdown files",
   "license": "MIT",
+  "packageManager": "pnpm@10.34.9",
   "scripts": {
     "lint": "node scripts/check-changes.mjs oxlint --deny-warnings",
     "format:check": "node scripts/check-changes.mjs oxfmt --check",
@@ -13,9 +14,9 @@
     "test": "node --experimental-strip-types --test .claude/skills/conventional-commits/*.test.mjs .claude/skills/keep-a-changelog/*.test.mjs .claude/skills/pr-session-footer/*.test.mjs .claude/skills/release/scripts/*.test.mjs .claude/skills/inspect-ui-pixels/scripts/*.test.mjs .claude/skills/checking-desktop-app/scripts/*.test.mjs .claude/skills/exploratory-qa/scripts/*.test.mjs .claude/skills/verify-change/scripts/*.test.mjs .claude/skills/verify-cli/scripts/*.test.mjs .claude/skills/verify-sync/scripts/*.test.mjs .claude/skills/verify-desktop-app/scripts/*.test.mjs \"tests/*.test.mjs\" \"tests/*.test.ts\""
   },
   "devDependencies": {
-    "@design-intelligence/ghost": "^0.37.1",
-    "esbuild": "^0.28.2",
-    "markdown-it": "^15.1.1",
+    "@design-intelligence/ghost": "0.37.1",
+    "esbuild": "0.28.2",
+    "markdown-it": "15.1.1",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0"
   }

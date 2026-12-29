@@ -15,7 +15,6 @@ const cliPath = fileURLToPath(new URL('./validate.mjs', import.meta.url));
 // Only rule, line, and text are contract; message wording is the builder's choice.
 const verdict = (violations) => violations.map(({ rule, line, text }) => ({ rule, line, text }));
 const label = (text) => JSON.stringify(text.slice(0, 80));
-const literally = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
 const runCli = (args, input) =>
   spawnSync(process.execPath, [cliPath, ...args], { input: input ?? '', encoding: 'utf8' });
@@ -47,7 +46,10 @@ test('validateMessage returns the header rule for each header', () => {
     // header-scope-enum: a well-formed scope outside SCOPES, including case variants and paths.
     { text: 'feat(a): x', expected: [{ rule: 'header-scope-enum', line: 1, text: 'feat(a): x' }] },
     { text: 'feat(APP): x', expected: [{ rule: 'header-scope-enum', line: 1, text: 'feat(APP): x' }] },
-    { text: 'feat(sites/plaintask.app): x', expected: [{ rule: 'header-scope-enum', line: 1, text: 'feat(sites/plaintask.app): x' }] },
+    {
+      text: 'feat(sites/plaintask.app): x',
+      expected: [{ rule: 'header-scope-enum', line: 1, text: 'feat(sites/plaintask.app): x' }],
+    },
     { text: 'docs(principles)!: x', expected: [{ rule: 'header-scope-enum', line: 1, text: 'docs(principles)!: x' }] },
     // A bad type is reported before a bad scope.
     { text: 'wip(nope): x', expected: [{ rule: 'header-type-enum', line: 1, text: 'wip(nope): x' }] },
@@ -67,11 +69,20 @@ test('validateMessage returns the header rule for each header', () => {
     { text: 'Add pricing page', expected: [{ rule: 'header-type', line: 1, text: 'Add pricing page' }] },
     { text: ': add x', expected: [{ rule: 'header-type', line: 1, text: ': add x' }] },
     { text: '#42 fix login', expected: [{ rule: 'header-type', line: 1, text: '#42 fix login' }] },
-    { text: "Merge branch 'main' into feat", expected: [{ rule: 'header-merge', line: 1, text: "Merge branch 'main' into feat" }] },
-    { text: "Merge remote-tracking branch 'origin/main'", expected: [{ rule: 'header-merge', line: 1, text: "Merge remote-tracking branch 'origin/main'" }] },
+    {
+      text: "Merge branch 'main' into feat",
+      expected: [{ rule: 'header-merge', line: 1, text: "Merge branch 'main' into feat" }],
+    },
+    {
+      text: "Merge remote-tracking branch 'origin/main'",
+      expected: [{ rule: 'header-merge', line: 1, text: "Merge remote-tracking branch 'origin/main'" }],
+    },
     { text: ' feat: x', expected: [{ rule: 'header-type', line: 1, text: ' feat: x' }] },
     { text: '﻿feat: x', expected: [{ rule: 'header-type', line: 1, text: '﻿feat: x' }] },
-    { text: "Merge branch 'main' into dark-mode", expected: [{ rule: 'header-merge', line: 1, text: "Merge branch 'main' into dark-mode" }] },
+    {
+      text: "Merge branch 'main' into dark-mode",
+      expected: [{ rule: 'header-merge', line: 1, text: "Merge branch 'main' into dark-mode" }],
+    },
     { text: 'Revert "feat: add x"', expected: [{ rule: 'header-type', line: 1, text: 'Revert "feat: add x"' }] },
     { text: 'fixup! Add pricing page', expected: [{ rule: 'header-type', line: 1, text: 'Add pricing page' }] },
     // header-scope.
@@ -85,7 +96,10 @@ test('validateMessage returns the header rule for each header', () => {
     { text: 'feat: ', expected: [{ rule: 'header-description', line: 1, text: 'feat:' }] },
     { text: 'feat:  x', expected: [{ rule: 'header-description', line: 1, text: 'feat:  x' }] },
     // An unclosed 100 000-character scope; a backtracking regex hangs here. No timing assertion.
-    { text: 'feat(' + 'a'.repeat(100000), expected: [{ rule: 'header-scope', line: 1, text: 'feat(' + 'a'.repeat(100000) }] },
+    {
+      text: 'feat(' + 'a'.repeat(100000),
+      expected: [{ rule: 'header-scope', line: 1, text: 'feat(' + 'a'.repeat(100000) }],
+    },
   ];
 
   for (const row of rows) {
@@ -110,26 +124,46 @@ test('validate.mjs exits 0, 1, or 2 and reports on stderr', async (t) => {
 
   const rows = [
     { name: 'conforming file', args: [passFile], status: 0, stderr: [/^$/] },
-    { name: 'non-conforming file', args: [failFile], status: 1, stderr: [/header-type/, /line 1:/, /Add pricing page/] },
+    {
+      name: 'non-conforming file',
+      args: [failFile],
+      status: 1,
+      stderr: [/header-type/, /line 1:/, /Add pricing page/],
+    },
     { name: 'stdin, bad scope', args: ['-'], input: 'feat(): x', status: 1, stderr: [/header-scope/] },
     { name: 'stdin, conforming', args: ['-'], input: 'feat: x', status: 0, stderr: [/^$/] },
-    { name: 'stdin, unknown type lists TYPES', args: ['-'], input: 'wip: x', status: 1, stderr: [/header-type-enum/, literally(TYPES.join(', '))] },
-    { name: 'stdin, unknown scope lists SCOPES', args: ['-'], input: 'feat(nope): x', status: 1, stderr: [/header-scope-enum/, literally(SCOPES.join(', '))] },
+    {
+      name: 'stdin, unknown type lists TYPES',
+      args: ['-'],
+      input: 'wip: x',
+      status: 1,
+      stderr: [/header-type-enum/, TYPES.join(', ')],
+    },
+    {
+      name: 'stdin, unknown scope lists SCOPES',
+      args: ['-'],
+      input: 'feat(nope): x',
+      status: 1,
+      stderr: [/header-scope-enum/, SCOPES.join(', ')],
+    },
     { name: '0-byte file', args: [emptyFile], status: 1, stderr: [/message-empty/] },
     { name: 'empty stdin', args: ['-'], input: '', status: 1, stderr: [/message-empty/] },
     { name: 'invalid UTF-8 decodes to U+FFFD', args: [badUtf8File], status: 1, stderr: [/header-separator/, /fix:�x/] },
     { name: 'no argument', args: [], status: 2, stderr: [/^usage: validate\.mjs /] },
     { name: 'two arguments', args: [passFile, failFile], status: 2, stderr: [/^usage: validate\.mjs /] },
     { name: 'unknown option', args: ['--bogus', passFile], status: 2, stderr: [/^usage: validate\.mjs /] },
-    { name: 'missing path', args: [missingFile], status: 2, stderr: [literally(`cannot read ${missingFile}: ENOENT`)] },
-    { name: 'directory path', args: [directory], status: 2, stderr: [literally(`cannot read ${directory}: EISDIR`)] },
+    { name: 'missing path', args: [missingFile], status: 2, stderr: [`cannot read ${missingFile}: ENOENT`] },
+    { name: 'directory path', args: [directory], status: 2, stderr: [`cannot read ${directory}: EISDIR`] },
   ];
 
   for (const row of rows) {
     const result = runCli(row.args, row.input);
     assert.equal(result.status, row.status, `${row.name}: exit code; stderr was ${JSON.stringify(result.stderr)}`);
     assert.equal(result.stdout, '', `${row.name}: stdout`);
-    for (const pattern of row.stderr) assert.match(result.stderr, pattern, `${row.name}: stderr`);
+    for (const pattern of row.stderr) {
+      if (typeof pattern === 'string') assert.ok(result.stderr.includes(pattern), `${row.name}: stderr`);
+      else assert.match(result.stderr, pattern, `${row.name}: stderr`);
+    }
   }
 });
 
@@ -175,7 +209,11 @@ test('validateMessage judges body, footer, and comment lines by cleanup mode', (
     // Both modes: blank line between header and body (3-prd.md:26-27), collapsed blank runs, CRLF.
     { cleanup: 'whitespace', text: 'feat: add x\n\nbody', expected: [] },
     { cleanup: 'strip', text: 'feat: add x\n\nbody', expected: [] },
-    { cleanup: 'whitespace', text: 'feat: add x\nbody', expected: [{ rule: 'body-leading-blank', line: 2, text: 'body' }] },
+    {
+      cleanup: 'whitespace',
+      text: 'feat: add x\nbody',
+      expected: [{ rule: 'body-leading-blank', line: 2, text: 'body' }],
+    },
     { cleanup: 'strip', text: 'feat: add x\nbody', expected: [{ rule: 'body-leading-blank', line: 2, text: 'body' }] },
     { cleanup: 'whitespace', text: 'feat: add x\n\n\n\nbody', expected: [] },
     { cleanup: 'strip', text: 'feat: add x\n\n\n\nbody', expected: [] },
@@ -195,12 +233,32 @@ test('validateMessage judges body, footer, and comment lines by cleanup mode', (
     { cleanup: 'whitespace', text: 'feat: add x\n\nbreaking change: x', expected: [] },
     { cleanup: 'strip', text: 'feat: add x\n\nbreaking change: x', expected: [] },
     // Both modes: a breaking-change footer with " #" fails on its own line number.
-    { cleanup: 'whitespace', text: 'feat: add x\n\nBREAKING CHANGE #1', expected: [{ rule: 'footer-breaking-change', line: 3, text: 'BREAKING CHANGE #1' }] },
-    { cleanup: 'strip', text: 'feat: add x\n\nBREAKING CHANGE #1', expected: [{ rule: 'footer-breaking-change', line: 3, text: 'BREAKING CHANGE #1' }] },
-    { cleanup: 'whitespace', text: 'feat: add x\n\nbody\n\nBREAKING-CHANGE #1', expected: [{ rule: 'footer-breaking-change', line: 5, text: 'BREAKING-CHANGE #1' }] },
-    { cleanup: 'strip', text: 'feat: add x\n\nbody\n\nBREAKING-CHANGE #1', expected: [{ rule: 'footer-breaking-change', line: 5, text: 'BREAKING-CHANGE #1' }] },
+    {
+      cleanup: 'whitespace',
+      text: 'feat: add x\n\nBREAKING CHANGE #1',
+      expected: [{ rule: 'footer-breaking-change', line: 3, text: 'BREAKING CHANGE #1' }],
+    },
+    {
+      cleanup: 'strip',
+      text: 'feat: add x\n\nBREAKING CHANGE #1',
+      expected: [{ rule: 'footer-breaking-change', line: 3, text: 'BREAKING CHANGE #1' }],
+    },
+    {
+      cleanup: 'whitespace',
+      text: 'feat: add x\n\nbody\n\nBREAKING-CHANGE #1',
+      expected: [{ rule: 'footer-breaking-change', line: 5, text: 'BREAKING-CHANGE #1' }],
+    },
+    {
+      cleanup: 'strip',
+      text: 'feat: add x\n\nbody\n\nBREAKING-CHANGE #1',
+      expected: [{ rule: 'footer-breaking-change', line: 5, text: 'BREAKING-CHANGE #1' }],
+    },
     // whitespace only: '#' lines are message text.
-    { cleanup: 'whitespace', text: 'feat: add x\n# note', expected: [{ rule: 'body-leading-blank', line: 2, text: '# note' }] },
+    {
+      cleanup: 'whitespace',
+      text: 'feat: add x\n# note',
+      expected: [{ rule: 'body-leading-blank', line: 2, text: '# note' }],
+    },
     {
       cleanup: 'whitespace',
       text: '# a\n# b',
@@ -219,7 +277,11 @@ test('validateMessage judges body, footer, and comment lines by cleanup mode', (
   ];
 
   for (const row of rows) {
-    assert.deepEqual(verdict(validateMessage(row.text, { cleanup: row.cleanup })), row.expected, `${row.cleanup} ${label(row.text)}`);
+    assert.deepEqual(
+      verdict(validateMessage(row.text, { cleanup: row.cleanup })),
+      row.expected,
+      `${row.cleanup} ${label(row.text)}`,
+    );
   }
 
   assert.throws(() => validateMessage('feat: x', { cleanup: 'verbatim' }), RangeError);
@@ -233,17 +295,39 @@ test('validate.mjs exits 0, 1, or 2 and reports on stderr: --cleanup rows', asyn
 
   const rows = [
     { name: 'no option', args: [noteFile], status: 1, stderr: [/body-leading-blank/, /line 2: # note/] },
-    { name: '--cleanup=whitespace', args: ['--cleanup=whitespace', noteFile], status: 1, stderr: [/body-leading-blank/, /line 2: # note/] },
+    {
+      name: '--cleanup=whitespace',
+      args: ['--cleanup=whitespace', noteFile],
+      status: 1,
+      stderr: [/body-leading-blank/, /line 2: # note/],
+    },
     { name: '--cleanup=strip', args: ['--cleanup=strip', noteFile], status: 0, stderr: [/^$/] },
-    { name: 'stdin, option first', args: ['--cleanup=strip', '-'], input: 'feat: add x\n# note', status: 0, stderr: [/^$/] },
-    { name: 'stdin, option last', args: ['-', '--cleanup=strip'], input: 'feat: add x\n# note', status: 0, stderr: [/^$/] },
+    {
+      name: 'stdin, option first',
+      args: ['--cleanup=strip', '-'],
+      input: 'feat: add x\n# note',
+      status: 0,
+      stderr: [/^$/],
+    },
+    {
+      name: 'stdin, option last',
+      args: ['-', '--cleanup=strip'],
+      input: 'feat: add x\n# note',
+      status: 0,
+      stderr: [/^$/],
+    },
     {
       name: 'bad value',
       args: ['--cleanup=verbatim', noteFile],
       status: 2,
       stderr: [/^usage: validate\.mjs \[--cleanup=whitespace\|strip\] <message-file \| ->$/m],
     },
-    { name: 'repeated option', args: ['--cleanup=strip', '--cleanup=strip', noteFile], status: 2, stderr: [/^usage: validate\.mjs /] },
+    {
+      name: 'repeated option',
+      args: ['--cleanup=strip', '--cleanup=strip', noteFile],
+      status: 2,
+      stderr: [/^usage: validate\.mjs /],
+    },
   ];
 
   for (const row of rows) {
