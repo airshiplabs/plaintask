@@ -80,7 +80,7 @@ export const READS = {
   'tests/mcp-registry.test.mjs': ['apps/cli/package.json', 'apps/cli/server.json', '.github/workflows/publish-cli.yml'],
   'tests/pre-commit-hook.test.mjs': ['apps/desktop/CHANGELOG.md', 'apps/desktop/moved-tags.json', '.github/workflows/'],
   'tests/design-system.test.mjs': ['packages/design-system/'],
-  'tests/desktop-app.test.mjs': ['apps/desktop/src-tauri/src/settings.rs'],
+  'tests/desktop-app/settings-and-agents.mjs': ['apps/desktop/src-tauri/src/settings.rs'],
   'tests/feature-map-commands.test.mjs': ['docs/feature-map/', 'apps/cli/src/cli.ts'],
   'tests/repo-rules.test.mjs': [
     'docs/cli-principles/parity.md',
