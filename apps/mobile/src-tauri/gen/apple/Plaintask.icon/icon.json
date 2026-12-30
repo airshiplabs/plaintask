@@ -1,0 +1,28 @@
+{
+  "fill": { "solid": "srgb:1.00000,1.00000,1.00000,1.00000" },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Dots.svg",
+          "name": "Dots",
+          "fill-specializations": [
+            { "appearance": "dark", "value": { "solid": "srgb:0.93333,0.94118,0.95294,1.00000" } },
+            { "appearance": "tinted", "value": { "solid": "extended-gray:1.00000,1.00000" } }
+          ]
+        },
+        {
+          "image-name": "Square.svg",
+          "name": "Square",
+          "fill-specializations": [
+            { "appearance": "dark", "value": { "solid": "srgb:0.54118,0.57647,1.00000,1.00000" } },
+            { "appearance": "tinted", "value": { "solid": "extended-gray:1.00000,1.00000" } }
+          ]
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.25 },
+      "translucency": { "enabled": true, "value": 0.18 }
+    }
+  ],
+  "supported-platforms": { "circles": ["watchOS"], "squares": "shared" }
+}
