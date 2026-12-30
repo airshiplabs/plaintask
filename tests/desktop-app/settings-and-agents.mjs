@@ -324,6 +324,27 @@ test('the Settings window shows every row without scrolling when Pro sync is off
   }
 });
 
+test('Settings keeps focus in the panel at double text size', async (t) => {
+  const page = await openSettings(t, { width: 520, height: 280, sync: { answers: SIGN_IN } });
+  await page.poll(SETTINGS, SHOWN);
+  assert.equal(await page.evaluate('document.querySelector("main h1")?.textContent'), 'Settings');
+  await page.evaluate('document.documentElement.style.fontSize = "200%"');
+  await page.evaluate(click('#agents-tab'));
+  await page.evaluate('document.querySelector("[type=radio]:checked").focus()');
+  assert.equal(await page.evaluate('scrollY'), 0);
+  assert.equal(await page.evaluate('document.querySelector("#agents-tab").getBoundingClientRect().top >= 0'), true);
+  await page.evaluate(click('#sync-tab'));
+  await page.poll(SYNC_VALUE, (v) => v === 'Off');
+  await page.evaluate(click('#sync button'));
+  await page.evaluate(fill('#sync-email', 'ada@example.com'));
+  assert.ok(await page.poll('document.activeElement.id === "sync-code"'));
+  const [top, bottom, panel, height] = await page.evaluate(`[
+    document.activeElement.getBoundingClientRect().top, document.activeElement.getBoundingClientRect().bottom,
+    document.querySelector("#sync").getBoundingClientRect().top, innerHeight
+  ]`);
+  assert.ok(top >= panel + 4 && bottom <= height - 4, 'the field and its focus ring should fit inside the panel');
+});
+
 test('Settings tabs wrap, select with Command, and keep document and Mac titles in sync', async (t) => {
   const page = await openSettings(t);
   await page.poll(SETTINGS, SHOWN);

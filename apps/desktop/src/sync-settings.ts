@@ -300,6 +300,7 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     const id = attempt;
     const element = root.querySelector('form')!;
     const field = element.querySelector<Field>('input,textarea')!;
+    field.onfocus = () => field.scrollIntoView({ block: 'nearest' });
     field.setAttribute('aria-describedby', 'sync-note sync-error');
     const hint = element.querySelector<HTMLElement>('[data-note]')!;
     hint.id = 'sync-note';
