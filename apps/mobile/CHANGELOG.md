@@ -38,7 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Swipe a task left, or tap Move to Trash on the open task, to delete it; rows show no bin ([#235])
 - The shortcuts field says Find shortcuts, and the sidebar says Views ([#295])
 - Empty Today now says only “All clear for today” ([#328])
-- The app icon uses Liquid Glass on iPhone, iPad and Apple Watch ([#353])
 
 ### Fixed
 
@@ -122,4 +121,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#295]: https://github.com/airshiplabs/plaintask/pull/295
 [#324]: https://github.com/airshiplabs/plaintask/pull/324
 [#328]: https://github.com/airshiplabs/plaintask/pull/328
-[#353]: https://github.com/airshiplabs/plaintask/pull/353
