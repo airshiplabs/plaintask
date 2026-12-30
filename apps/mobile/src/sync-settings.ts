@@ -67,7 +67,7 @@ export function syncSettings(
   function update() {
     const failed = signedOutElsewhere
       ? revoked
-      : status?.state !== 'error'
+      : unavailable || status?.state !== 'error'
         ? ''
         : status.message.includes("couldn't reach")
           ? unreachable
@@ -76,7 +76,7 @@ export function syncSettings(
       !unavailable && status?.state === 'offline' ? (navigator.onLine === false ? offline : unreachable) : '';
     const line =
       failed ||
-      unavailable ||
+      (unavailable && 'Off') ||
       disconnected ||
       (!signedIn
         ? 'Off'
@@ -86,11 +86,11 @@ export function syncSettings(
             ? 'Syncing…'
             : 'Starting…');
     for (const label of document.querySelectorAll('[data-sync-line]')) label.textContent = line;
-    access.textContent = grace || (failed ? unavailable : '');
+    access.textContent = unavailable || grace;
     access.hidden = !access.textContent;
-    const message = failed || disconnected || grace;
+    const message = failed || unavailable || disconnected || grace;
     banner.hidden = !message;
-    banner.classList.toggle('is-error', !!failed || disconnected === unreachable);
+    banner.classList.toggle('is-error', !!failed || !!unavailable || disconnected === unreachable);
     if (banner.textContent !== message) {
       banner.textContent = message;
       announce.textContent = message;
@@ -104,6 +104,13 @@ export function syncSettings(
     error.textContent = '';
     sheet.scrollTop = 0;
   }
+  function invalid(message: string) {
+    error.textContent = message;
+    const input = step.querySelector<HTMLElement>('#sync-input');
+    input?.setAttribute('aria-invalid', 'true');
+    input?.focus();
+  }
+
   function run(action: () => Promise<void>, button?: HTMLButtonElement, pending?: string) {
     if (busy) return;
     const current = epoch;
@@ -116,7 +123,14 @@ export function syncSettings(
     }
     void action()
       .catch((e: unknown) => {
-        if (epoch === current) error.textContent = failure(e);
+        if (epoch !== current) return;
+        if (
+          e instanceof RecoveryWordsRefused ||
+          e instanceof BoxRefused ||
+          (e instanceof SyncRefused && ['wrong_code', 'expired', 'no_code', 'no_customer'].includes(e.code))
+        ) {
+          invalid(failure(e));
+        } else error.textContent = failure(e);
       })
       .finally(() => {
         if (epoch !== current) return;
@@ -156,7 +170,11 @@ export function syncSettings(
     label.htmlFor = input.id;
     const hint = element('p', note);
     hint.id = 'sync-note';
-    input.setAttribute('aria-describedby', 'sync-note');
+    input.setAttribute('aria-describedby', 'sync-note sync-error');
+    input.addEventListener('input', () => {
+      input.removeAttribute('aria-invalid');
+      error.textContent = '';
+    });
     const send = element('button', submit);
     send.className = 'pt-btn pt-btn--primary';
     form.append(label, hint, input, send);
@@ -217,7 +235,7 @@ export function syncSettings(
           });
         },
         item,
-      );
+      ).setAttribute('aria-label', 'Sign out ' + name);
       list.append(item);
     };
     row(device.device, 'This ' + deviceName, true);
@@ -243,7 +261,13 @@ export function syncSettings(
 
   async function save(device: SyncDevice, generation: number) {
     const current = epoch;
-    await sync.session(generation).store.write('device.json', deviceRecordText(device));
+    done.disabled = true;
+    try {
+      await sync.session(generation).store.write('device.json', deviceRecordText(device));
+      pendingSession = undefined;
+    } finally {
+      done.disabled = false;
+    }
     if (!device.words) restart();
     if (current === epoch) showDevice(device, generation);
   }
@@ -252,15 +276,24 @@ export function syncSettings(
     if (!device.words) return devices(device);
     reset();
     const words = element('ol');
-    for (const word of device.words) words.append(element('li', word));
+    const heading = element('h3', 'Recovery key');
+    heading.tabIndex = -1;
+    for (const [index, word] of device.words.entries()) {
+      const item = element('li', word);
+      const position = element('span', 'Word ' + (index + 1) + ' of 24, ');
+      position.className = 'mobile-sync-announce';
+      item.prepend(position);
+      words.append(item);
+    }
     step.append(
-      element('h3', 'Recovery key'),
+      heading,
       element(
         'p',
         'Write these 24 words down and keep them safe. You need them on another device. If you lose the words and every signed-in device, we can’t open your server copies. Your local tasks stay on your devices.',
       ),
       words,
     );
+    heading.focus({ preventScroll: true });
     button('I wrote these words down', () =>
       save(
         {
@@ -274,7 +307,15 @@ export function syncSettings(
     ).className = 'pt-btn pt-btn--primary';
   }
 
+  let pendingSession: { token: string; device: string } | undefined;
+  async function discardSession() {
+    const session = pendingSession;
+    pendingSession = undefined;
+    if (session) await server.signOutDevice(session.token, session.device).catch(() => {});
+  }
+
   function recovery(token: string, device: string, sealed: string, generation: number) {
+    pendingSession = { token, device };
     const input = element('textarea');
     input.rows = 4;
     input.autocomplete = 'off';
@@ -304,7 +345,11 @@ export function syncSettings(
           ),
         );
         button('Start syncing', () => save(record, generation)).className = 'pt-btn pt-btn--primary';
-        button('Cancel', async () => sheet.close());
+        button('Cancel', async () => {
+          const confirmation = epoch;
+          await discardSession();
+          if (confirmation === epoch) sheet.close();
+        });
       },
     );
     const count = element('span');
@@ -327,7 +372,7 @@ export function syncSettings(
       const pasted = event.clipboardData?.getData('text').trim() ?? '';
       if (pasted.length > 6) {
         event.preventDefault();
-        error.textContent = 'Enter the 6-digit code.';
+        invalid('Enter the 6-digit code.');
       }
     };
     field(
@@ -338,34 +383,43 @@ export function syncSettings(
       'Signing in…',
       async (value) => {
         if (!/^\d{6}$/.test(value)) {
-          error.textContent = 'Enter the 6-digit code.';
+          invalid('Enter the 6-digit code.');
           return;
         }
         const current = epoch;
         const generation = await sync.generation();
         const { token, device } = await server.signIn(email, value);
-        if (current !== epoch) return;
-        let sealed = await server.accountKey(token);
-        if (current !== epoch) return;
-        if (sealed === null) {
-          const accountKey = newAccountKey(crypto);
-          const words = await recoveryWords(crypto, crypto.getRandomValues(new Uint8Array(32)));
-          const box = await sealAccountKey(crypto, accountKey, words);
-          const path = await folder();
+        let retained = false;
+        try {
           if (current !== epoch) return;
-          // Once the server accepts the key, its words must survive dismissal and relaunch.
-          done.disabled = true;
-          try {
-            if ((await server.storeAccountKey(token, box)) === 'stored') {
-              return await save({ token, device, accountKey, folder: path, words }, generation);
+          let sealed = await server.accountKey(token);
+          if (current !== epoch) return;
+          if (sealed === null) {
+            const accountKey = newAccountKey(crypto);
+            const words = await recoveryWords(crypto, crypto.getRandomValues(new Uint8Array(32)));
+            const box = await sealAccountKey(crypto, accountKey, words);
+            const path = await folder();
+            if (current !== epoch) return;
+            // Once the server accepts the key, its words must survive dismissal and relaunch.
+            done.disabled = true;
+            try {
+              if ((await server.storeAccountKey(token, box)) === 'stored') {
+                await save({ token, device, accountKey, folder: path, words }, generation);
+                retained = true;
+                return;
+              }
+              sealed = await server.accountKey(token);
+            } finally {
+              done.disabled = false;
             }
-            sealed = await server.accountKey(token);
-          } finally {
-            done.disabled = false;
           }
+          if (!sealed) throw new Error();
+          if (current !== epoch) return;
+          recovery(token, device, sealed, generation);
+          retained = true;
+        } finally {
+          if (!retained) await server.signOutDevice(token, device).catch(() => {});
         }
-        if (!sealed) throw new Error();
-        if (current === epoch) recovery(token, device, sealed, generation);
       },
     );
     button('Send another code', () => request(email), step, 'Sending code…');
@@ -388,7 +442,7 @@ export function syncSettings(
       'Sending code…',
       async (value) => {
         if (!value || !email.validity.valid) {
-          error.textContent = 'Enter a valid email address.';
+          invalid('Enter a valid email address.');
           return;
         }
         await request(value);
@@ -405,7 +459,14 @@ export function syncSettings(
       let opener: HTMLButtonElement | undefined;
       sheet.onclose = () => {
         reset();
-        if (opener?.getClientRects().length) opener.focus({ preventScroll: true });
+        void discardSession();
+        const entry = opener?.getClientRects().length
+          ? opener
+          : [...document.querySelectorAll<HTMLButtonElement>('.mobile-sync-entry')].find(
+              (item) => item.getClientRects().length,
+            );
+        const target = entry ?? document.querySelector<HTMLButtonElement>('.pt-tab[data-view="browse"]');
+        if (target?.getClientRects().length) target.focus({ preventScroll: true });
         else {
           const heading = document.querySelector<HTMLElement>('[data-head] h2');
           if (heading) {

@@ -40,8 +40,8 @@ pub extern "C" fn plaintask_foreground() {
 extern "C" {
     fn plaintask_exclude_backup(path: *const libc::c_char) -> bool;
     fn plaintask_is_ipad() -> bool;
-    fn plaintask_begin_flush();
-    fn plaintask_end_flush();
+    fn plaintask_begin_flush() -> u64;
+    fn plaintask_end_flush(ticket: u64);
     fn plaintask_reload();
 }
 
@@ -83,16 +83,24 @@ fn acquire(folder: &Path) -> Result<Held, String> {
 #[tauri::command]
 pub async fn acquire_write_lock(state: State<'_, TaskFolder>) -> Result<(), String> {
     let page = PAGE.load(Ordering::SeqCst);
+    check_active(page)?;
     let folder = state.get()?;
-    let held = tauri::async_runtime::spawn_blocking(move || acquire(&folder))
-        .await
-        .map_err(|e| e.to_string())??;
-    let mut slot = HELD.lock().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        check_active(page)?;
+        let held = acquire(&folder)?;
+        let mut slot = HELD.lock().map_err(|e| e.to_string())?;
+        check_active(page)?;
+        *slot = Some(held);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn check_active(page: u64) -> Result<(), String> {
     if EXPIRED.load(Ordering::SeqCst) || page != PAGE.load(Ordering::SeqCst) {
-        write_lock::release(held);
         return Err("Open Plaintask to save changes.".into());
     }
-    *slot = Some(held);
     Ok(())
 }
 
@@ -213,7 +221,11 @@ pub fn device_name() -> &'static str {
 }
 
 #[tauri::command]
-pub fn begin_background_flush() {
+pub fn begin_background_flush() -> u64 {
+    #[cfg(not(target_os = "ios"))]
+    {
+        0
+    }
     #[cfg(target_os = "ios")]
     unsafe {
         plaintask_begin_flush()
@@ -221,10 +233,12 @@ pub fn begin_background_flush() {
 }
 
 #[tauri::command]
-pub fn end_background_flush() {
+pub fn end_background_flush(ticket: u64) {
+    #[cfg(not(target_os = "ios"))]
+    let _ = ticket;
     #[cfg(target_os = "ios")]
     unsafe {
-        plaintask_end_flush()
+        plaintask_end_flush(ticket)
     }
 }
 

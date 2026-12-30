@@ -139,10 +139,8 @@ export function syncServer(
       throw new SyncOffline(UNREACHABLE, { cause });
     }
     const read = parsed(await answer.text());
-    if (answer.ok) {
-      if (token && read?.['entitlement']) net.onAccess?.(token, read['entitlement']);
-      return read;
-    }
+    if (token && read?.['entitlement']) net.onAccess?.(token, read['entitlement']);
+    if (answer.ok) return read;
     const code = typeof read?.['error'] === 'string' ? read['error'] : 'server_error';
     const message = typeof read?.['message'] === 'string' ? read['message'] : SERVER_PROBLEM;
     const files = Array.isArray(read?.['files'])

@@ -20,6 +20,7 @@ class CompanionsPlugin: Plugin, WCSessionDelegate {
     WCSession.default.activate()
   }
 
+  fileprivate var ticket: UInt64 = 0
   private var task = UIBackgroundTaskIdentifier.invalid
   private let cover = UIView()
 
@@ -30,14 +31,16 @@ class CompanionsPlugin: Plugin, WCSessionDelegate {
       cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       webview.addSubview(cover)
     }
+    ticket += 1
     beginFlush()
     webview?.evaluateJavaScript("window.dispatchEvent(new Event('plaintask:background'))")
   }
 
   @objc private func foreground() {
     cover.removeFromSuperview()
-    resumeWrites()
+    ticket += 1
     endFlush()
+    resumeWrites()
     webview?.evaluateJavaScript(readTheFilesAgain)
   }
 
@@ -119,15 +122,22 @@ private weak var currentPlugin: CompanionsPlugin?
 @_silgen_name("plaintask_foreground") private func resumeWrites()
 
 @_cdecl("plaintask_begin_flush")
-public func beginBackgroundFlush() {
-  DispatchQueue.main.async {
-    if UIApplication.shared.applicationState != .active { currentPlugin?.beginFlush() }
+public func beginBackgroundFlush() -> UInt64 {
+  func begin() -> UInt64 {
+    guard let plugin = currentPlugin else { return 0 }
+    plugin.ticket += 1
+    if UIApplication.shared.applicationState != .active { plugin.beginFlush() }
+    return plugin.ticket
   }
+  return Thread.isMainThread ? begin() : DispatchQueue.main.sync(execute: begin)
 }
 
 @_cdecl("plaintask_end_flush")
-public func endBackgroundFlush() {
-  DispatchQueue.main.async { currentPlugin?.endFlush() }
+public func endBackgroundFlush(_ ticket: UInt64) {
+  DispatchQueue.main.async {
+    guard let plugin = currentPlugin, plugin.ticket == ticket else { return }
+    plugin.endFlush()
+  }
 }
 
 @_cdecl("plaintask_reload")

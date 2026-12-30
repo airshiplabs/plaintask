@@ -224,16 +224,13 @@ const settings = syncSettings(
 const resume = () => {
   if (!document.hidden) engine?.resume();
 };
-let flushing = false;
 const flush = async () => {
-  if (flushing) return;
-  flushing = true;
+  // The engine queues edits made during an upload. Only the latest flush may end the background task.
+  const ticket = await call<number>('begin_background_flush');
   try {
-    await call<void>('begin_background_flush');
     await engine?.flush();
   } finally {
-    flushing = false;
-    await call<void>('end_background_flush');
+    await call<void>('end_background_flush', { ticket });
   }
 };
 for (const event of ['pagehide', 'plaintask:background'])
