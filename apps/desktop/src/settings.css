@@ -4,7 +4,7 @@ body { background: var(--surface); overflow: hidden; cursor: default; user-selec
 .settings [hidden] { display: none; }
 .settings [role=tablist] { display: flex; justify-content: center; gap: var(--space-1); padding: var(--space-2); border-bottom: 1px solid var(--line); }
 .settings [role=tab] { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-2); flex: 0 1 5rem; min-width: 0; border: none; border-radius: var(--radius-md); font-size: var(--text-callout); color: var(--muted); background: transparent; }
-.settings [role=tab] .pt-icon { width: 20px; height: 20px; }
+.settings .pt-tab .pt-icon { width: 20px; height: 20px; transform: none; transition: none; }
 .settings [role=tab]:hover { background: var(--surface-2); }
 .settings [role=tab][aria-selected=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .settings [role=tab]:active { color: var(--ink); }
