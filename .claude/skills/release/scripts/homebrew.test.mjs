@@ -219,16 +219,44 @@ test('checkHomebrewTapAccess verifies gh push permission and rejects bad repo na
   );
 });
 
+test('bumpFormula skips Ruby heredocs containing block keywords and directives', () => {
+  const withHeredoc = FORMULA_FIXTURE.replace(
+    '  test do\n',
+    `  test do
+    script = <<~JS
+      class Fake
+      if (true) {
+      for (const x of []) {}
+      while (false) {}
+      end
+      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+    JS
+`,
+  );
+  const updated = bumpFormula(withHeredoc, { version: '0.9.0', sha256: NEW_CLI_SHA });
+  assert.match(
+    updated,
+    /^ {2}url "https:\/\/github\.com\/airshiplabs\/plaintask\/releases\/download\/cli-v0\.9\.0\/plaintask-0\.9\.0\.tgz"$/m,
+  );
+  assert.match(updated, new RegExp(`^ {2}sha256 "${NEW_CLI_SHA}"$`, 'm'));
+  assert.match(updated, /sha256 "0000000000000000000000000000000000000000000000000000000000000000"/);
+});
+
 test('updateHomebrewTap handles idempotent match, dry-run, unsigned rejection, and verified push', (t) => {
   const tap = makeTapRepo(t);
   const startSha = tap.head();
-  const runInTest = (cmd, args, opts) => defaultRun(cmd, args, { env: tap.env, ...opts });
+  const seenEnvs = [];
+  const runInTest = (cmd, args, opts) => {
+    if (cmd === 'git') seenEnvs.push({ cmd: args[0], env: opts?.env });
+    return defaultRun(cmd, args, opts);
+  };
 
   const same = updateHomebrewTap({
     component: 'desktop',
     version: '0.10.0',
     sha256: OLD_DESKTOP_SHA,
     tapUrl: tap.bare,
+    env: tap.env,
     run: runInTest,
   });
   assert.deepEqual(
@@ -244,6 +272,7 @@ test('updateHomebrewTap handles idempotent match, dry-run, unsigned rejection, a
     sha256: NEW_CLI_SHA,
     dryRun: true,
     tapUrl: tap.bare,
+    env: tap.env,
     run: runInTest,
     log: (line) => logs.push(line),
   });
@@ -263,6 +292,7 @@ test('updateHomebrewTap handles idempotent match, dry-run, unsigned rejection, a
         version: '0.11.0',
         sha256: NEW_DESKTOP_SHA,
         tapUrl: tap.bare,
+        env: tap.env,
         run: runInTest,
       }),
     /no valid signature/,
@@ -281,10 +311,15 @@ test('updateHomebrewTap handles idempotent match, dry-run, unsigned rejection, a
     version: '0.9.0',
     sha256: NEW_CLI_SHA,
     tapUrl: tap.bare,
+    env: tap.env,
     run: signedRun,
   });
   assert.equal(bumped.updated, true);
   assert.notEqual(bumped.sha, startSha);
+  assert.ok(
+    seenEnvs.length > 0 &&
+      seenEnvs.every(({ env }) => env?.GIT_TERMINAL_PROMPT === '0' && env?.GCM_INTERACTIVE === 'never'),
+  );
   assert.equal(tap.head(), bumped.sha);
   assert.equal(
     tapMatches(tap.showFile('Formula/plaintask-cli.rb'), { component: 'cli', version: '0.9.0', sha256: NEW_CLI_SHA }),

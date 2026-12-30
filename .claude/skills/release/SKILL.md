@@ -91,7 +91,7 @@ No summary of earlier phases, expectations or advice. Every brief ends with `RES
 
 ## 5. Report
 
-When `status` says `published`, show the release URL, `release-report.md` from the release's `dist/release/` folder (desktop: `qa-report.md` beside it), and its last section: the one check left to the person. The report's update-feed line is the output of `scripts/check-latest-release.mjs`, and its Homebrew tap line confirms `airshiplabs/homebrew-tap` matches the published version and SHA-256. For the 1.0 release, record the update-feed line on #310. Then return to the survey for the other component.
+When `status` says `published`, note that `status` reads only whether the GitHub release is published, not the Homebrew tap. Completion is proved by `publish` exiting 0 with its stdout JSON and writing `release-report.md` in the release's `dist/release/` folder (desktop: `qa-report.md` beside it). Show the release URL, `release-report.md`, and its last section: the one check left to the person. The report's update-feed line is the output of `scripts/check-latest-release.mjs`, and its Homebrew tap line confirms `airshiplabs/homebrew-tap` matches the published version and SHA-256. For the 1.0 release, record the update-feed line on #310. Then return to the survey for the other component.
 
 A failure after the release pull request merged is fixed forward and built from the new `origin/main` commit with the same version; nothing is tagged until a build passes `verify`. To rehearse the desktop build without credentials, `build --adhoc` and `verify --adhoc`; `stage` refuses that build.
 

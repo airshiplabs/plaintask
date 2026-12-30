@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { parseVersion } from './plan.mjs';
 
 export const HOMEBREW_TAP_REPO = 'airshiplabs/homebrew-tap';
-export const HOMEBREW_TAP_FIX = `grant push access to ${HOMEBREW_TAP_REPO} for the gh user`;
+export const HOMEBREW_TAP_FIX = `grant push access to ${HOMEBREW_TAP_REPO} and run "gh auth setup-git" (see .claude/skills/release/references/setup.md)`;
 export const HOMEBREW_TAP_FILES = Object.freeze({
   desktop: 'Casks/plaintask.rb',
   cli: 'Formula/plaintask-cli.rb',
@@ -32,6 +32,7 @@ const DIRECTIVE_RE = /^([ \t]+)(url|version|sha256)([ \t]+")([^"]+)(".*)$/;
 const OPEN_BLOCK_RE = /\bdo(?:\s+\|[^|]*\|)?\s*(?:#.*)?$/;
 const OPEN_STMT_RE = /^\s*(?:class|module|def|if|unless|case|while|until|for|begin)\b/;
 const CLOSE_END_RE = /^\s*end\b(?:\s*(?:#.*)?)$/;
+const HEREDOC_OPEN_RE = /<<([-~]?)(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/g;
 
 const USAGE =
   'usage: homebrew.mjs --component desktop|cli --version X.Y.Z --sha256 <64-hex> [--tap-repo owner/repo] [--dry-run]';
@@ -62,13 +63,20 @@ function assertValidTapRepo(tapRepo) {
   }
 }
 
-/** Returns top-level directives inside the cask/formula body (block depth 1, ignoring livecheck/install/test blocks). */
+/** Returns top-level directives inside the cask/formula body (block depth 1, ignoring nested blocks and heredocs). */
 function topLevelDirectives(source, key) {
   const lines = source.split('\n');
   const found = [];
+  const heredocs = [];
   let depth = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (heredocs.length > 0) {
+      const { tag, indented } = heredocs[0];
+      const matches = indented ? line.trim() === tag : line.replace(/\r$/, '') === tag;
+      if (matches) heredocs.shift();
+      continue;
+    }
     if (CLOSE_END_RE.test(line)) {
       depth = Math.max(0, depth - 1);
       continue;
@@ -78,6 +86,9 @@ function topLevelDirectives(source, key) {
       if (m && m[2] === key) found.push({ index: i, pre: `${m[1]}${m[2]}${m[3]}`, value: m[4], post: m[5] });
     }
     if (OPEN_BLOCK_RE.test(line) || OPEN_STMT_RE.test(line)) depth++;
+    for (const h of line.matchAll(HEREDOC_OPEN_RE)) {
+      heredocs.push({ tag: h[3], indented: h[1] !== '' });
+    }
   }
   return found;
 }
@@ -139,8 +150,16 @@ export function tapMatches(source, { component, version, sha256 }) {
   }
 }
 
+export const gitEnv = (base = process.env) => ({ ...base, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
+
 export function defaultRun(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
+  const env = command === 'git' ? gitEnv(options.env ?? process.env) : options.env;
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    ...options,
+    ...(env ? { env } : {}),
+  });
   if (result.error) {
     return { status: 127, stdout: '', stderr: `cannot run ${command}: ${result.error.code}`, notFound: true };
   }
@@ -173,6 +192,7 @@ export function updateHomebrewTap({
   dryRun = false,
   tapRepo = HOMEBREW_TAP_REPO,
   tapUrl,
+  env = process.env,
   run = defaultRun,
   log = (line) => console.error(line),
 }) {
@@ -184,10 +204,11 @@ export function updateHomebrewTap({
   const file = HOMEBREW_TAP_FILES[component];
   const pkg = HOMEBREW_PACKAGES[component];
   const remote = tapUrl ?? `https://github.com/${tapRepo}.git`;
+  const gitOpts = { env: gitEnv(env) };
   const dir = mkdtempSync(join(tmpdir(), 'plaintask-tap-'));
   try {
-    mustRun(run, 'git', ['clone', '--depth', '1', '--branch', 'main', remote, dir]);
-    const head = mustRun(run, 'git', ['-C', dir, 'rev-parse', 'HEAD']);
+    mustRun(run, 'git', ['clone', '--depth', '1', '--branch', 'main', remote, dir], gitOpts);
+    const head = mustRun(run, 'git', ['-C', dir, 'rev-parse', 'HEAD'], gitOpts);
     const targetPath = join(dir, file);
     const current = readFileSync(targetPath, 'utf8');
     const next = bumpFor(component, current, { version, sha256 });
@@ -226,15 +247,15 @@ export function updateHomebrewTap({
     if (!tapMatches(readFileSync(targetPath, 'utf8'), { component, version, sha256 })) {
       throw new Error(`written ${file} failed verification for ${version} (${sha256})`);
     }
-    mustRun(run, 'git', ['-C', dir, 'add', '--', file]);
-    mustRun(run, 'git', ['-C', dir, 'commit', '--message', message]);
-    const verified = run('git', ['-C', dir, 'verify-commit', 'HEAD']);
+    mustRun(run, 'git', ['-C', dir, 'add', '--', file], gitOpts);
+    mustRun(run, 'git', ['-C', dir, 'commit', '--message', message], gitOpts);
+    const verified = run('git', ['-C', dir, 'verify-commit', 'HEAD'], gitOpts);
     if (verified.status !== 0) {
       throw new Error(`the homebrew tap commit has no valid signature: ${(verified.stderr || verified.stdout).trim()}`);
     }
-    const newSha = mustRun(run, 'git', ['-C', dir, 'rev-parse', 'HEAD']);
-    mustRun(run, 'git', ['-C', dir, 'push', 'origin', 'HEAD:main']);
-    const remoteLine = mustRun(run, 'git', ['-C', dir, 'ls-remote', 'origin', 'refs/heads/main']);
+    const newSha = mustRun(run, 'git', ['-C', dir, 'rev-parse', 'HEAD'], gitOpts);
+    mustRun(run, 'git', ['-C', dir, 'push', 'origin', 'HEAD:main'], gitOpts);
+    const remoteLine = mustRun(run, 'git', ['-C', dir, 'ls-remote', 'origin', 'refs/heads/main'], gitOpts);
     const remoteSha = remoteLine.split(/\s+/)[0];
     if (remoteSha !== newSha) {
       throw new Error(`origin main on ${tapRepo} points at ${remoteSha || 'nothing'}, expected ${newSha}`);

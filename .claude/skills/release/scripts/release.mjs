@@ -319,7 +319,7 @@ function ghJson(args) {
 
 function syncTap(version, sha256) {
   try {
-    return updateHomebrewTap({ component: component.id, version, sha256, dryRun, run });
+    return updateHomebrewTap({ component: component.id, version, sha256, run });
   } catch (e) {
     fail(e.message, SEE.recovery);
   }
