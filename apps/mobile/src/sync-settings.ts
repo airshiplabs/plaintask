@@ -48,7 +48,8 @@ export function syncSettings(
   signOut: () => Promise<void>,
 ) {
   const { server, crypto } = sync;
-  const sheet = document.querySelector<HTMLDialogElement>('[data-sync-sheet]')!;
+  const sheet = document.querySelector<HTMLDialogElement>('[data-settings-sheet]')!;
+  const lineLabel = sheet.querySelector<HTMLElement>('[data-sync-line]')!;
   const step = sheet.querySelector<HTMLElement>('[data-sync-step]')!;
   const error = sheet.querySelector<HTMLElement>('[data-sync-error]')!;
   const access = sheet.querySelector<HTMLElement>('[data-sync-access]')!;
@@ -85,7 +86,7 @@ export function syncSettings(
           : status?.state === 'syncing'
             ? 'Syncing…'
             : 'Starting…');
-    for (const label of document.querySelectorAll('[data-sync-line]')) label.textContent = line;
+    if (lineLabel.textContent !== line) lineLabel.textContent = line;
     access.textContent = unavailable || grace;
     access.hidden = !access.textContent;
     const message = failed || unavailable || disconnected || grace;
@@ -203,7 +204,10 @@ export function syncSettings(
     update();
     const current = epoch;
     const list = element('ul');
-    step.append(element('h3', 'Devices'), list);
+    const heading = element('h4', 'Devices');
+    heading.tabIndex = -1;
+    step.append(heading, list);
+    if (document.activeElement === sheet || !sheet.contains(document.activeElement)) heading.focus();
     const row = (id: string, name: string, local: boolean) => {
       const item = element('li');
       item.append(element('span', name));
@@ -276,7 +280,7 @@ export function syncSettings(
     if (!device.words) return devices(device);
     reset();
     const words = element('ol');
-    const heading = element('h3', 'Recovery key');
+    const heading = element('h4', 'Recovery key');
     heading.tabIndex = -1;
     for (const [index, word] of device.words.entries()) {
       const item = element('li', word);
@@ -456,42 +460,60 @@ export function syncSettings(
         if (done.disabled) e.preventDefault();
       };
       done.onclick = () => sheet.close();
-      let opener: HTMLButtonElement | undefined;
+      const visibleSettings = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[data-open-settings]')].find(
+          (item) => item.getClientRects().length,
+        );
+      let fromBanner = false;
       sheet.onclose = () => {
         reset();
         void discardSession();
-        const entry = opener?.getClientRects().length
-          ? opener
-          : [...document.querySelectorAll<HTMLButtonElement>('.mobile-sync-entry')].find(
-              (item) => item.getClientRects().length,
-            );
-        const target = entry ?? document.querySelector<HTMLButtonElement>('.pt-tab[data-view="browse"]');
-        if (target?.getClientRects().length) target.focus({ preventScroll: true });
+        const target = fromBanner ? banner : visibleSettings();
+        if (target?.getClientRects().length) target.focus();
         else {
           const heading = document.querySelector<HTMLElement>('[data-head] h2');
           if (heading) {
             heading.tabIndex = -1;
-            heading.focus({ preventScroll: true });
+            heading.focus();
           }
         }
       };
       sheet.addEventListener('keydown', (event) => event.stopPropagation());
-      for (const entry of document.querySelectorAll<HTMLButtonElement>('[data-open-sync]')) {
-        entry.onclick = () => {
-          opener = entry;
-          reset();
-          sheet.showModal();
-          run(async () => {
-            const current = epoch;
-            const generation = await sync.generation();
-            const record = await sync.readRecord('device.json');
-            deviceName = await sync.deviceName();
-            if (epoch !== current) return;
-            if (record) showDevice(deviceRecord(record), generation);
-            else off();
-          });
-        };
+      function open(entry: HTMLButtonElement) {
+        if (document.querySelector('dialog[open], .app__sheet.is-open')) return false;
+        fromBanner = entry === banner;
+        reset();
+        sheet.showModal();
+        if (fromBanner) sheet.querySelector<HTMLElement>('#sync-title')!.focus();
+        run(async () => {
+          const current = epoch;
+          const generation = await sync.generation();
+          const record = await sync.readRecord('device.json');
+          deviceName = await sync.deviceName();
+          if (epoch !== current) return;
+          if (record) showDevice(deviceRecord(record), generation);
+          else off();
+        });
+        return true;
       }
+      document.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+        const entry = event.target.closest<HTMLButtonElement>('[data-open-settings], [data-sync-banner]');
+        if (entry) open(entry);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (
+          event.key !== ',' ||
+          !event.metaKey ||
+          event.ctrlKey ||
+          event.altKey ||
+          event.shiftKey ||
+          event.defaultPrevented
+        )
+          return;
+        const sidebar = document.querySelector<HTMLButtonElement>('[data-side] [data-open-settings]')!;
+        if (sidebar.getClientRects().length && open(sidebar)) event.preventDefault();
+      });
       window.addEventListener('online', update);
       update();
     },

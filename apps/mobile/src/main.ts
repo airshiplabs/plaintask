@@ -101,13 +101,16 @@ document.addEventListener('transitionend', (e) => {
 
 const zoom = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!,
   zoomable = zoom.content;
-const isField = (target: EventTarget | null) =>
+const isField = (target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement =>
   target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 const lockZoom = (locked: boolean) => {
   const content = locked ? zoomable + ', maximum-scale=1' : zoomable;
   if (zoom.content !== content) zoom.content = content;
 };
-document.addEventListener('focusin', (e) => lockZoom(isField(e.target)));
+document.addEventListener('focusin', (e) => {
+  // Settings fields already use at least 16px, so focusing them does not trigger iOS zoom.
+  lockZoom(isField(e.target) && !e.target.closest('[data-settings-sheet]'));
+});
 const hideCaretWhileMoving = (field: Element) => {
   const moving = document
     .getAnimations()

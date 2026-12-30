@@ -48,8 +48,7 @@ async function signIn(t, size, sealed) {
     inbox,
     before: '(' + network.toString() + ')(' + JSON.stringify(sealed) + ');',
   });
-  if (size === IPHONE) await tap(page, '.pt-tab[data-view="browse"]');
-  await tap(page, '.mobile-sync-entry');
+  await tap(page, '[data-open-settings]');
   await tap(page, '[data-sync-step] button');
   return page;
 }
@@ -83,6 +82,7 @@ test('Sync returns to each invalid field and reads its hint and error until the 
   }
   async function invalid(value, message) {
     await submit(value);
+    assert.ok(await page.evaluate('!document.querySelector("meta[name=viewport]").content.includes("maximum-scale")'));
     assert.equal(await page.poll('document.querySelector("[data-sync-error]").textContent'), message);
     assert.ok(
       await page.evaluate(`document.activeElement.matches('#sync-input[aria-invalid="true"]') &&
@@ -101,15 +101,67 @@ test('Sync returns to each invalid field and reads its hint and error until the 
   await invalid(Array(24).fill('zzz').join(' '), 'Check the spelling and order of the 24 words.');
 });
 
-test('Escape restores focus to the Sync button or Browse tab after rotation', async (t) => {
+const shortcut =
+  'document.dispatchEvent(new KeyboardEvent("keydown", {key:",", metaKey:true, bubbles:true, cancelable:true}))';
+const settings = 'document.querySelector("[data-settings-sheet]")';
+
+test('Browse only lists Anytime and Trash and Settings opens independently of the current list', async (t) => {
+  const page = await openMobile(t, site, IPHONE, { inbox, trash: '- [ ] Old task\n' });
+  await tap(page, '.pt-tab[data-view=browse]');
+  assert.deepEqual(
+    await page.evaluate('[...document.querySelectorAll("[data-browse] button")].map(b=>b.innerText.trim())'),
+    ['Anytime', 'Trash'],
+  );
+  assert.equal(await page.evaluate('document.querySelectorAll(".pt-tab").length'), 4);
+  assert.ok(await page.evaluate(shortcut));
+  for (const view of ['Browse', 'Trash', 'Inbox']) {
+    if (view === 'Trash') await tap(page, '[data-browse] [data-view=trash]');
+    if (view === 'Inbox') await tap(page, '.pt-tab[data-view=inbox]');
+    const gear = '[data-head] [data-open-settings][aria-label="Settings"][aria-haspopup="dialog"]';
+    await tap(page, gear);
+    assert.ok(await page.poll(settings + '.open'));
+    assert.deepEqual(
+      await page.evaluate(
+        '[...document.querySelectorAll("[data-settings-sheet] h2, [data-settings-sheet] section h3")].map(h=>h.textContent)',
+      ),
+      ['Settings', 'Sync'],
+    );
+    assert.equal(await page.evaluate('document.querySelectorAll("[data-sync-line]").length'), 1);
+    assert.ok(await page.evaluate('!!document.querySelector("section [data-sync-line][role=status]")'));
+    await tap(page, '[data-sync-done]');
+    assert.ok(await page.poll('document.activeElement.matches("[data-head] [data-open-settings]")'));
+    assert.equal(await page.evaluate('document.querySelector("[data-head] h2").textContent'), view);
+    assert.equal(await page.evaluate('!!document.querySelector("[data-confirm], .app__sheet.is-open")'), false);
+  }
+  await tap(page, '.pt-fab');
+  assert.ok(await page.poll('!!document.querySelector(".app__sheet.is-open")'));
+  await page.evaluate(shortcut);
+  assert.equal(await page.evaluate(settings + '.open'), false);
+});
+
+test('iPad opens Settings from the sidebar or Command-comma and respects other dialogs', async (t) => {
+  const page = await openMobile(t, site, IPAD, { inbox });
+  const button = '[data-side] .pt-nav + [data-open-settings]:not([data-view])';
+  assert.ok(await page.evaluate('!!document.querySelector("' + button + '")'));
+  assert.equal(await page.evaluate(shortcut), false);
+  assert.ok(await page.poll(settings + '.open'));
+  await tap(page, '[data-sync-done]');
+  assert.ok(await page.poll('document.activeElement.matches("' + button + '")'));
+  await tap(page, '[data-find-open]');
+  assert.ok(await page.poll('document.querySelector("[data-find]").open'));
+  await page.evaluate(shortcut);
+  assert.equal(await page.evaluate(settings + '.open'), false);
+});
+
+test('Escape restores focus to the visible Settings button after rotation', async (t) => {
   const page = await signIn(t, IPHONE, null);
   for (const [width, height, target] of [
-    [844, 390, '[data-side] [data-open-sync]'],
-    [390, 844, '.pt-tab[data-view=browse]'],
+    [844, 390, '[data-side] [data-open-settings]'],
+    [390, 844, '[data-head] [data-open-settings]'],
   ]) {
-    if (width === 390) await tap(page, '.mobile-sync-entry');
+    if (width === 390) await tap(page, '[data-open-settings]');
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
-    assert.ok(await page.poll('document.querySelector("' + target + '").getClientRects().length'));
+    assert.ok(await page.poll('document.querySelector("' + target + '")?.getClientRects().length'));
     for (const type of ['keyDown', 'keyUp'])
       await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     assert.ok(await page.poll('!document.querySelector("[data-sync-sheet]").open'));
@@ -117,11 +169,29 @@ test('Escape restores focus to the Sync button or Browse tab after rotation', as
   }
 });
 
+test('rotating after Done keeps focus on Settings instead of Find or the page', async (t) => {
+  const page = await signIn(t, IPHONE, null);
+  for (const [width, height, target] of [
+    [844, 390, '[data-side] [data-open-settings]'],
+    [390, 844, '[data-head] [data-open-settings]'],
+  ]) {
+    if (width === 390) await tap(page, '[data-open-settings]');
+    await tap(page, '[data-sync-done]');
+    assert.ok(await page.poll('document.activeElement.matches("[data-open-settings]")'));
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    assert.ok(
+      await page.poll(
+        'document.activeElement.matches("' + target + '") && document.activeElement.getClientRects().length',
+      ),
+    );
+  }
+});
+
 test('iPhone keeps first-device words through dismissal and starts transfers only after confirmation', async (t) => {
   const page = await setup(t, IPHONE, null);
   const count = 'document.querySelectorAll("[data-sync-step] ol li").length';
   assert.equal(await page.poll(count), 24);
-  assert.ok(await page.evaluate('document.activeElement.matches("[data-sync-step] h3")'));
+  assert.ok(await page.evaluate('document.activeElement.matches("[data-sync-step] h4")'));
   assert.ok(
     await page.evaluate(
       `[...document.querySelectorAll('[data-sync-step] ol li')].every((li,i)=>li.textContent==='Word '+(i+1)+' of 24, '+JSON.parse(__disk['device.json']).words[i])`,
@@ -129,12 +199,17 @@ test('iPhone keeps first-device words through dismissal and starts transfers onl
   );
   await tap(page, '[data-sync-done]');
   assert.ok((await page.poll(count, (n) => n === 0)) === 0);
-  await tap(page, '.mobile-sync-entry');
+  await tap(page, '[data-open-settings]');
   assert.equal(await page.poll(count), 24);
   assert.equal(await page.evaluate('calls.some(c => /socket|uploads|devices/.test(c))'), false);
   await page.evaluate('window.access = {state:"grace", graceEndsAt: Date.now()+86400000}');
   await tap(page, '[data-sync-step] button');
   assert.ok(await page.poll('calls.includes("POST /v1/uploads")'));
+  assert.ok(
+    await page.poll(
+      'document.activeElement.matches("[data-sync-step] h4") && document.activeElement.textContent==="Devices"',
+    ),
+  );
   const labels = '[...document.querySelectorAll("[data-sync-step] li button")].map(b=>b.getAttribute("aria-label"))';
   assert.deepEqual(await page.poll(labels, (items) => items.length === 2), [
     'Sign out This iPhone',
@@ -196,12 +271,18 @@ test('joining an account starts transfers only after approval and reports connec
   await page.evaluate('Object.defineProperty(navigator,"onLine",{value:true}); dispatchEvent(new Event("online"))');
   assert.ok(await page.poll(message, (text) => text.startsWith('We couldn’t reach Sync.')));
   await tap(page, '[data-sync-banner]');
+  assert.ok(await page.poll(settings + '.open && document.activeElement.id==="sync-title"'));
+  await tap(page, '[data-sync-done]');
+  assert.ok(await page.poll('document.activeElement.matches("[data-sync-banner]")'));
+  await tap(page, '[data-sync-banner]');
   assert.match(await page.evaluate('document.querySelector("[data-sync-access]").textContent'), /^Sync ends on/);
   assert.equal(await page.evaluate('document.querySelectorAll("[data-sync-sheet] a").length'), 0);
   await page.evaluate('window.disconnected=false; window.access={state:"on"}; dispatchEvent(new Event("focus"))');
   assert.ok(
     await page.poll('__disk.status?.state === "synced" && document.querySelector("[data-sync-banner]").hidden'),
   );
+  await tap(page, '[data-sync-done]');
+  assert.ok(await page.poll('document.activeElement.matches("[data-head] h2")'));
 });
 
 test('the sheet and banner show the download window from notices and deletion from HTTP 402', async (t) => {

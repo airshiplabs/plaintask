@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upcoming groups tasks under headings: by day for a week, by month for a year, then by year ([#249])
 - Typing a task marks when:, due:, repeat: and #tags, and suggests days, rules and your tags ([#263])
 - Find, from the header search button, finds tasks by words, #tag, when: and due: ([#263])
-- Sync tasks between your iPhone, iPad and Mac from Browse or the sidebar ([#358])
+- Sync tasks between your iPhone, iPad and Mac from Settings ([#358])
 
 ### Changed
 

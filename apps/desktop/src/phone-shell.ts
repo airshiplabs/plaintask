@@ -24,7 +24,7 @@ export function createPhoneShell(
       const app = $('.app');
       app.insertAdjacentHTML(
         'beforeend',
-        '<div class="app__tabs" data-tabs>' +
+        '<div class="app__tabs" role="navigation" aria-label="Lists" data-tabs>' +
           P.Fab({}) +
           P.TabBar({
             tabs: TABS.map((tab) => ({ ...tab, ...((tab.id === 'inbox' || tab.id === 'today') && { count: 0 }) })),
@@ -41,11 +41,6 @@ export function createPhoneShell(
           '</div>',
       );
       const browse = $('[data-browse]', app);
-      browse.insertAdjacentHTML('beforeend', P.Button({ label: 'Sync', variant: 'ghost' }));
-      const entry = $('.pt-btn', browse);
-      entry.classList.add('mobile-sync-entry');
-      entry.dataset.openSync = '';
-      entry.insertAdjacentHTML('beforeend', ' <span data-sync-line>Off</span>');
       return {
         tabs: $('[data-tabs] .pt-tabbar', app),
         fab: $('[data-tabs] .pt-fab', app),
@@ -72,9 +67,20 @@ export function createPhoneShell(
   ) {
     let scrolledToEnd = false,
       scrollerHeight = scroll.clientHeight;
+    let sidebarSettingsHidden = false;
     if (phone) {
-      const entry = $('[data-browse] .mobile-sync-entry');
-      $('[data-side] .pt-sidebar').append(entry.cloneNode(true));
+      nav.insertAdjacentHTML(
+        'afterend',
+        '<button type="button" class="pt-nav-item" data-open-settings aria-haspopup="dialog" aria-keyshortcuts="Meta+,">' +
+          P.icon('settings') +
+          '<span>Settings</span><kbd class="pt-kbd pt-nav-kbd" aria-hidden="true">' +
+          P.shortcut(',') +
+          '</kbd></button>',
+      );
+      // Hiding the sidebar can blur Settings before the width change event.
+      $('[data-side] [data-open-settings]').addEventListener('blur', () => {
+        sidebarSettingsHidden = narrow();
+      });
       scroll.addEventListener(
         'scroll',
         () => {
@@ -191,13 +197,18 @@ export function createPhoneShell(
       );
     }
     phone?.narrow.addEventListener('change', () => {
+      const settingsFocused = sidebarSettingsHidden || document.activeElement?.matches('[data-open-settings]');
       const focusedInHeader = head.contains(document.activeElement) ? document.activeElement?.textContent : null;
       if (state.session.composer === 'open') moveComposerToLayout();
       state.browsing &&= narrow();
       P.moveIndicator(nav);
       showHeader(state.text !== null);
       rows.fit();
-      if (focusedInHeader !== null)
+      if (settingsFocused) {
+        const container = narrow() ? head : $('[data-side]');
+        $('[data-open-settings]', container).focus();
+        sidebarSettingsHidden = false;
+      } else if (focusedInHeader !== null)
         [...head.querySelectorAll<HTMLElement>('.pt-btn')]
           .find((button) => button.textContent === focusedInHeader)
           ?.focus({ preventScroll: true });

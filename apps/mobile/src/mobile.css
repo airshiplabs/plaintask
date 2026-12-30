@@ -66,7 +66,12 @@
 @media (width >= 600px) {   /* breakpoint-compact */
   .app__tabs, .app__sheet, .app__browse { display: none; }
   .app { grid-template-columns: fit-content(var(--size-sidebar-max)) 1fr; padding-top: 0; padding-bottom: 0; padding-left: 0; }
-  .app__side .pt-sidebar { width: auto; min-width: calc(var(--size-sidebar) + var(--inset-left)); border-top: var(--inset-top) solid transparent; border-bottom: var(--inset-bottom) solid transparent; border-left: var(--inset-left) solid transparent; }
+  .app__side .pt-sidebar { display: flex; flex-direction: column; width: auto; min-width: calc(var(--size-sidebar) + var(--inset-left)); border-top: var(--inset-top) solid transparent; border-bottom: var(--inset-bottom) solid transparent; border-left: var(--inset-left) solid transparent; }
+  .app__side .pt-nav { flex: none; }
+  .app__side [data-open-settings] { flex: none; margin-top: auto; min-height: var(--size-target); }
+  .app__side [data-open-settings]::before { content: ''; position: absolute; inset: 0 0 auto; border-top: 1px solid var(--line); }
+  .app__side [data-open-settings] kbd { position: static; margin-left: auto; }
+  .pt-nav.is-hinting + [data-open-settings] kbd { visibility: visible; }
   .app__main { padding: var(--inset-top) 0 var(--inset-bottom); grid-template-rows: auto auto minmax(min(var(--size-list-min), var(--list-height, 0px)), 1fr); overflow-y: auto; }
   .pt-view-h { flex-wrap: wrap; justify-content: space-between; }
 }
@@ -107,10 +112,17 @@
   .app__repeat-weekday:last-child { border-start-end-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
   .app__repeat-weekday:is(:focus, [aria-pressed="true"]) { position: relative; z-index: 1; }
   .app__repeat-add { margin-left: 0; }
+  .pt-view-h--large { grid-template-columns: minmax(0, 1fr) auto; }
+  .pt-view-h--large > :is(h2, p, .app__confirm, .pt-btn) { grid-column: 1 / -1; }
+  .pt-view-h--large .pt-back { min-width: 0; overflow-wrap: anywhere; }
+  .pt-view-h--large .app__tools { grid-area: 1 / 2; display: flex; align-self: center; gap: var(--space-1); }
+  .app__tools button { display: inline-flex; justify-content: center; align-items: center; flex: none; width: var(--size-target); height: var(--size-target); }
+  .app__tools .pt-icon { width: var(--size-icon-back); height: var(--size-icon-back); }
+  .app__settings { border: 0; cursor: pointer; }
+  .app__settings:active { background: var(--accent-soft); color: var(--ink); }
   .pt-view-h--large > .pt-btn { justify-self: start; margin: var(--space-2) 0 0; }
-  /* With a date under Today, keep Saving… in the top row so it cannot add a column beside Find. */
-  .pt-view-h--large > p + .app__find-open { grid-column: 1; }
-  .pt-view-h--large > p ~ .app__saving { grid-area: 1 / 1; justify-self: start; align-self: center; }
+  .pt-view-h--large > p ~ .app__saving { grid-area: 1 / 1; justify-self: start; align-self: center; overflow-wrap: anywhere; }
+  .pt-view-h--large:has(.app__saving) > :is(.pt-btn, .app__confirm) { grid-row: 4; }
   /* The overwrite dialog's buttons keep their type, colour and padding. A finger needs 44px of height. */
   .app__overwrite .pt-btn { box-sizing: border-box; min-height: 44px; }
   .pt-view-h--large > .app__confirm { margin-top: var(--space-2); }
@@ -128,17 +140,15 @@
 .app__card { flex-wrap: wrap; }
 .app__card-chips { flex: 1 1 var(--size-text-min); }
 
-.mobile-sync-entry, .mobile-sync-banner {
+.mobile-sync-banner {
   width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
   min-height: var(--size-target); padding: var(--space-3) var(--space-4);
   text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; overflow-wrap: anywhere;
 }
-.mobile-sync-entry { justify-content: space-between; border-top: 1px solid var(--line); }
-.app__side .mobile-sync-entry { margin-top: var(--space-4); padding-inline: 10px; }
-.mobile-sync-entry span, .mobile-sync-banner, .mobile-sync p { color: var(--muted); }
+.mobile-sync-banner, .mobile-sync p { color: var(--muted); }
 .mobile-sync-banner[hidden], .mobile-sync p:empty { display: none; }
 .mobile-sync-banner.is-error, .mobile-sync [role="alert"] { color: var(--danger); }
-.mobile-sync-announce { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.app__main > h1, .mobile-sync-announce { position: absolute; margin: 0; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 .mobile-sync {
   --bottom: max(var(--inset-bottom), var(--keyboard, 0px));
   box-sizing: border-box; position: fixed; inset: auto var(--inset-right) var(--bottom) var(--inset-left);
@@ -148,16 +158,19 @@
   padding: var(--space-4) var(--space-5) var(--space-6); overflow-wrap: anywhere; overscroll-behavior: contain;
 }
 .mobile-sync::backdrop { background: var(--scrim); }
-.mobile-sync[open], .mobile-sync form, .mobile-sync [data-sync-step] { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.mobile-sync[open], .mobile-sync section, .mobile-sync form, .mobile-sync [data-sync-step] { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .mobile-sync header, .mobile-sync ul li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-.mobile-sync :is(h2, h3, p, ol, ul) { margin: 0; }
-.mobile-sync :is(h3, label) { font-size: inherit; font-weight: 600; }
+.mobile-sync :is(h2, h3, h4, p, ol, ul) { margin: 0; }
+.mobile-sync h3 { font-size: var(--text-headline); }
+.mobile-sync :is(h4, label) { font-size: inherit; font-weight: 600; }
 .mobile-sync ul { padding: 0; list-style: none; }
 .mobile-sync ul li { border-top: 1px solid var(--line); }
 .mobile-sync ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr)); padding-left: var(--space-6); gap: var(--space-2) var(--space-6); }
 .mobile-sync ol li::marker { color: var(--muted); }
 .mobile-sync .pt-input, .mobile-sync .pt-btn { min-width: 0; max-width: 100%; min-height: var(--size-target); height: auto; white-space: normal; }
 .mobile-sync .pt-input { width: 100%; font-size: max(1rem, 16px); }
+.mobile-sync .pt-input:not(:focus, [aria-invalid=true]) { border-color: var(--muted); }
+.mobile-sync .pt-input[aria-invalid=true]:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mobile-sync textarea { resize: none; }
 .mobile-sync .pt-btn { justify-content: center; }
 @media (width >= 600px) {

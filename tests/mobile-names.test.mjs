@@ -171,7 +171,7 @@ test(
           ipadSays = await spoken(await on(() => openMobile(t, mobile, IPAD, FILES), screen));
         assert.ok(desktopSays.length > 0, 'precondition: the desktop page shows no control');
         const expected = desktopSays.flatMap((line) =>
-          line === 'button: Trash' ? [line, 'button: Sync Off'] : [line],
+          line === 'button: Trash' ? [line, 'button: Settings', 'heading: Plaintask'] : [line],
         );
         assert.deepEqual(ipadSays, expected);
       });
@@ -219,7 +219,8 @@ test(
             ? !NOT_ON_A_PHONE.has(line) && line !== 'button: Find' && !/^(checkbox|button: Move to Trash)/.test(line)
             : !NOT_ON_A_PHONE.has(line),
         );
-        assert.deepEqual([...onPhone].sort(), [...shared, ...PHONE_ONLY[screen.name]].sort());
+        const settings = modal ? [] : ['button: Settings'];
+        assert.deepEqual([...onPhone].sort(), [...shared, ...PHONE_ONLY[screen.name], ...settings].sort());
       });
     }
   },
@@ -240,7 +241,9 @@ test(
         'navigation: Views',
         'button: Anytime',
         'button: Trash',
-        'button: Sync Off',
+        'button: Settings',
+        'heading: Plaintask',
+        'navigation: Lists',
         'tablist: Tabs',
         ...selected('Browse'),
       ].sort(),

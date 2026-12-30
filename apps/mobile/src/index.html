@@ -13,17 +13,21 @@
 <div class="app">
   <div class="app__side" data-side></div>
   <main class="app__main">
+    <h1 aria-label="Plaintask"></h1>
     <div data-head></div>
     <div class="pt-collapse app__composer is-leaving" data-composer inert><div></div></div>
-    <div class="app__scroll" data-scroll><button type="button" class="mobile-sync-banner" data-open-sync data-sync-banner hidden></button><div class="app__list" data-list></div></div>
+    <div class="app__scroll" data-scroll><button type="button" class="mobile-sync-banner" aria-haspopup="dialog" data-sync-banner hidden></button><div class="app__list" data-list></div></div>
   </main>
   <div class="pt-toasts app__toasts" aria-live="polite" data-toasts></div>
-  <dialog class="mobile-sync" aria-labelledby="sync-title" data-sync-sheet>
-    <header><h2 id="sync-title">Sync</h2><button class="pt-btn pt-btn--ghost" type="button" data-sync-done>Done</button></header>
-    <p data-sync-line>Off</p>
-    <p data-sync-access hidden></p>
-    <div data-sync-step></div>
-    <p id="sync-error" role="alert" data-sync-error></p>
+  <dialog class="mobile-sync" aria-labelledby="settings-title" data-settings-sheet data-sync-sheet>
+    <header><h2 id="settings-title">Settings</h2><button class="pt-btn pt-btn--ghost" type="button" data-sync-done>Done</button></header>
+    <section aria-labelledby="sync-title">
+      <h3 id="sync-title" tabindex="-1">Sync</h3>
+      <p data-sync-line role="status">Off</p>
+      <p data-sync-access hidden></p>
+      <div data-sync-step></div>
+      <p id="sync-error" role="alert" data-sync-error></p>
+    </section>
   </dialog>
   <div class="mobile-sync-announce" role="status" data-sync-announce></div>
   <dialog class="app__keys" aria-label="Keyboard shortcuts" data-keys></dialog>

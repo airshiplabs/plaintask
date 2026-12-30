@@ -119,6 +119,11 @@ export const notice = (title: string, body: string, button: string | null) =>
     : '<span class="app__choose" data-choose>' + P.Button({ label: button, variant: 'primary' }) + '</span>') +
   '</div>';
 
+export const SETTINGS_OPENER =
+  '<button type="button" class="pt-btn--icon pt-btn--ghost app__settings" data-open-settings aria-label="Settings" title="Settings" aria-haspopup="dialog">' +
+  P.icon('settings') +
+  '</button>';
+
 export const FIND_OPENER =
   '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__find-open" data-find-open aria-label="Find" title="Find">' +
   P.icon('find') +
