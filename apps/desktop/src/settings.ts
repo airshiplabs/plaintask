@@ -163,7 +163,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
           : '';
     note.hidden = linked;
     cli.button.disabled = !path || linking;
-    if (reset && current === 1) void sync.enter();
+    if (reset && current === 1) void sync.enter(changed);
   }
   async function choose() {
     const picked = await backend.chooseFolder();

@@ -163,7 +163,7 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     });
   }
 
-  async function enter() {
+  async function enter(focusAction = false) {
     loading();
     const id = attempt;
     try {
@@ -172,14 +172,14 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
       if (pending) return showWords(pending.device, saveFailed);
       const text = await sync.store.read('device.json');
       if (id !== attempt) return;
-      if (!text) return off('', document.activeElement === document.body);
+      if (!text) return off('', focusAction || document.activeElement === document.body);
       const device = deviceRecord(text);
       if (device.words) showWords(device);
       else signedIn(device);
     } catch {
       if (id !== attempt) return;
       render('<p>We couldn’t read your sign-in.</p>' + P.Button({ label: 'Try again' }));
-      root.querySelector('button')!.onclick = enter;
+      root.querySelector('button')!.onclick = () => enter(true);
     }
   }
 
