@@ -201,6 +201,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
     const thisStart = ++syncStarts;
     syncing?.stop();
     syncing = null;
+    phone?.onEngine?.(null);
     const sync = backend.sync;
     if (!sync || (await sync.readRecord('device.json').catch(() => null)) === null) return;
     const generation = await sync.generation().catch((e: unknown) => {
@@ -220,7 +221,11 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
       run: inTurn,
       now: Date.now,
       timers: window,
-      onWritten: reread,
+      ...(phone && { windowMs: 1500, isOnline: () => navigator.onLine !== false }),
+      onWritten: () => {
+        reread();
+        phone?.onWritten?.();
+      },
       taskFolder: async () => taskFolder,
       signOut: (why) => sync.signOut(why, generation),
       onStatus: (status) => {
@@ -229,6 +234,7 @@ export async function mount(backend: Backend, phone?: PhoneShell): Promise<void>
         });
       },
     });
+    phone?.onEngine?.(syncing);
     syncing.start();
   }
 

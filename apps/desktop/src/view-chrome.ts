@@ -14,7 +14,18 @@ import {
   type Task,
 } from '@plaintask/core';
 import { rowList } from './rows.ts';
-import { type Backend, P, $, esc, reason, rowKey, FIND_OPENER, EMPTY, type AppState } from './app-dom.ts';
+import {
+  type Backend,
+  P,
+  $,
+  esc,
+  reason,
+  rowKey,
+  FIND_OPENER,
+  SETTINGS_OPENER,
+  EMPTY,
+  type AppState,
+} from './app-dom.ts';
 
 export function createViewChrome(
   state: AppState,
@@ -117,7 +128,7 @@ export function createViewChrome(
   function paintSaving() {
     head.querySelector('[data-saving]')?.remove();
     if (!savingShown) return;
-    const slot = head.querySelector('.pt-view-h > div') ?? head.querySelector('.pt-view-h');
+    const slot = head.querySelector('.pt-view-h:not(.pt-view-h--large) > div') ?? head.querySelector('.pt-view-h');
     slot?.insertAdjacentHTML('beforeend', '<p class="app__saving" role="status" data-saving>Saving\u2026</p>');
   }
   function showHeader(canAdd: boolean) {
@@ -126,7 +137,6 @@ export function createViewChrome(
       asks = inTrash && canAdd && trashed > 0;
     confirming &&= asks;
     if (narrow()) {
-      // A phone's large title has no action: the add button adds, and Empty Trash sits under the title.
       head.innerHTML = state.browsing
         ? P.ViewHeader({ title: 'Browse', large: true })
         : P.ViewHeader({
@@ -135,7 +145,11 @@ export function createViewChrome(
             ...(state.shown === 'today' && { subtitle: shortDate(state.day, state.day) }),
             ...(hasBackButton() && { back: 'Browse' }),
           });
-      if (canAdd && !state.browsing && !inTrash) $('header', head).insertAdjacentHTML('beforeend', FIND_OPENER);
+      const find = canAdd && !state.browsing && !inTrash ? FIND_OPENER : '';
+      $('header', head).insertAdjacentHTML(
+        'beforeend',
+        '<span class="app__tools">' + find + SETTINGS_OPENER + '</span>',
+      );
       if (state.browsing || !asks) {
         paintSaving();
         return;
@@ -178,7 +192,8 @@ export function createViewChrome(
   function confirmEmpty(asks: boolean) {
     confirming = asks;
     showHeader(state.text !== null);
-    head.querySelector<HTMLElement>('.pt-btn--ghost:not([data-find-open])')?.focus({ preventScroll: true });
+    const target = confirming ? '[data-confirm] .pt-btn--ghost' : '.pt-view-h > .pt-btn:not([data-find-open])';
+    head.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
   }
 
   const showDockCount = (count: number) => {

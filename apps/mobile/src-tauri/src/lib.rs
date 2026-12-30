@@ -1,3 +1,6 @@
+mod sync;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::sync::atomic::AtomicU64;
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -22,7 +25,9 @@ impl TaskFolder {
         *self.0.lock().expect("the task folder lock was poisoned") = Some(folder);
     }
     fn get(&self) -> Result<PathBuf, String> {
-        self.0.lock().expect("the task folder lock was poisoned").clone().ok_or_else(|| "The task folder is not open.".to_string())
+        let folder = self.0.lock().expect("the task folder lock was poisoned").clone().ok_or_else(|| "The task folder is not open.".to_string())?;
+        check_link(&folder)?;
+        Ok(folder)
     }
 }
 
@@ -76,10 +81,21 @@ fn open_task_folder(group: &str, container: Option<PathBuf>) -> Result<PathBuf, 
     let container = container.ok_or_else(|| format!("iOS gave Plaintask no shared storage for {group}, so it cannot keep tasks on this device."))?;
     let folder = container.join(TASK_FOLDER);
     fs::create_dir_all(&folder).map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
+    check_link(&folder)?;
     Ok(folder)
 }
 
+fn check_link(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.is_symlink() || (!m.is_dir() && (!m.is_file() || m.nlink() > 1)) => Err("Plaintask cannot use linked files.".into()),
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
 fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
+    check_link(folder)?;
+    check_link(&folder.join(name))?;
     if !folder.is_dir() {
         return Ok(None);
     }
@@ -92,13 +108,17 @@ fn read_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
 
 fn write_file(folder: &Path, name: &str, text: &str) -> Result<bool, String> {
     let target = folder.join(name);
+    check_link(folder)?;
+    check_link(&target)?;
     let existed = target.exists();
     if existed {
         refuse_unless_writable(&target, name)?;
     }
-    let temp = folder.join(format!(".{name}.plaintask-tmp"));
-    let replace = || -> io::Result<()> {
-        let mut file = fs::File::create(&temp)?;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let temp = target.with_file_name(format!(".plaintask-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temp)
+        .map_err(|e| format!("Could not save {name}: {e}"))?;
+    let mut replace = || -> io::Result<()> {
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         fs::rename(&temp, &target)
@@ -111,6 +131,8 @@ fn write_file(folder: &Path, name: &str, text: &str) -> Result<bool, String> {
 }
 
 fn remove_file(folder: &Path, name: &str) -> Result<(), String> {
+    check_link(folder)?;
+    check_link(&folder.join(name))?;
     match fs::remove_file(folder.join(name)) {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(format!("Could not remove {name}: {e}")),
         _ => Ok(()),
@@ -118,7 +140,7 @@ fn remove_file(folder: &Path, name: &str) -> Result<(), String> {
 }
 
 fn refuse_unless_writable(target: &Path, name: &str) -> Result<(), String> {
-    match fs::OpenOptions::new().write(true).open(target) {
+    match fs::OpenOptions::new().write(true).custom_flags(libc::O_NOFOLLOW).open(target) {
         Ok(_) => Ok(()),
         Err(e) if e.kind() == ErrorKind::PermissionDenied => Err(format!("{name} is read-only or locked, so Plaintask will not change it.")),
         Err(e) => Err(format!("Could not save {name}: {e}")),
@@ -129,8 +151,8 @@ fn refuse_unless_writable(target: &Path, name: &str) -> Result<(), String> {
 async fn folder(app: AppHandle, state: State<'_, TaskFolder>) -> Result<String, String> {
     let group = app_group(&app.config().identifier);
     let folder = open_task_folder(&group, shared_container(&group))?;
-    state.set(folder.clone());
-    Ok(folder.to_string_lossy().into_owned())
+    state.set(folder);
+    Ok(format!("app-group:{group}"))
 }
 
 #[tauri::command]
@@ -140,12 +162,12 @@ async fn read_inbox(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 
 #[tauri::command]
 async fn write_inbox(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
-    write_file(&state.get()?, INBOX, &text)
+    sync::locked(|| write_file(&state.get()?, INBOX, &text))
 }
 
 #[tauri::command]
 async fn remove_inbox(state: State<'_, TaskFolder>) -> Result<(), String> {
-    remove_file(&state.get()?, INBOX)
+    sync::locked(|| remove_file(&state.get()?, INBOX))
 }
 
 #[tauri::command]
@@ -155,12 +177,12 @@ async fn read_tasks(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 
 #[tauri::command]
 async fn write_tasks(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
-    write_file(&state.get()?, TASKS, &text)
+    sync::locked(|| write_file(&state.get()?, TASKS, &text))
 }
 
 #[tauri::command]
 async fn remove_tasks(state: State<'_, TaskFolder>) -> Result<(), String> {
-    remove_file(&state.get()?, TASKS)
+    sync::locked(|| remove_file(&state.get()?, TASKS))
 }
 
 #[tauri::command]
@@ -170,12 +192,12 @@ async fn read_trash(state: State<'_, TaskFolder>) -> Result<Option<String>, Stri
 
 #[tauri::command]
 async fn write_trash(state: State<'_, TaskFolder>, text: String) -> Result<bool, String> {
-    write_file(&state.get()?, TRASH, &text)
+    sync::locked(|| write_file(&state.get()?, TRASH, &text))
 }
 
 #[tauri::command]
 async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
-    remove_file(&state.get()?, TRASH)
+    sync::locked(|| remove_file(&state.get()?, TRASH))
 }
 
 #[tauri::command]
@@ -191,6 +213,12 @@ pub fn run() {
         .plugin(tauri_plugin_companions::init())
         .manage(TaskFolder::default())
         .manage(OpenedView::default())
+        .manage(plaintask_sync::sync_store::SyncGate::default())
+        .on_page_load(|_, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                sync::reset_page();
+            }
+        })
         .on_window_event(move |window, event| {
             if let WindowEvent::Focused(focused) = event {
                 if away.came_back(*focused) {
@@ -200,7 +228,12 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, opened_view])
+        .invoke_handler(tauri::generate_handler![folder, read_inbox, write_inbox, remove_inbox, read_tasks, write_tasks, remove_tasks, read_trash, write_trash, remove_trash, opened_view,
+            sync::acquire_write_lock, sync::release_write_lock, sync::read_root,
+            sync::sync_generation, sync::read_sync_record, sync::write_sync_record,
+            sync::sign_out_sync, sync::publish_sync_status, sync::sync_scan, sync::sync_read,
+            sync::sync_write, sync::sync_remove, sync::device_name, sync::reload_companions,
+            sync::begin_background_flush, sync::end_background_flush])
         .build(tauri::generate_context!())
         .expect("Plaintask could not start")
         .run(|app, event| {

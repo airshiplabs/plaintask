@@ -4,6 +4,7 @@ import {
   type FileId,
   type ViewId,
   type Storage,
+  type ProSync,
   type SyncCrypto,
   type SyncFolder,
   type SyncServer,
@@ -81,6 +82,8 @@ export interface MenuChoice {
 /** The phone layout, which only the mobile app mounts with. While `narrow` matches, a tab bar takes the sidebar's place,
     Browse opens Anytime and Trash, and the add button opens the new-task form in a bottom sheet. */
 export interface PhoneShell {
+  onEngine?(engine: ProSync | null): void;
+  onWritten?(): void;
   readonly narrow: MediaQueryList;
 }
 
@@ -115,6 +118,11 @@ export const notice = (title: string, body: string, button: string | null) =>
     ? ''
     : '<span class="app__choose" data-choose>' + P.Button({ label: button, variant: 'primary' }) + '</span>') +
   '</div>';
+
+export const SETTINGS_OPENER =
+  '<button type="button" class="pt-btn--icon pt-btn--ghost app__settings" data-open-settings aria-label="Settings" title="Settings" aria-haspopup="dialog">' +
+  P.icon('settings') +
+  '</button>';
 
 export const FIND_OPENER =
   '<button type="button" class="pt-btn pt-btn--ghost pt-btn--icon app__find-open" data-find-open aria-label="Find" title="Find">' +

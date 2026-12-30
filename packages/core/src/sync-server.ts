@@ -1,13 +1,34 @@
 // sync-server.ts - the Pro sync server's routes (docs/sync-protocol.md), over the fetch and WebSocket the caller gives.
 
-export interface PulledFile { readonly id: string; readonly version: number; readonly device: string; readonly box: string }
+export interface PulledFile {
+  readonly id: string;
+  readonly version: number;
+  readonly device: string;
+  readonly box: string;
+}
 /** One page of a pull. `more` means another page follows after `seq`. */
-export interface Pull { readonly seq: number; readonly files: readonly PulledFile[]; readonly more: boolean }
+export interface Pull {
+  readonly seq: number;
+  readonly files: readonly PulledFile[];
+  readonly more: boolean;
+}
 /** A file to store as version `base + 1`, its box sealed for that version. */
-export interface UploadFile { readonly id: string; readonly base: number; readonly box: string }
-export interface Notices { close(): void }
+export interface UploadFile {
+  readonly id: string;
+  readonly base: number;
+  readonly box: string;
+}
+export interface Notices {
+  close(): void;
+}
 /** A device on the account. `name` is its sealed name, or null before it sends one. `current` is the asking device. */
-export interface DeviceInfo { readonly id: string; readonly name: string | null; readonly signedIn: boolean; readonly lastSeen: number; readonly current: boolean }
+export interface DeviceInfo {
+  readonly id: string;
+  readonly name: string | null;
+  readonly signedIn: boolean;
+  readonly lastSeen: number;
+  readonly current: boolean;
+}
 
 export interface SyncServer {
   requestCode(email: string): Promise<void>;
@@ -35,7 +56,10 @@ interface Answer {
   readonly status: number;
   text(): Promise<string>;
 }
-export type Fetch = (url: string, init: { readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body?: string }) => Promise<Answer>;
+export type Fetch = (
+  url: string,
+  init: { readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body?: string },
+) => Promise<Answer>;
 
 interface Socket {
   addEventListener(type: 'open' | 'error', listener: () => void): void;
@@ -53,7 +77,13 @@ export class SyncRefused extends Error {
   readonly files: readonly string[];
   readonly left: number | undefined;
   readonly retryAfter: number | undefined;
-  constructor(status: number, code: string, message: string, files: readonly string[] = [], more: { readonly left?: number; readonly retryAfter?: number } = {}) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    files: readonly string[] = [],
+    more: { readonly left?: number; readonly retryAfter?: number } = {},
+  ) {
     super(message);
     this.status = status;
     this.code = code;
@@ -75,39 +105,64 @@ const SERVER_PROBLEM = 'The Pro sync server has a problem.';
 function parsed(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null ? value as Record<string, unknown> : null;
+    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
   }
 }
 
-export function syncServer(origin: string, net: { readonly fetch: Fetch; readonly WebSocket: SocketMaker }): SyncServer {
-  const call = async (method: string, path: string, token: string | null, body?: object): Promise<Record<string, unknown> | null> => {
+export function syncServer(
+  origin: string,
+  net: {
+    readonly fetch: Fetch;
+    readonly WebSocket: SocketMaker;
+    readonly onAccess?: (token: string, access: unknown) => void;
+  },
+): SyncServer {
+  const call = async (
+    method: string,
+    path: string,
+    token: string | null,
+    body?: object,
+  ): Promise<Record<string, unknown> | null> => {
     const headers: Record<string, string> = {};
     if (token !== null) headers['authorization'] = 'Bearer ' + token;
     if (body !== undefined) headers['content-type'] = 'application/json';
     let answer: Answer;
     try {
-      answer = await net.fetch(origin + path, { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) });
+      answer = await net.fetch(origin + path, {
+        method,
+        headers,
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      });
     } catch (cause) {
       throw new SyncOffline(UNREACHABLE, { cause });
     }
     const read = parsed(await answer.text());
+    if (token && read?.['entitlement']) net.onAccess?.(token, read['entitlement']);
     if (answer.ok) return read;
     const code = typeof read?.['error'] === 'string' ? read['error'] : 'server_error';
     const message = typeof read?.['message'] === 'string' ? read['message'] : SERVER_PROBLEM;
-    const files = Array.isArray(read?.['files']) ? (read['files'] as unknown[]).filter((id): id is string => typeof id === 'string') : [];
-    const left = numberOf(read?.['left']), retryAfter = numberOf(read?.['retryAfter']);
-    throw new SyncRefused(answer.status, code, message, files, { ...(left !== undefined && { left }), ...(retryAfter !== undefined && { retryAfter }) });
+    const files = Array.isArray(read?.['files'])
+      ? (read['files'] as unknown[]).filter((id): id is string => typeof id === 'string')
+      : [];
+    const left = numberOf(read?.['left']),
+      retryAfter = numberOf(read?.['retryAfter']);
+    throw new SyncRefused(answer.status, code, message, files, {
+      ...(left !== undefined && { left }),
+      ...(retryAfter !== undefined && { retryAfter }),
+    });
   };
 
   return {
-    requestCode: async email => { await call('POST', '/v1/sign-in-code', null, { email }); },
+    requestCode: async (email) => {
+      await call('POST', '/v1/sign-in-code', null, { email });
+    },
     signIn: async (email, code) => {
       const read = await call('POST', '/v1/sign-in', null, { email, code });
       return { token: String(read?.['token'] ?? ''), device: String(read?.['device'] ?? '') };
     },
-    accountKey: async token => {
+    accountKey: async (token) => {
       try {
         const read = await call('GET', '/v1/account-key', token);
         return typeof read?.['sealed'] === 'string' ? read['sealed'] : null;
@@ -127,53 +182,64 @@ export function syncServer(origin: string, net: { readonly fetch: Fetch; readonl
     },
     pull: async (token, after) => {
       const read = await call('GET', '/v1/uploads?after=' + after, token);
-      return { seq: Number(read?.['seq'] ?? after), files: (read?.['files'] ?? []) as PulledFile[], more: read?.['more'] === true };
+      return {
+        seq: Number(read?.['seq'] ?? after),
+        files: (read?.['files'] ?? []) as PulledFile[],
+        more: read?.['more'] === true,
+      };
     },
     upload: async (token, files) => {
       const read = await call('POST', '/v1/uploads', token, { files });
       return { seq: Number(read?.['seq'] ?? 0) };
     },
-    devices: async token => {
+    devices: async (token) => {
       const read = await call('GET', '/v1/devices', token);
       return (Array.isArray(read?.['devices']) ? read['devices'] : []) as DeviceInfo[];
     },
-    nameDevice: async (token, id, box) => { await call('PUT', '/v1/devices/' + encodeURIComponent(id) + '/name', token, { name: box }); },
-    signOutDevice: async (token, id) => { await call('DELETE', '/v1/devices/' + encodeURIComponent(id), token); },
-    notices: (token, onSeq, onClose) => new Promise((resolve, reject) => {
-      let socket: Socket;
-      try {
-        socket = new net.WebSocket(origin.replace(/^http/, 'ws') + '/v1/upload-notices', [token]);
-      } catch (cause) {
-        reject(new SyncOffline(UNREACHABLE, { cause }));
-        return;
-      }
-      let open = false, ended = false;
-      const end = (code: number) => {
-        if (ended) return;
-        ended = true;
-        onClose(code);
-      };
-      socket.addEventListener('open', () => {
-        open = true;
-        resolve({ close: () => socket.close() });
-      });
-      socket.addEventListener('message', event => {
-        const read = typeof event.data === 'string' ? parsed(event.data) : null;
-        if (read?.['error'] === 'signed_out') {
-          end(SIGNED_OUT_CLOSE);
-          socket.close();
+    nameDevice: async (token, id, box) => {
+      await call('PUT', '/v1/devices/' + encodeURIComponent(id) + '/name', token, { name: box });
+    },
+    signOutDevice: async (token, id) => {
+      await call('DELETE', '/v1/devices/' + encodeURIComponent(id), token);
+    },
+    notices: (token, onSeq, onClose) =>
+      new Promise((resolve, reject) => {
+        let socket: Socket;
+        try {
+          socket = new net.WebSocket(origin.replace(/^http/, 'ws') + '/v1/upload-notices', [token]);
+        } catch (cause) {
+          reject(new SyncOffline(UNREACHABLE, { cause }));
           return;
         }
-        const seq = read?.['seq'];
-        if (typeof seq === 'number') onSeq(seq);
-      });
-      socket.addEventListener('error', () => {
-        if (!open) reject(new SyncOffline(UNREACHABLE));
-      });
-      socket.addEventListener('close', event => {
-        if (open) end(event.code);
-        else reject(new SyncOffline(UNREACHABLE));
-      });
-    }),
+        let open = false,
+          ended = false;
+        const end = (code: number) => {
+          if (ended) return;
+          ended = true;
+          onClose(code);
+        };
+        socket.addEventListener('open', () => {
+          open = true;
+          resolve({ close: () => socket.close() });
+        });
+        socket.addEventListener('message', (event) => {
+          const read = typeof event.data === 'string' ? parsed(event.data) : null;
+          if (read?.['error'] === 'signed_out') {
+            end(SIGNED_OUT_CLOSE);
+            socket.close();
+            return;
+          }
+          if (read?.['entitlement']) net.onAccess?.(token, read['entitlement']);
+          const seq = read?.['seq'];
+          if (typeof seq === 'number') onSeq(seq);
+        });
+        socket.addEventListener('error', () => {
+          if (!open) reject(new SyncOffline(UNREACHABLE));
+        });
+        socket.addEventListener('close', (event) => {
+          if (open) end(event.code);
+          else reject(new SyncOffline(UNREACHABLE));
+        });
+      }),
   };
 }
