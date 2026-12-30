@@ -8,6 +8,10 @@
   <!-- The release key's public half: generate_keys prints it (release skill, references/setup.md). -->
   <key>SUPublicEDKey</key>
   <string>mBhzobM75nUW2C4pzW49nTOfeGf8sOGPAlKzr8DVLiI=</string>
+  <key>SUAllowsPackageUpdates</key>
+  <false/>
+  <key>SUAllowsKeyRotationBeforeExtraction</key>
+  <false/>
   <!-- Installs through Sparkle's Installer.xpc, the way a sandboxed app can. -->
   <key>SUEnableInstallerLauncherService</key>
   <true/>

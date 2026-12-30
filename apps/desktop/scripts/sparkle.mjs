@@ -10,8 +10,8 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export const VERSION = '2.9.6';
-const SHA256 = '52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192';
+export const VERSION = '2.11.1';
+const SHA256 = 'd1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98';
 const ARCHIVE = `https://github.com/sparkle-project/Sparkle/releases/download/${VERSION}/Sparkle-${VERSION}.tar.xz`;
 
 const dest = new URL('../src-tauri/', import.meta.url).pathname;
@@ -19,7 +19,11 @@ const stamp = join(dest, 'sparkle-bin', '.sha256');
 
 /** The SHA-256 of the archive already in place, or null when there is none. */
 function installed() {
-  try { return readFileSync(stamp, 'utf8').trim(); } catch { return null; }
+  try {
+    return readFileSync(stamp, 'utf8').trim();
+  } catch {
+    return null;
+  }
 }
 if (installed() === SHA256 && existsSync(join(dest, 'Sparkle.framework'))) process.exit(0);
 
@@ -34,7 +38,10 @@ try {
   // The checked bytes go straight to tar, so nothing can swap the archive between the check and the unpacking.
   execFileSync('tar', ['-xJf', '-', '-C', work], { input: archive });
   for (const name of ['Sparkle.framework', 'sparkle-bin']) await rm(join(dest, name), { recursive: true, force: true });
-  await cp(join(work, 'Sparkle.framework'), join(dest, 'Sparkle.framework'), { recursive: true, verbatimSymlinks: true });
+  await cp(join(work, 'Sparkle.framework'), join(dest, 'Sparkle.framework'), {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
   await cp(join(work, 'bin'), join(dest, 'sparkle-bin'), { recursive: true, verbatimSymlinks: true });
   await writeFile(stamp, found + '\n');
   console.log(`Sparkle ${VERSION} is in ${dest}`);

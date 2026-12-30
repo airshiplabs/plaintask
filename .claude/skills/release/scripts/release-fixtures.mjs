@@ -1,6 +1,20 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 
-export const STUBBED = ['gh', 'cargo', 'security', 'xcrun', 'pnpm', 'npm', 'sign_update', 'generate_keys'];
+export const STUBBED = [
+  'gh',
+  'cargo',
+  'security',
+  'xcrun',
+  'pnpm',
+  'npm',
+  'sign_update',
+  'generate_keys',
+  'codesign',
+  'ditto',
+  'hdiutil',
+];
 
 // Replays the fixture whose key is the longest prefix of "<tool> <args>". A list fixture replays one reply per call, then repeats its last.
 export const STUB = `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -58,3 +72,72 @@ export const EMPTY_CHANGELOG = [
   '[Unreleased]: https://github.com/airshiplabs/plaintask/commits/HEAD/apps/desktop',
   '',
 ].join('\n');
+
+export const VERSION = '0.1.0';
+export const DMG = `Plaintask_${VERSION}_aarch64.dmg`;
+export const TAG = `desktop-v${VERSION}`;
+export const DMG_BYTES = 'not a real disk image';
+
+/** Writes dist/release/<V>/ as a finished build of `sha` would leave it. `verified` adds a passing verify.json, `qa` a passing qa.json. */
+export function fakeBuild(
+  repo,
+  sha,
+  { signature = 'developer-id', verified = true, dirty = false, qa = verified } = {},
+) {
+  const out = `dist/release/${VERSION}`;
+  const bytes = DMG_BYTES;
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  repo.write(`${out}/${DMG}`, bytes);
+  repo.write(`${out}/SHA256SUMS.txt`, `${sha256}  ${DMG}\n`);
+  repo.write(
+    `${out}/build.json`,
+    JSON.stringify({
+      version: VERSION,
+      sha,
+      dirty,
+      signature,
+      identity: 'Developer ID Application: Test (AB12CD34EF)',
+      teamName: 'Test',
+      teamId: 'AB12CD34EF',
+      dmg: DMG,
+      notary: { id: 'n-1', status: 'Accepted' },
+      bytes: bytes.length,
+      sha256,
+    }),
+  );
+  if (verified)
+    repo.write(
+      `${out}/verify.json`,
+      JSON.stringify({ version: VERSION, ok: true, sha256, checks: [{ id: 'dmg-sha256', ok: true, detail: sha256 }] }),
+    );
+  if (qa)
+    repo.write(
+      `${out}/qa.json`,
+      JSON.stringify({
+        version: VERSION,
+        ok: true,
+        verdict: 'ready',
+        sha,
+        sha256,
+        blockers: [],
+        issues: [7],
+        recordedAt: '2026-11-22T09:00:00Z',
+      }),
+    );
+  else rmSync(join(repo.work, `${out}/qa.json`), { force: true });
+  return { sha256, bytes: bytes.length };
+}
+
+export const release = (isDraft, bytes) => ({
+  stdout: {
+    isDraft,
+    url: `https://github.com/airshiplabs/plaintask/releases/tag/${TAG}`,
+    tagName: TAG,
+    publishedAt: '2026-11-22T10:00:00Z',
+    assets: [
+      { name: DMG, size: bytes },
+      { name: 'SHA256SUMS.txt', size: 90 },
+      { name: 'appcast.xml', size: 900 },
+    ],
+  },
+});

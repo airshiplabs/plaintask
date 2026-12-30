@@ -5,6 +5,7 @@ import { createPublicKey, verify } from 'node:crypto';
 export const PRODUCT_NAME = 'Plaintask';
 export const BUNDLE_ID = 'com.airshiplabs.plaintask';
 export const DMG_IDENTIFIER = `${BUNDLE_ID}.dmg`;
+export const MINIMUM_SYSTEM_VERSION = '12.0';
 export const ARCH = 'aarch64';
 /** What `lipo -archs` prints for the one architecture a release ships. */
 export const MACHO_ARCH = 'arm64';
@@ -129,6 +130,7 @@ export function entitlementProblems(expected, actual) {
  *   appSignature: { verified: boolean, display: ReturnType<typeof parseCodesignDisplay> },
  *   appNotarized: boolean, appDistribution: boolean,
  *   entitlements: Record<string, unknown>, bundleVersion: string | null, bundleBuild: string | null, archs: string | null,
+ *   minimumSystemVersion: string | null,
  *   installerEntitlements: Record<string, unknown> | null,
  *   verifyChannel: boolean,
  *   launch: { ready: boolean, detail: string },
@@ -196,6 +198,11 @@ export function assessArtifact(facts, expected) {
       id: 'app-version',
       ok: facts.bundleVersion === expected.version && facts.bundleBuild === expected.version,
       detail: `CFBundleShortVersionString ${facts.bundleVersion}, CFBundleVersion ${facts.bundleBuild}`,
+    },
+    {
+      id: 'app-minimum-system',
+      ok: facts.minimumSystemVersion === MINIMUM_SYSTEM_VERSION,
+      detail: `LSMinimumSystemVersion ${facts.minimumSystemVersion}, appcast ${MINIMUM_SYSTEM_VERSION}`,
     },
     // Notarization accepts a sandboxed Installer.xpc, but then Sparkle cannot launch the installer and no update installs.
     {
@@ -275,26 +282,6 @@ export function notaryOutcome(result) {
   return { state: status === NOTARY_STATUS_ACCEPTED ? NOTARY_STATE.accepted : NOTARY_STATE.rejected, status };
 }
 
-/**
- * The launch probe's verdict on one event, or null while it must keep waiting.
- * After the probe has `settled` every event gives null and `logs` is not read: settling deletes the log files,
- * and `open` exits after that.
- * @param {boolean} settled
- * @param {{ type: 'poll', elapsedMs: number } | { type: 'exit', code: number | null, elapsedMs: number } | { type: 'timeout', limitMs: number } | { type: 'error', code: string }} event
- * @param {{ stdout: () => string, stderr: () => string }} logs reads the app's output files
- * @returns {{ ready: boolean, detail: string } | null}
- */
-export function launchVerdict(settled, event, logs) {
-  if (settled) return null;
-  if (event.type === 'error') return { ready: false, detail: `open did not start: ${event.code}` };
-  if (event.type === 'timeout')
-    return { ready: false, detail: `no "ready" within ${event.limitMs} ms; stderr: ${logs.stderr()}` };
-  if (logs.stdout().includes('ready')) return { ready: true, detail: `"ready" after ${event.elapsedMs} ms` };
-  if (event.type === 'exit')
-    return { ready: false, detail: `the app exited (open: ${event.code}) before "ready"; stderr: ${logs.stderr()}` };
-  return null;
-}
-
 /** Sparkle's installer service, inside the app. It must be signed without the app's sandbox entitlements. */
 export const SPARKLE_INSTALLER = 'Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc';
 
@@ -325,10 +312,12 @@ export function appcastXml({ version, notes, date, url, length, signature }) {
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
     <title>${PRODUCT_NAME}</title>
+    <sparkle:bundleIdentifier>${BUNDLE_ID}</sparkle:bundleIdentifier>
     <item>
       <title>${xmlText(version)}</title>
       <sparkle:version>${xmlText(version)}</sparkle:version>
       <sparkle:shortVersionString>${xmlText(version)}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>${MINIMUM_SYSTEM_VERSION}</sparkle:minimumSystemVersion>
       <pubDate>${xmlText(date)}</pubDate>
       <description sparkle:format="markdown">${xmlText(notes)}</description>
       <enclosure url="${xmlText(url)}" length="${length}" type="application/octet-stream" sparkle:edSignature="${xmlText(signature)}"/>
