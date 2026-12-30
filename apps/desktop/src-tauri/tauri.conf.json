@@ -35,6 +35,7 @@
       "icons/icon.icns"
     ],
     "macOS": {
+      "minimumSystemVersion": "12.0",
       "entitlements": "Entitlements.plist",
       "signingIdentity": "-",
       "frameworks": [

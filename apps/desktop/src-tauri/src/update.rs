@@ -25,6 +25,7 @@ thread_local! {
     static UPDATER: RefCell<Option<SparkleUpdater>> = const { RefCell::new(None) };
     /// True while a check with no window runs, so only what it finds becomes a toast.
     static QUIET_CHECK: Cell<bool> = const { Cell::new(false) };
+    static LAST_SUCCESS: Cell<Option<SystemTime>> = const { Cell::new(None) };
     /// The restart Sparkle is waiting on.
     static RESTART: RefCell<Option<RelaunchContinuation>> = const { RefCell::new(None) };
 }
@@ -60,13 +61,9 @@ pub fn schedule_checks(app: &AppHandle) {
     let app = app.clone();
     STARTED.call_once(move || {
         std::thread::spawn(move || {
-            let mut last: Option<SystemTime> = None;
             loop {
-                if last.is_none_or(|at| at.elapsed().map_or(true, |since| since >= CHECK_EVERY)) {
-                    last = Some(SystemTime::now());
-                    if let Err(e) = app.run_on_main_thread(check_quietly) {
-                        eprintln!("plaintask: the update check could not run: {e}");
-                    }
+                if let Err(e) = app.run_on_main_thread(check_quietly) {
+                    eprintln!("plaintask: the update check could not run: {e}");
                 }
                 std::thread::sleep(LOOK_EVERY);
             }
@@ -74,7 +71,26 @@ pub fn schedule_checks(app: &AppHandle) {
     });
 }
 
+// Decide on the main thread alongside the callbacks. Dispatching a check, or
+// skipping one because Sparkle is busy, never starts the 24-hour interval.
+fn due(last: Option<SystemTime>, now: SystemTime) -> bool {
+    last.is_none_or(|at| now.duration_since(at).map_or(true, |since| since >= CHECK_EVERY))
+}
+
+fn last_success(last: Option<SystemTime>, quiet: bool, event: &UpdateEvent, now: SystemTime) -> Option<SystemTime> {
+    if !quiet {
+        return last;
+    }
+    match event {
+        UpdateEvent::DidFindValidUpdate(_) | UpdateEvent::DidNotFindUpdate(_) => Some(now),
+        // Sparkle also reports a normal no-update result as an abort with SUNoUpdateError.
+        UpdateEvent::DidAbortWithError(error) if error.no_update.is_none() => None,
+        _ => last,
+    }
+}
+
 fn on_event(app: &AppHandle, event: UpdateEvent) {
+    LAST_SUCCESS.set(last_success(LAST_SUCCESS.get(), QUIET_CHECK.get(), &event, SystemTime::now()));
     match event {
         UpdateEvent::DidFindValidUpdate(update) if QUIET_CHECK.get() => send(app, "update-available", update.version),
         UpdateEvent::DidFinishUpdateCycle(_) => QUIET_CHECK.set(false),
@@ -90,6 +106,9 @@ fn send<S: serde::Serialize + Clone>(app: &AppHandle, event: &str, payload: S) {
 
 /// Reads the feed with no window. Offline, up to date, or with Sparkle's window already open, nothing shows.
 fn check_quietly() {
+    if !due(LAST_SUCCESS.get(), SystemTime::now()) {
+        return;
+    }
     UPDATER.with(|slot| {
         let slot = slot.borrow();
         let Some(updater) = slot.as_ref() else { return };
@@ -141,4 +160,55 @@ pub fn restart_for_update(app: AppHandle) -> Result<(), String> {
         continuation.resume(main_thread);
     })
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sparkle_updater::events::{ErrorPayload, NoUpdateInfo, UpdateCycleInfo};
+    use std::time::UNIX_EPOCH;
+
+    fn abort(no_update: Option<NoUpdateInfo>) -> UpdateEvent {
+        UpdateEvent::DidAbortWithError(ErrorPayload {
+            message: String::new(),
+            code: if no_update.is_some() { 1001 } else { -1009 },
+            domain: if no_update.is_some() { "SUSparkleErrorDomain" } else { "NSURLErrorDomain" }.into(),
+            no_update,
+            failure_reason: None,
+            recovery_suggestion: None,
+            underlying: vec![],
+        })
+    }
+
+    #[test]
+    fn offline_launch_and_dispatch_without_a_result_retry_next_hour() {
+        let now = UNIX_EPOCH;
+        assert!(due(None, now));
+        let last = last_success(None, true, &abort(None), now);
+        assert!(due(last, now + LOOK_EVERY));
+        let finish = UpdateEvent::DidFinishUpdateCycle(UpdateCycleInfo { update_check: "information".into(), error: None });
+        let last = last_success(last, true, &finish, now + LOOK_EVERY);
+        assert!(due(last, now + LOOK_EVERY * 2));
+    }
+
+    #[test]
+    fn a_day_starts_at_the_result_even_when_sparkle_reports_no_update_as_an_abort() {
+        let now = UNIX_EPOCH + LOOK_EVERY;
+        let last = last_success(None, true, &UpdateEvent::DidNotFindUpdate(NoUpdateInfo::default()), now);
+        let last = last_success(last, true, &abort(Some(NoUpdateInfo::default())), now + Duration::from_secs(1));
+        assert_eq!(last, Some(now));
+        assert!(!due(last, now + CHECK_EVERY - Duration::from_secs(1)));
+        assert!(due(last, now + CHECK_EVERY));
+        assert!(due(last, now + CHECK_EVERY * 2));
+        assert!(due(last, UNIX_EPOCH));
+    }
+
+    #[test]
+    fn manual_checks_neither_restart_nor_cancel_the_interval() {
+        let last = Some(UNIX_EPOCH);
+        let now = UNIX_EPOCH + LOOK_EVERY;
+        assert_eq!(last_success(last, false, &UpdateEvent::DidNotFindUpdate(NoUpdateInfo::default()), now), last);
+        assert_eq!(last_success(last, false, &abort(None), now), last);
+        assert_eq!(last_success(last, true, &abort(None), now), None);
+    }
 }

@@ -10,13 +10,25 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { STUBBED, STUB, MANIFESTS, CHANGELOG, INFO_PLIST, signUpdate, EMPTY_CHANGELOG } from './release-fixtures.mjs';
+import { bundleVersions } from './inspect-dmg.mjs';
+import {
+  VERSION,
+  DMG,
+  TAG,
+  DMG_BYTES,
+  fakeBuild,
+  release,
+  STUBBED,
+  STUB,
+  MANIFESTS,
+  CHANGELOG,
+  INFO_PLIST,
+  signUpdate,
+  EMPTY_CHANGELOG,
+} from './release-fixtures.mjs';
 import { offendingCliDependency } from './release.mjs';
 
 const cliPath = fileURLToPath(new URL('./release.mjs', import.meta.url));
-const VERSION = '0.1.0';
-const DMG = `Plaintask_${VERSION}_aarch64.dmg`;
-const TAG = `desktop-v${VERSION}`;
 const BRANCH = 'chore--release-desktop-v0-1-0';
 const ENTRIES = [{ type: 'Added', ref: '#1', text: 'Inbox list backed by Inbox.md' }];
 const FIX = [{ type: 'Fixed', ref: '#4', text: 'The chosen folder is kept after the app restarts' }];
@@ -114,66 +126,18 @@ function landRelease(repo) {
   return repo.git('rev-parse', 'HEAD');
 }
 
-const DMG_BYTES = 'not a real disk image';
-
-/** Writes dist/release/<V>/ as a finished build of `sha` would leave it. `verified` adds a passing verify.json, `qa` a passing qa.json. */
-function fakeBuild(repo, sha, { signature = 'developer-id', verified = true, dirty = false, qa = verified } = {}) {
-  const out = `dist/release/${VERSION}`;
-  const bytes = DMG_BYTES;
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
-  repo.write(`${out}/${DMG}`, bytes);
-  repo.write(`${out}/SHA256SUMS.txt`, `${sha256}  ${DMG}\n`);
-  repo.write(
-    `${out}/build.json`,
-    JSON.stringify({
-      version: VERSION,
-      sha,
-      dirty,
-      signature,
-      identity: 'Developer ID Application: Test (AB12CD34EF)',
-      teamName: 'Test',
-      teamId: 'AB12CD34EF',
-      dmg: DMG,
-      notary: { id: 'n-1', status: 'Accepted' },
-      bytes: bytes.length,
-      sha256,
-    }),
-  );
-  if (verified)
-    repo.write(
-      `${out}/verify.json`,
-      JSON.stringify({ version: VERSION, ok: true, sha256, checks: [{ id: 'dmg-sha256', ok: true, detail: sha256 }] }),
-    );
-  if (qa)
-    repo.write(
-      `${out}/qa.json`,
-      JSON.stringify({
-        version: VERSION,
-        ok: true,
-        verdict: 'ready',
-        sha,
-        sha256,
-        blockers: [],
-        issues: [7],
-        recordedAt: '2026-11-22T09:00:00Z',
-      }),
-    );
-  else rmSync(join(repo.work, `${out}/qa.json`), { force: true });
-  return { sha256, bytes: bytes.length };
-}
-
-const release = (isDraft, bytes) => ({
-  stdout: {
-    isDraft,
-    url: `https://github.com/airshiplabs/plaintask/releases/tag/${TAG}`,
-    tagName: TAG,
-    publishedAt: '2026-11-22T10:00:00Z',
-    assets: [
-      { name: DMG, size: bytes },
-      { name: 'SHA256SUMS.txt', size: 90 },
-      { name: 'appcast.xml', size: 900 },
-    ],
-  },
+test('release verification reads the minimum macOS from the built app and fails closed on a missing key', () => {
+  const versions = { CFBundleShortVersionString: VERSION, CFBundleVersion: VERSION, LSMinimumSystemVersion: '12.0' };
+  const read = () =>
+    bundleVersions('Contents/Info.plist', (tool, args) => {
+      assert.equal(tool, 'plutil');
+      assert.deepEqual(args, ['-extract', args[1], 'raw', '-o', '-', 'Contents/Info.plist']);
+      const value = versions[args[1]];
+      return value ? { status: 0, stdout: value + '\n' } : { status: 1, stdout: 'key not found' };
+    });
+  assert.deepEqual(read(), { bundleVersion: VERSION, bundleBuild: VERSION, minimumSystemVersion: '12.0' });
+  delete versions.LSMinimumSystemVersion;
+  assert.equal(read().minimumSystemVersion, null);
 });
 
 test('a usage error exits 2 with the usage line and nothing on stdout', (t) => {
@@ -578,6 +542,24 @@ test('build refuses to rebuild over an existing release, and stops without a sig
     /no Developer ID Application identity is in the keychain\nsee .*references\/setup\.md/,
   );
   assert.ok(!noIdentity.log.some((line) => line.startsWith('pnpm')));
+});
+
+test('an ad-hoc rehearsal checks the signature and packages the app without the hardened runtime', (t) => {
+  const repo = makeRepo(t);
+  landRelease(repo);
+  repo.write(`dist/release/${VERSION}-adhoc/${DMG}`, DMG_BYTES);
+  const result = repo.cli(['build', '--adhoc', '--version', VERSION], {
+    pnpm: {},
+    'codesign --verify --deep --strict': {},
+    'codesign -dvv': { stderr: 'Signature=adhoc\n' },
+    ditto: {},
+    'hdiutil create': {},
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.json.signature, 'adhoc');
+  assert.ok(result.log.some((line) => line.startsWith('codesign --verify --deep --strict ')));
+  assert.ok(result.log.some((line) => line.startsWith('hdiutil create ')));
+  assert.ok(!result.log.some((line) => line.startsWith('xcrun notarytool')));
 });
 
 test('verify, stage and publish exit 2 when there is no finished build', (t) => {
