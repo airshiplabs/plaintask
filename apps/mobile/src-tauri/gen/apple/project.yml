@@ -38,7 +38,6 @@ targets:
     platform: iOS
     sources:
       - path: Sources
-      - path: Assets.xcassets
       - path: Plaintask.icon
         buildPhase: resources
       # Exclude built static libs: regenerating with xcodegen after a build
@@ -199,6 +198,7 @@ targets:
     deploymentTarget: "10.0"
     sources:
       - path: ../../../native/Watch
+        excludes: ["Assets.xcassets"]
       - path: Plaintask.icon
         buildPhase: resources
       - path: ../../../native/Shared
