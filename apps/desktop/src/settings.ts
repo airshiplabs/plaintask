@@ -137,7 +137,7 @@ export async function mount(backend: SettingsBackend, root: HTMLElement): Promis
   });
 
   function resetFolder() {
-    sync.exit();
+    if (current === 1) sync.exit();
     path = null;
     cli.button.disabled = true;
   }

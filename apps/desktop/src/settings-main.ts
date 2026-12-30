@@ -30,7 +30,9 @@ await mount(
         read: (name) => call<string | null>('read_sync_record', { name }),
         write: async (name, text, current) => {
           const generation = await call<number>('sync_generation');
-          if (!current || current()) await call<void>('write_sync_record', { generation, name, text });
+          if (current && !current()) return false;
+          await call<void>('write_sync_record', { generation, name, text });
+          return true;
         },
       },
       signOut: () => call<void>('sign_out_sync'),

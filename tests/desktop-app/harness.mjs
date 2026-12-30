@@ -238,10 +238,20 @@ export function openSettings(
     window.__sync = ${syncState(sync)};${SYNC_NET}
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
+    window.__settings.closeGuards = () => listeners.get('tauri://close-requested')?.length ?? 0;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener: (event,id) => listeners.set(event, listeners.get(event).filter(i=>i!==id))};
     window.isTauri = true; window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'settings' } }, transformCallback: cb => { const id = nextId++; callbacks.set(id, cb); return id; }, invoke: async (command, args) => {
       const app = window.__settings;
       app.calls.push(command);
+      if (window.__sync.holdCommand === command) {
+        window.__sync.holdCommand = null;
+        await new Promise(resolve => { app.resume = resolve; });
+      }
+      if (command === 'task_folder' && window.__sync.earlyTab) {
+        window.__sync.earlyTab = false;
+        document.querySelector('#sync-tab').click();
+      }
+      if (command === 'plugin:window|destroy') { app.destroyed = true; return null; }
       if (command === 'plugin:event|unlisten') return null;
       if (command === 'plugin:window|set_title' && args.label === 'settings') { app.title = args.value; return null; }
       if (command === 'plugin:event|listen') { listeners.set(args.event, [...(listeners.get(args.event) ?? []), args.handler]); return args.handler; }
@@ -250,7 +260,7 @@ export function openSettings(
       if (command === 'choose_folder') { if (app.pick) app.folder = app.pick; return app.pick; }
       if (command === 'link_cli') { if (app.linkError) throw app.linkError; if (!app.folder) throw 'No task folder is chosen yet.'; return (app.cliFolder = app.folder); }
       const sync = window.__sync;
-      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
+      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { if (sync.emitError) throw sync.emitError; sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
       if (command === 'read_sync_record') return sync.records[args.name] ?? null;
       if (command === 'write_sync_record') { if (sync.writeError) throw sync.writeError; sync.records[args.name] = args.text; sync.recordWrites.push(args.name); sync.order.push('write ' + args.name); return null; }
       if (command === 'read_sync_status') return sync.status;

@@ -371,4 +371,55 @@ test('Settings loads Devices separately and keeps local sign-out available on fa
   await page.evaluate(confirm);
   assert.equal(await page.poll(SYNC_SAID, (v) => !!v), "We couldn't sign out Ada's MacBook Air. Try again.");
   assert.deepEqual(await page.evaluate('window.__sync.emitted'), []);
+
+  assert.ok(await page.evaluate('!document.querySelector("[data-confirm] button:last-child").disabled'));
+  assert.equal((await page.evaluate(SYNC_ROUTES)).filter((route) => route === 'GET /v1/devices').length, 3);
+  await page.evaluate('window.__sync.signOutError=null; window.__sync.emitError="private detail"');
+  await page.evaluate(confirm);
+  assert.equal(await page.poll(SYNC_VALUE, (v) => v === 'Off'), 'Off');
+  assert.equal(await page.evaluate(RECORD('device.json')), null);
+  assert.match(await page.evaluate(SYNC_SAID), /Restart Plaintask/);
+  assert.equal((await page.evaluate(SYNC_ROUTES)).filter((route) => route === 'GET /v1/devices').length, 3);
+});
+
+test('Settings completes confirmed local sign-out while hidden', async (t) => {
+  const page = await openSync(t, {
+    sync: {
+      records: { 'device.json': DEVICE },
+      answers: {
+        'GET /v1/devices': MACS,
+        'DELETE /v1/devices/dev-a': { status: 204, hold: true },
+      },
+    },
+  });
+  assert.equal((await page.poll(MAC_LIST, (rows) => rows.length === 3)).length, 3);
+  await page.evaluate(signOutMac(0));
+  await page.evaluate(confirm);
+  assert.equal(await page.poll('window.__sync.held'), 'DELETE /v1/devices/dev-a');
+  await page.evaluate('document.querySelector("#general-tab").click(); window.__sync.release()');
+  assert.deepEqual(await page.poll(SIGN_OUT_STEPS, (v) => v.length === 3), [
+    'DELETE /v1/devices/dev-a',
+    'sign_out_sync',
+    'emit sync-account',
+  ]);
+  assert.equal(await page.evaluate(RECORD('device.json')), null);
+  assert.equal(await page.evaluate('document.querySelector("#sync").childElementCount'), 0);
+});
+
+test('Settings announces a zero-second refusal once and then announces readiness once', async (t) => {
+  const page = await openSync(t, {
+    sync: { answers: { 'POST /v1/sign-in-code': refusal(429, 'too_many', { retryAfter: 0 }) } },
+  });
+  assert.equal(await page.poll(SYNC_VALUE, (v) => v === 'Off'), 'Off');
+  await page.evaluate(syncButton('Sign in…'));
+  await page.evaluate(`window.results = [];
+    const feedback = document.querySelector('#sync-error');
+    new MutationObserver(()=>window.results.push(feedback.textContent)).observe(feedback,{childList:true})`);
+  await page.evaluate(fill('#sync-email', 'ada@example.com'));
+  assert.equal(await page.poll(SYNC_SAID, (v) => !!v), 'Try again in 1 second.');
+  assert.ok(await page.evaluate('document.querySelector("#sync [type=submit]").disabled'));
+  await page.evaluate('const now=Date.now(); Date.now=()=>now+1000');
+  assert.equal(await page.poll(SYNC_SAID, (v) => v === 'You can try again now.'), 'You can try again now.');
+  assert.deepEqual(await page.evaluate('window.results'), ['Try again in 1 second.', 'You can try again now.']);
+  assert.ok(await page.evaluate('!document.querySelector("#sync [type=submit]").disabled'));
 });

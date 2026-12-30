@@ -15,12 +15,13 @@ export const badEmail = 'Enter a valid email address.';
 export const badCode = 'A sign-in code has 6 digits. Check the code in the email.';
 export const offlineSignOut = 'This device is signed out here. Sign it out on another device to clear it from Devices.';
 
-export function statusLine(status: SyncStatus) {
+export function statusLine(status: SyncStatus, thisDevice: string) {
   switch (status.state) {
     case 'synced':
     case 'syncing':
-    case 'off':
       return syncStatusLine(status);
+    case 'off':
+      return 'Pro sync is off on ' + thisDevice + '.';
     case 'offline':
       return 'We couldn’t reach Pro sync. We’ll try again.';
     default:
@@ -81,7 +82,7 @@ export function devices(
   sync: SyncOptions,
   device: SyncDevice,
   line: string,
-  signOut: (name: string) => void,
+  signOut: () => Promise<void>,
 ) {
   root.innerHTML =
     '<h2>Pro sync</h2><p data-value role="status"></p><h3>Devices</h3><p data-loading role="status">Loading devices…</p>' +
@@ -117,11 +118,11 @@ export function devices(
     submit.onclick = async () => {
       busy = cancel.disabled = submit.disabled = true;
       feedback.textContent = '';
-      if (id === device.device) {
-        signOut(name);
-        return;
-      }
       try {
+        if (id === device.device) {
+          await signOut();
+          return;
+        }
         await sync.server.signOutDevice(device.token, id);
         if (root.contains(list)) void load();
       } catch {
@@ -150,7 +151,9 @@ export function devices(
     }
     list.append(li);
   }
+  let loadId = 0;
   async function load() {
+    const id = ++loadId;
     busy = false;
     confirm.hidden = true;
     confirm.replaceChildren();
@@ -162,11 +165,11 @@ export function devices(
         sync.server.devices(device.token),
         syncKeys(sync.crypto, device.accountKey),
       ]);
-      if (!root.contains(list)) return;
+      if (id !== loadId || !root.contains(list)) return;
       const names = await Promise.all(
         items.map((item) => (item.name ? openDeviceName(keys, item.id, item.name).catch(() => '') : '')),
       );
-      if (!root.contains(list)) return;
+      if (id !== loadId || !root.contains(list)) return;
       loading.textContent = items.length ? '' : 'No devices found.';
       items.forEach((item, i) => row(item.id, names[i]?.trim() || 'Unnamed device', item.signedIn));
       if (items.length) {
@@ -174,7 +177,7 @@ export function devices(
         return;
       }
     } catch {
-      if (!root.contains(list)) return;
+      if (id !== loadId || !root.contains(list)) return;
       loading.textContent = "We couldn't load your devices. Try again.";
       retry = 'Try again';
     }

@@ -2,7 +2,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { click, js, openSettings } from './harness.mjs';
-import { SETTING, press, pressCommand } from './selectors.mjs';
+import {
+  SETTING,
+  press,
+  pressCommand,
+  DEVICE,
+  MACS,
+  openSync,
+  SYNC_VALUE,
+  signInTo,
+  SEALED,
+  RECOVERY_WORDS,
+  fill,
+  SIGN_IN,
+  refusal,
+} from './selectors.mjs';
 
 const SETTINGS = `['folder', 'cli'].map(row => document.querySelector('[data-row="' + row + '"] [data-value]').textContent)`;
 
@@ -332,4 +346,53 @@ test('Settings tabs wrap, select with Command, and keep document and Mac titles 
       [expected, expected, 1, 1, 1],
     );
   }
+});
+
+test('Settings initialization preserves Devices opened during the first folder read', async (t) => {
+  const page = await openSettings(t, {
+    folder: null,
+    sync: { earlyTab: true, records: { 'device.json': DEVICE }, answers: { 'GET /v1/devices': MACS } },
+  });
+  assert.ok(await page.poll('window.__settings.calls.filter(c=>c==="read_sync_record").length===2'));
+  assert.equal(await page.evaluate('document.title'), 'Pro sync');
+  assert.ok(await page.poll('document.querySelectorAll("[data-macs] li").length===3'));
+});
+
+test('Returning to Pro sync while first-key storage fails reads the actual sign-in state', async (t) => {
+  const page = await openSync(t, {
+    sync: {
+      answers: {
+        ...SIGN_IN,
+        'GET /v1/account-key': refusal(404, 'none'),
+        'PUT /v1/account-key': { ...refusal(503, 'unavailable'), hold: true },
+      },
+    },
+  });
+  await signInTo(page);
+  assert.equal(await page.poll('window.__sync.held'), 'PUT /v1/account-key');
+  await page.evaluate(
+    'document.querySelector("#general-tab").click(); document.querySelector("#sync-tab").click(); window.__sync.release()',
+  );
+  assert.equal(await page.poll(SYNC_VALUE, (v) => v === 'Off'), 'Off');
+  assert.deepEqual(
+    await page.evaluate('[window.__settings.closeGuards(), window.__sync.recordWrites,window.__sync.emitted]'),
+    [0, [], []],
+  );
+});
+
+test('Settings skips the existing-account write if the task folder changes before storage', async (t) => {
+  const page = await openSync(t, {
+    sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': { status: 200, body: { sealed: SEALED } } } },
+  });
+  await signInTo(page);
+  assert.ok(await page.poll('!!document.querySelector("#sync-words")'));
+  await page.evaluate(fill('textarea', RECOVERY_WORDS));
+  assert.ok(await page.poll('!!document.querySelector("[data-start]")'));
+  await page.evaluate('window.__sync.holdCommand="sync_generation"; document.querySelector("[data-start]").click()');
+  assert.ok(await page.poll('!!window.__settings.resume'));
+  await page.evaluate(
+    'window.__settings.folder="/Other"; window.__emit("folder-changed","/Other"); window.__settings.resume()',
+  );
+  assert.equal(await page.poll(SYNC_VALUE, (v) => v === 'Off'), 'Off');
+  assert.deepEqual(await page.evaluate('[window.__sync.recordWrites,window.__sync.emitted]'), [[], []]);
 });

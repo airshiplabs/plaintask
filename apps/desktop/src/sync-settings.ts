@@ -30,7 +30,7 @@ import {
 
 export interface SettingsSync {
   readonly store: Pick<SyncStore, 'read'> & {
-    write(name: 'device.json', text: string, current?: () => boolean): Promise<void>;
+    write(name: 'device.json', text: string, current?: () => boolean): Promise<boolean>;
   };
   protectFirstKey?(): Promise<() => void>;
   readonly server: SyncServer;
@@ -58,11 +58,13 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
   let attempt = 0;
   let line = starting;
   let timer: number | undefined;
-  let pending: SyncDevice | undefined;
+  let pending: { device: SyncDevice; allowClose: (() => void) | undefined } | undefined;
   let saving: Promise<void> | undefined;
   const deadlines = { send: 0, check: 0 };
-  const say = (text: string) => {
-    root.querySelector('[data-status]')!.textContent = text;
+  const say = (text: string, neutral = false) => {
+    const message = root.querySelector('[data-status]')!;
+    message.toggleAttribute('data-neutral', neutral);
+    if (message.textContent !== text) message.textContent = text;
   };
   function render(html: string) {
     attempt++;
@@ -72,6 +74,10 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     root.innerHTML = html;
     root.scrollTop = 0;
   }
+  function loading() {
+    render('<p data-value>Starting…</p>');
+  }
+  loading();
   function exit() {
     render('');
   }
@@ -86,28 +92,22 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     void sync
       .onStatus((status) => {
         heard = true;
-        hear(statusLine(status));
+        hear(statusLine(status, sync.thisDevice));
       })
       .then(async () => {
         const text = await sync.status();
-        if (!heard && text) hear(statusLine(parseSyncStatus(text)));
+        if (!heard && text) hear(statusLine(parseSyncStatus(text), sync.thisDevice));
       })
       .catch(() => {
         if (!heard) hear(stopped);
       });
     try {
       const text = await sync.store.read('device.json');
-      if (id !== attempt) return false;
-      if (!text) off('', false);
-      else {
-        const device = deviceRecord(text);
-        render('<p data-value>Starting…</p>');
-        return Boolean(device.words);
-      }
+      return id === attempt && !!text && Boolean(deviceRecord(text).words);
     } catch {
-      if (id === attempt) render('<p data-value>We couldn’t read your sign-in.</p>');
+      // Opening the tab reads the record again and offers a retry on failure.
+      return false;
     }
-    return false;
   }
 
   function off(message = '', focus = true) {
@@ -120,7 +120,7 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
         P.Button({ label: folder ? 'Sign in…' : 'Choose task folder…', variant: 'primary' }) +
         '</div>',
     );
-    say(message);
+    say(message, message === offlineSignOut);
     const button = root.querySelector('button')!;
     if (focus) button.focus();
     button.disabled = !folder && !sync.onChooseFolder;
@@ -138,8 +138,9 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
   }
   function signedIn(device: SyncDevice) {
     exit();
-    devices(root, sync, device, line, (name) => {
+    devices(root, sync, device, line, () => {
       const id = attempt;
+      // Once revocation starts, local cleanup and notification must finish even if hidden.
       saving = (async () => {
         let kept = false;
         try {
@@ -147,33 +148,31 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
         } catch (error) {
           kept = !(error instanceof SyncRefused && (error.code === 'signed_out' || error.status === 404));
         }
-        if (id !== attempt) return;
         await sync.signOut();
-        if (id !== attempt) return;
-        await sync.announceAccount();
-        if (id === attempt) off(kept ? offlineSignOut : '');
-      })()
-        .catch(() => {
-          if (id !== attempt) return;
-          signedIn(device);
-          say("We couldn't sign out " + name + '. Try again.');
-        })
-        .finally(() => {
-          saving = undefined;
-        });
+        let message = kept ? offlineSignOut : '';
+        try {
+          await sync.announceAccount();
+        } catch {
+          message = (message ? message + ' ' : '') + 'Sign-out saved. Restart Plaintask to update sync.';
+        }
+        if (id === attempt) off(message);
+      })().finally(() => {
+        saving = undefined;
+      });
+      return saving;
     });
   }
 
   async function enter() {
-    render('<p data-value>Starting…</p>');
+    loading();
     const id = attempt;
     try {
-      if (saving) await saving;
+      if (saving) await saving.catch(() => undefined);
       if (id !== attempt) return;
-      if (pending) return showWords(pending, saveFailed);
+      if (pending) return showWords(pending.device, saveFailed);
       const text = await sync.store.read('device.json');
       if (id !== attempt) return;
-      if (!text) return off('', false);
+      if (!text) return off('', document.activeElement === document.body);
       const device = deviceRecord(text);
       if (device.words) showWords(device);
       else signedIn(device);
@@ -184,20 +183,24 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     }
   }
 
-  function commit(device: SyncDevice, failed: () => void) {
+  function commit(device: SyncDevice, failed: () => void, current?: () => boolean) {
     const id = attempt;
     if (saving) return;
     saving = sync.store
-      .write('device.json', deviceRecordText(device), () => id === attempt)
+      .write('device.json', deviceRecordText(device), current)
       .then(
-        async () => {
+        async (written) => {
+          if (!written) {
+            if (id === attempt) failed();
+            return;
+          }
+          pending?.allowClose?.();
           pending = undefined;
-          if (id !== attempt) return;
           line = starting;
           try {
             await sync.announceAccount();
           } catch {
-            if (id === attempt) hear(stopped);
+            line = stopped;
           }
           if (id === attempt) signedIn(device);
         },
@@ -258,10 +261,14 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     start.dataset.start = '';
     start.onclick = () => {
       start.disabled = cancel.disabled = true;
-      commit(device, () => {
-        start.disabled = cancel.disabled = false;
-        say(saveFailed);
-      });
+      commit(
+        device,
+        () => {
+          start.disabled = cancel.disabled = false;
+          say(saveFailed);
+        },
+        () => sync.hasFolder() === device.folder,
+      );
     };
   }
 
@@ -304,7 +311,7 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     if (back) change.onclick = back;
     const submit = element.querySelector<HTMLButtonElement>('[type=submit]')!;
     const resend = step === 2 ? element.querySelectorAll('button')[2] : undefined;
-    let waiting = false;
+    let waiting = 0;
     const words = () => field.value.split(/\s+/).filter(Boolean);
     function refresh() {
       clearTimeout(timer);
@@ -313,21 +320,24 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
       submit.disabled = field.readOnly || until > now || (step === 3 && words().length !== 24);
       if (resend) resend.disabled = field.readOnly || deadlines.send > now;
       if (step === 3) element.querySelector('[data-count]')!.textContent = words().length + ' of 24 words';
-      const remaining = Math.ceil((Math.max(until, resend ? deadlines.send : 0) - now) / 1000);
-      if (remaining > 0) {
-        waiting = true;
-        const n = remaining < 60 ? remaining : Math.ceil(remaining / 60);
-        if (!field.hasAttribute('aria-invalid'))
+      const next = Math.min(...[until, resend ? deadlines.send : 0].filter((time) => time > now));
+      if (Number.isFinite(next)) {
+        if (waiting !== next && !field.hasAttribute('aria-invalid')) {
+          const remaining = Math.ceil((next - now) / 1000);
+          const n = remaining < 60 ? remaining : Math.ceil(remaining / 60);
           say('Try again in ' + n + (remaining < 60 ? ' second' : ' minute') + (n === 1 ? '.' : 's.'));
-        timer = window.setTimeout(refresh, 1000);
+          waiting = next;
+        }
+        timer = window.setTimeout(refresh, Math.min(next - now, 2147483647));
       } else if (waiting) {
-        waiting = false;
-        if (!field.hasAttribute('aria-invalid')) say('You can try again now.');
+        waiting = 0;
+        if (!field.hasAttribute('aria-invalid')) say('You can try again now.', true);
       }
     }
     const clear = () => {
+      if (field.hasAttribute('aria-invalid')) waiting = 0;
       field.removeAttribute('aria-invalid');
-      say('');
+      if (!waiting) say('');
     };
     const invalid = (message: string) => {
       field.setAttribute('aria-invalid', 'true');
@@ -353,7 +363,8 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
         .catch((error: unknown) => {
           if (id !== attempt) return;
           if (error instanceof SyncRefused && error.code === 'too_many') {
-            deadlines[sending ? 'send' : 'check'] = Date.now() + (error.retryAfter ?? 3600) * 1000;
+            deadlines[sending ? 'send' : 'check'] =
+              Date.now() + Math.max(1, Math.ceil(error.retryAfter ?? 3600)) * 1000;
           } else invalid(refusalWords(error, sending));
         })
         .finally(() => {
@@ -448,9 +459,9 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
           if (existing === null) throw new Error();
           return enterWords(account, existing, email);
         }
-        pending = device;
+        pending = { device, allowClose };
         try {
-          await sync.store.write('device.json', deviceRecordText(device));
+          if (!(await sync.store.write('device.json', deviceRecordText(device)))) throw new Error();
           pending = undefined;
         } catch {
           if (f.id === attempt) showWords(device, saveFailed);
@@ -458,7 +469,7 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
         }
         if (f.id === attempt) showWords(device);
       })().finally(() => {
-        allowClose?.();
+        if (!pending) allowClose?.();
         saving = undefined;
         if (f.id === attempt) f.cancel.disabled = f.change.disabled = false;
       });
