@@ -44,7 +44,15 @@ export function launchVerdict(settled, event, logs) {
   if (event.type === 'error') return { ready: false, detail: `open did not start: ${event.code}` };
   if (event.type === 'timeout')
     return { ready: false, detail: `no "ready" within ${event.limitMs} ms; stderr: ${logs.stderr()}` };
-  if (logs.stdout().includes('ready')) return { ready: true, detail: `"ready" after ${event.elapsedMs} ms` };
+  if (logs.stdout().includes('ready')) {
+    // update::start can report a configuration error before the window signals readiness.
+    const failure = logs
+      .stderr()
+      .split('\n')
+      .find((line) => line.includes('plaintask: updates are off:'));
+    if (failure) return { ready: false, detail: failure };
+    return { ready: true, detail: `"ready" after ${event.elapsedMs} ms` };
+  }
   if (event.type === 'exit')
     return { ready: false, detail: `the app exited (open: ${event.code}) before "ready"; stderr: ${logs.stderr()}` };
   return null;

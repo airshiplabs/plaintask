@@ -10,6 +10,9 @@
   <string>mBhzobM75nUW2C4pzW49nTOfeGf8sOGPAlKzr8DVLiI=</string>
   <key>SUAllowsPackageUpdates</key>
   <false/>
+  <!-- Sparkle requires verification before extraction when key rotation is disabled. -->
+  <key>SUVerifyUpdateBeforeExtraction</key>
+  <true/>
   <key>SUAllowsKeyRotationBeforeExtraction</key>
   <false/>
   <!-- Installs through Sparkle's Installer.xpc, the way a sandboxed app can. -->

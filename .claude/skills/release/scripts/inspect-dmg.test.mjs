@@ -55,3 +55,11 @@ test('launchVerdict: open that cannot start fails without reading the logs', () 
   });
   assert.equal(launchVerdict(true, { type: 'error', code: 'ENOENT' }, deletedLogs), null);
 });
+
+test('launchVerdict rejects a ready app when Sparkle failed to start', () => {
+  const failure = 'plaintask: updates are off: Sparkle initialization failed';
+  const output = logs('ready', `starting\n${failure}\n`);
+  for (const type of ['poll', 'exit']) {
+    assert.deepEqual(launchVerdict(false, { type, elapsedMs: 50 }, output), { ready: false, detail: failure });
+  }
+});
