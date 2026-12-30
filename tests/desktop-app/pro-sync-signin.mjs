@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import { ROWS, js, openApp, openSettings } from './harness.mjs';
 import {
   ACCOUNT_KEY,
+  SEALED,
+  RECOVERY_WORDS,
+  openSync,
+  signInTo,
   DEVICE,
   EDITING,
   MACS,
@@ -21,11 +25,6 @@ import {
   syncButton,
 } from './selectors.mjs';
 
-const SEALED = 'AQcHBwcHBwcHBwcHB2AMLqZCRZlQS-HQhgctAf5WW0s5zg1UMN2lr81Y-XBIs3TKI6rx-zXb9uYYALDGGQ';
-
-const RECOVERY_WORDS =
-  'legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title';
-
 const INBOX_ID = 'MK3nG8dQm6ZikRFFxJgpOJgfcn6Wp9fdmqblxi7lQyI';
 
 const INBOX_BOX = 'AQcHBwcHBwcHBwcHBxlDUyChHFek1O76qB98fjPPpEgD-Bu_-iUVawrzksDyVxhZBkjQ6WrJdVYYWqNoQILp8RHWXwT-8RCo';
@@ -40,30 +39,11 @@ const wordsOf = (record) => {
   return words === undefined ? undefined : Array.isArray(words) ? words : words.split(/\s+/);
 };
 
-async function signInTo(page) {
-  assert.equal(
-    await page.poll(SYNC_VALUE, (value) => value === 'Off'),
-    'Off',
-    'precondition: Settings did not show Pro sync as Off',
-  );
-  await page.evaluate(syncButton('Sign in…'));
-  assert.ok(
-    await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`),
-    'Sign in… did not ask for the email',
-  );
-  await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
-  assert.ok(
-    await page.poll(`document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`),
-    'Send code did not ask for the sign-in code',
-  );
-  await page.evaluate(fill('input[autocomplete="one-time-code"]', '123456'));
-}
-
 test(
-  'Settings signs this Mac in to Pro sync with the email, the code and the 24 words',
+  'Settings signs this Mac in to Sync with an email, a six-digit code and 24 recovery words',
   { timeout: 120000 },
   async (t) => {
-    const first = await openSettings(t, {
+    const first = await openSync(t, {
       sync: {
         answers: {
           ...SIGN_IN,
@@ -117,6 +97,7 @@ test(
       shown,
       'a window closed before the tick did not show the words again',
     );
+    assert.equal(await reopened.evaluate('document.title'), 'Sync');
     await reopened.evaluate(`document.querySelector('${SYNC} input[type="checkbox"]').click()`);
     const ticked = await reopened.poll(
       RECORD('device.json'),
@@ -136,7 +117,7 @@ test(
       'the words stayed on screen after the tick',
     );
 
-    const second = await openSettings(t, {
+    const second = await openSync(t, {
       sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': { status: 200, body: { sealed: SEALED } } } },
     });
     await signInTo(second);
@@ -153,10 +134,13 @@ test(
     const wrong = [
       [
         RECOVERY_WORDS.replace('sausage worth useful', 'sausage plaintask useful'),
-        'Word 7 is not a recovery key word.',
+        'Check the spelling and order of the 24 words.',
       ],
-      [Array(24).fill('abandon').join(' '), 'These words do not make a recovery key. Check each word.'],
-      [Array(23).fill('zoo').join(' ') + ' vote', "These words do not open this account's key."],
+      [Array(24).fill('abandon').join(' '), 'Check the spelling and order of the 24 words.'],
+      [
+        Array(23).fill('zoo').join(' ') + ' vote',
+        "This recovery key doesn't match this account. Check the email and try again.",
+      ],
     ];
     for (const [words, said] of wrong) {
       await second.evaluate(`document.querySelector('${SYNC} [data-status]').textContent = ''`);
@@ -165,13 +149,17 @@ test(
       assert.equal(await second.evaluate(RECORD('device.json')), null, 'wrong words wrote device.json: ' + words);
     }
     await second.evaluate(fill('textarea', RECOVERY_WORDS));
+    assert.ok(await second.poll('!!document.querySelector("[data-start]")'));
+    assert.equal(await second.evaluate(RECORD('device.json')), null);
+    assert.deepEqual(await second.evaluate('window.__sync.emitted'), []);
+    await second.evaluate(syncButton('Start syncing'));
     const opened = await second.poll(RECORD('device.json'));
     assert.ok(opened, 'the right words did not write device.json');
     assert.equal(JSON.parse(opened).accountKey, ACCOUNT_KEY, 'the words did not open the sealed account key');
     assert.equal(wordsOf(opened), undefined, 'the second Mac kept words it was given');
     assert.deepEqual(await second.poll('window.__sync.emitted', (emitted) => emitted.length > 0), ['sync-account']);
 
-    const racing = await openSettings(t, {
+    const racing = await openSync(t, {
       sync: {
         answers: {
           ...SIGN_IN,
@@ -187,16 +175,24 @@ test(
     );
     assert.deepEqual(await racing.evaluate(SHOWN_WORDS), [], 'a Mac that lost the race showed its own words');
     await racing.evaluate(fill('textarea', RECOVERY_WORDS));
+    assert.ok(await racing.poll('!!document.querySelector("[data-start]")'));
+    await racing.evaluate("window.__sync.holdCommand='write_sync_record'");
+    await racing.evaluate(syncButton('Start syncing'));
+    assert.ok(await racing.poll('!!window.__settings.resume'));
+    await racing.evaluate('document.querySelector("#agents-tab").click(); window.__settings.resume()');
+    assert.deepEqual(await racing.poll('window.__sync.emitted', (v) => v.length), ['sync-account']);
     assert.equal(JSON.parse((await racing.poll(RECORD('device.json'))) ?? '{}').accountKey, ACCOUNT_KEY);
 
-    const none = await openSettings(t, { folder: null, sync: { answers: SIGN_IN } });
+    const none = await openSync(t, { folder: null, pick: '/Users/test/Picked', sync: { answers: SIGN_IN } });
     assert.equal(
       await none.poll(SYNC_VALUE, (value) => value === 'Off'),
       'Off',
-      'precondition: Settings did not show Pro sync as Off',
+      'precondition: Settings did not show Sync as Off',
     );
-    await none.evaluate(syncButton('Sign in…'));
-    assert.equal(await none.poll(SYNC_SAID, (text) => text !== ''), 'Choose a task folder first.');
+    assert.match(await none.evaluate('document.querySelector("#sync").innerText'), /Choose a task folder to use Sync/);
+    await none.evaluate(syncButton('Choose task folder…'));
+    assert.ok(await none.poll('document.querySelector("#sync button")?.textContent==="Sign in…"'));
+    assert.equal(await none.evaluate('document.activeElement.textContent'), 'Sign in…');
     assert.deepEqual(await none.evaluate(SYNC_ROUTES), []);
   },
 );
@@ -336,3 +332,90 @@ test(
     );
   },
 );
+
+test('Settings finishes first-key storage when hidden and retries failed confirmation', async (t) => {
+  const page = await openSync(t, {
+    sync: {
+      answers: {
+        ...SIGN_IN,
+        'GET /v1/account-key': refusal(404, 'none'),
+        'PUT /v1/account-key': { status: 201, hold: true },
+      },
+    },
+  });
+  await signInTo(page);
+  assert.equal(await page.poll('window.__sync.held'), 'PUT /v1/account-key');
+  await page.evaluate(press('Escape'));
+  assert.ok(await page.evaluate('document.querySelector("[data-cancel]").disabled'));
+  await page.evaluate('document.querySelector("#general-tab").click(); window.__sync.release()');
+  assert.ok(await page.poll('window.__sync.recordWrites.length === 1'));
+  assert.equal(await page.evaluate('document.querySelector("#sync").childElementCount'), 0);
+  await page.evaluate('document.querySelector("#sync-tab").click()');
+  assert.equal((await page.poll(SHOWN_WORDS, (v) => v.length === 24)).length, 24);
+  await page.evaluate('window.__sync.writeError="private detail"; document.querySelector("#sync input").click()');
+  assert.equal(await page.poll(SYNC_SAID, (v) => !!v), 'We couldn’t save your sign-in. Try again.');
+  assert.equal((await page.evaluate(SHOWN_WORDS)).length, 24);
+  assert.deepEqual(await page.evaluate('window.__sync.emitted'), []);
+  await page.evaluate('window.__sync.writeError=null; document.querySelector("#sync input").click()');
+  assert.deepEqual(await page.poll('window.__sync.emitted', (v) => v.length > 0), ['sync-account']);
+});
+
+test('Settings counts recovery words, disables keyboard learning and lets a person decline syncing tasks', async (t) => {
+  const page = await openSync(t, {
+    sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': { status: 200, body: { sealed: SEALED } } } },
+  });
+  await signInTo(page);
+  assert.ok(await page.poll('document.activeElement.id==="sync-words"'));
+  assert.deepEqual(
+    await page.evaluate(
+      `['autocomplete','autocorrect','autocapitalize','spellcheck'].map(a=>document.activeElement.getAttribute(a))`,
+    ),
+    ['off', 'off', 'none', 'false'],
+  );
+  for (const n of [0, 23, 25]) {
+    await page.evaluate(fill('textarea', Array(n).fill('word').join(' ')));
+    assert.equal(await page.evaluate('document.querySelector("[data-count]").textContent'), n + ' of 24 words');
+    assert.ok(await page.evaluate('document.querySelector("#sync [type=submit]").disabled'));
+  }
+  await page.evaluate(fill('textarea', RECOVERY_WORDS));
+  assert.ok(await page.poll('!!document.querySelector("[data-start]")'));
+  assert.equal(await page.evaluate('document.activeElement.textContent'), 'Cancel');
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.evaluate(SYNC_VALUE), 'Off');
+  assert.deepEqual(await page.evaluate('[window.__sync.recordWrites,window.__sync.emitted]'), [[], []]);
+});
+
+test('Settings protects unsaved words through a failed hidden save and a hidden retry', async (t) => {
+  const page = await openSync(t, {
+    sync: {
+      writeError: 'full',
+      answers: {
+        ...SIGN_IN,
+        'GET /v1/account-key': refusal(404, 'none'),
+        'PUT /v1/account-key': { status: 201, hold: true },
+      },
+    },
+  });
+  await signInTo(page);
+  assert.equal(await page.poll('window.__sync.held'), 'PUT /v1/account-key');
+  const close = async () => {
+    assert.equal(await page.evaluate('window.__settings.closeGuards()'), 1);
+    await page.evaluate('window.__emit("tauri://close-requested")');
+    assert.ok(await page.evaluate('!window.__settings.destroyed'));
+  };
+  await close();
+  await page.evaluate('document.querySelector("#general-tab").click(); window.__sync.release()');
+  assert.ok(await page.poll('window.__settings.calls.includes("write_sync_record")'));
+  await close();
+  await page.evaluate('document.querySelector("#sync-tab").click()');
+  assert.equal((await page.poll(SHOWN_WORDS, (v) => v.length === 24)).length, 24);
+  assert.equal(await page.evaluate(RECORD('device.json')), null);
+  await page.evaluate(
+    'window.__sync.writeError=null; window.__sync.holdCommand="sync_generation"; document.querySelector("#sync input").click()',
+  );
+  assert.ok(await page.poll('!!window.__settings.resume'));
+  await page.evaluate('document.querySelector("#general-tab").click(); window.__settings.resume()');
+  assert.deepEqual(await page.poll('window.__sync.emitted', (v) => v.length), ['sync-account']);
+  assert.equal(wordsOf(await page.evaluate(RECORD('device.json'))), undefined);
+  assert.equal(await page.evaluate('window.__settings.closeGuards()'), 0);
+});

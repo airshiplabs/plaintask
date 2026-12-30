@@ -102,7 +102,7 @@ const SYNC_NET = `
     `gone` true means the folder itself no longer exists, which read_inbox answers with null;
     `width` and `height` are the window's size;
     `beside` names the other files in the folder and `ignore` is the text of its .plaintask/ignore;
-    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+    `sync` holds the Sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
 export function openApp(
   t,
   {
@@ -220,33 +220,55 @@ export function openAbout(t, { checkError = null } = {}) {
 
 /** Opens the Settings window. `folder` is the app's task folder and `cliFolder` the `plaintask` command's, null for none;
     `pick` is the folder the open panel will return; `linkError` and `cliError` make linking the command, or reading its folder, fail with that message;
-    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+    `sync` holds the Sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
 export function openSettings(
   t,
-  { folder = '/Users/test/Tasks', cliFolder = null, pick = null, linkError = null, cliError = null, sync = {} } = {},
+  {
+    folder = '/Users/test/Tasks',
+    cliFolder = null,
+    pick = null,
+    width = 600,
+    height = 568,
+    linkError = null,
+    cliError = null,
+    sync = {},
+  } = {},
 ) {
   const standIn = `window.__settings = ${js({ folder, cliFolder, pick, linkError, cliError, calls: [] })};
     window.__sync = ${syncState(sync)};${SYNC_NET}
     const callbacks = new Map(), listeners = new Map(); let nextId = 1;
     window.__emit = (event, payload) => { for (const id of listeners.get(event) ?? []) callbacks.get(id)({ event, id, payload }); };
-    window.__TAURI_INTERNALS__ = { transformCallback: cb => { const id = nextId++; callbacks.set(id, cb); return id; }, invoke: async (command, args) => {
+    window.__settings.closeGuards = () => listeners.get('tauri://close-requested')?.length ?? 0;
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener: (event,id) => listeners.set(event, listeners.get(event).filter(i=>i!==id))};
+    window.isTauri = true; window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'settings' } }, transformCallback: cb => { const id = nextId++; callbacks.set(id, cb); return id; }, invoke: async (command, args) => {
       const app = window.__settings;
       app.calls.push(command);
+      if (window.__sync.holdCommand === command) {
+        window.__sync.holdCommand = null;
+        await new Promise(resolve => { app.resume = resolve; });
+      }
+      if (command === 'task_folder' && window.__sync.earlyTab) {
+        window.__sync.earlyTab = false;
+        document.querySelector('#sync-tab').click();
+      }
+      if (command === 'plugin:window|destroy') { app.destroyed = true; return null; }
+      if (command === 'plugin:event|unlisten') return null;
+      if (command === 'plugin:window|set_title' && args.label === 'settings') { app.title = args.value; return null; }
       if (command === 'plugin:event|listen') { listeners.set(args.event, [...(listeners.get(args.event) ?? []), args.handler]); return args.handler; }
       if (command === 'task_folder') return app.folder;
       if (command === 'cli_folder') { if (app.cliError) throw app.cliError; return app.cliFolder; }
       if (command === 'choose_folder') { if (app.pick) app.folder = app.pick; return app.pick; }
       if (command === 'link_cli') { if (app.linkError) throw app.linkError; if (!app.folder) throw 'No task folder is chosen yet.'; return (app.cliFolder = app.folder); }
       const sync = window.__sync;
-      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
+      if (command === 'plugin:event|emit' || command === 'plugin:event|emit_to') { if (sync.emitError) throw sync.emitError; sync.emitted.push(args.event); sync.order.push('emit ' + args.event); return null; }
       if (command === 'read_sync_record') return sync.records[args.name] ?? null;
-      if (command === 'write_sync_record') { sync.records[args.name] = args.text; sync.recordWrites.push(args.name); sync.order.push('write ' + args.name); return null; }
+      if (command === 'write_sync_record') { if (sync.writeError) throw sync.writeError; sync.records[args.name] = args.text; sync.recordWrites.push(args.name); sync.order.push('write ' + args.name); return null; }
       if (command === 'read_sync_status') return sync.status;
       if (command === 'publish_sync_status') { sync.published.push(args); return null; }
       if (command === 'sync_generation') return sync.generation;
-      if (command === 'sign_out_sync') { if (args.generation != null && args.generation !== sync.generation) { sync.order.push('sign_out_sync from generation ' + args.generation); return null; } sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
+      if (command === 'sign_out_sync') { if (sync.signOutError) throw sync.signOutError; if (args.generation != null && args.generation !== sync.generation) { sync.order.push('sign_out_sync from generation ' + args.generation); return null; } sync.signOuts.push(args.reason ?? null); sync.order.push('sign_out_sync'); sync.generation += 1; sync.records = {}; return null; }
       if (command === 'device_name') return 'Ada\\'s MacBook Air';
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, SITE, 520, 280, { before: standIn, page: 'settings.html' });
+  return openSite(t, SITE, width, height, { before: standIn, page: 'settings.html' });
 }

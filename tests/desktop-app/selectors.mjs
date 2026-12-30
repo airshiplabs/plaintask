@@ -1,4 +1,5 @@
-import { TODAY, js } from './harness.mjs';
+import assert from 'node:assert/strict';
+import { TODAY, js, openSettings } from './harness.mjs';
 
 export const TEXT = (selector) => `document.querySelector(${js(selector)})?.innerText ?? null`;
 
@@ -144,6 +145,11 @@ export const MACS = {
   },
 };
 
+export const SEALED = 'AQcHBwcHBwcHBwcHB2AMLqZCRZlQS-HQhgctAf5WW0s5zg1UMN2lr81Y-XBIs3TKI6rx-zXb9uYYALDGGQ';
+
+export const RECOVERY_WORDS =
+  'legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title';
+
 export const SIGN_IN = {
   'POST /v1/sign-in-code': { status: 202, body: {} },
   'POST /v1/sign-in': { status: 200, body: { token: TOKEN, device: 'dev-a' } },
@@ -158,6 +164,13 @@ export const refusal = (status, error, extra = {}) => ({
 
 export const SYNC = '[data-row="sync"]';
 
+export async function openSync(t, options) {
+  const page = await openSettings(t, options);
+  await page.poll('window.__settings.calls.includes("read_sync_record")');
+  await page.evaluate('document.querySelector("#sync-tab").click()');
+  return page;
+}
+
 export const SYNC_VALUE = SETTING('sync', 'value');
 
 export const SYNC_SAID = SETTING('sync', 'status');
@@ -171,6 +184,25 @@ export const syncButton = (label) =>
 
 export const fill = (selector, text) =>
   `(() => { const field = document.querySelector('${SYNC} ' + ${js(selector)}); field.value = ${js(text)}; field.dispatchEvent(new Event('input', { bubbles: true })); field.form.requestSubmit(); })()`;
+
+export async function signInTo(page) {
+  assert.equal(
+    await page.poll(SYNC_VALUE, (value) => value === 'Off'),
+    'Off',
+    'precondition: Settings did not show Sync as Off',
+  );
+  await page.evaluate(syncButton('Sign in…'));
+  assert.ok(
+    await page.poll(`document.querySelector('${SYNC} input[type="email"]') !== null`),
+    'Sign in… did not ask for the email',
+  );
+  await page.evaluate(fill('input[type="email"]', 'ada@example.com'));
+  assert.ok(
+    await page.poll(`document.querySelector('${SYNC} input[autocomplete="one-time-code"]') !== null`),
+    'Send code did not ask for the sign-in code',
+  );
+  await page.evaluate(fill('input[autocomplete="one-time-code"]', '123456'));
+}
 
 export const REPEAT_OPEN = 'document.querySelector("[data-repeat]").open';
 
