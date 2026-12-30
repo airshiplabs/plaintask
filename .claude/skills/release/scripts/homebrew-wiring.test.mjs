@@ -216,7 +216,7 @@ test('publish updates homebrew-tap, writes release-report.md, and fails loudly b
   assert.equal(okRes.json.homebrew.sha256, dmgSha);
   const report = readFileSync(join(repo.work, `dist/release/${VERSION}/release-report.md`), 'utf8');
   assert.match(report, /## Homebrew tap\n\nairshiplabs\/homebrew-tap `Casks\/plaintask\.rb` bumped to 0\.1\.0/);
-  assert.match(repo.git(repo.tapBare, 'show', 'main:Casks/plaintask.rb'), new RegExp(`sha256 "${dmgSha}"`));
+  assert.ok(repo.git(repo.tapBare, 'show', 'main:Casks/plaintask.rb').includes(`sha256 "${dmgSha}"`));
 });
 
 test('publishCli updates Formula/plaintask-cli.rb without marking latest and reports the tap bump', (t) => {
@@ -285,5 +285,5 @@ test('publishCli updates Formula/plaintask-cli.rb without marking latest and rep
   assert.equal(res.json.homebrew.sha256, tgzSha);
   const report = readFileSync(join(repo.work, `${out}/release-report.md`), 'utf8');
   assert.match(report, /## Homebrew tap\n\nairshiplabs\/homebrew-tap `Formula\/plaintask-cli\.rb` bumped to 0\.1\.0/);
-  assert.match(repo.git(repo.tapBare, 'show', 'main:Formula/plaintask-cli.rb'), new RegExp(`sha256 "${tgzSha}"`));
+  assert.ok(repo.git(repo.tapBare, 'show', 'main:Formula/plaintask-cli.rb').includes(`sha256 "${tgzSha}"`));
 });
