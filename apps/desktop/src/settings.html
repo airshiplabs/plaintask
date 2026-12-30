@@ -3,13 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Settings</title>
+<title>General</title>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="bundle.css">
 <link rel="stylesheet" href="settings.css">
 </head>
 <body class="pt-root" data-platform="macos">
-<main class="settings" data-settings></main>
+<main class="settings" data-settings>
+  <div role="tablist" aria-label="Settings">
+    <button role="tab" id="general-tab" aria-controls="general" aria-selected="true">
+      <svg class="pt-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>General</button>
+    <button role="tab" id="sync-tab" aria-controls="sync" aria-selected="false" tabindex="-1">
+      <svg class="pt-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9V8a3 3 0 0 1 3-3h11l-3-3m3 3-3 3m3 3v1a3 3 0 0 1-3 3H3l3 3m-3-3 3-3"/></svg>Pro sync</button>
+    <button role="tab" id="agents-tab" aria-controls="agents" aria-selected="false" tabindex="-1">
+      <svg class="pt-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="m6 7 3 3-3 3m5 0h3"/></svg>Agents</button>
+  </div>
+  <section role="tabpanel" id="general" aria-labelledby="general-tab"></section>
+  <section role="tabpanel" id="sync" aria-labelledby="sync-tab" data-row="sync" hidden></section>
+  <section role="tabpanel" id="agents" aria-labelledby="agents-tab" data-row="agent" hidden>
+    <h2>Connect an agent</h2>
+    <ol class="settings__guide">
+      <li>Install the command in a terminal. It needs Node.js 22 or later.
+        <div class="settings__copy"><pre data-install></pre><div data-copy-install></div></div>
+        <p role="status" data-install-status></p>
+      </li>
+      <li>
+        <div role="radiogroup" aria-label="Agent app">
+          <label><input type="radio" name="app" value="json" checked><span>Claude Code / Cursor (JSON)</span></label>
+          <label><input type="radio" name="app" value="toml"><span>Codex (TOML)</span></label>
+        </div>
+        <p data-where></p>
+        <div class="settings__copy"><pre data-config></pre><div data-copy-config></div></div>
+        <p role="status" data-config-status></p>
+      </li>
+      <li>Restart your agent app.</li>
+    </ol>
+  </section>
+</main>
 <script src="bundle.js"></script>
 <script type="module" src="settings.js"></script>
 </body>

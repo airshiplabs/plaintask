@@ -1,35 +1,55 @@
-/* The Settings window: one row per setting, its value on the left and its one button on the right. Paths and reasons
-   wrap; a window too short for them scrolls. Every color, size and motion value comes from tokens.css and bundle.css. */
-html, body { height: 100%; margin: 0; }
+html, body, .settings { height: 100%; margin: 0; }
 body { background: var(--surface); overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
-
-/* Whole-pixel line and row heights keep the line between the rows on a pixel: the type's own 1.4 line height does not. */
-.settings { padding: var(--space-2) var(--space-5); box-sizing: border-box; height: 100%; overflow-y: auto; line-height: 20px; }
-.settings__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(34px, auto); column-gap: var(--space-4); row-gap: var(--space-1); align-items: center; padding: var(--space-4) 0; }
-.settings__row + .settings__row { border-top: 1px solid var(--line); }
-.settings__name { grid-column: 1 / -1; margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; }
-.settings__value { margin: 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }
-.settings__value.is-unset { color: var(--muted); user-select: none; -webkit-user-select: none; cursor: default; }
-.settings__note { grid-column: 1 / -1; margin: 0; color: var(--muted); }
-.settings__status { grid-column: 1 / -1; margin: 0; color: var(--ink); overflow-wrap: anywhere; }
-.settings__status:empty { margin-top: calc(-1 * var(--space-1)); }   /* an empty line still takes the row gap above it */
-
-.settings__steps { grid-column: 1 / -1; display: grid; gap: var(--space-2); }
-.settings__steps:empty { display: none; }
-.settings__step { display: grid; gap: var(--space-2); }
-.settings__actions { display: flex; justify-content: flex-end; }
-.settings__macs { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.settings__mac { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; }
-.settings__mac-name { flex: 1; color: var(--ink); overflow-wrap: anywhere; }
-.settings__mac-note { color: var(--muted); }
-.settings__words-field { resize: none; font-family: var(--font-mono); }
-.settings__words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1) var(--space-4); margin: 0; padding-left: var(--space-5); font-family: var(--font-mono); color: var(--ink); user-select: text; -webkit-user-select: text; cursor: text; }
-
-.settings__guide { grid-column: 1 / -1; display: grid; gap: var(--space-3); margin: 0; padding-left: var(--space-5); color: var(--ink); }
-.settings__guide li::marker { color: var(--muted); }
-.settings__guide p { margin: 0; }
-.settings__guide code { font-family: var(--font-mono); font-size: var(--text-tag); }
-.settings__choices { display: grid; gap: var(--space-2); }
-.settings__choices .pt-btn { width: 100%; justify-content: center; }
+.settings { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.settings [hidden] { display: none; }
+.settings [role=tablist] { display: flex; justify-content: center; gap: var(--space-1); padding: var(--space-2); border-bottom: 1px solid var(--line); }
+.settings [role=tab] { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-2); flex: 0 1 5rem; min-width: 0; border: none; border-radius: var(--radius-md); font-size: var(--text-callout); color: var(--muted); background: transparent; }
+.settings [role=tab] .pt-icon { width: 20px; height: 20px; }
+.settings [role=tab]:hover { background: var(--surface-2); }
+.settings [role=tab][aria-selected=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.settings [role=tab]:active { color: var(--ink); }
+.settings [role=tabpanel] { overflow-y: auto; flex: 1; padding: var(--space-5) max(var(--space-5), calc(50% - 16rem)); }
+.settings h2, .settings p, .settings h3 { margin: 0; }
+.settings h2 { font-size: var(--text-headline); }
+.settings h3 { font-size: var(--text-body); margin-top: var(--space-4); }
+.settings .pt-btn { white-space: normal; justify-content: center; max-width: 100%; }
+.settings .pt-btn:disabled { color: var(--muted); background: var(--surface-2); cursor: default; }
+.settings :is(pre, [data-value], [data-words], input, textarea) { user-select: text; -webkit-user-select: text; cursor: text; }
+.settings [role=status]:empty { margin: 0; height: 0; }
+#general section { display: grid; grid-template-columns: 8rem minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); align-items: baseline; }
+#general section + section { margin-top: var(--space-5); }
+#general h2 { font-size: inherit; text-align: right; }
+#general p:not([data-value]) { grid-column: 2 / -1; color: var(--muted); }
+.settings__guide { display: grid; gap: var(--space-4); margin: var(--space-4) 0 0; padding-left: var(--space-5); }
+.settings__guide li { min-width: 0; }
+.settings__guide code, .settings pre { font: var(--text-callout)/1.4 var(--font-mono); }
 .settings__copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
-.settings__code { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink); font: var(--text-tag)/1.4 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }
+.settings pre { margin: 0; padding: var(--space-2); background: var(--surface-2); border-radius: var(--radius-md); white-space: pre-wrap; }
+.settings [role=radiogroup] { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1); margin-bottom: var(--space-2); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--text-callout); }
+.settings [type=radio] { position: absolute; opacity: 0; }
+.settings [type=radio] + span { display: block; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
+.settings [type=radio]:checked + span { color: var(--accent); background: var(--surface); font-weight: 600; }
+.settings [type=radio]:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+#sync > * + *, #sync form > * + * { margin-top: var(--space-2); }
+#sync [data-status] { color: var(--danger); }
+#sync [data-status]:empty { margin: 0; }
+#sync .settings__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-4); }
+#sync .pt-field { color: var(--ink); font-size: var(--text-headline); font-weight: 600; }
+#sync .pt-input { font-weight: 400; }
+#sync textarea, #sync-code { font-family: var(--font-mono); resize: vertical; }
+#sync [aria-label="Sign-in steps"] { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding: 0; margin: 0 0 var(--space-5); list-style-position: inside; font-size: var(--text-callout); color: var(--muted); }
+#sync [aria-current] { font-weight: 600; color: var(--accent); }
+#sync [data-words] { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1) var(--space-2); padding: 0; list-style-position: inside; font-family: var(--font-mono); }
+#sync [data-words] li::marker { color: var(--muted); }
+#sync .pt-confirm { margin-top: var(--space-4); }
+#sync [data-macs] li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 40px; }
+.settings__mac-name { flex: 1; }
+.settings__mac-note { color: var(--muted); }
+#sync [data-confirm] { padding-top: var(--space-3); border-top: 1px solid var(--line); }
+@media (max-width: 32rem) {
+  #general section, .settings__copy { display: flex; flex-direction: column; align-items: flex-start; }
+  #sync [data-words] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #sync .settings__actions { flex-direction: column; }
+  #sync .pt-btn { min-height: var(--size-target); }
+}
+@media (max-width: 18rem) { #sync [data-words] { grid-template-columns: 1fr; } }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { js, openApp, openSettings } from './harness.mjs';
+import { js, openApp } from './harness.mjs';
 import {
+  openSync,
+  press,
   DEVICE,
   DRAWN,
   MACS,
@@ -44,12 +46,12 @@ test('the sidebar foot and Settings show the sync status line', { timeout: 60000
     synced: 0,
     updated: Date.now(),
   });
-  const settings = await openSettings(t, {
+  const settings = await openSync(t, {
     sync: { records: { 'device.json': DEVICE }, status, answers: { 'GET /v1/devices': MACS } },
   });
   assert.equal(
-    await settings.poll(SYNC_VALUE, (value) => value?.startsWith('Sync error')),
-    'Sync error: ' + SIGNED_OUT,
+    await settings.poll(SYNC_VALUE, (value) => value?.startsWith('Sync stopped')),
+    'Sync stopped. Try again in a few minutes.',
     "Settings did not show the status file's line at open",
   );
   await settings.evaluate(`window.__emit('sync-status', ${syncStatus('syncing')})`);
@@ -66,11 +68,7 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
       'no customer',
       { 'POST /v1/sign-in-code': refusal(404, 'no_customer') },
       'no_customer',
-      (said) =>
-        assert.equal(
-          said,
-          'No Plaintask Pro subscription uses this email. Use the email you paid with. If you paid in the last few minutes, try again in a minute.',
-        ),
+      (said) => assert.equal(said, "We couldn't find a Pro account for this email. Check the address and try again."),
     ],
     [
       'too many codes',
@@ -110,7 +108,7 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
     ],
   ];
   for (const [name, answers, code, check] of cases) {
-    const page = await openSettings(t, {
+    const page = await openSync(t, {
       sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none'), ...answers } },
     });
     assert.equal(
@@ -138,7 +136,7 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
     assert.equal(/[{}]|The server refused|123456/.test(said), false, name + ': Settings showed a raw answer: ' + said);
   }
 
-  const noAt = await openSettings(t, { sync: { answers: SIGN_IN } });
+  const noAt = await openSync(t, { sync: { answers: SIGN_IN } });
   assert.equal(
     await noAt.poll(SYNC_VALUE, (value) => value === 'Off'),
     'Off',
@@ -162,7 +160,7 @@ test(
   'Settings keeps the code form and sends nothing for a sign-in code that is not 6 digits',
   { timeout: 60000 },
   async (t) => {
-    const page = await openSettings(t, {
+    const page = await openSync(t, {
       sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': refusal(404, 'none') } },
     });
     assert.equal(
@@ -199,6 +197,8 @@ const MAC_LIST = `[...document.querySelectorAll('${SYNC} [data-macs] li')].map(l
 const signOutMac = (index) =>
   `document.querySelectorAll('${SYNC} [data-macs] li')[${index}].querySelector('.pt-btn').click()`;
 
+const confirm = 'document.querySelector("[data-confirm] button:last-child").click()';
+
 const SIGN_OUT_STEPS =
   'window.__sync.order.filter(step => step.startsWith("DELETE") || step === "sign_out_sync" || step === "emit sync-account")';
 
@@ -208,7 +208,7 @@ test('Settings lists each Mac and signs one out', { timeout: 120000 }, async (t)
     'DELETE /v1/devices/dev-a': { status: 204 },
     'DELETE /v1/devices/dev-b': { status: 204 },
   };
-  const page = await openSettings(t, { sync: { records: { 'device.json': DEVICE }, answers } });
+  const page = await openSync(t, { sync: { records: { 'device.json': DEVICE }, answers } });
   const macs = await page.poll(MAC_LIST, (list) => list.length === 3);
   assert.equal(macs.length, 3, 'Settings did not list the three Macs');
   assert.deepEqual(
@@ -224,6 +224,12 @@ test('Settings lists each Mac and signs one out', { timeout: 120000 }, async (t)
   );
 
   await page.evaluate(signOutMac(1));
+  assert.equal(await page.evaluate('document.activeElement.textContent'), 'Cancel');
+  assert.deepEqual(await page.evaluate(SIGN_OUT_STEPS), []);
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Sign out Studio iMac');
+  await page.evaluate(signOutMac(1));
+  await page.evaluate(confirm);
   assert.deepEqual(await page.poll(SIGN_OUT_STEPS, (steps) => steps.length > 0), ['DELETE /v1/devices/dev-b']);
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.deepEqual(
@@ -234,6 +240,7 @@ test('Settings lists each Mac and signs one out', { timeout: 120000 }, async (t)
   assert.notEqual(await page.evaluate(RECORD('device.json')), null);
 
   await page.evaluate(signOutMac(0));
+  await page.evaluate(confirm);
   assert.deepEqual(await page.poll(SIGN_OUT_STEPS, (steps) => steps.length === 4), [
     'DELETE /v1/devices/dev-b',
     'DELETE /v1/devices/dev-a',
@@ -242,7 +249,7 @@ test('Settings lists each Mac and signs one out', { timeout: 120000 }, async (t)
   ]);
   assert.equal(await page.poll(SYNC_VALUE, (value) => value === 'Off'), 'Off');
 
-  const offline = await openSettings(t, {
+  const offline = await openSync(t, {
     sync: { records: { 'device.json': DEVICE }, answers: { ...answers, 'DELETE /v1/devices/dev-a': 'offline' } },
   });
   assert.equal(
@@ -251,6 +258,7 @@ test('Settings lists each Mac and signs one out', { timeout: 120000 }, async (t)
     'precondition: the Macs did not show',
   );
   await offline.evaluate(signOutMac(0));
+  await offline.evaluate(confirm);
   assert.deepEqual(
     await offline.poll(SIGN_OUT_STEPS, (steps) => steps.length === 3),
     ['DELETE /v1/devices/dev-a', 'sign_out_sync', 'emit sync-account'],
@@ -258,6 +266,109 @@ test('Settings lists each Mac and signs one out', { timeout: 120000 }, async (t)
   );
   assert.equal(
     await offline.poll(SYNC_SAID, (text) => text !== ''),
-    'This Mac stays in the Mac list until another Mac signs it out.',
+    'This device is signed out here. Sign it out on another device to clear it from Devices.',
   );
+});
+
+test('Settings validates whole code pastes, resends, and enforces the send deadline across steps', async (t) => {
+  const page = await openSync(t, {
+    sync: {
+      answers: {
+        ...SIGN_IN,
+        'POST /v1/sign-in-code': [
+          SIGN_IN['POST /v1/sign-in-code'],
+          SIGN_IN['POST /v1/sign-in-code'],
+          refusal(429, 'too_many', { retryAfter: 30 }),
+        ],
+      },
+    },
+  });
+  assert.equal(await page.poll(SYNC_VALUE, (v) => v === 'Off'), 'Off');
+  await page.evaluate(syncButton('Sign in…'));
+  assert.equal(await page.evaluate('document.activeElement.id'), 'sync-email');
+  await page.evaluate(fill('#sync-email', ' ada@example.com '));
+  assert.ok(await page.poll('document.activeElement.id==="sync-code"'));
+  assert.equal(await page.evaluate('document.querySelector("[aria-current=step]").textContent'), 'Code');
+  const paste = (text, start, end) =>
+    `(() => { const f = document.querySelector('#sync-code'); f.setSelectionRange(${start},${end}); const data = new DataTransfer(); data.setData('text/plain',${js(text)}); f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true})); return f.value; })()`;
+  assert.equal(await page.evaluate(paste('012345', 0, 0)), '012345');
+  assert.equal(await page.evaluate(paste('0123456', 0, 6)), '012345');
+  assert.equal(await page.evaluate(paste('a', 0, 1)), '012345');
+  assert.equal(await page.evaluate(paste('99', 1, 2)), '012345');
+  assert.equal(await page.evaluate(paste('88', 1, 3)), '088345');
+  await page.evaluate(syncButton('Send another code'));
+  assert.ok(await page.poll('document.activeElement.id==="sync-code" && document.activeElement.value===""'));
+  await page.evaluate(syncButton('Send another code'));
+  assert.match(await page.poll(SYNC_SAID, (v) => v?.startsWith('Try again')), /seconds/);
+  await page.evaluate(syncButton('Change email'));
+  assert.equal(await page.evaluate('document.activeElement.value'), 'ada@example.com');
+  assert.ok(await page.evaluate('document.querySelector("#sync [type=submit]").disabled'));
+  await page.evaluate(press('Escape'));
+  assert.equal(await page.evaluate('document.activeElement.textContent'), 'Sign in…');
+  assert.equal((await page.evaluate(SYNC_ROUTES)).length, 3);
+});
+
+test('Settings ignores late account responses after Cancel, tab switch or folder change', async (t) => {
+  for (const leave of [
+    syncButton('Cancel'),
+    'document.querySelector("#agents-tab").click()',
+    'window.__settings.folder="/Other"; window.__emit("folder-changed","/Other")',
+  ]) {
+    const page = await openSync(t, {
+      sync: { answers: { ...SIGN_IN, 'GET /v1/account-key': { ...refusal(404, 'none'), hold: true } } },
+    });
+    assert.equal(await page.poll(SYNC_VALUE, (v) => v === 'Off'), 'Off');
+    await page.evaluate(syncButton('Sign in…'));
+    await page.evaluate(fill('#sync-email', 'ada@example.com'));
+    assert.ok(await page.poll('!!document.querySelector("#sync-code")'));
+    await page.evaluate(fill('#sync-code', '012345'));
+    assert.equal(await page.poll('window.__sync.held'), 'GET /v1/account-key');
+    assert.equal(await page.evaluate('window.__sync.requests[1].body.code'), '012345');
+    await page.evaluate(leave);
+    await page.evaluate('window.__sync.release()');
+    assert.ok(await page.poll('window.__sync.held === null && !document.querySelector("#sync-code")'));
+    assert.deepEqual(await page.evaluate(SYNC_ROUTES), [
+      'POST /v1/sign-in-code',
+      'POST /v1/sign-in',
+      'GET /v1/account-key',
+    ]);
+    assert.deepEqual(await page.evaluate('[window.__sync.recordWrites,window.__sync.emitted]'), [[], []]);
+  }
+});
+
+test('Settings loads Devices separately and keeps local sign-out available on failure', async (t) => {
+  const page = await openSync(t, {
+    sync: {
+      records: { 'device.json': DEVICE },
+      answers: {
+        'GET /v1/devices': [
+          { ...refusal(503, 'unavailable'), hold: true },
+          { status: 200, body: { devices: [] } },
+          MACS,
+        ],
+        'DELETE /v1/devices/dev-b': 'offline',
+      },
+    },
+  });
+  assert.equal(await page.poll('window.__sync.held'), 'GET /v1/devices');
+  assert.equal(await page.evaluate(SYNC_VALUE), 'Starting…');
+  assert.equal(await page.evaluate('document.querySelector("[data-loading]").textContent'), 'Loading devices…');
+  await page.evaluate(`window.__emit('sync-status', ${syncStatus('error', 'private detail')})`);
+  assert.equal(await page.evaluate(SYNC_VALUE), 'Sync stopped. Try again in a few minutes.');
+  await page.evaluate('window.__sync.release()');
+  assert.equal((await page.poll(MAC_LIST, (rows) => rows.length === 1))[0][1], 'Sign out');
+  await page.evaluate(syncButton('Try again'));
+  assert.ok(await page.poll('document.querySelector("[data-loading] button")?.textContent==="Refresh"'));
+  await page.evaluate(syncButton('Refresh'));
+  assert.equal((await page.poll(MAC_LIST, (rows) => rows.length === 3)).length, 3);
+  await page.evaluate(signOutMac(1));
+  await page.evaluate(confirm);
+  assert.equal(await page.poll(SYNC_SAID, (v) => !!v), "We couldn't sign out Studio iMac. Try again.");
+  assert.equal((await page.evaluate(MAC_LIST)).length, 3);
+  await page.evaluate(press('Escape'));
+  await page.evaluate('window.__sync.signOutError="private detail"');
+  await page.evaluate(signOutMac(0));
+  await page.evaluate(confirm);
+  assert.equal(await page.poll(SYNC_SAID, (v) => !!v), "We couldn't sign out Ada's MacBook Air. Try again.");
+  assert.deepEqual(await page.evaluate('window.__sync.emitted'), []);
 });

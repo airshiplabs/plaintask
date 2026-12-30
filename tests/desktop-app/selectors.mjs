@@ -1,4 +1,4 @@
-import { TODAY, js } from './harness.mjs';
+import { TODAY, js, openSettings } from './harness.mjs';
 
 export const TEXT = (selector) => `document.querySelector(${js(selector)})?.innerText ?? null`;
 
@@ -157,6 +157,13 @@ export const refusal = (status, error, extra = {}) => ({
 });
 
 export const SYNC = '[data-row="sync"]';
+
+export async function openSync(t, options) {
+  const page = await openSettings(t, options);
+  await page.poll('window.__settings.calls.includes("read_sync_record")');
+  await page.evaluate('document.querySelector("#sync-tab").click()');
+  return page;
+}
 
 export const SYNC_VALUE = SETTING('sync', 'value');
 

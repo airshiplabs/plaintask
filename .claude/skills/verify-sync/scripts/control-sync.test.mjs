@@ -65,25 +65,14 @@ test(
       assert.ok(!held.includes(plain), 'the server holds "' + plain + '" in plain text');
 
     passed(settings('a', 'reload'), 'reload a settings');
+    passed(settings('a', 'click', '--selector', '#sync-tab'), 'open Pro sync');
     passed(settings('a', 'wait', '--selector', '[data-macs] li', '--nth', '2'), 'Settings on Mac A lists two Macs');
     assert.deepEqual(
       settings('a', 'text', '--selector', '[data-macs] .settings__mac-name').out.trim().split('\n').sort(),
       ['Mac A', 'Mac B'],
     );
-    const listed = settings('a', 'text', '--selector', '[data-macs] li').out.trim().split('\n');
-    passed(
-      settings(
-        'a',
-        'click',
-        '--role',
-        'button',
-        '--name',
-        'Sign out',
-        '--nth',
-        String(listed.findIndex((line) => line.startsWith('Mac B')) + 1),
-      ),
-      'sign Mac B out',
-    );
+    passed(settings('a', 'click', '--role', 'button', '--name', 'Sign out Mac B'), 'ask to sign Mac B out');
+    passed(settings('a', 'click', '--selector', '[data-confirm] button:last-child'), 'confirm sign-out');
     passed(
       mac(
         'b',
