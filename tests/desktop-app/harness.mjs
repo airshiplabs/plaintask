@@ -102,7 +102,7 @@ const SYNC_NET = `
     `gone` true means the folder itself no longer exists, which read_inbox answers with null;
     `width` and `height` are the window's size;
     `beside` names the other files in the folder and `ignore` is the text of its .plaintask/ignore;
-    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+    `sync` holds the Sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
 export function openApp(
   t,
   {
@@ -220,7 +220,7 @@ export function openAbout(t, { checkError = null } = {}) {
 
 /** Opens the Settings window. `folder` is the app's task folder and `cliFolder` the `plaintask` command's, null for none;
     `pick` is the folder the open panel will return; `linkError` and `cliError` make linking the command, or reading its folder, fail with that message;
-    `sync` holds the Pro sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
+    `sync` holds the Sync `records` by name, the `status` file's text and the stub server's `answers` by route. */
 export function openSettings(
   t,
   {

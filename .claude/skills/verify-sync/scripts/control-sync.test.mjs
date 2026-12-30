@@ -65,7 +65,7 @@ test(
       assert.ok(!held.includes(plain), 'the server holds "' + plain + '" in plain text');
 
     passed(settings('a', 'reload'), 'reload a settings');
-    passed(settings('a', 'click', '--selector', '#sync-tab'), 'open Pro sync');
+    passed(settings('a', 'click', '--selector', '#sync-tab'), 'open Sync');
     passed(settings('a', 'wait', '--selector', '[data-macs] li', '--nth', '2'), 'Settings on Mac A lists two Macs');
     assert.deepEqual(
       settings('a', 'text', '--selector', '[data-macs] .settings__mac-name').out.trim().split('\n').sort(),

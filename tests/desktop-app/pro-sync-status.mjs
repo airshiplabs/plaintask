@@ -54,6 +54,14 @@ test('the sidebar foot and Settings show the sync status line', { timeout: 60000
     'Sync stopped. Try again in a few minutes.',
     "Settings did not show the status file's line at open",
   );
+  assert.equal(await settings.evaluate('document.querySelector("#sync h2").textContent'), 'Sync');
+  await settings.evaluate(`window.__emit('sync-status', ${syncStatus('offline')})`);
+  assert.equal(
+    await settings.poll(SYNC_VALUE, (value) => value?.includes('reach')),
+    'We couldn’t reach Sync. We’ll try again.',
+  );
+  await settings.evaluate(`window.__emit('sync-status', ${syncStatus('off')})`);
+  assert.equal(await settings.poll(SYNC_VALUE, (value) => value?.includes('off')), 'Sync is off on this Mac.');
   await settings.evaluate(`window.__emit('sync-status', ${syncStatus('syncing')})`);
   assert.equal(
     await settings.poll(SYNC_VALUE, (value) => value === 'Syncing…'),
@@ -68,7 +76,7 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
       'no customer',
       { 'POST /v1/sign-in-code': refusal(404, 'no_customer') },
       'no_customer',
-      (said) => assert.equal(said, "We couldn't find a Pro account for this email. Check the address and try again."),
+      (said) => assert.equal(said, "We couldn't find a Sync account for this email. Check the address and try again."),
     ],
     [
       'too many codes',
@@ -86,7 +94,7 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
       'Stripe unavailable',
       { 'POST /v1/sign-in-code': refusal(503, 'stripe_unavailable') },
       'stripe_unavailable',
-      (said) => assert.match(said, /try again in a few minutes/i),
+      (said) => assert.equal(said, 'Sync cannot check your account right now. Try again in a few minutes.'),
     ],
     [
       'a wrong code',
@@ -114,7 +122,7 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
     assert.equal(
       await page.poll(SYNC_VALUE, (value) => value === 'Off'),
       'Off',
-      'precondition: Settings did not show Pro sync as Off',
+      'precondition: Settings did not show Sync as Off',
     );
     await page.evaluate(syncButton('Sign in…'));
     assert.ok(
@@ -140,7 +148,7 @@ test('Settings says each sign-in refusal in plain words', { timeout: 120000 }, a
   assert.equal(
     await noAt.poll(SYNC_VALUE, (value) => value === 'Off'),
     'Off',
-    'precondition: Settings did not show Pro sync as Off',
+    'precondition: Settings did not show Sync as Off',
   );
   await noAt.evaluate(syncButton('Sign in…'));
   assert.ok(
@@ -166,7 +174,7 @@ test(
     assert.equal(
       await page.poll(SYNC_VALUE, (value) => value === 'Off'),
       'Off',
-      'precondition: Settings did not show Pro sync as Off',
+      'precondition: Settings did not show Sync as Off',
     );
     await page.evaluate(syncButton('Sign in…'));
     assert.ok(

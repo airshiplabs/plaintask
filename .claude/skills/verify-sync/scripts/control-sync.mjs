@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// control-sync.mjs - two Macs and a Pro sync server on this machine, one shell command per step. The server is the
+// control-sync.mjs - two Macs and a Sync server on this machine, one shell command per step. The server is the
 // stand-in in sync-server.mjs; each Mac is a desktop page run of control-desktop.mjs built to use that server, with
 // its own task folder, its own sync records and its own Settings window.
 //   node .claude/skills/verify-sync/scripts/control-sync.mjs <command> [--run <id>]     run id default "sync" or $VERIFY_RUN
 //
 //   up [--email <email>] [--page-bytes <n>]
 //                          starts the server and the desktop runs <id>-a ("Mac A", the seeded Inbox.md) and <id>-b ("Mac B",
-//                          an empty task folder). --email is the one email with a subscription; default pro@example.com
+//                          an empty task folder). --email is the one email with a subscription; default ada@example.com
 //   sign-in a|b [--email <email>]
 //                          signs that Mac in through its Settings window with real clicks and keys. The account's first Mac
 //                          shows the 24 recovery words, which this keeps in the run's scratch folder; a later Mac types them
@@ -187,7 +187,7 @@ const commands = {
           run +
           '` first, or pick another --run id.',
       );
-    const email = (flags.email ?? 'pro@example.com').toLowerCase();
+    const email = (flags.email ?? 'ada@example.com').toLowerCase();
     fs.mkdirSync(p.scratch, { recursive: true });
     fs.mkdirSync(p.evidence, { recursive: true });
     fs.writeFileSync(
@@ -209,7 +209,7 @@ const commands = {
       }
     }
     const { origin } = serverOf(p, run);
-    console.log('server: ' + origin + ' (stand-in for the Pro sync server; ' + email + ' has a subscription)');
+    console.log('server: ' + origin + ' (stand-in for the Sync server; ' + email + ' has a subscription)');
     try {
       for (const mac of Object.keys(MACS)) {
         const { out } = desktop(

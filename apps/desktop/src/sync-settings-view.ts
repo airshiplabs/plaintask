@@ -21,9 +21,9 @@ export function statusLine(status: SyncStatus, thisDevice: string) {
     case 'syncing':
       return syncStatusLine(status);
     case 'off':
-      return 'Pro sync is off on ' + thisDevice + '.';
+      return 'Sync is off on ' + thisDevice + '.';
     case 'offline':
-      return 'We couldn’t reach Pro sync. We’ll try again.';
+      return 'We couldn’t reach Sync. We’ll try again.';
     default:
       return stopped;
   }
@@ -35,11 +35,11 @@ export function refusalWords(error: unknown, sending: boolean) {
       case 'bad_email':
         return badEmail;
       case 'no_customer':
-        return "We couldn't find a Pro account for this email. Check the address and try again.";
+        return "We couldn't find a Sync account for this email. Check the address and try again.";
       case 'email_failed':
         return 'The sign-in code email did not send. Try again in a few minutes.';
       case 'stripe_unavailable':
-        return 'Pro sync cannot check your account right now. Try again in a few minutes.';
+        return 'Sync cannot check your account right now. Try again in a few minutes.';
       case 'wrong_code':
         if (error.left && error.left > 0)
           return 'This code is wrong. Try again. ' + error.left + (error.left === 1 ? ' try left.' : ' tries left.');
@@ -85,7 +85,7 @@ export function devices(
   signOut: () => Promise<void>,
 ) {
   root.innerHTML =
-    '<h2>Pro sync</h2><p data-value role="status"></p><h3>Devices</h3><p data-loading role="status">Loading devices…</p>' +
+    '<h2>Sync</h2><p data-value role="status"></p><h3>Devices</h3><p data-loading role="status">Loading devices…</p>' +
     '<ul data-macs aria-label="Devices"></ul><div data-confirm hidden></div><p role="status" data-status></p>';
   root.querySelector('[data-value]')!.textContent = line;
   const list = root.querySelector('ul')!;

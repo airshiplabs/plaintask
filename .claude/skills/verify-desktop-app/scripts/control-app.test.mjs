@@ -180,7 +180,7 @@ test(
       );
       ok('click', '--selector', '#sync-tab', '--window', 'settings');
       ok('wait', '--text', 'Off', '--window', 'settings');
-      assert.match(ok('windows'), /settings "Pro sync" 600 x 600 pt/);
+      assert.match(ok('windows'), /settings "Sync" 600 x 600 pt/);
       const afterPanel = onScreen(BUNDLE_ID + '.verify-' + run);
       assert.ok(
         afterPanel.alphas.length > 0 && afterPanel.alphas.every((alpha) => alpha === 0),

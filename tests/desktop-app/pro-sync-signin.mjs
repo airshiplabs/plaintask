@@ -40,7 +40,7 @@ const wordsOf = (record) => {
 };
 
 test(
-  'Settings signs this Mac in to Pro sync with the email, the code and the 24 words',
+  'Settings signs this Mac in to Sync with an email, a six-digit code and 24 recovery words',
   { timeout: 120000 },
   async (t) => {
     const first = await openSync(t, {
@@ -97,7 +97,7 @@ test(
       shown,
       'a window closed before the tick did not show the words again',
     );
-    assert.equal(await reopened.evaluate('document.title'), 'Pro sync');
+    assert.equal(await reopened.evaluate('document.title'), 'Sync');
     await reopened.evaluate(`document.querySelector('${SYNC} input[type="checkbox"]').click()`);
     const ticked = await reopened.poll(
       RECORD('device.json'),
@@ -187,12 +187,9 @@ test(
     assert.equal(
       await none.poll(SYNC_VALUE, (value) => value === 'Off'),
       'Off',
-      'precondition: Settings did not show Pro sync as Off',
+      'precondition: Settings did not show Sync as Off',
     );
-    assert.match(
-      await none.evaluate('document.querySelector("#sync").innerText'),
-      /Choose a task folder to use Pro sync/,
-    );
+    assert.match(await none.evaluate('document.querySelector("#sync").innerText'), /Choose a task folder to use Sync/);
     await none.evaluate(syncButton('Choose task folder…'));
     assert.ok(await none.poll('document.querySelector("#sync button")?.textContent==="Sign in…"'));
     assert.equal(await none.evaluate('document.activeElement.textContent'), 'Sign in…');

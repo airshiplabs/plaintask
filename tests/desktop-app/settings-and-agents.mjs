@@ -302,7 +302,7 @@ const WINDOW_HEIGHT =
     )[1],
   ) - 32;
 
-test('the Settings window shows every row without scrolling when Pro sync is off', { timeout: 60000 }, async (t) => {
+test('the Settings window shows every row without scrolling when Sync is off', { timeout: 60000 }, async (t) => {
   const page = await openSettings(t, {
     folder: '/Users/test/Documents/Plaintask/My tasks',
     cliFolder: '/Users/test/Tasks',
@@ -336,6 +336,10 @@ test('Settings keeps focus in the panel at double text size', async (t) => {
   await page.evaluate(click('#sync-tab'));
   await page.poll(SYNC_VALUE, (v) => v === 'Off');
   await page.evaluate(click('#sync button'));
+  assert.match(
+    await page.evaluate('document.querySelector("#sync").textContent'),
+    /Enter the email you use for Plaintask Sync\./,
+  );
   await page.evaluate(fill('#sync-email', 'ada@example.com'));
   assert.ok(await page.poll('document.activeElement.id === "sync-code"'));
   const [top, bottom, panel, height] = await page.evaluate(`[
@@ -354,7 +358,7 @@ test('Settings tabs wrap, select with Command, and keep document and Mac titles 
     ['ArrowRight', 'General'],
     ['End', 'Agents'],
     ['Home', 'General'],
-    ['2', 'Pro sync'],
+    ['2', 'Sync'],
     ['3', 'Agents'],
     ['1', 'General'],
   ]) {
@@ -375,11 +379,11 @@ test('Settings initialization preserves Devices opened during the first folder r
     sync: { earlyTab: true, records: { 'device.json': DEVICE }, answers: { 'GET /v1/devices': MACS } },
   });
   assert.ok(await page.poll('window.__settings.calls.filter(c=>c==="read_sync_record").length===2'));
-  assert.equal(await page.evaluate('document.title'), 'Pro sync');
+  assert.equal(await page.evaluate('document.title'), 'Sync');
   assert.ok(await page.poll('document.querySelectorAll("[data-macs] li").length===3'));
 });
 
-test('Returning to Pro sync while first-key storage fails reads the actual sign-in state', async (t) => {
+test('Returning to Sync while first-key storage fails reads the actual sign-in state', async (t) => {
   const page = await openSync(t, {
     sync: {
       answers: {

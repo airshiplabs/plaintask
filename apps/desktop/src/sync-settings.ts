@@ -114,7 +114,7 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
     const folder = sync.hasFolder();
     render(
       '<h2 data-value>Off</h2><p>Your tasks stay in plain Markdown in your task folder. We encrypt your files on this device before uploading them.</p>' +
-        (folder ? '' : '<p>Choose a task folder to use Pro sync.</p>') +
+        (folder ? '' : '<p>Choose a task folder to use Sync.</p>') +
         feedback +
         '<div class="settings__actions">' +
         P.Button({ label: folder ? 'Sign in…' : 'Choose task folder…', variant: 'primary' }) +
@@ -398,7 +398,7 @@ export function syncSettings(root: HTMLElement, sync: SyncOptions) {
       1,
       'Email',
       '<input class="pt-input" type="email" id="sync-email" required autocomplete="email" autocapitalize="none">',
-      'Enter the email you use for Plaintask Pro.',
+      'Enter the email you use for Plaintask Sync.',
       'Send code',
       'Sending code…',
     );

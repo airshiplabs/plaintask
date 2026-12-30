@@ -189,7 +189,7 @@ export async function signInTo(page) {
   assert.equal(
     await page.poll(SYNC_VALUE, (value) => value === 'Off'),
     'Off',
-    'precondition: Settings did not show Pro sync as Off',
+    'precondition: Settings did not show Sync as Off',
   );
   await page.evaluate(syncButton('Sign in…'));
   assert.ok(
