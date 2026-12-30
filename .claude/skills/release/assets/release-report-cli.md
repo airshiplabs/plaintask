@@ -24,6 +24,10 @@ The assets downloaded from the published release have the SHA-256 values above. 
 
 {{feedCheck}}
 
+## Homebrew tap
+
+{{homebrew}}
+
 ## Verification
 
 | Check | Result | Detail |

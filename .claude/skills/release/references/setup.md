@@ -148,6 +148,17 @@ gh auth login
 
 The signed-in user must be able to push tags and create releases on `airshiplabs/plaintask`.
 
+## `homebrew-tap`: updating the Homebrew tap
+
+Both desktop and CLI releases push a signed bump commit directly to `airshiplabs/homebrew-tap` `main` using HTTPS git credentials (with `GIT_TERMINAL_PROMPT=0` so missing credentials fail fast instead of hanging). The signed-in `gh` user needs push access to `airshiplabs/homebrew-tap`, and git must use `gh` as its HTTPS credential helper:
+
+```sh
+gh api repos/airshiplabs/homebrew-tap --jq .permissions.push
+gh auth setup-git
+```
+
+The first command must print `true`. See `git-signing` above for commit signing requirements.
+
 ## `clean-tree`, `head-at-main`, `manifests`, `ci-main`
 
 These describe the checkout, not the machine.

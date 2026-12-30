@@ -42,6 +42,10 @@ The rows QA ran, and the rows it did not cover, are in `qa-report.md` next to th
 
 {{feedCheck}}
 
+## Homebrew tap
+
+{{homebrew}}
+
 ## Not covered by this report
 
 Download the DMG in a browser on a Mac that has never run Plaintask, open it, drag the app to Applications, and launch it with the network off. That is the only test of the quarantine path a new user takes.

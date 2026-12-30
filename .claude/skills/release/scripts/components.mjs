@@ -8,7 +8,28 @@ export const CLI_DIR = 'apps/cli';
 export const CLI_FILE = 'plaintask.mjs';
 export const cliTarball = (version) => `plaintask-${version}.tgz`;
 /** What `tar -tzf` lists for the npm tarball, sorted. Anything else in it fails verify. */
-export const CLI_TARBALL_FILES = Object.freeze(['package/LICENSE', 'package/README.md', 'package/dist/plaintask-mcp.mjs', `package/dist/${CLI_FILE}`, 'package/package.json']);
+export const CLI_TARBALL_FILES = Object.freeze([
+  'package/LICENSE',
+  'package/README.md',
+  'package/dist/plaintask-mcp.mjs',
+  `package/dist/${CLI_FILE}`,
+  'package/package.json',
+]);
+
+// Temporary until https://github.com/airshiplabs/plaintask/issues/196 — the CLI may list only this pinned native lock addon.
+const CLI_ALLOWED_RUNTIME_DEPENDENCIES = Object.freeze({ '@deepseek-ai/node-addon-system': '0.1.2' });
+
+/** The first dependency that is missing, wrong version, or not on the allowlist; null when `dependencies` matches exactly. */
+export function offendingCliDependency(dependencies) {
+  const deps = dependencies ?? {};
+  for (const [name, expected] of Object.entries(CLI_ALLOWED_RUNTIME_DEPENDENCIES)) {
+    if (deps[name] !== expected) return name;
+  }
+  for (const name of Object.keys(deps)) {
+    if (!Object.hasOwn(CLI_ALLOWED_RUNTIME_DEPENDENCIES, name)) return name;
+  }
+  return null;
+}
 
 /**
  * One record per component.
@@ -33,7 +54,22 @@ export const COMPONENTS = Object.freeze({
     latest: true,
     outPrefix: '',
     skipChecks: Object.freeze(['publish-workflow']),
-    tools: Object.freeze(['git', 'gh', 'pnpm', 'cargo', 'rustc', 'xcrun', 'codesign', 'security', 'hdiutil', 'spctl', 'syspolicy_check', 'ditto', 'plutil', 'lipo']),
+    tools: Object.freeze([
+      'git',
+      'gh',
+      'pnpm',
+      'cargo',
+      'rustc',
+      'xcrun',
+      'codesign',
+      'security',
+      'hdiutil',
+      'spctl',
+      'syspolicy_check',
+      'ditto',
+      'plutil',
+      'lipo',
+    ]),
     gates: Object.freeze([
       ['gate-typecheck', 'pnpm', ['--filter', '@plaintask/desktop', 'typecheck']],
       ['gate-rust', 'pnpm', ['--filter', '@plaintask/desktop', 'check:rust']],
@@ -53,10 +89,15 @@ export const COMPONENTS = Object.freeze({
     tasks: Object.freeze({ ...NEXT_TASK, verified: NEXT_TASK['qa-passed'] }),
     latest: false,
     outPrefix: 'cli-v',
-    skipChecks: Object.freeze(['host', 'signing-identity', 'signing-probe', 'notary-profile', 'sparkle-key', 'sparkle-pubkey']),
-    tools: Object.freeze(['git', 'gh', 'pnpm', 'npm', 'tar']),
-    gates: Object.freeze([
-      ['gate-typecheck', 'pnpm', ['--filter', `./${CLI_DIR}`, 'typecheck']],
+    skipChecks: Object.freeze([
+      'host',
+      'signing-identity',
+      'signing-probe',
+      'notary-profile',
+      'sparkle-key',
+      'sparkle-pubkey',
     ]),
+    tools: Object.freeze(['git', 'gh', 'pnpm', 'npm', 'tar']),
+    gates: Object.freeze([['gate-typecheck', 'pnpm', ['--filter', `./${CLI_DIR}`, 'typecheck']]]),
   }),
 });
