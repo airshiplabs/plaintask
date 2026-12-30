@@ -15,9 +15,17 @@
   <main class="app__main">
     <div data-head></div>
     <div class="pt-collapse app__composer is-leaving" data-composer inert><div></div></div>
-    <div class="app__scroll" data-scroll><div class="app__list" data-list></div></div>
+    <div class="app__scroll" data-scroll><button type="button" class="mobile-sync-banner" data-open-sync data-sync-banner hidden></button><div class="app__list" data-list></div></div>
   </main>
   <div class="pt-toasts app__toasts" aria-live="polite" data-toasts></div>
+  <dialog class="mobile-sync" aria-labelledby="sync-title" data-sync-sheet>
+    <header><h2 id="sync-title">Sync</h2><button class="pt-btn pt-btn--ghost" type="button" data-sync-done>Done</button></header>
+    <p data-sync-line>Off</p>
+    <p data-sync-access hidden></p>
+    <div data-sync-step></div>
+    <p role="alert" data-sync-error></p>
+  </dialog>
+  <div class="mobile-sync-announce" role="status" data-sync-announce></div>
   <dialog class="app__keys" aria-label="Keyboard shortcuts" data-keys></dialog>
   <dialog class="app__keys app__find" aria-label="Find" data-find></dialog>
   <dialog class="app__repeat pt-sheet-dialog" aria-label="Repeat" data-repeat></dialog>

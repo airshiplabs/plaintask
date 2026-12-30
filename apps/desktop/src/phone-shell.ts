@@ -40,11 +40,17 @@ export function createPhoneShell(
           P.Sidebar({ items: BROWSED.map((id) => ({ id, label: TITLE[id], icon: id })) }) +
           '</div>',
       );
+      const browse = $('[data-browse]', app);
+      browse.insertAdjacentHTML('beforeend', P.Button({ label: 'Sync', variant: 'ghost' }));
+      const entry = $('.pt-btn', browse);
+      entry.classList.add('mobile-sync-entry');
+      entry.dataset.openSync = '';
+      entry.insertAdjacentHTML('beforeend', ' <span data-sync-line>Off</span>');
       return {
         tabs: $('[data-tabs] .pt-tabbar', app),
         fab: $('[data-tabs] .pt-fab', app),
         sheet: $('[data-sheet]', app),
-        browse: $('[data-browse]', app),
+        browse,
         behindSheet: [$('main', app), $('[data-tabs]', app)],
       };
     })();
@@ -67,6 +73,8 @@ export function createPhoneShell(
     let scrolledToEnd = false,
       scrollerHeight = scroll.clientHeight;
     if (phone) {
+      const entry = $('[data-browse] .mobile-sync-entry');
+      $('[data-side] .pt-sidebar').append(entry.cloneNode(true));
       scroll.addEventListener(
         'scroll',
         () => {

@@ -55,6 +55,8 @@ export const RUNS = {
     '.claude/skills/checking-desktop-app/scripts/test-copy.mjs',
   ],
   'tests/mobile-app.test.mjs': ['apps/mobile/build.mjs'],
+  'tests/mobile-sync.test.mjs': ['apps/mobile/build.mjs'],
+  'tests/mobile-windows.test.mjs': ['apps/mobile/build.mjs'],
   'tests/mobile-rust-target.test.mjs': ['apps/mobile/check-rust-target.mjs'],
   'tests/mobile-companions.test.mjs': ['apps/mobile/build.mjs'],
   'apps/mobile/build.mjs': ['apps/mobile/src/main.ts', 'apps/mobile/native/rules.ts'],
@@ -104,7 +106,9 @@ export const READS = {
     'apps/mobile/src-tauri/src/lib.rs',
     'apps/mobile/src/main.ts',
   ],
-  'tests/mobile-app.test.mjs': [
+  'tests/mobile-app.test.mjs': ['apps/mobile/src-tauri/tauri.conf.json'],
+  'tests/mobile-windows.test.mjs': ['.claude/skills/inspect-ui-pixels/seeds/Inbox.md'],
+  'tests/mobile-storage.mjs': [
     'apps/mobile/src-tauri/tauri.conf.json',
     'apps/mobile/src-tauri/Cargo.toml',
     'apps/mobile/src-tauri/capabilities/default.json',
@@ -113,6 +117,7 @@ export const READS = {
     'apps/mobile/src-tauri/gen/apple/plaintask-mobile.xcodeproj/project.pbxproj',
     'apps/mobile/src-tauri/gen/apple/plaintask-mobile_iOS/plaintask-mobile_iOS.entitlements',
     'apps/mobile/src/index.html',
+    'apps/mobile/src/sync-settings.ts',
     'apps/mobile/src/mobile.css',
   ],
   'tests/mobile-rust-target.test.mjs': ['apps/mobile/src-tauri/tauri.conf.json'],

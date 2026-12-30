@@ -11,6 +11,7 @@ import fsp from 'node:fs/promises';
 import http from 'node:http';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mobileFile } from './mobile-file.mjs';
 import { syncCommands } from './sync-commands.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -73,6 +74,22 @@ const MOBILE_COMMANDS = [
   'write_trash',
   'remove_trash',
   'opened_view',
+  'read_root',
+  'acquire_write_lock',
+  'release_write_lock',
+  'begin_background_flush',
+  'end_background_flush',
+  'reload_companions',
+  'sync_generation',
+  'read_sync_record',
+  'write_sync_record',
+  'sign_out_sync',
+  'publish_sync_status',
+  'sync_scan',
+  'sync_read',
+  'sync_write',
+  'sync_remove',
+  'device_name',
 ];
 const DESIGN_SYSTEM = [
   'packages/design-system/tokens.css',
@@ -776,6 +793,8 @@ async function daemon(launchFile) {
     }
     if (command === 'check_for_updates' || command === 'restart_for_update') return null;
     if (command === 'opened_view') return null;
+    if (mobile && command === 'device_name') return 'iPhone';
+    if (['begin_background_flush', 'end_background_flush', 'reload_companions'].includes(command)) return null;
     if (command in sync) return sync[command](args);
     if (!state.chosen) throw 'No task folder is chosen yet.';
     const file = command.endsWith('_tasks') ? p.tasksFile : command.endsWith('_trash') ? p.trashFile : p.inbox;
@@ -783,7 +802,7 @@ async function daemon(launchFile) {
       await fsp.rm(file, { force: true });
       return null;
     }
-    if (mobile) return mobileFile(command, file, args);
+    if (mobile && command !== 'read_root') return mobileFile(command, file, args, state, p);
     if (command === 'read_root') {
       const found = await fsp.readdir(p.tasks, { withFileTypes: true }).catch((e) => {
         if (e.code === 'ENOENT') return null;
@@ -858,38 +877,6 @@ async function daemon(launchFile) {
       throw 'Could not save ' + target + ': ' + e.message;
     }
     return existing === null;
-  }
-
-  async function mobileFile(command, file, args) {
-    const name = basename(file);
-    if (command.startsWith('read_')) {
-      if (state.fail.read) throw state.fail.read;
-      if (!(await fsp.stat(p.tasks).catch(() => null))?.isDirectory()) return null;
-      let bytes;
-      try {
-        bytes = await fsp.readFile(file);
-      } catch (e) {
-        if (e.code === 'ENOENT') return '';
-        throw 'Could not open ' + name + ': ' + e.message;
-      }
-      try {
-        return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-      } catch {
-        throw 'Could not open ' + name + ': stream did not contain valid UTF-8';
-      }
-    }
-    if (state.fail.write) throw state.fail.write;
-    if (typeof args.text !== 'string') throw command + ' needs text';
-    const temp = join(p.tasks, '.' + name + '.' + randomBytes(8).toString('hex') + '.plaintask-tmp'),
-      made = !fs.existsSync(file);
-    try {
-      await fsp.writeFile(temp, args.text);
-      await fsp.rename(temp, file);
-    } catch (e) {
-      await fsp.rm(temp, { force: true }).catch(() => {});
-      throw 'Could not save ' + name + ': ' + e.message;
-    }
-    return made;
   }
 
   const IOS_TEXT_SIZE =

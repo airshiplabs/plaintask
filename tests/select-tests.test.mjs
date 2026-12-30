@@ -49,6 +49,8 @@ test('a desktop source change runs the tests that bundle or import it, and the t
     'tests/desktop-app.test.mjs',
     'tests/mobile-app.test.mjs',
     'tests/mobile-companions.test.mjs',
+    'tests/mobile-sync.test.mjs',
+    'tests/mobile-windows.test.mjs',
     'tests/repo-rules.test.mjs',
   ]);
   assert.equal(result.typecheck, true);
@@ -58,6 +60,8 @@ test("a change to the mobile app's page, Rust commands or Xcode project runs the
   assert.deepEqual(selected(['apps/mobile/src/main.ts']).tests, [
     'tests/mobile-app.test.mjs',
     'tests/mobile-companions.test.mjs',
+    'tests/mobile-sync.test.mjs',
+    'tests/mobile-windows.test.mjs',
     'tests/stand-in-commands.test.mjs',
   ]);
   assert.deepEqual(selected(['apps/mobile/src-tauri/src/lib.rs']).tests, [
@@ -94,6 +98,8 @@ test('a core change reaches the desktop app and the CLI through @plaintask/core'
     'tests/mcp-registry.test.mjs',
     'tests/mobile-app.test.mjs',
     'tests/mobile-companions.test.mjs',
+    'tests/mobile-sync.test.mjs',
+    'tests/mobile-windows.test.mjs',
     'tests/repo-rules.test.mjs',
     'tests/security.test.mjs',
     'tests/storage.test.ts',

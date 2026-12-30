@@ -1,24 +1,56 @@
+import { mobileSyncCommand } from './mobile-sync-commands.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openSite } from './browser.mjs';
 
 export function buildPage(app, testFile) {
   const site = 'tests/dist/' + testFile + '-' + app;
-  execFileSync(process.execPath, [fileURLToPath(new URL('../apps/' + app + '/build.mjs', import.meta.url)), fileURLToPath(new URL('../' + site, import.meta.url))], { stdio: 'inherit' });
+  execFileSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL('../apps/' + app + '/build.mjs', import.meta.url)),
+      fileURLToPath(new URL('../' + site, import.meta.url)),
+    ],
+    { stdio: 'inherit' },
+  );
   return site;
 }
 
-export const IPHONE_SE_ZOOMED = [320, 568], IPHONE = [393, 852], IPHONE_ON_ITS_SIDE = [852, 393], IPHONE_DUO_CLOSED = [466, 678], IPAD = [834, 1194];
+export const IPHONE_SE_ZOOMED = [320, 568],
+  IPHONE = [393, 852],
+  IPHONE_ON_ITS_SIDE = [852, 393],
+  IPHONE_DUO_CLOSED = [466, 678],
+  IPAD = [834, 1194];
 
-export const TEXT_SIZES = { 'extra-small': 14, small: 15, medium: 16, large: 17, 'extra-large': 19, 'extra-extra-large': 21, 'extra-extra-extra-large': 23,
-  'accessibility-medium': 28, 'accessibility-large': 33, 'accessibility-extra-large': 40, 'accessibility-extra-extra-large': 47, 'accessibility-extra-extra-extra-large': 53 };
-export const SMALLEST = 'extra-small', DEFAULT = 'large', LARGEST = 'accessibility-extra-extra-extra-large';
+export const TEXT_SIZES = {
+  'extra-small': 14,
+  small: 15,
+  medium: 16,
+  large: 17,
+  'extra-large': 19,
+  'extra-extra-large': 21,
+  'extra-extra-extra-large': 23,
+  'accessibility-medium': 28,
+  'accessibility-large': 33,
+  'accessibility-extra-large': 40,
+  'accessibility-extra-extra-large': 47,
+  'accessibility-extra-extra-extra-large': 53,
+};
+export const SMALLEST = 'extra-small',
+  DEFAULT = 'large',
+  LARGEST = 'accessibility-extra-extra-extra-large';
 
-export const setTextSize = name => `document.documentElement.style.setProperty('--system-text-size', '${TEXT_SIZES[name]}px')`;
+export const setTextSize = (name) =>
+  `document.documentElement.style.setProperty('--system-text-size', '${TEXT_SIZES[name]}px')`;
 
 const TOAST_LIFETIME_MS = 5000;
 
-export function openMobile(t, site, [width, height], { inbox = '', tasks = '', trash = '', textSize = DEFAULT } = {}) {
+export function openMobile(
+  t,
+  site,
+  [width, height],
+  { inbox = '', tasks = '', trash = '', textSize = DEFAULT, before = '' } = {},
+) {
   const standIn = `window.__disk = ${JSON.stringify({ inbox, tasks, trash })};
     const setTimer = window.setTimeout;
     window.setTimeout = (callback, ms, ...args) => ms === ${TOAST_LIFETIME_MS} ? 0 : setTimer(callback, ms, ...args);
@@ -26,6 +58,8 @@ export function openMobile(t, site, [width, height], { inbox = '', tasks = '', t
     if (!reportTextSize()) new MutationObserver((_, observer) => { if (reportTextSize()) observer.disconnect(); }).observe(document, { childList: true });
     window.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (command, args) => {
       const disk = window.__disk;
+      const answer = (${mobileSyncCommand.toString()})(command, args, disk);
+      if (answer !== undefined) return answer;
       if (command === 'folder') return '/private/var/mobile/Tasks';
       if (command === 'opened_view') return null;
       if (command === 'read_inbox') return disk.inbox;
@@ -39,14 +73,18 @@ export function openMobile(t, site, [width, height], { inbox = '', tasks = '', t
       if (command === 'remove_trash') { disk.trash = ''; return null; }
       throw new Error('the page asked for a command the app does not have: ' + command);
     } };`;
-  return openSite(t, site, width, height, { before: standIn, touch: true, motion: 'reduce' });
+  return openSite(t, site, width, height, { before: standIn + before, touch: true, motion: 'reduce' });
 }
 
 export const ROOT_PX = 'parseFloat(getComputedStyle(document.documentElement).fontSize)';
 export const ROWS = '[...document.querySelectorAll("[data-list] .pt-task__title")].map(e => e.textContent)';
-const shownOne = selector => `[...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length > 0 && !e.closest('[inert]'))`;
+const shownOne = (selector) =>
+  `[...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length > 0 && !e.closest('[inert]'))`;
 export async function tap(page, selector) {
-  if (!await page.poll('!!' + shownOne(selector))) throw new Error('precondition: the page shows no ' + selector);
+  if (!(await page.poll('!!' + shownOne(selector)))) throw new Error('precondition: the page shows no ' + selector);
   await page.evaluate(shownOne(selector) + '.click()');
 }
-export const press = (page, key) => page.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
+export const press = (page, key) =>
+  page.evaluate(
+    `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`,
+  );

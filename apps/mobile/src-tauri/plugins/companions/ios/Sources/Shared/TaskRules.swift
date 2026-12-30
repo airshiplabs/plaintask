@@ -7,6 +7,7 @@ struct TaskRulesError: LocalizedError, Equatable {
 }
 
 final class TaskRules {
+  private let lock: TaskLock
   private let context: JSContext
   private let rules: JSValue
   private let files: JSValue
@@ -20,6 +21,7 @@ final class TaskRules {
 
   init(folder: TaskFolder, script: URL) throws {
     guard let context = JSContext() else { throw TaskRulesError("The task rules could not start.") }
+    lock = TaskLock(folder: folder)
     self.context = context
     context.evaluateScript(try String(contentsOf: script, encoding: .utf8))
     guard let rules = context.objectForKeyedSubscript("PlaintaskRules"), rules.isObject else {
@@ -54,11 +56,11 @@ final class TaskRules {
   }
 
   func capture(_ title: String) throws -> String {
-    try settled(rules.invokeMethod("capture", withArguments: [files, title])).toString()
+    try lock.withLock { try settled(rules.invokeMethod("capture", withArguments: [files, title])).toString() }
   }
 
   func done(_ row: TaskRow, in view: String) throws -> String {
-    try settled(rules.invokeMethod("done", withArguments: [files, view, row.title, row.occurrence])).toString()
+    try lock.withLock { try settled(rules.invokeMethod("done", withArguments: [files, view, row.title, row.occurrence])).toString() }
   }
 
   private func settled(_ promise: JSValue?) throws -> JSValue {

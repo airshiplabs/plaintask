@@ -4,6 +4,7 @@ import {
   type FileId,
   type ViewId,
   type Storage,
+  type ProSync,
   type SyncCrypto,
   type SyncFolder,
   type SyncServer,
@@ -81,6 +82,8 @@ export interface MenuChoice {
 /** The phone layout, which only the mobile app mounts with. While `narrow` matches, a tab bar takes the sidebar's place,
     Browse opens Anytime and Trash, and the add button opens the new-task form in a bottom sheet. */
 export interface PhoneShell {
+  onEngine?(engine: ProSync | null): void;
+  onWritten?(): void;
   readonly narrow: MediaQueryList;
 }
 
