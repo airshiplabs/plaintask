@@ -71,9 +71,8 @@ test('Sync returns to each invalid field and reads its hint and error until the 
   const words = await recoveryWords(crypto, new Uint8Array(32));
   const page = await signIn(t, IPHONE, await sealAccountKey(crypto, new Uint8Array(32), words));
   async function submit(value) {
-    await page.evaluate(
-      `((input)=>{input.value=${JSON.stringify(value)}; input.dispatchEvent(new Event("input"))})(document.querySelector("#sync-input"))`,
-    );
+    await page.evaluate('document.querySelector("#sync-input").select()');
+    if (value) await page.send('Input.insertText', { text: value });
     assert.ok(
       await page.evaluate(
         '!document.querySelector("#sync-input").hasAttribute("aria-invalid") && !document.querySelector("[data-sync-error]").textContent',
