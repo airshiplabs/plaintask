@@ -56,6 +56,43 @@ test('flush runs after a busy scan and reads the latest edit', async (t) => {
   await phone.stop();
 });
 
+test('a flush during upload waits for the next edit to reach the server', async (t) => {
+  fakeClock(t);
+  const server = memoryServer();
+  const phone = await memoryMac(server, { name: 'phone' });
+  await phone.start();
+  let entered!: () => void;
+  let release!: () => void;
+  const uploading = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const upload = server.client.upload;
+  t.mock.method(
+    server.client,
+    'upload',
+    async (...args: Parameters<typeof upload>) => {
+      entered();
+      await held;
+      return upload(...args);
+    },
+    { times: 1 },
+  );
+  await phone.edit('Inbox.md', 'first');
+  const first = phone.engine.flush();
+  await uploading;
+  phone.folder.set('Inbox.md', 'second');
+  const second = phone.engine.flush();
+  release();
+  await second;
+  assert.deepEqual(await server.paths(), { 'Inbox.md': 'second' });
+  assert.equal(server.uploads.length, 2);
+  await first;
+  await phone.stop();
+});
+
 test('resume cancels backoff, reconnects and pulls immediately, even after offline flush', async (t) => {
   const clock = fakeClock(t),
     server = memoryServer();
@@ -63,16 +100,24 @@ test('resume cancels backoff, reconnects and pulls immediately, even after offli
   await phone.start();
   server.offline();
   await clock.advance(3100);
+  const offline = phone.status();
+  assert.equal(offline?.state, 'offline');
+  const count = phone.statuses.length;
+  const calls = (['notices', 'pull', 'upload'] as const).map((name) => t.mock.method(server.client, name));
   phone.folder.set('Inbox.md', 'local');
   await phone.engine.flush();
-  assert.equal(server.uploads.length, 0);
+  assert.deepEqual(
+    calls.map((call) => call.mock.callCount()),
+    [0, 0, 0],
+  );
+  assert.deepEqual(phone.status(), offline);
+  assert.equal(phone.statuses.length, count);
   await server.storeAs('other', 'Tasks.md', 'remote');
   server.online();
   phone.engine.resume();
   await settle();
   assert.equal(server.socketsOf(phone.device), 1);
   assert.equal(phone.folder.text('Tasks.md'), 'remote');
-  await clock.advance(5000);
   assert.deepEqual(await server.paths(), { 'Inbox.md': 'local', 'Tasks.md': 'remote' });
   await phone.stop();
 });

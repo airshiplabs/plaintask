@@ -192,8 +192,9 @@ export function proSync(deps: SyncDeps): ProSync {
   let shown: { state: Shown; message: string; since: number } = { state: 'syncing', message: '', since: deps.now() };
   let syncedAt = 0;
   let resumeDue = false;
-  let flushing: Promise<void> | null = null;
-  let finishFlush: (() => void) | null = null;
+  let queuedFlush: Promise<void> | null = null;
+  let finishQueued: (() => void) | null = null;
+  let finishActive: (() => void) | null = null;
   let starting: Promise<void> | null = null;
 
   const sendStatus = () => {
@@ -214,9 +215,14 @@ export function proSync(deps: SyncDeps): ProSync {
     shown = { state, message, since: state === shown.state ? shown.since : deps.now() };
     sendStatus();
   };
+  const endFlushes = () => {
+    finishActive?.();
+    finishQueued?.();
+    finishActive = finishQueued = queuedFlush = null;
+  };
   const halt = (message: string) => {
     halted = true;
-    finishFlush?.();
+    endFlushes();
     for (const timer of [windowTimer, retryTimer])
       if (timer !== null && timer !== UPLOADING) timers.clearTimeout(timer);
     if (scanTimer !== null) timers.clearInterval(scanTimer);
@@ -250,7 +256,7 @@ export function proSync(deps: SyncDeps): ProSync {
 
   const openWindow = () => {
     if (windowTimer !== null) return;
-    if (shown.state !== 'error') show('syncing');
+    if (shown.state !== 'error' && shown.state !== 'offline') show('syncing');
     windowTimer = later(deps.windowMs ?? WINDOW_MS, () => {
       windowTimer = UPLOADING;
       uploadDue = true;
@@ -308,8 +314,13 @@ export function proSync(deps: SyncDeps): ProSync {
       again = true;
     }
     const roundDue = again && retryTimer === null;
-    const job = finishFlush ? flushNow : roundDue ? cycle : scanDue ? scanNow : null;
+    const job = queuedFlush ? flushNow : roundDue ? cycle : scanDue ? scanNow : null;
     if (job === null) return;
+    // A later flush needs its own scan, even if this upload is still running.
+    if (job === flushNow) {
+      finishActive = finishQueued;
+      finishQueued = queuedFlush = null;
+    }
     if (job === cycle) again = false;
     if (job === scanNow) scanDue = false;
     busy = true;
@@ -318,7 +329,10 @@ export function proSync(deps: SyncDeps): ProSync {
         if (alive && !halted && !(failure instanceof EngineStopped)) show('error', reason(failure));
       })
       .finally(() => {
-        if (job === flushNow) finishFlush?.();
+        if (job === flushNow) {
+          finishActive?.();
+          finishActive = null;
+        }
         busy = false;
         runNextJob();
       });
@@ -327,17 +341,13 @@ export function proSync(deps: SyncDeps): ProSync {
   const flush = async () => {
     if (starting) await starting;
     if (!alive || halted || account === null) return;
-    if (!flushing) {
-      flushing = new Promise<void>((resolve) => {
-        finishFlush = () => {
-          finishFlush = null;
-          flushing = null;
-          resolve();
-        };
-      });
-      runNextJob();
-    }
-    return flushing;
+    if (queuedFlush) return queuedFlush;
+    const pending = new Promise<void>((resolve) => {
+      finishQueued = resolve;
+    });
+    queuedFlush = pending;
+    runNextJob();
+    return pending;
   };
 
   const signedOut = () => {
@@ -491,7 +501,9 @@ export function proSync(deps: SyncDeps): ProSync {
 
   const shutDown = () => {
     alive = false;
-    finishFlush?.();
+    account = null;
+    resumeDue = false;
+    endFlushes();
     for (const timer of [windowTimer, retryTimer])
       if (timer !== null && timer !== UPLOADING) timers.clearTimeout(timer);
     for (const timer of [scanTimer, statusTimer]) if (timer !== null) timers.clearInterval(timer);
