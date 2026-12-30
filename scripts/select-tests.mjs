@@ -73,6 +73,8 @@ export const RUNS = {
     '.claude/skills/keep-a-changelog/validate.mjs',
   ],
   '.claude/skills/pr-session-footer/session-footer.test.mjs': ['.claude/skills/pr-session-footer/session-footer.mjs'],
+  '.claude/skills/release/scripts/homebrew-wiring.test.mjs': ['.claude/skills/release/scripts/release.mjs'],
+  '.claude/skills/release/scripts/release.test.mjs': ['.claude/skills/release/scripts/release.mjs'],
 };
 
 /** Files and folders (ending in /) a module reads as data. */
