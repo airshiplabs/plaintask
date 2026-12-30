@@ -22,7 +22,7 @@ const SIDEBAR_SYNC =
 const syncStatus = (state, message = '') =>
   `({ v: 1, state: ${js(state)}, message: ${js(message)}, folder: '/Users/test/Tasks', since: Date.now(), synced: Date.now(), updated: Date.now() })`;
 
-const SIGNED_OUT = 'This Mac was signed out of Pro sync. Sign in again in Settings.';
+const SIGNED_OUT = 'This device was signed out of Pro sync. Sign in again.';
 
 test('the sidebar foot and Settings show the sync status line', { timeout: 60000 }, async (t) => {
   const page = await openApp(t, { inbox: '- [ ] Buy milk\n' });

@@ -6,8 +6,7 @@ mod headless;
 mod inbox_file;
 mod link;
 mod settings;
-mod sync_files;
-mod sync_store;
+use plaintask_sync::{sync_files, sync_store};
 mod update;
 #[cfg(feature = "verify")]
 mod verify;
@@ -191,8 +190,8 @@ async fn remove_trash(state: State<'_, TaskFolder>) -> Result<(), String> {
 
 /// The names of the files beside Inbox.md, for the page to find conflict copies in. None when the folder is gone.
 #[tauri::command]
-async fn read_root(state: State<'_, TaskFolder>) -> Result<Option<inbox_file::RootFiles>, String> {
-    inbox_file::read_root(&state.get()?)
+async fn read_root(state: State<'_, TaskFolder>) -> Result<Option<sync_files::RootFiles>, String> {
+    sync_files::read_root(&state.get()?)
 }
 
 #[tauri::command]
@@ -207,7 +206,7 @@ async fn sync_read(state: State<'_, TaskFolder>, gate: State<'_, sync_store::Syn
 
 #[tauri::command]
 async fn sync_write(state: State<'_, TaskFolder>, gate: State<'_, sync_store::SyncGate>, generation: u64, path: String, text: String) -> Result<(), String> {
-    gate.write_file(generation, &state.get()?, &path, &text)
+    gate.write_file(generation, &state.get()?, &path, &text, inbox_file::write_named)
 }
 
 #[tauri::command]
@@ -236,7 +235,7 @@ fn sync_generation(gate: State<'_, sync_store::SyncGate>) -> u64 {
 }
 
 /// Signs this Mac out of Pro sync: no write from an older generation lands after this, both records go, and every
-/// window hears the new status. With the reason `revoked` the status says another Mac signed this one out.
+/// window hears the new status. With the reason `revoked` the status says another device signed this one out.
 #[tauri::command]
 async fn sign_out_sync(app: AppHandle, gate: State<'_, sync_store::SyncGate>, reason: Option<String>, generation: Option<u64>) -> Result<(), String> {
     let config = config_dir(&app)?;
@@ -295,9 +294,7 @@ async fn acquire_write_lock(state: State<'_, TaskFolder>, locks: State<'_, Write
 /// Drops a lock the page still holds. A reload or a dead webview never sends `release_write_lock`, and the flock
 /// would then block the command until the app quit.
 fn release_held_lock(locks: &WriteLock) {
-    if let Some(held) = locks.0.lock().expect("the write lock was poisoned").take() {
-        write_lock::release(held);
-    }
+    plaintask_sync::write_lock::release_held(&locks.0);
 }
 
 /// Drops the write lock `acquire_write_lock` took. A second call, with none held, does nothing.

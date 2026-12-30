@@ -2096,12 +2096,22 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-foundation",
+ "plaintask-sync",
  "serde",
  "serde_json",
  "sparkle-updater",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "plaintask-sync"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

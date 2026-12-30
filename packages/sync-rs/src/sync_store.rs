@@ -1,12 +1,12 @@
 //! The two records Pro sync keeps outside the task folder, in the app's data folder: `device.json` (the token, the
-//! device id and the account key) and `state.json` (each file's base and the last upload seen). Only this Mac's
+//! device id and the account key) and `state.json` (each file's base and the last upload seen). Only this device's
 //! user can read them. Also the status file, `sync-status` in the command's config folder, which the CLI and MCP read.
-//! Every sync read and write goes through the `SyncGate`, which refuses one from before this Mac last signed out or
+//! Every sync read and write goes through the `SyncGate`, which refuses one from before this device last signed out or
 //! changed its task folder.
 
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -17,8 +17,8 @@ const RECORDS: [&str; 2] = ["device.json", "state.json"];
 const STATUS_FILE: &str = "sync-status";
 const PRIVATE_FILE: u32 = 0o600;
 const PRIVATE_DIR: u32 = 0o700;
-const REVOKED: &str = "This Mac was signed out of Pro sync. Sign in again in Settings.";
-const OLD_ROUND: &str = "This Mac signed out of Pro sync or chose another task folder after this sync round began, so Plaintask did not use this round's read or write.";
+const REVOKED: &str = "This device was signed out of Pro sync. Sign in again.";
+const OLD_ROUND: &str = "This device signed out of Pro sync or chose another task folder after this sync round began, so Plaintask did not use this round's read or write.";
 
 fn record_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if RECORDS.contains(&name) {
@@ -38,10 +38,14 @@ pub fn read_record(dir: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Replaces the record in one step, through a temporary file only this Mac's user can read.
+/// Replaces the record in one step, through a temporary file only this device's user can read.
 pub fn write_record(dir: &Path, name: &str, text: &str) -> Result<(), String> {
     let path = record_path(dir, name)?;
     fs::DirBuilder::new().recursive(true).mode(PRIVATE_DIR).create(dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+    if dir.is_symlink() {
+        return Err(format!("{} is a symbolic link.", dir.display()));
+    }
+    fs::set_permissions(dir, fs::Permissions::from_mode(PRIVATE_DIR)).map_err(|e| format!("Could not protect {}: {e}", dir.display()))?;
     write_private(&path, text)
 }
 
@@ -49,7 +53,7 @@ fn write_private(path: &Path, text: &str) -> Result<(), String> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let temp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     let replace = || -> io::Result<()> {
-        let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(PRIVATE_FILE).open(&temp)?;
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(PRIVATE_FILE).open(&temp)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         fs::rename(&temp, path)
@@ -112,9 +116,9 @@ impl SyncGate {
         self.current(generation).map(|_| answer)
     }
 
-    pub fn write_file(&self, generation: u64, folder: &Path, rel: &str, text: &str) -> Result<(), String> {
+    pub fn write_file<T>(&self, generation: u64, folder: &Path, rel: &str, text: &str, writer: impl FnOnce(&Path, &str, &str) -> Result<T, String>) -> Result<(), String> {
         let _held = self.current(generation)?;
-        sync_files::write(folder, rel, text)
+        sync_files::write_with(folder, rel, text, writer)
     }
 
     pub fn remove_file(&self, generation: u64, folder: &Path, rel: &str) -> Result<(), String> {
@@ -202,7 +206,7 @@ mod tests {
         }
     }
 
-    const DEVICE: &str = r#"{"token":"pt1.cus_test.secret","device":"dev-a","accountKey":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA","folder":"/Users/test/Tasks"}"#;
+    const DEVICE: &str = r#"{"token":"pt1.cus_test.secret","device":"dev-a","accountKey":"test-record","folder":"/Users/test/Tasks"}"#;
     const SYNCED: &str = r#"{"v":1,"state":"synced","message":"","folder":"/Users/test/Tasks","since":1765375320000,"synced":1765375320000,"updated":1765375380000}"#;
 
     fn status_of(config: &Folder) -> (String, String) {
@@ -218,12 +222,13 @@ mod tests {
         let gate = SyncGate::default();
         let old = gate.generation();
 
-        assert_eq!(gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] One\n"), Ok(()));
+        assert_eq!(gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] One\n", crate::write_text), Ok(()));
         assert_eq!(gate.write_record(old, &data.0, "device.json", DEVICE), Ok(()));
         assert_eq!(gate.write_record(old, &data.0, "state.json", r#"{"seq":3}"#), Ok(()));
         assert_eq!(gate.publish_status(old, &config.0, SYNCED), Ok(()));
         assert_eq!(read_record(&data.0, "device.json"), Ok(Some(DEVICE.to_string())));
         assert_eq!(read_status(&config.0), Ok(Some(SYNCED.to_string())));
+        assert_eq!(fs::metadata(&data.0).unwrap().permissions().mode() & 0o777, 0o700);
         for name in ["device.json", "state.json"] {
             let mode = fs::metadata(data.0.join(name)).map(|m| m.permissions().mode() & 0o777).ok();
             assert_eq!(mode, Some(0o600), "{name} is readable by others");
@@ -243,7 +248,7 @@ mod tests {
         assert_eq!(status_of(&config).0, "off");
 
         let late = [
-            ("sync_write", gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] Old round\n")),
+            ("sync_write", gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] Old round\n", crate::write_text)),
             ("sync_remove", gate.remove_file(old, &tasks.0, "Inbox.md")),
             ("write_sync_record", gate.write_record(old, &data.0, "state.json", r#"{"seq":9}"#)),
             ("publish_sync_status", gate.publish_status(old, &config.0, SYNCED)),
@@ -258,7 +263,7 @@ mod tests {
         let now = gate.generation();
         assert_eq!(gate.write_record(now, &data.0, "state.json", "{}"), Ok(()), "a write with the new generation was refused");
         assert_eq!(gate.sign_out(&data.0, &config.0, Some("revoked")), Ok(()));
-        assert_eq!(status_of(&config), ("error".to_string(), "This Mac was signed out of Pro sync. Sign in again in Settings.".to_string()));
+        assert_eq!(status_of(&config), ("error".to_string(), "This device was signed out of Pro sync. Sign in again.".to_string()));
         assert!(data.names().is_empty());
     }
 
@@ -308,7 +313,7 @@ mod tests {
 
         let late = [
             ("sync_scan", gate.read(old, || Ok(()))),
-            ("sync_write", gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] Old round\n")),
+            ("sync_write", gate.write_file(old, &tasks.0, "Inbox.md", "- [ ] Old round\n", crate::write_text)),
             ("sync_remove", gate.remove_file(old, &tasks.0, "Inbox.md")),
             ("write_sync_record", gate.write_record(old, &data.0, "state.json", r#"{"seq":9}"#)),
             ("publish_sync_status", gate.publish_status(old, &config.0, SYNCED)),
@@ -321,6 +326,6 @@ mod tests {
         assert_eq!(read_status(&config.0), Ok(None), "a late round published its status");
 
         let now = gate.generation();
-        assert_eq!(gate.write_file(now, &tasks.0, "Inbox.md", "- [ ] New round\n"), Ok(()), "a write with the new generation was refused");
+        assert_eq!(gate.write_file(now, &tasks.0, "Inbox.md", "- [ ] New round\n", crate::write_text), Ok(()), "a write with the new generation was refused");
     }
 }
