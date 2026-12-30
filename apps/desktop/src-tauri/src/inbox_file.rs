@@ -41,49 +41,6 @@ pub fn read_named(folder: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// The names of the files directly in the task folder, and the text of `.plaintask/ignore`, empty when there is none.
-#[derive(Debug, PartialEq, Eq, serde::Serialize)]
-pub struct RootFiles {
-    pub names: Vec<String>,
-    pub ignore: String,
-}
-
-/// The folder's own files by name, or None when the folder is gone. Folders, and names that are not UTF-8, are left out.
-/// Which names are conflict copies is the page's business (packages/core/src/catalog.ts).
-pub fn read_root(folder: &Path) -> Result<Option<RootFiles>, String> {
-    let metadata = folder.join(".plaintask");
-    let entry = |path: &Path| match fs::symlink_metadata(path) {
-        Ok(found) => Ok(Some(found)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("Could not read {}: {e}", path.display())),
-    };
-    let ignore = if entry(&metadata)?.is_some_and(|m| m.is_dir())
-        && entry(&metadata.join("ignore"))?.is_some_and(|m| m.is_file())
-    {
-        let Some(text) = read_named(folder, ".plaintask/ignore")? else { return Ok(None) };
-        text
-    } else {
-        String::new()
-    };
-    let unreadable = |e: io::Error| format!("Could not read {}: {e}", folder.display());
-    let mut names = Vec::new();
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(unreadable(e)),
-    };
-    for item in entries {
-        let item = item.map_err(unreadable)?;
-        if !item.file_type().map_err(unreadable)?.is_file() {
-            continue;
-        }
-        if let Ok(name) = item.file_name().into_string() {
-            names.push(name);
-        }
-    }
-    Ok(Some(RootFiles { names, ignore }))
-}
-
 /// Replaces the file's text in one step: the new text goes to a temporary file beside it, which then takes its
 /// place. A reader (an editor, a sync client) sees the old file or the new one, never half of either.
 /// A symlinked file stays a symlink. An existing file keeps its permissions, and, where the volume allows, its
@@ -175,6 +132,7 @@ fn copy_metadata(from: &Path, to: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plaintask_sync::sync_files::{read_root, RootFiles};
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};

@@ -11,6 +11,7 @@ docs/plans/
 
 # desktop app (Tauri): Rust build output and generated schemas
 apps/desktop/src-tauri/target/
+packages/sync-rs/target/
 apps/desktop/src-tauri/gen/
 # Sparkle 2, downloaded by apps/desktop/scripts/sparkle.mjs
 apps/desktop/src-tauri/Sparkle.framework/

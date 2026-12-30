@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - apps/desktop/src-tauri/**
+      - packages/sync-rs/**
       - apps/desktop/package.json
       - apps/desktop/scripts/sparkle.mjs
       - .github/workflows/desktop-rust.yml
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - apps/desktop/src-tauri/**
+      - packages/sync-rs/**
       - apps/desktop/package.json
       - apps/desktop/scripts/sparkle.mjs
       - .github/workflows/desktop-rust.yml
@@ -43,4 +45,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
+      - run: cargo clippy --manifest-path packages/sync-rs/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo test --manifest-path packages/sync-rs/Cargo.toml --locked
       - run: pnpm --filter @plaintask/desktop check:rust

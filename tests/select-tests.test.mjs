@@ -75,6 +75,10 @@ test("a change to the mobile app's page, Rust commands or Xcode project runs the
   ]);
 });
 
+test('the CLI checks the signed-out message written by the shared store', () => {
+  assert.deepEqual(selected(['packages/sync-rs/src/sync_store.rs']).tests, ['tests/cli.test.mjs']);
+});
+
 test('a core change reaches the desktop app and the CLI through @plaintask/core', () => {
   assert.deepEqual(selected(['packages/core/src/inbox.ts']).tests, [
     '.claude/skills/verify-cli/scripts/control-cli.test.mjs',
@@ -94,6 +98,8 @@ test('a core change reaches the desktop app and the CLI through @plaintask/core'
     'tests/security.test.mjs',
     'tests/storage.test.ts',
     'tests/suggest.test.ts',
+    'tests/sync-conflicts.test.ts',
+    'tests/sync-lifecycle.test.ts',
     'tests/sync-merge.test.ts',
     'tests/sync.test.ts',
   ]);

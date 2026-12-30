@@ -79,6 +79,7 @@ export const RUNS = {
 
 /** Files and folders (ending in /) a module reads as data. */
 export const READS = {
+  'tests/cli-sync.mjs': ['packages/sync-rs/src/sync_store.rs'],
   'tests/mcp-registry.test.mjs': ['apps/cli/package.json', 'apps/cli/server.json', '.github/workflows/publish-cli.yml'],
   'tests/pre-commit-hook.test.mjs': ['apps/desktop/CHANGELOG.md', 'apps/desktop/moved-tags.json', '.github/workflows/'],
   'tests/design-system.test.mjs': ['packages/design-system/'],

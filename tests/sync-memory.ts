@@ -2,78 +2,29 @@
 // The server keeps versions as docs/sync-protocol.md says: version base + 1, newest-only pulls after a sequence number
 // with the device that uploaded each one, and a notice to every other device after each upload.
 import assert from 'node:assert/strict';
-import type { TestContext } from 'node:test';
+import { track, T0, fakeClock, settle, timers, trackedCrypto } from './sync-clock.ts';
+export { T0, fakeClock, settle, trackedCrypto };
 import { fileIdOf, openFile, sealFile, syncKeys, type SyncKeys } from '../packages/core/src/sync-crypto.ts';
-import { SyncOffline, SyncRefused, type DeviceInfo, type Notices, type Pull, type SyncServer, type UploadFile } from '../packages/core/src/sync-server.ts';
-import { proSync, type SyncEntry, type SyncFolder, type SyncRecord, type SyncStore } from '../packages/core/src/sync.ts';
+import {
+  SyncOffline,
+  SyncRefused,
+  type DeviceInfo,
+  type Notices,
+  type Pull,
+  type SyncServer,
+  type UploadFile,
+} from '../packages/core/src/sync-server.ts';
+import {
+  proSync,
+  type SyncEntry,
+  type SyncFolder,
+  type SyncRecord,
+  type SyncStore,
+} from '../packages/core/src/sync.ts';
 
 export const ACCOUNT_KEY = Uint8Array.from({ length: 32 }, (_, i) => 100 + i);
-export const T0 = Date.parse('2026-12-10T12:00:00Z');
 export const DAY = '2026-12-10';
 export const FOLDER = '/Users/test/Tasks';
-
-const pending = new Set<Promise<unknown>>();
-function track<T>(promise: Promise<T>): Promise<T> {
-  const tracked = promise.finally(() => { pending.delete(tracked); });
-  pending.add(tracked);
-  return tracked;
-}
-
-const realTimeout = setTimeout;
-const clearRealTimeout = clearTimeout;
-
-export async function settle(timeoutMs = 30000): Promise<void> {
-  let timer!: ReturnType<typeof setTimeout>;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = realTimeout(() => reject(new Error('sync work did not settle within ' + timeoutMs + ' ms')), timeoutMs);
-  });
-  try {
-    let quiet = 0;
-    while (quiet < 3) {
-      if (pending.size > 0) {
-        quiet = 0;
-        await Promise.race([Promise.allSettled([...pending]), deadline]);
-      } else {
-        await Promise.race([new Promise(resolve => setImmediate(resolve)), deadline]);
-        quiet = pending.size === 0 ? quiet + 1 : 0;
-      }
-    }
-  } finally {
-    clearRealTimeout(timer);
-  }
-}
-
-const subtle = globalThis.crypto.subtle;
-const trackedSubtle = new Proxy(subtle, {
-  get(target, name) {
-    const value = Reflect.get(target, name, target);
-    return typeof value === 'function' ? (...args: unknown[]) => track(Promise.resolve(value.apply(target, args))) : value;
-  },
-});
-export const trackedCrypto = {
-  getRandomValues: <T extends Uint8Array<ArrayBuffer>>(array: T): T => globalThis.crypto.getRandomValues(array),
-  subtle: trackedSubtle,
-};
-
-const timers = {
-  setTimeout: (callback: () => void, ms: number): unknown => setTimeout(callback, ms),
-  clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  setInterval: (callback: () => void, ms: number): unknown => setInterval(callback, ms),
-  clearInterval: (handle: unknown) => clearInterval(handle as ReturnType<typeof setInterval>),
-};
-
-export function fakeClock(t: TestContext) {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: T0 });
-  return {
-    async advance(ms: number): Promise<void> {
-      await settle();
-      for (let left = ms; left > 0; left -= 100) {
-        t.mock.timers.tick(Math.min(100, left));
-        await settle();
-      }
-    },
-  };
-}
 
 let modifiedClock = 0;
 
@@ -102,53 +53,99 @@ export function memoryFolder(initial: Record<string, string> = {}): MemoryFolder
   const writes: string[] = [];
   const holds = new Map<string, Promise<void>>();
   const links = new Set<string>();
-  const linked = (path: string) => [...links].some(dir => path.startsWith(dir + '/'));
+  const linked = (path: string) => [...links].some((dir) => path.startsWith(dir + '/'));
   const refusedLink = (path: string) => new Error(path + ' is a symbolic link or in one, so Pro sync leaves it out.');
-  const put = (path: string, text: string) => { files.set(path, { text, modified: ++modifiedClock }); };
+  const put = (path: string, text: string) => {
+    files.set(path, { text, modified: ++modifiedClock });
+  };
   for (const [path, text] of Object.entries(initial)) put(path, text);
   const folder: MemoryFolder = {
     gone: false,
     writes,
-    files: () => Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([path, file]) => [path, file.text])),
-    text: path => files.get(path)?.text ?? null,
+    files: () =>
+      Object.fromEntries(
+        [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([path, file]) => [path, file.text]),
+      ),
+    text: (path) => files.get(path)?.text ?? null,
     set: put,
-    drop: path => { files.delete(path); },
-    skip: (path, reason) => { skipped.set(path, reason); },
-    link: dir => { links.add(dir); },
-    unlink: dir => { links.delete(dir); },
-    failNextWrite: path => { failing.add(path); },
-    beforeNextLock: hook => { hooks.push(hook); },
-    holdNextRead: path => {
+    drop: (path) => {
+      files.delete(path);
+    },
+    skip: (path, reason) => {
+      skipped.set(path, reason);
+    },
+    link: (dir) => {
+      links.add(dir);
+    },
+    unlink: (dir) => {
+      links.delete(dir);
+    },
+    failNextWrite: (path) => {
+      failing.add(path);
+    },
+    beforeNextLock: (hook) => {
+      hooks.push(hook);
+    },
+    holdNextRead: (path) => {
       let release!: () => void;
-      holds.set(path, new Promise<void>(resolve => { release = resolve; }));
+      holds.set(
+        path,
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+      );
       return () => release();
     },
-    scan: () => track(Promise.resolve(folder.gone ? null : [...[...files].filter(([path]) => !linked(path)).map(([path, file]): SyncEntry => ({
-      path, size: Buffer.byteLength(file.text), modified: file.modified, ...(skipped.has(path) && { skipped: skipped.get(path)! }),
-    })), ...[...links].map((dir): SyncEntry => ({ path: dir, size: 0, modified: 0, skipped: 'symlink' }))])),
-    read: path => {
+    scan: () =>
+      track(
+        Promise.resolve(
+          folder.gone
+            ? null
+            : [
+                ...[...files]
+                  .filter(([path]) => !linked(path))
+                  .map(([path, file]): SyncEntry => ({
+                    path,
+                    size: Buffer.byteLength(file.text),
+                    modified: file.modified,
+                    ...(skipped.has(path) && { skipped: skipped.get(path)! }),
+                  })),
+                ...[...links].map((dir): SyncEntry => ({ path: dir, size: 0, modified: 0, skipped: 'symlink' })),
+              ],
+        ),
+      ),
+    read: (path) => {
       if (linked(path)) return track(Promise.reject(refusedLink(path)));
-      const text = folder.gone ? null : files.get(path)?.text ?? null;
+      const text = folder.gone ? null : (files.get(path)?.text ?? null);
       const hold = holds.get(path);
       holds.delete(path);
       return hold ? hold.then(() => text) : track(Promise.resolve(text));
     },
-    write: (path, text) => track((async () => {
-      if (linked(path)) throw refusedLink(path);
-      if (failing.delete(path)) throw new Error('Could not save ' + path + ': the disk is full');
-      if (folder.gone) throw new Error('Your task folder cannot be found.');
-      put(path, text);
-      writes.push(path);
-    })()),
-    remove: path => track((async () => {
-      if (linked(path)) throw refusedLink(path);
-      files.delete(path);
-      writes.push(path);
-    })()),
-    lock: body => track((async () => {
-      hooks.shift()?.();
-      return body();
-    })()),
+    write: (path, text) =>
+      track(
+        (async () => {
+          if (linked(path)) throw refusedLink(path);
+          if (failing.delete(path)) throw new Error('Could not save ' + path + ': the disk is full');
+          if (folder.gone) throw new Error('Your task folder cannot be found.');
+          put(path, text);
+          writes.push(path);
+        })(),
+      ),
+    remove: (path) =>
+      track(
+        (async () => {
+          if (linked(path)) throw refusedLink(path);
+          files.delete(path);
+          writes.push(path);
+        })(),
+      ),
+    lock: (body) =>
+      track(
+        (async () => {
+          hooks.shift()?.();
+          return body();
+        })(),
+      ),
   };
   return folder;
 }
@@ -163,18 +160,35 @@ export function memoryStore(initial: Partial<Record<SyncRecord, string>> = {}): 
   let failing = false;
   return {
     records,
-    failWrites: on => { failing = on; },
-    read: name => track(Promise.resolve(records.get(name) ?? null)),
-    write: (name, text) => track((async () => {
-      if (failing) throw new Error('Could not save ' + name + ': the app quit');
-      records.set(name, text);
-    })()),
+    failWrites: (on) => {
+      failing = on;
+    },
+    read: (name) => track(Promise.resolve(records.get(name) ?? null)),
+    write: (name, text) =>
+      track(
+        (async () => {
+          if (failing) throw new Error('Could not save ' + name + ': the app quit');
+          records.set(name, text);
+        })(),
+      ),
   };
 }
 
-interface Stored { readonly version: number; readonly device: string; readonly box: string; readonly seq: number }
-interface Device { readonly token: string; name: string | null; signedIn: boolean }
-interface Socket { readonly onSeq: (seq: number) => void; readonly onClose: (code: number) => void }
+interface Stored {
+  readonly version: number;
+  readonly device: string;
+  readonly box: string;
+  readonly seq: number;
+}
+interface Device {
+  readonly token: string;
+  name: string | null;
+  signedIn: boolean;
+}
+interface Socket {
+  readonly onSeq: (seq: number) => void;
+  readonly onClose: (code: number) => void;
+}
 
 export function memoryServer(options: { pageBytes?: number } = {}) {
   const pageBytes = options.pageBytes ?? 8 * 1024 * 1024;
@@ -197,9 +211,13 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
   const keys = () => (keysMade ??= syncKeys(globalThis.crypto, ACCOUNT_KEY));
 
   const deviceOf = (token: string): string => {
-    requests.push({ device: [...devices].find(([, device]) => device.token === token)?.[0] ?? 'unknown', at: Date.now() });
+    requests.push({
+      device: [...devices].find(([, device]) => device.token === token)?.[0] ?? 'unknown',
+      at: Date.now(),
+    });
     const found = [...devices].find(([, device]) => device.token === token);
-    if (!found || !found[1].signedIn) throw new SyncRefused(401, 'signed_out', 'This Mac was signed out of Pro sync. Sign in again in Settings.');
+    if (!found || !found[1].signedIn)
+      throw new SyncRefused(401, 'signed_out', 'This device was signed out of Pro sync. Sign in again.');
     return found[0];
   };
   const handshake = (token: string): string => {
@@ -231,7 +249,10 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
       for (const socket of open) queueMicrotask(() => socket.onSeq(seq));
     }
   };
-  const commit = (device: string, list: readonly { readonly id: string; readonly version: number; readonly box: string }[]) => {
+  const commit = (
+    device: string,
+    list: readonly { readonly id: string; readonly version: number; readonly box: string }[],
+  ) => {
     seq += 1;
     for (const file of list) files.set(file.id, { version: file.version, device, box: file.box, seq });
     notifyAll(device);
@@ -240,67 +261,115 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
 
   const client: SyncServer = {
     requestCode: () => track(Promise.resolve()),
-    signIn: () => track(Promise.reject(new SyncRefused(410, 'code_expired', 'This code has expired. Ask for a new code.'))),
+    signIn: () =>
+      track(Promise.reject(new SyncRefused(410, 'code_expired', 'This code has expired. Ask for a new code.'))),
     accountKey: () => track(Promise.resolve(null)),
     storeAccountKey: () => track(Promise.resolve('stored' as const)),
-    pull: (token, after) => track((async (): Promise<Pull> => {
-      const device = deviceOf(token);
-      reach(device);
-      if (pullFailures > 0) { pullFailures -= 1; throw new Error('The connection was reset during a pull.'); }
-      for (const hook of pullHooks) hook();
-      const newer = [...files].filter(([, file]) => file.seq > after).sort(([, a], [, b]) => a.seq - b.seq);
-      const page: typeof newer = [];
-      let bytes = 0;
-      for (const entry of newer) {
-        if (page.length > 0 && bytes + entry[1].box.length > pageBytes) break;
-        page.push(entry);
-        bytes += entry[1].box.length;
-      }
-      const more = page.length < newer.length;
-      return {
-        seq: more ? page.at(-1)![1].seq : seq,
-        files: page.map(([id, file]) => ({ id, version: file.version, device: file.device, box: file.box })),
-        more,
-      };
-    })()),
-    upload: (token, list) => track((async () => {
-      const device = deviceOf(token);
-      reach(device);
-      uploadCalls.push({ device, at: Date.now() });
-      if (refusing > 0) {
-        refusing -= 1;
-        throw new SyncRefused(409, 'stale', 'A file changed on the server since this Mac read it.', list.map(file => file.id));
-      }
-      const stale = list.filter(file => (files.get(file.id)?.version ?? 0) !== file.base);
-      if (stale.length > 0) throw new SyncRefused(409, 'stale', 'A file changed on the server since this Mac read it.', stale.map(file => file.id));
-      uploads.push({ device, files: list, bytes: Buffer.byteLength(JSON.stringify({ files: list })) });
-      return { seq: commit(device, list.map(file => ({ id: file.id, version: file.base + 1, box: file.box }))) };
-    })()),
-    notices: (token, onSeq, onClose) => track((async (): Promise<Notices> => {
-      const device = handshake(token);
-      reach(device);
-      const socket = { onSeq, onClose };
-      if (!sockets.has(device)) sockets.set(device, new Set());
-      sockets.get(device)!.add(socket);
-      return { close: () => { sockets.get(device)?.delete(socket); } };
-    })()),
-    devices: token => track((async (): Promise<readonly DeviceInfo[]> => {
-      const self = deviceOf(token);
-      return [...devices].map(([id, device]) => ({ id, name: device.name, signedIn: device.signedIn, lastSeen: T0, current: id === self }));
-    })()),
-    nameDevice: (token, id, box) => track((async () => {
-      deviceOf(token);
-      const device = devices.get(id);
-      if (!device) throw new SyncRefused(404, 'no_device', 'No such Mac.');
-      device.name = box;
-    })()),
-    signOutDevice: (token, id) => track((async () => {
-      deviceOf(token);
-      const device = devices.get(id);
-      if (!device) throw new SyncRefused(404, 'no_device', 'No such Mac.');
-      device.signedIn = false;
-      closeAll(id, 4401);
-    })()),
+    pull: (token, after) =>
+      track(
+        (async (): Promise<Pull> => {
+          const device = deviceOf(token);
+          reach(device);
+          if (pullFailures > 0) {
+            pullFailures -= 1;
+            throw new Error('The connection was reset during a pull.');
+          }
+          for (const hook of pullHooks) hook();
+          const newer = [...files].filter(([, file]) => file.seq > after).sort(([, a], [, b]) => a.seq - b.seq);
+          const page: typeof newer = [];
+          let bytes = 0;
+          for (const entry of newer) {
+            if (page.length > 0 && bytes + entry[1].box.length > pageBytes) break;
+            page.push(entry);
+            bytes += entry[1].box.length;
+          }
+          const more = page.length < newer.length;
+          return {
+            seq: more ? page.at(-1)![1].seq : seq,
+            files: page.map(([id, file]) => ({ id, version: file.version, device: file.device, box: file.box })),
+            more,
+          };
+        })(),
+      ),
+    upload: (token, list) =>
+      track(
+        (async () => {
+          const device = deviceOf(token);
+          reach(device);
+          uploadCalls.push({ device, at: Date.now() });
+          if (refusing > 0) {
+            refusing -= 1;
+            throw new SyncRefused(
+              409,
+              'stale',
+              'A file changed on the server since this Mac read it.',
+              list.map((file) => file.id),
+            );
+          }
+          const stale = list.filter((file) => (files.get(file.id)?.version ?? 0) !== file.base);
+          if (stale.length > 0)
+            throw new SyncRefused(
+              409,
+              'stale',
+              'A file changed on the server since this Mac read it.',
+              stale.map((file) => file.id),
+            );
+          uploads.push({ device, files: list, bytes: Buffer.byteLength(JSON.stringify({ files: list })) });
+          return {
+            seq: commit(
+              device,
+              list.map((file) => ({ id: file.id, version: file.base + 1, box: file.box })),
+            ),
+          };
+        })(),
+      ),
+    notices: (token, onSeq, onClose) =>
+      track(
+        (async (): Promise<Notices> => {
+          const device = handshake(token);
+          reach(device);
+          const socket = { onSeq, onClose };
+          if (!sockets.has(device)) sockets.set(device, new Set());
+          sockets.get(device)!.add(socket);
+          return {
+            close: () => {
+              sockets.get(device)?.delete(socket);
+            },
+          };
+        })(),
+      ),
+    devices: (token) =>
+      track(
+        (async (): Promise<readonly DeviceInfo[]> => {
+          const self = deviceOf(token);
+          return [...devices].map(([id, device]) => ({
+            id,
+            name: device.name,
+            signedIn: device.signedIn,
+            lastSeen: T0,
+            current: id === self,
+          }));
+        })(),
+      ),
+    nameDevice: (token, id, box) =>
+      track(
+        (async () => {
+          deviceOf(token);
+          const device = devices.get(id);
+          if (!device) throw new SyncRefused(404, 'no_device', 'No such Mac.');
+          device.name = box;
+        })(),
+      ),
+    signOutDevice: (token, id) =>
+      track(
+        (async () => {
+          deviceOf(token);
+          const device = devices.get(id);
+          if (!device) throw new SyncRefused(404, 'no_device', 'No such Mac.');
+          device.signedIn = false;
+          closeAll(id, 4401);
+        })(),
+      ),
   };
 
   const textOf = async (path: string): Promise<string | null | undefined> => {
@@ -328,9 +397,23 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
       commit(device, [{ id, version, box }]);
       return version;
     },
-    async storeBox(device: string, entry: { readonly path: string; readonly version: number; readonly box?: string; readonly sealedPath?: string; readonly text?: string }): Promise<void> {
+    async storeBox(
+      device: string,
+      entry: {
+        readonly path: string;
+        readonly version: number;
+        readonly box?: string;
+        readonly sealedPath?: string;
+        readonly text?: string;
+      },
+    ): Promise<void> {
       const id = await fileIdOf(await keys(), entry.path);
-      const box = entry.box ?? await sealFile(await keys(), id, entry.version, { path: entry.sealedPath ?? entry.path, text: entry.text ?? '' });
+      const box =
+        entry.box ??
+        (await sealFile(await keys(), id, entry.version, {
+          path: entry.sealedPath ?? entry.path,
+          text: entry.text ?? '',
+        }));
       commit(device, [{ id, version: entry.version, box }]);
     },
     textOf,
@@ -338,55 +421,139 @@ export function memoryServer(options: { pageBytes?: number } = {}) {
       return files.get(await fileIdOf(await keys(), path))?.version ?? 0;
     },
     async paths(): Promise<Record<string, string>> {
-      const opened = await Promise.all([...files].map(async ([id, file]) => openFile(await keys(), id, file.version, file.box)));
-      return Object.fromEntries(opened.filter(file => file.text !== null).map(file => [file.path, file.text as string]).sort(([a], [b]) => (a! < b! ? -1 : a! > b! ? 1 : 0)));
+      const opened = await Promise.all(
+        [...files].map(async ([id, file]) => openFile(await keys(), id, file.version, file.box)),
+      );
+      return Object.fromEntries(
+        opened
+          .filter((file) => file.text !== null)
+          .map((file) => [file.path, file.text as string])
+          .sort(([a], [b]) => (a! < b! ? -1 : a! > b! ? 1 : 0)),
+      );
     },
     fileCount: () => [...files.values()].length,
     attemptTimes: () => [...new Set(attempts)],
-    notify(device: string) { for (const socket of sockets.get(device) ?? []) queueMicrotask(() => socket.onSeq(seq)); },
+    notify(device: string) {
+      for (const socket of sockets.get(device) ?? []) queueMicrotask(() => socket.onSeq(seq));
+    },
     socketsOf: (device: string) => sockets.get(device)?.size ?? 0,
-    offline() { everyoneOffline = true; for (const device of devices.keys()) closeAll(device, 1006); },
-    online() { everyoneOffline = false; },
-    disconnect(device: string) { unreachable.add(device); closeAll(device, 1006); },
-    connect(device: string) { unreachable.delete(device); },
-    failWith(status: number) { failing = status; },
-    recover() { failing = null; },
-    refuseUploads(count: number) { refusing = count; },
-    mute(device: string) { muted.add(device); },
-    revoke(device: string) { devices.get(device)!.signedIn = false; closeAll(device, 4401); },
-    forgetName(device: string) { devices.get(device)!.name = null; },
-    onPull(hook: () => void) { pullHooks.push(hook); },
-    failNextPull() { pullFailures += 1; },
+    offline() {
+      everyoneOffline = true;
+      for (const device of devices.keys()) closeAll(device, 1006);
+    },
+    online() {
+      everyoneOffline = false;
+    },
+    disconnect(device: string) {
+      unreachable.add(device);
+      closeAll(device, 1006);
+    },
+    connect(device: string) {
+      unreachable.delete(device);
+    },
+    failWith(status: number) {
+      failing = status;
+    },
+    recover() {
+      failing = null;
+    },
+    refuseUploads(count: number) {
+      refusing = count;
+    },
+    mute(device: string) {
+      muted.add(device);
+    },
+    revoke(device: string) {
+      devices.get(device)!.signedIn = false;
+      closeAll(device, 4401);
+    },
+    forgetName(device: string) {
+      devices.get(device)!.name = null;
+    },
+    onPull(hook: () => void) {
+      pullHooks.push(hook);
+    },
+    failNextPull() {
+      pullFailures += 1;
+    },
   };
 }
 
 export type MemoryServer = ReturnType<typeof memoryServer>;
 
-export async function memoryMac(server: MemoryServer, options: { name: string; files?: Record<string, string>; folder?: string; taskFolder?: string }) {
+export async function memoryMac(
+  server: MemoryServer,
+  options: {
+    name: string;
+    files?: Record<string, string>;
+    folder?: string;
+    taskFolder?: string;
+    windowMs?: number;
+    isOnline?: () => boolean;
+  },
+) {
   const { token, device } = server.join(options.name);
   const synced = options.folder ?? FOLDER;
   const folder = memoryFolder(options.files ?? {});
   const store = memoryStore({
-    'device.json': JSON.stringify({ token, device, accountKey: Buffer.from(ACCOUNT_KEY).toString('base64url'), folder: synced }),
+    'device.json': JSON.stringify({
+      token,
+      device,
+      accountKey: Buffer.from(ACCOUNT_KEY).toString('base64url'),
+      folder: synced,
+    }),
   });
   const statuses: { readonly state: string; readonly message: string; readonly updated: number }[] = [];
   const signOuts: string[] = [];
   let written = 0;
   let engine: ReturnType<typeof proSync> | null = null;
-  const make = () => proSync({
-    folder, server: server.client, store, crypto: trackedCrypto, now: () => Date.now(), timers, run: work => work(),
-    onWritten: () => { written += 1; },
-    onStatus: status => { statuses.push(status as (typeof statuses)[number]); },
-    deviceName: options.name,
-    taskFolder: async () => options.taskFolder ?? synced,
-    signOut: async reason => { signOuts.push(reason); },
-  });
+  const make = () =>
+    proSync({
+      folder,
+      server: server.client,
+      store,
+      crypto: trackedCrypto,
+      now: () => Date.now(),
+      timers,
+      run: (work) => work(),
+      onWritten: () => {
+        written += 1;
+      },
+      onStatus: (status) => {
+        statuses.push(status as (typeof statuses)[number]);
+      },
+      deviceName: options.name,
+      windowMs: options.windowMs,
+      isOnline: options.isOnline,
+      taskFolder: async () => options.taskFolder ?? synced,
+      signOut: async (reason) => {
+        signOuts.push(reason);
+      },
+    });
   return {
-    name: options.name, device, folder, store, statuses, signOuts,
-    get written() { return written; },
+    name: options.name,
+    device,
+    folder,
+    store,
+    statuses,
+    signOuts,
+    get engine() {
+      return engine!;
+    },
+    get written() {
+      return written;
+    },
     status: () => statuses.at(-1),
-    async start() { engine = make(); engine.start(); await settle(); },
-    async stop() { engine?.stop(); engine = null; await settle(); },
+    async start() {
+      engine = make();
+      engine.start();
+      await settle();
+    },
+    async stop() {
+      engine?.stop();
+      engine = null;
+      await settle();
+    },
     async edit(path: string, text: string | null) {
       if (text === null) folder.drop(path);
       else folder.set(path, text);
@@ -407,20 +574,33 @@ export function applyEdits(mac: MemoryMac, edits: Edits): void {
   }
 }
 
-export async function twoMacs(clock: ReturnType<typeof fakeClock>, server: MemoryServer, base: Record<string, string>, names: readonly [string, string] = ['mac-a', 'mac-b']) {
+export async function twoMacs(
+  clock: ReturnType<typeof fakeClock>,
+  server: MemoryServer,
+  base: Record<string, string>,
+  names: readonly [string, string] = ['mac-a', 'mac-b'],
+) {
   const a = await memoryMac(server, { name: names[0], files: base });
   await a.start();
   await clock.advance(15000);
   const b = await memoryMac(server, { name: names[1] });
   await b.start();
   await clock.advance(15000);
-  assert.deepEqual(b.folder.files(), base, 'precondition: the second Mac did not get the first Mac\'s files');
+  assert.deepEqual(b.folder.files(), base, "precondition: the second Mac did not get the first Mac's files");
   return { a, b };
 }
 
-export async function offlineEdits(clock: ReturnType<typeof fakeClock>, server: MemoryServer, options: {
-  base: Record<string, string>; a: Edits; b: Edits; first: 'a' | 'b'; names?: readonly [string, string];
-}) {
+export async function offlineEdits(
+  clock: ReturnType<typeof fakeClock>,
+  server: MemoryServer,
+  options: {
+    base: Record<string, string>;
+    a: Edits;
+    b: Edits;
+    first: 'a' | 'b';
+    names?: readonly [string, string];
+  },
+) {
   const macs = await twoMacs(clock, server, options.base, options.names);
   await macs.a.stop();
   await macs.b.stop();

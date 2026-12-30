@@ -7,9 +7,7 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
-use crate::inbox_file;
-
-/// The largest file Pro sync keeps. A larger one stays on this Mac and is marked `too-large`.
+/// The largest file Pro sync keeps. A larger one stays on this device and is marked `too-large`.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 const PLAINTASK_DIR: &str = ".plaintask";
@@ -49,6 +47,9 @@ pub fn check_path(rel: &str) -> Result<(), String> {
 
 fn synced_file(folder: &Path, rel: &str) -> Result<PathBuf, String> {
     check_path(rel)?;
+    if folder.is_symlink() {
+        return Err(format!("{} is a symbolic link.", folder.display()));
+    }
     let mut path = folder.to_path_buf();
     for part in rel.split('/') {
         path.push(part);
@@ -76,7 +77,7 @@ fn is_markdown(name: &str) -> bool {
 
 /// Every file Pro sync keeps in the folder, or None when the folder is gone.
 pub fn scan(folder: &Path) -> Result<Option<Vec<SyncEntry>>, String> {
-    match fs::metadata(folder) {
+    match fs::symlink_metadata(folder) {
         Ok(found) if found.is_dir() => {}
         Ok(_) => return Ok(None),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -132,9 +133,54 @@ pub fn read(folder: &Path, rel: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Replaces the file's text as `inbox_file::write_named` does, making the folders above it. A folder that is gone
+/// The names of the files directly in the task folder, and the text of `.plaintask/ignore`, empty when there is none.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RootFiles {
+    pub names: Vec<String>,
+    pub ignore: String,
+}
+
+/// The folder's own files by name, or None when the folder is gone. Folders, and names that are not UTF-8, are left out.
+/// Which names are conflict copies is the page's business (packages/core/src/catalog.ts).
+pub fn read_root(folder: &Path) -> Result<Option<RootFiles>, String> {
+    if folder.is_symlink() {
+        return Err(format!("{} is a symbolic link.", folder.display()));
+    }
+    let metadata = folder.join(".plaintask");
+    let entry = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(found) => Ok(Some(found)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("Could not read {}: {e}", path.display())),
+    };
+    let ignore = if entry(&metadata)?.is_some_and(|m| m.is_dir())
+        && entry(&metadata.join("ignore"))?.is_some_and(|m| m.is_file())
+    {
+        read(folder, ".plaintask/ignore")?.unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let unreadable = |e: io::Error| format!("Could not read {}: {e}", folder.display());
+    let mut names = Vec::new();
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(unreadable(e)),
+    };
+    for item in entries {
+        let item = item.map_err(unreadable)?;
+        if !item.file_type().map_err(unreadable)?.is_file() {
+            continue;
+        }
+        if let Ok(name) = item.file_name().into_string() {
+            names.push(name);
+        }
+    }
+    Ok(Some(RootFiles { names, ignore }))
+}
+
+/// Calls the app’s atomic writer after checking the path, making the folders above it. A folder that is gone
 /// is refused, so a write never makes a task folder the person moved or deleted.
-pub fn write(folder: &Path, rel: &str, text: &str) -> Result<(), String> {
+pub fn write_with<T>(folder: &Path, rel: &str, text: &str, write_fn: impl FnOnce(&Path, &str, &str) -> Result<T, String>) -> Result<(), String> {
     if !folder.is_dir() {
         return Err(format!("The task folder {} cannot be found.", folder.display()));
     }
@@ -142,13 +188,16 @@ pub fn write(folder: &Path, rel: &str, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Could not make {}: {e}", parent.display()))?;
     }
-    inbox_file::write_named(folder, rel, text).map(|_| ())
+    write_fn(folder, rel, text).map(|_| ())
 }
 
 /// Removes the file. A file that is not there is no error.
 pub fn remove(folder: &Path, rel: &str) -> Result<(), String> {
-    synced_file(folder, rel)?;
-    inbox_file::remove_named(folder, rel)
+    let path = synced_file(folder, rel)?;
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(format!("Could not remove {}: {e}", path.display())),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -158,6 +207,10 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn write(folder: &Path, rel: &str, text: &str) -> Result<(), String> {
+        write_with(folder, rel, text, crate::write_text)
+    }
 
     struct Folder(PathBuf);
     impl Folder {
@@ -176,6 +229,17 @@ mod tests {
             let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700));
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_link_in_place_of_the_task_folder_never_reaches_the_writer() {
+        let folder = Folder::new();
+        let link = folder.0.join("Link");
+        std::os::unix::fs::symlink(folder.tasks(), &link).unwrap();
+        assert_eq!(scan(&link), Ok(None));
+        assert!(read_root(&link).is_err());
+        assert!(write_with::<()>(&link, "Inbox.md", "", |_, _, _| panic!("called writer")).is_err());
+        assert!(remove(&link, "Inbox.md").is_err());
     }
 
     #[test]

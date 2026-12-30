@@ -33,7 +33,7 @@ node $S down --run s1
 | A change on one Mac reaches the other | Change it on A with real input, `wait` for it on B, then `same`, then `file --run <id>-b \| cmp` |
 | The server cannot read a task | `server dump \| grep -c '<a title, a file name>'` prints 0 |
 | Edits made offline | `server offline`; change both Macs (`external --from <file>` replaces `Inbox.md` as another editor does); `text --selector '[data-sync-status]'` says `Offline since …`; `server online`; `same --timeout 60000`; `files a` lists a conflict copy when both changed one task |
-| A Mac signed out from another | On A: `reload --window settings`, then `click --window settings --role button --name "Sign out" --nth <n>` for B's row. On B: `wait --text "Sync error: This Mac was signed out of Pro sync. Sign in again in Settings."` |
+| A Mac signed out from another | On A: `reload --window settings`, then `click --window settings --role button --name "Sign out" --nth <n>` for B's row. On B: `wait --text "Sync error: This device was signed out of Pro sync. Sign in again."` |
 | A refused sign-in | `fill` an email that is not `--email`: `no_customer`. A wrong code five times: the code stops working. `server log` shows each answer |
 | The status an agent reads | `control-cli.mjs launch --run <id>-cli --folder-of <id>-b`, then `run -- sync-status` and `mcp call sync_status`: both print the line the sidebar shows |
 | Pulls in pages | `up --page-bytes 200`: every pull with more than one upload comes in pages |

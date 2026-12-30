@@ -1,6 +1,6 @@
 # Pro sync protocol
 
-Pro sync keeps one task folder the same on a person's Macs. Each Mac runs the sync engine in `packages/core/src/sync.ts`. The server is the Worker in `plaintask-internal/apps/sync`. The server stores only encrypted files, so it cannot read a path or a task.
+Pro sync keeps one task folder the same on a person's devices. Each device runs the sync engine in `packages/core/src/sync.ts`. The server stores only encrypted files, so it cannot read a path or a task.
 
 This document is the contract between the two. Change it in the same pull request as the code on either side.
 
@@ -8,7 +8,7 @@ This document is the contract between the two. Change it in the same pull reques
 
 - An **upload** is one request that stores one or more files.
 - A **server copy** is the newest version of a file the server holds.
-- A **device** is one Mac signed in to the account. It has its own id and token.
+- A **device** is one installation signed in to the account. It has its own id and token.
 - The **base** of a file is the last version this device and the server agreed on. It holds that version's text, or no text when that version removed the file.
 
 ## Tokens
@@ -36,11 +36,11 @@ Every error body is `{"error":"<code>","message":"<plain sentence>"}`.
 
 `DELETE /v1/devices/{id}` signs one of the account's devices out, this one or another. Its token then gets `401 signed_out` on every route, its notice socket gets the message `{error: "signed_out", message}` and then closes with code 4401, and a new socket is refused with `401`. The device stays in `GET /v1/devices` with `signedIn: false`.
 
-- Settings lists each device by name, with `Sign out` beside each one signed in. Signing this Mac out sends the `DELETE`, then signs out on this Mac, then tells the main window. With no network the sign out on this Mac goes on, and the device stays in the list until another Mac signs it out.
-- Signing out on this Mac moves the sync generation on, deletes `device.json` and `state.json`, and writes the status `off`. Choosing another task folder moves the generation on too. Every sync read and write (a task file, a record or the status) names the generation its engine started with. The app refuses a write with an older generation, and a read during which the generation moved, so a round that ends after a sign out or a folder change writes nothing back.
+- Settings lists each device by name, with `Sign out` beside each one signed in. Signing this device out sends the `DELETE`, then signs out on this device, then tells the main window. With no network the sign out on this device goes on, and the device stays in the list until another device signs it out.
+- Signing out on this device moves the sync generation on, deletes `device.json` and `state.json`, and writes the status `off`. Choosing another task folder moves the generation on too. Every sync read and write (a task file, a record or the status) names the generation its engine started with. The app refuses a write with an older generation, and a read during which the generation moved, so a round that ends after a sign out or a folder change writes nothing back.
 - The engine runs one round or scan at a time. Once it stops, a round or scan still running makes no more reads, writes, uploads or status changes.
-- When a request gets `401 signed_out`, or the notice socket gets the `signed_out` message or closes with 4401, the engine stops and signs this Mac out with the reason `revoked`. The message comes first because a WebSocket reports the close only once the connection ends, and the Workers runtime keeps a closed socket's connection open until the Durable Object hibernates, about 10 seconds later. The status is then the error "This Mac was signed out of Pro sync. Sign in again in Settings." The task files stay. That sign-out names the engine's generation. When the generation has moved on, because this Mac already signed out or chose another task folder, the app skips it and changes nothing, so a Mac the person signed out stays `off`.
-- A WebSocket cannot read the `401` that refuses a new socket: it only fails to open. So when the socket does not open, the engine still runs the round, and the round's pull gets the `401 signed_out`. A Mac signed out while it was not running signs itself out when it starts.
+- When a request gets `401 signed_out`, or the notice socket gets the `signed_out` message or closes with 4401, the engine stops and signs this device out with the reason `revoked`. The message comes first because a WebSocket reports the close only once the connection ends, and the Workers runtime keeps a closed socket's connection open until the Durable Object hibernates, about 10 seconds later. The status is then the error "This device was signed out of Pro sync. Sign in again." The task files stay. That sign-out names the engine's generation. When the generation has moved on, because this device already signed out or chose another task folder, the app skips it and changes nothing, so a device the person signed out stays `off`.
+- A WebSocket cannot read the `401` that refuses a new socket: it only fails to open. So when the socket does not open, the engine still runs the round, and the round's pull gets the `401 signed_out`. A device signed out while it was not running signs itself out when it starts.
 
 ### Sign-in
 
@@ -107,6 +107,8 @@ Typed words are refused in this order:
 2. Not 24 words, or a wrong checksum: "These words do not make a recovery key. Check each word."
 3. Words that do not open the sealed key: "These words do not open this account's key."
 
+While `device.json` contains `words`, the engine stays idle, even on relaunch. Confirmation removes `words` before a new engine starts.
+
 ### File ids
 
 A file id is the base64url HMAC-SHA256, under the path key, of the path in Unicode NFC and in lower case. So `Inbox.md` and `inbox.md` are one file, as `docs/file-format.md` §4.3 says.
@@ -153,7 +155,9 @@ A crash during a pull writes nothing, and the next start pulls from the saved `s
 
 ### The upload window
 
-The first change that is not on the server opens a 5-second window. Later changes join it and do not restart it. When the window closes, one upload carries every changed file. The engine also scans the folder every 5 seconds, so it finds changes that the command line, an agent or Finder made.
+The first change that is not on the server opens an upload window (5 seconds by default). Later changes join it and do not restart it. When the window closes, one upload carries every changed file. The engine also scans the folder every 5 seconds, so it finds changes that the command line, an agent or Finder made.
+
+On resume the engine cancels backoff, reconnects if needed and pulls immediately. A flush checks for unsent edits and attempts one upload without waiting for the window.
 
 ### The sync status
 
@@ -167,7 +171,7 @@ The app writes `sync-status` in the command's config folder (`~/.config/plaintas
 - `since` is when the state began, `synced` the last full sync (0 for never), and `updated` the last write.
 - A status whose `updated` is more than 120 seconds old means the app is not running. `off` and the signed-out error are written once, when the engine stops, so their age means nothing.
 - `syncing`: an upload window is open, or a round runs. `synced`: the last round worked, nothing waits to upload, and the notice socket is open.
-- `offline`: the server cannot be reached. Retries wait 1, 2 and 4 seconds, then double up to 60 seconds.
+- `offline`: the server cannot be reached. If the app reports an active connection, show a retryable error instead. Retries wait 1, 2 and 4 seconds, then double up to 60 seconds.
 - `error`: three server errors (5xx) in a row, after which the engine tries each minute. Also a file Pro sync leaves out (a symbolic link or a file under one, a file that is not UTF-8, or one larger than 4 MiB), a file from the server it refused, or a task folder that cannot be found.
 - The engine stops with an error when `.plaintask/format` is above 1, or when the app's task folder is not the one `device.json` names.
 
@@ -244,5 +248,5 @@ A move runs over every task file that changed on either side: a synced `.md` fil
 A conflict copy sits beside the file: `Inbox (<device> conflicted copy <YYYY-MM-DD>).md`, the Dropbox name of `docs/file-format.md` §4.4. A second copy of one file on one day takes ` 2`, then ` 3`, before the `)`. The characters of §4.3 in the device's name become `-`.
 
 - A copy of this device's text takes this device's name.
-- A copy of the server's text takes the name of the device that uploaded it, from `GET /v1/devices`, or `another Mac` when that name cannot be read.
+- A copy of the server's text takes the name of the device that uploaded it, from `GET /v1/devices`, or `another device` when that name cannot be read.
 - The engine writes each copy, then the merged file, and uploads them as other files.
