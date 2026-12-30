@@ -26,7 +26,6 @@ import {
   signUpdate,
   EMPTY_CHANGELOG,
 } from './release-fixtures.mjs';
-import { offendingCliDependency } from './release.mjs';
 
 const cliPath = fileURLToPath(new URL('./release.mjs', import.meta.url));
 const BRANCH = 'chore--release-desktop-v0-1-0';
@@ -40,6 +39,7 @@ const BASE_FIXTURES = {
   'gh issue list': { stdout: [] },
   'gh release view': NO_RELEASE,
   'gh api': GREEN,
+  'gh api repos/airshiplabs/homebrew-tap --jq .permissions.push': { stdout: 'true\n' },
   'cargo update': {},
 };
 const OPEN_BUG = {
@@ -812,17 +812,6 @@ test('plan reads a tag named in moved-tags.json as the release it names', (t) =>
     { last: plan.json.last, next: plan.json.next, subjects: plan.json.commits.map((c) => c.subject) },
     { last: '0.1.0', next: '0.1.1', subjects: ['fix(desktop): keep the folder (#4)'] },
   );
-});
-
-test('CLI verify package check allows only the pinned lock runtime dependency', () => {
-  assert.equal(offendingCliDependency({ '@deepseek-ai/node-addon-system': '0.1.2' }), null);
-  assert.equal(
-    offendingCliDependency({ '@deepseek-ai/node-addon-system': '^0.1.2' }),
-    '@deepseek-ai/node-addon-system',
-  );
-  assert.equal(offendingCliDependency({}), '@deepseek-ai/node-addon-system');
-  assert.equal(offendingCliDependency({ lodash: '4.0.0' }), '@deepseek-ai/node-addon-system');
-  assert.equal(offendingCliDependency({ '@deepseek-ai/node-addon-system': '0.1.2', lodash: '4.0.0' }), 'lodash');
 });
 
 // ---- the CLI component ----

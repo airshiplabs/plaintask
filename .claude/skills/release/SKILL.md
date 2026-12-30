@@ -9,7 +9,7 @@ You orchestrate the release of one component at a time, `desktop` or `cli`. You 
 
 After each subagent, run `status` yourself and go on only when the phase advanced: its reply is not proof.
 
-A CLI GitHub release is never marked latest: installed apps read `appcast.xml` from the latest release, so a CLI release there breaks every app's update check. `stage` and `publish` for the CLI pass `--latest=false` (`make_latest: false`). The last step of a desktop `publish`, and of a CLI `publish`, is `node scripts/check-latest-release.mjs`. It fails unless the latest release tag starts with `desktop-v`, that release has an `appcast.xml` asset, and `https://github.com/airshiplabs/plaintask/releases/latest/download/appcast.xml` returns 200. The CLI publish workflow runs the same check as its final step. A daily workflow runs it and fails; it does not change a release. A failure: `references/recovery.md`.
+A CLI GitHub release is never marked latest: installed apps read `appcast.xml` from the latest release, so a CLI release there breaks every app's update check. `stage` and `publish` for the CLI pass `--latest=false` (`make_latest: false`). After publishing and downloading assets to verify checksums, both desktop and CLI `publish` run `node scripts/check-latest-release.mjs` (which fails unless the latest release tag starts with `desktop-v`, has `appcast.xml`, and `https://github.com/airshiplabs/plaintask/releases/latest/download/appcast.xml` returns 200), then update `airshiplabs/homebrew-tap` via `homebrew.mjs` (`Casks/plaintask.rb` or `Formula/plaintask-cli.rb`) with a signed commit matching the published checksum. A release is not done until the tap matches it. The CLI publish workflow runs the feed check as its final step. A daily workflow runs it and fails; it does not change a release. A failure: `references/recovery.md`.
 
 ## iOS builds for TestFlight and the App Store
 
@@ -91,7 +91,7 @@ No summary of earlier phases, expectations or advice. Every brief ends with `RES
 
 ## 5. Report
 
-When `status` says `published`, show the release URL, `release-report.md` from the release's `dist/release/` folder (desktop: `qa-report.md` beside it), and its last section: the one check left to the person. The report's update-feed line is the output of `scripts/check-latest-release.mjs`, which `publish` runs last. For the 1.0 release, record that line on #310. Then return to the survey for the other component.
+When `status` says `published`, show the release URL, `release-report.md` from the release's `dist/release/` folder (desktop: `qa-report.md` beside it), and its last section: the one check left to the person. The report's update-feed line is the output of `scripts/check-latest-release.mjs`, and its Homebrew tap line confirms `airshiplabs/homebrew-tap` matches the published version and SHA-256. For the 1.0 release, record the update-feed line on #310. Then return to the survey for the other component.
 
 A failure after the release pull request merged is fixed forward and built from the new `origin/main` commit with the same version; nothing is tagged until a build passes `verify`. To rehearse the desktop build without credentials, `build --adhoc` and `verify --adhoc`; `stage` refuses that build.
 

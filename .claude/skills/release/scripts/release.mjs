@@ -76,7 +76,17 @@ import {
   validate as validateChangelog,
 } from '../../keep-a-changelog/changelog.mjs';
 import { cutRelease, entriesOf, releaseBody, render, validateAdditions } from './changelog.mjs';
-import { CLI_DIR, CLI_FILE, CLI_PACKAGE, CLI_TARBALL_FILES, cliTarball, COMPONENTS } from './components.mjs';
+import {
+  CLI_DIR,
+  CLI_FILE,
+  CLI_PACKAGE,
+  CLI_TARBALL_FILES,
+  cliTarball,
+  COMPONENTS,
+  offendingCliDependency,
+} from './components.mjs';
+import { checkHomebrewTapAccess, formatHomebrewLine, HOMEBREW_TAP_FIX, updateHomebrewTap } from './homebrew.mjs';
+export { offendingCliDependency };
 import {
   classifyCommit,
   compareVersions,
@@ -305,6 +315,14 @@ function ghJson(args) {
   if (result.notFound) missing(result.stderr);
   if (result.status !== 0) fail(`gh ${args.join(' ')}: exit ${result.status}\n${result.stderr.trim()}`);
   return JSON.parse(result.stdout);
+}
+
+function syncTap(version, sha256) {
+  try {
+    return updateHomebrewTap({ component: component.id, version, sha256, dryRun, run });
+  } catch (e) {
+    fail(e.message, SEE.recovery);
+  }
 }
 
 /** The line scripts/check-latest-release.mjs prints when the Sparkle feed is intact. */
@@ -854,6 +872,7 @@ function setupChecks() {
         return bugs.length === 0 ? null : `open issues of type ${BUG_TYPE}: ${listBugs(bugs)}`;
       },
     ],
+    ['homebrew-tap', HOMEBREW_TAP_FIX, () => checkHomebrewTapAccess(undefined, run)],
     [
       'publish-workflow',
       `merge .github/workflows/${PUBLISH_WORKFLOW} to main and add it as ${CLI_PACKAGE}'s trusted publisher on npm: ${SEE.setup}`,
@@ -1444,6 +1463,7 @@ function publish({ version }) {
   }
 
   const feedCheck = requireSparkleFeed();
+  const tap = syncTap(version, record.sha256);
   const report = join(dir, 'release-report.md');
   const appNotaryLog = readJson(join(dir, 'app-notary-log.json'));
   writeFileSync(
@@ -1469,9 +1489,10 @@ function publish({ version }) {
       qaRecordedAt: qaRecord.recordedAt,
       qaIssues: qaRecord.issues.length > 0 ? qaRecord.issues.map((n) => `#${n}`).join(', ') : 'none',
       feedCheck,
+      homebrew: formatHomebrewLine(tap),
     }),
   );
-  print({ url: release.url, publishedAt: release.publishedAt, sha256: record.sha256, report });
+  print({ url: release.url, publishedAt: release.publishedAt, sha256: record.sha256, homebrew: tap, report });
 }
 
 // ---- the CLI: build, verify, stage and publish ----
@@ -1533,21 +1554,6 @@ function buildCli({ version, sha }) {
   writeFileSync(join(dir, CHECKSUMS_NAME), cliChecksums(record));
   writeJson(buildFile, record);
   print(record);
-}
-
-// Temporary until https://github.com/airshiplabs/plaintask/issues/196 — the CLI may list only this pinned native lock addon.
-const CLI_ALLOWED_RUNTIME_DEPENDENCIES = Object.freeze({ '@deepseek-ai/node-addon-system': '0.1.2' });
-
-/** The first dependency that is missing, wrong version, or not on the allowlist; null when `dependencies` matches exactly. */
-export function offendingCliDependency(dependencies) {
-  const deps = dependencies ?? {};
-  for (const [name, expected] of Object.entries(CLI_ALLOWED_RUNTIME_DEPENDENCIES)) {
-    if (deps[name] !== expected) return name;
-  }
-  for (const name of Object.keys(deps)) {
-    if (!Object.hasOwn(CLI_ALLOWED_RUNTIME_DEPENDENCIES, name)) return name;
-  }
-  return null;
 }
 
 /** Installs the tarball into an empty prefix, as "npm install --global" would, and runs the installed command. */
@@ -1855,6 +1861,7 @@ function publishCli({ version }) {
   }
 
   const feedCheck = requireSparkleFeed();
+  const tap = syncTap(version, record.sha256);
   const report = join(dir, 'release-report.md');
   writeFileSync(
     report,
@@ -1874,6 +1881,7 @@ function publishCli({ version }) {
       fileSha256: record.fileSha256,
       checks: verdict.checks.map((item) => `| ${item.id} | ${item.ok ? 'pass' : 'FAIL'} | ${item.detail} |`).join('\n'),
       feedCheck,
+      homebrew: formatHomebrewLine(tap),
     }),
   );
   print({
@@ -1881,6 +1889,7 @@ function publishCli({ version }) {
     publishedAt: release.publishedAt,
     npm: `${CLI_PACKAGE}@${version}`,
     sha256: record.sha256,
+    homebrew: tap,
     report,
   });
 }

@@ -8,7 +8,13 @@ Plaintask is a to-do list and a todo list kept in plain Markdown files, in a fol
 
 ## Install the Mac app
 
-Download the DMG from [plaintask.app/download](https://plaintask.app/download), open it and drag Plaintask to Applications. The app runs on macOS on Apple Silicon. It checks this repo's [releases](https://github.com/airshiplabs/plaintask/releases) for updates.
+Install with Homebrew on macOS on Apple Silicon:
+
+```bash
+brew install --cask airshiplabs/tap/plaintask
+```
+
+Or download the DMG from [plaintask.app/download](https://plaintask.app/download), open it and drag Plaintask to Applications. The app runs on macOS on Apple Silicon. It checks this repo's [releases](https://github.com/airshiplabs/plaintask/releases) for updates.
 
 On first launch, pick the folder that holds your tasks. Plaintask keeps `Inbox.md`, `Tasks.md` and `Trash.md` there. How those files are written is in the [file format spec](docs/file-format.md).
 
@@ -20,7 +26,11 @@ The `plaintask` command and its MCP server are one npm package, and need Node 22
 npx plaintask view today
 ```
 
-Or install it:
+Or install it with Homebrew or npm:
+
+```bash
+brew install airshiplabs/tap/plaintask-cli
+```
 
 ```bash
 npm install --global plaintask
